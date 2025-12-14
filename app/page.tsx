@@ -1,65 +1,266 @@
-import Image from "next/image";
+'use client';
+
+import { useState } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import Header from '@/components/Header';
+import Footer from '@/components/Footer';
+import LoginModal from '@/components/LoginModal';
+import OnboardingModal from '@/components/OnboardingModal';
+import { useAuth } from '@/contexts/AuthContext';
+import { Sparkles, FileText, HeartPulse, Stethoscope, ShieldCheck, ThumbsUp, Users } from 'lucide-react';
 
 export default function Home() {
+  const [isLoginOpen, setIsLoginOpen] = useState(false);
+  const { needsOnboarding, setNeedsOnboarding } = useAuth();
+  const router = useRouter();
+
+  const handleOnboardingComplete = async (responses: Record<string, string>) => {
+    try {
+      const response = await fetch('/api/onboarding/complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ responses }),
+      });
+
+      if (response.ok) {
+        setNeedsOnboarding(false);
+        router.push('/queries');
+      } else {
+        console.error('Failed to complete onboarding');
+      }
+    } catch (error) {
+      console.error('Error completing onboarding:', error);
+    }
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
+    <div className="bg-gradient-to-br from-teal-50 via-white to-cyan-50 text-slate-800">
+      <Header currentPage="home" onLoginClick={() => setIsLoginOpen(true)} />
+      <LoginModal isOpen={isLoginOpen} onClose={() => setIsLoginOpen(false)} />
+      <OnboardingModal isOpen={needsOnboarding} onComplete={handleOnboardingComplete} />
+
+      {/* Hero Section */}
+      <section id="hero" className="pt-40 pb-24 relative overflow-hidden">
+        {/* Background Waves */}
+        <div className="absolute inset-0 opacity-30">
+          <div className="absolute w-96 h-96 bg-cyan-200 rounded-full blur-3xl -top-20 -left-20 animate-pulse"></div>
+          <div className="absolute w-96 h-96 bg-teal-200 rounded-full blur-3xl -bottom-20 -right-20 animate-pulse"></div>
+        </div>
+
+        <div className="container mx-auto px-6 text-center relative z-10">
+          <h1 className="text-5xl md:text-6xl font-extrabold leading-tight mb-6">
+            Your AI-Powered<br />
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-teal-500 to-cyan-500">
+              Health Companion
+            </span>
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+
+          <p className="text-xl text-slate-600 max-w-2xl mx-auto mb-10">
+            MediPortal brings modern healthcare, AI-driven insights, and personalized tools into one simple,
+            beautiful, futuristic dashboard.
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
+
+          <div className="flex justify-center gap-4 mb-16">
+            <button
+              onClick={() => setIsLoginOpen(true)}
+              className="btn-primary px-8 py-4 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-full font-semibold shadow-lg"
+            >
+              Get Started
+            </button>
+            <Link
+              href="#features"
+              className="btn-secondary px-8 py-4 rounded-full border-2 border-blue-500 bg-white text-blue-500 font-semibold hover:bg-blue-50"
+            >
+              Explore Features
+            </Link>
+          </div>
+
+          <div className="hero-image flex justify-center">
             <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+              src="/hero-ai-health.png"
+              alt="AI Health Illustration"
+              width={550}
+              height={400}
+              className="rounded-3xl shadow-[0_18px_45px_rgba(0,180,255,0.35)] border-4 border-white/30 backdrop-blur-sm"
+              priority
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+          </div>
         </div>
-      </main>
+      </section>
+
+      {/* Stats Bar */}
+      <section className="flex justify-center mb-20">
+        <div className="flex flex-wrap gap-6 bg-white/35 backdrop-blur-md p-6 rounded-3xl shadow-lg">
+          <div className="text-center px-6">
+            <Sparkles className="w-8 h-8 text-cyan-500 mx-auto mb-2" />
+            <h3 className="text-2xl font-bold">120+</h3>
+            <p className="text-sm text-slate-600">AI Insights Generated</p>
+          </div>
+          <div className="text-center px-6">
+            <FileText className="w-8 h-8 text-cyan-500 mx-auto mb-2" />
+            <h3 className="text-2xl font-bold">80+</h3>
+            <p className="text-sm text-slate-600">Reports Uploaded</p>
+          </div>
+          <div className="text-center px-6">
+            <HeartPulse className="w-8 h-8 text-cyan-500 mx-auto mb-2" />
+            <h3 className="text-2xl font-bold">92%</h3>
+            <p className="text-sm text-slate-600">Avg Health Score</p>
+          </div>
+          <div className="text-center px-6">
+            <Stethoscope className="w-8 h-8 text-cyan-500 mx-auto mb-2" />
+            <h3 className="text-2xl font-bold">300+</h3>
+            <p className="text-sm text-slate-600">Symptoms Checked</p>
+          </div>
+        </div>
+      </section>
+
+      {/* Features Section */}
+      <section id="features" className="py-24 bg-white relative">
+        <div className="container mx-auto px-6 text-center">
+          <h2 className="text-4xl font-bold text-slate-900 mb-12">Why MediPortal?</h2>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
+            <div className="feature-card glass-upgrade p-8 rounded-3xl">
+              <Image
+                src="/feature-health-track.png"
+                alt="Smart Tracking"
+                width={90}
+                height={90}
+                className="feature-img mx-auto mb-4 rounded-2xl border-3 border-cyan-200/15 shadow-md"
+              />
+              <h3 className="text-xl font-bold mb-3">Smart Health Tracking</h3>
+              <p className="text-slate-600">Monitor vitals, symptoms and logs instantly with AI.</p>
+            </div>
+
+            <div className="feature-card glass-upgrade p-8 rounded-3xl">
+              <Image
+                src="/feature-ai-insight.png"
+                alt="AI Insights"
+                width={90}
+                height={90}
+                className="feature-img mx-auto mb-4 rounded-2xl border-3 border-cyan-200/15 shadow-md"
+              />
+              <h3 className="text-xl font-bold mb-3">AI Medical Insights</h3>
+              <p className="text-slate-600">Simple interpretations & suggestions based on your patterns.</p>
+            </div>
+
+            <div className="feature-card glass-upgrade p-8 rounded-3xl">
+              <Image
+                src="/feature-upload.png"
+                alt="Report Upload"
+                width={90}
+                height={90}
+                className="feature-img mx-auto mb-4 rounded-2xl border-3 border-cyan-200/15 shadow-md"
+              />
+              <h3 className="text-xl font-bold mb-3">Report Upload System</h3>
+              <p className="text-slate-600">Upload medical reports & get clean summaries (simulated).</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* AI Scan Panel */}
+      <section id="scan-panel" className="py-24 bg-white">
+        <div className="container mx-auto px-6">
+          <div className="flex flex-col lg:flex-row items-center gap-16">
+            <div className="lg:w-1/2">
+              <h2 className="text-4xl font-bold mb-4">AI Scan Panel</h2>
+              <p className="text-lg text-slate-600 mb-6">
+                Upload any medical scan and get AI-powered pattern analysis.
+              </p>
+              <ul className="space-y-3 text-lg">
+                <li>✔ Smart Scan Detection</li>
+                <li>✔ Pathology Pattern Insights</li>
+                <li>✔ High Precision Breakdown</li>
+                <li>✔ Fast & Secure Processing</li>
+              </ul>
+            </div>
+
+            <div className="lg:w-1/2 flex justify-center relative">
+              <div className="scan-illustration w-96 h-96 p-4 rounded-3xl bg-white/15 backdrop-blur-xl border-2 border-cyan-400/35 shadow-[0_0_25px_rgba(0,200,255,0.35),inset_0_0_18px_rgba(0,180,255,0.25)] flex items-center justify-center">
+                <Image
+                  src="/scan-panel.JPEG"
+                  alt="AI Scan Panel"
+                  width={350}
+                  height={350}
+                  className="ai-scan-img rounded-2xl object-cover border-3 border-cyan-400/35"
+                />
+              </div>
+              <div className="scan-glow absolute w-96 h-96 rounded-3xl bg-[radial-gradient(circle,rgba(0,200,255,0.5),transparent_70%)] blur-3xl -z-10 opacity-60"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* AI Assistant */}
+      <section id="assistant" className="py-24 bg-gradient-to-r from-teal-50 to-cyan-50">
+        <div className="container mx-auto px-6 flex flex-col lg:flex-row items-center gap-12">
+          <div className="lg:w-1/2">
+            <h2 className="text-4xl font-bold mb-6">AI Health Assistant</h2>
+            <p className="text-lg text-slate-600 mb-6">
+              Ask health questions, check symptoms and get instant AI responses.
+            </p>
+            <ul className="space-y-4 text-slate-700">
+              <li className="assistant-line bg-cyan-100/80 px-4 py-3 rounded-xl w-fit">✔ Symptom Checker</li>
+              <li className="assistant-line bg-cyan-100/80 px-4 py-3 rounded-xl w-fit">✔ Diet Suggestions</li>
+              <li className="assistant-line bg-cyan-100/80 px-4 py-3 rounded-xl w-fit">✔ Fitness Guidance</li>
+              <li className="assistant-line bg-cyan-100/80 px-4 py-3 rounded-xl w-fit">✔ Report Summaries</li>
+            </ul>
+          </div>
+
+          <div className="lg:w-1/2 flex justify-center">
+            <Image
+              src="/ai-assistant-illustration.png"
+              alt="AI Assistant"
+              width={300}
+              height={300}
+              className="ai-assistant-img rounded-3xl shadow-[0_12px_32px_rgba(0,160,255,0.35)] border-3 border-cyan-400/35 object-cover"
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* Trust Section */}
+      <section className="text-center py-24">
+        <h2 className="text-4xl font-bold mb-12">Trusted Healthcare Experience</h2>
+
+        <div className="flex flex-wrap justify-center gap-6">
+          <div className="trust-card w-64 bg-white/35 backdrop-blur-md p-8 rounded-3xl shadow-lg">
+            <ShieldCheck className="w-8 h-8 text-cyan-500 mx-auto mb-3" />
+            <h3 className="text-xl font-bold mb-2">Secure Encryption</h3>
+            <p className="text-slate-600">Your medical data stays fully protected.</p>
+          </div>
+
+          <div className="trust-card w-64 bg-white/35 backdrop-blur-md p-8 rounded-3xl shadow-lg">
+            <ThumbsUp className="w-8 h-8 text-cyan-500 mx-auto mb-3" />
+            <h3 className="text-xl font-bold mb-2">Fast Responses</h3>
+            <p className="text-slate-600">AI health suggestions in under 3 seconds.</p>
+          </div>
+
+          <div className="trust-card w-64 bg-white/35 backdrop-blur-md p-8 rounded-3xl shadow-lg">
+            <Users className="w-8 h-8 text-cyan-500 mx-auto mb-3" />
+            <h3 className="text-xl font-bold mb-2">1,200+ Patients</h3>
+            <p className="text-slate-600">People who rely on MediPortal daily.</p>
+          </div>
+        </div>
+      </section>
+
+      {/* Contact Section */}
+      <section id="contact" className="py-24 bg-white">
+        <div className="container mx-auto px-6 text-center">
+          <h2 className="text-4xl font-bold mb-6">Get in Touch</h2>
+          <p className="text-lg text-slate-600 max-w-lg mx-auto mb-10">
+            Have questions? Want to collaborate? We're here to help.
+          </p>
+          <button className="btn-primary px-10 py-4 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-full font-semibold shadow-lg">
+            Contact Us
+          </button>
+        </div>
+      </section>
+
+      <Footer />
     </div>
   );
 }

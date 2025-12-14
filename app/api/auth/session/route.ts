@@ -1,0 +1,33 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { validateSession } from '@/lib/session';
+
+export async function GET(request: NextRequest) {
+    try {
+        const sessionToken = request.cookies.get('session_token')?.value;
+
+        if (!sessionToken) {
+            return NextResponse.json({ user: null }, { status: 200 });
+        }
+
+        const session = await validateSession(sessionToken);
+
+        if (!session) {
+            return NextResponse.json({ user: null }, { status: 200 });
+        }
+
+        return NextResponse.json({
+            user: {
+                id: session.user.id,
+                phoneNumber: session.user.phoneNumber,
+                name: session.user.name,
+                hasCompletedOnboarding: session.user.hasCompletedOnboarding,
+            },
+        });
+    } catch (error: any) {
+        console.error('Error in session:', error);
+        return NextResponse.json(
+            { error: error.message || 'Internal server error' },
+            { status: 500 }
+        );
+    }
+}

@@ -1,26 +1,249 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&display=swap');
+
 @import "tailwindcss";
 
+* {
+  box-sizing: border-box;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --header-h: 80px;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  margin: 0;
+  font-family: 'Poppins', sans-serif;
+  overflow-x: hidden;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Hero Animations */
+@keyframes heroFloat {
+
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-12px);
+  }
+}
+
+@keyframes floatBadge {
+
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0.75);
+    opacity: 0;
+  }
+
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes scanGlow {
+
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+
+  50% {
+    opacity: 0.9;
+  }
+}
+
+/* Glass Effects */
+.glass-header {
+  backdrop-filter: blur(20px);
+  background: rgba(255, 255, 255, 0.35);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.45);
+}
+
+.glass-upgrade {
+  background: rgba(255, 255, 255, 0.45) !important;
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  transition: 0.4s ease;
+}
+
+.glass-upgrade:hover {
+  transform: translateY(-10px) scale(1.03);
+  box-shadow: 0 15px 40px rgba(0, 140, 170, 0.30);
+}
+
+/* Brand Badge */
+.brand-badge {
+  width: 42px;
+  height: 42px;
+  background: linear-gradient(135deg, #00e0d8, #0095ff);
+  border-radius: 50%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  box-shadow: 0 0 15px rgba(0, 200, 255, 0.5);
+  animation: floatBadge 4s ease-in-out infinite;
+}
+
+.brand-dot {
+  width: 12px;
+  height: 12px;
+  background: white;
+  border-radius: 50%;
+}
+
+/* Hero Image */
+.hero-image img {
+  animation: heroFloat 4.5s ease-in-out infinite;
+  transition: transform 0.35s ease, box-shadow 0.35s ease;
+}
+
+.hero-image img:hover {
+  transform: translateY(-10px);
+  box-shadow: 0 25px 55px rgba(0, 180, 255, 0.55);
+}
+
+/* Feature Cards */
+.feature-img {
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border 0.25s ease;
+}
+
+.feature-card:hover .feature-img {
+  transform: scale(1.05);
+  border-color: rgba(0, 200, 255, 0.45);
+  box-shadow: 0 10px 25px rgba(0, 150, 255, 0.28);
+}
+
+/* AI Scan Panel */
+.scan-illustration {
+  transition: 0.35s ease;
+}
+
+.scan-illustration:hover {
+  transform: translateY(-10px);
+  border-color: rgba(0, 200, 255, 0.55);
+  box-shadow: 0 0 35px rgba(0, 200, 255, 0.55), inset 0 0 32px rgba(0, 180, 255, 0.35);
+}
+
+.scan-glow {
+  animation: scanGlow 3s ease-in-out infinite;
+}
+
+.scan-illustration:hover .ai-scan-img {
+  transform: scale(1.04);
+  filter: brightness(1.15) contrast(1.1);
+  border-color: rgba(0, 200, 255, 0.55);
+}
+
+/* AI Assistant */
+.ai-assistant-img {
+  transition: 0.35s ease;
+}
+
+.ai-assistant-img:hover {
+  transform: translateY(-8px) scale(1.05);
+  border-color: rgba(0, 200, 255, 0.6);
+  box-shadow: 0px 15px 45px rgba(0, 160, 255, 0.45);
+}
+
+.assistant-line {
+  transition: 0.3s ease;
+}
+
+.assistant-line:hover {
+  background: rgba(0, 200, 255, 0.15);
+  transform: translateX(6px);
+}
+
+/* Modal */
+.modal-overlay {
+  animation: fadeIn 0.2s ease;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.modal-card {
+  animation: pop 0.25s ease;
+}
+
+/* Footer Icons */
+.footer-icons .icon:hover {
+  transform: translateY(-4px);
+}
+
+/* Trust Cards */
+.trust-card {
+  transition: 0.3s;
+}
+
+.trust-card:hover {
+  transform: translateY(-10px);
+  box-shadow: 0 15px 40px rgba(0, 150, 180, 0.25);
+}
+
+/* Stats */
+.stat-box {
+  transition: 0.3s;
+}
+
+/* Dashboard Cards */
+.summary-card {
+  transition: 0.3s ease;
+}
+
+.summary-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 10px 30px rgba(0, 150, 200, 0.25);
+}
+
+/* Buttons */
+.btn-primary {
+  transition: 0.3s ease;
+}
+
+.btn-primary:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 30px rgba(6, 182, 212, 0.55);
+}
+
+.btn-secondary {
+  transition: 0.3s ease;
+}
+
+.btn-secondary:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 22px rgba(14, 165, 233, 0.25);
+}
+
+.login-btn {
+  transition: 0.3s ease;
+}
+
+.login-btn:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 24px rgba(6, 182, 212, 0.45);
 }
