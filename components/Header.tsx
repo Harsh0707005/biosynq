@@ -9,6 +9,7 @@ interface HeaderProps {
     onLoginClick?: () => void;
 }
 
+
 export default function Header({ currentPage = 'home', showLogin = true, onLoginClick }: HeaderProps) {
     const { user, logout } = useAuth();
     const isAuthenticated = !!user;
