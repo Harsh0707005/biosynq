@@ -21,6 +21,7 @@ export async function GET(request: NextRequest) {
                 phoneNumber: session.user.phoneNumber,
                 name: session.user.name,
                 hasCompletedOnboarding: session.user.hasCompletedOnboarding,
+                hasCompletedQuiz: session.user.hasCompletedQuiz,
             },
         });
     } catch (error: any) {

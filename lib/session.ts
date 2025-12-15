@@ -41,7 +41,15 @@ export const validateSession = async (token: string) => {
             },
         },
         include: {
-            user: true,
+            user: {
+                select: {
+                    id: true,
+                    phoneNumber: true,
+                    name: true,
+                    hasCompletedOnboarding: true,
+                    hasCompletedQuiz: true,
+                },
+            },
         },
     });
 
@@ -82,4 +90,20 @@ export const cleanupExpiredSessions = async () => {
             },
         },
     });
+};
+
+// Get current session from cookies
+export const getSession = async () => {
+    const { cookies } = await import('next/headers');
+    const cookieStore = await cookies();
+    const token = cookieStore.get('session_token')?.value;
+
+    if (!token) return null;
+
+    try {
+        const session = await validateSession(token);
+        return session;
+    } catch (error) {
+        return null;
+    }
 };

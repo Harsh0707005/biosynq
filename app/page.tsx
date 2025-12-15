@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -9,11 +9,11 @@ import Footer from '@/components/Footer';
 import LoginModal from '@/components/LoginModal';
 import OnboardingModal from '@/components/OnboardingModal';
 import { useAuth } from '@/contexts/AuthContext';
-import { Sparkles, FileText, HeartPulse, Stethoscope, ShieldCheck, ThumbsUp, Users } from 'lucide-react';
+import { Sparkles, FileText, HeartPulse, Stethoscope, ShieldCheck, ThumbsUp, Users, ChevronRight } from 'lucide-react';
 
 export default function Home() {
   const [isLoginOpen, setIsLoginOpen] = useState(false);
-  const { needsOnboarding, setNeedsOnboarding } = useAuth();
+  const { needsOnboarding, setNeedsOnboarding, user } = useAuth();
   const router = useRouter();
 
   const handleOnboardingComplete = async (responses: Record<string, string>) => {
@@ -63,17 +63,17 @@ export default function Home() {
           </p>
 
           <div className="flex justify-center gap-4 mb-16">
-            <button
-              onClick={() => setIsLoginOpen(true)}
-              className="btn-primary px-8 py-4 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-full font-semibold shadow-lg"
-            >
-              Get Started
-            </button>
             <Link
-              href="#features"
-              className="btn-secondary px-8 py-4 rounded-full border-2 border-blue-500 bg-white text-blue-500 font-semibold hover:bg-blue-50"
+              href={user?.hasCompletedQuiz ? '/report' : '/quiz'}
+              className="btn-primary px-8 py-4 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-full font-semibold shadow-lg hover:shadow-cyan-500/30 transition-all transform hover:-translate-y-1"
             >
-              Explore Features
+              {user?.hasCompletedQuiz ? 'View My Health Report' : 'Start Free Biology Quiz'}
+            </Link>
+            <Link
+              href="#process"
+              className="btn-secondary px-8 py-4 rounded-full border-2 border-blue-500 bg-white text-blue-500 font-semibold hover:bg-blue-50 transition-all"
+            >
+              How It Works
             </Link>
           </div>
 
@@ -112,6 +112,89 @@ export default function Home() {
             <Stethoscope className="w-8 h-8 text-cyan-500 mx-auto mb-2" />
             <h3 className="text-2xl font-bold">300+</h3>
             <p className="text-sm text-slate-600">Symptoms Checked</p>
+          </div>
+        </div>
+      </section>
+
+      {/* Screen 2: Know the Process Section */}
+      <section id="process" className="py-20 bg-slate-50">
+        <div className="container mx-auto px-6">
+          <div className="text-center mb-16">
+            <h2 className="text-4xl font-bold text-slate-900 mb-4">
+              Know the Process Before You Start
+            </h2>
+            <p className="text-lg text-slate-600">
+              Your Health Journey — No Hidden Steps.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-4 relative">
+            {/* Connecting Line (Desktop) */}
+            <div className="hidden md:block absolute top-12 left-0 w-full h-1 bg-gradient-to-r from-teal-200 to-blue-200 z-0 transform -translate-y-1/2"></div>
+
+            {/* Step 1 */}
+            <div className="relative z-10 flex flex-col items-center text-center group">
+              <div className="w-12 h-12 rounded-full bg-white border-4 border-teal-500 flex items-center justify-center text-teal-700 font-bold text-xl mb-4 shadow-md group-hover:scale-110 transition-transform">
+                1
+              </div>
+              <h3 className="font-bold text-lg mb-2">Lifestyle & Health Questions</h3>
+              <p className="text-sm text-slate-500 px-2">
+                Help us understand your goals, symptoms, and daily patterns. (1 min)
+              </p>
+            </div>
+
+            {/* Step 2 */}
+            <div className="relative z-10 flex flex-col items-center text-center group">
+              <div className="w-12 h-12 rounded-full bg-white border-4 border-teal-500 flex items-center justify-center text-teal-700 font-bold text-xl mb-4 shadow-md group-hover:scale-110 transition-transform">
+                2
+              </div>
+              <h3 className="font-bold text-lg mb-2">Free Deficiency Report</h3>
+              <p className="text-sm text-slate-500 px-2">
+                Receive a preliminary analysis, body score & brief nutrient plan.
+              </p>
+            </div>
+
+            {/* Step 3 */}
+            <div className="relative z-10 flex flex-col items-center text-center group">
+              <div className="w-12 h-12 rounded-full bg-white border-4 border-blue-500 flex items-center justify-center text-blue-700 font-bold text-xl mb-4 shadow-md group-hover:scale-110 transition-transform">
+                3
+              </div>
+              <h3 className="font-bold text-lg mb-2">Unlock Full Plan</h3>
+              <p className="text-sm text-slate-500 px-2">
+                Access complete evaluation and get your personalized 30-day kit.
+              </p>
+            </div>
+
+            {/* Step 4 */}
+            <div className="relative z-10 flex flex-col items-center text-center group">
+              <div className="w-12 h-12 rounded-full bg-white border-4 border-blue-500 flex items-center justify-center text-blue-700 font-bold text-xl mb-4 shadow-md group-hover:scale-110 transition-transform">
+                4
+              </div>
+              <h3 className="font-bold text-lg mb-2">Blood Test & Final Inputs</h3>
+              <p className="text-sm text-slate-500 px-2">
+                Refine your exact nutrient dosing and complete your final plan.
+              </p>
+            </div>
+
+            {/* Step 5 */}
+            <div className="relative z-10 flex flex-col items-center text-center group">
+              <div className="w-12 h-12 rounded-full bg-white border-4 border-cyan-500 flex items-center justify-center text-cyan-700 font-bold text-xl mb-4 shadow-md group-hover:scale-110 transition-transform">
+                5
+              </div>
+              <h3 className="font-bold text-lg mb-2">Delivery of Your Kit</h3>
+              <p className="text-sm text-slate-500 px-2">
+                Finalized personalized plan with exact dosing delivered to your doorstep.
+              </p>
+            </div>
+          </div>
+
+          <div className="text-center mt-12">
+            <Link
+              href="/quiz"
+              className="inline-flex items-center gap-2 text-teal-600 font-semibold hover:text-teal-700 transition"
+            >
+              Start Your Journey Now <ChevronRight size={20} />
+            </Link>
           </div>
         </div>
       </section>

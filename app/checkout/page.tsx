@@ -1,0 +1,201 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import Script from 'next/script';
+import { useAuth } from '@/contexts/AuthContext';
+import { Check, ShieldCheck, Star } from 'lucide-react';
+import Image from 'next/image';
+
+declare global {
+    interface Window {
+        Razorpay: any;
+    }
+}
+
+export default function CheckoutPage() {
+    const router = useRouter();
+    const { user } = useAuth();
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        if (!user) {
+            router.push('/');
+        }
+    }, [user, router]);
+
+    const handlePayment = async () => {
+        setLoading(true);
+        try {
+            // 1. Create Order
+            const response = await fetch('/api/payment/create-order', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ amount: 2999, currency: 'INR' }), // ₹2,999
+            });
+
+            const orderData = await response.json();
+
+            if (!response.ok) throw new Error('Order creation failed');
+
+            // 2. Handle Mock Mode
+            if (orderData.isMock) {
+                verifyPayment(orderData.orderId, 'mock_payment_id', true);
+                return;
+            }
+
+            // 3. Initialize Razorpay
+            const options = {
+                key: orderData.key,
+                amount: orderData.amount * 100, // paise
+                currency: orderData.currency,
+                name: 'MediPortal',
+                description: 'Complete 30-Day Nutrient Pack + Health Plan',
+                order_id: orderData.orderId,
+                handler: function (response: any) {
+                    verifyPayment(orderData.orderId, response.razorpay_payment_id, false, response.razorpay_signature);
+                },
+                prefill: {
+                    name: user?.name || '',
+                    contact: user?.phoneNumber || '',
+                },
+                theme: {
+                    color: '#0d9488',
+                },
+            };
+
+            const rzp1 = new window.Razorpay(options);
+            rzp1.open();
+
+        } catch (error) {
+            console.error('Payment Error:', error);
+            alert('Something went wrong. Please try again.');
+        } finally {
+            if (!window.Razorpay) setLoading(false); // Only stop loading if mock or error
+        }
+    };
+
+    const verifyPayment = async (orderId: string, paymentId: string, isMock: boolean, signature?: string) => {
+        try {
+            const response = await fetch('/api/payment/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ orderId, paymentId, signature, isMock }),
+            });
+
+            if (response.ok) {
+                router.push('/post-payment/success');
+            } else {
+                alert('Payment verification failed');
+                setLoading(false);
+            }
+        } catch (error) {
+            console.error('Verification Error:', error);
+            setLoading(false);
+        }
+    };
+
+    return (
+        <div className="min-h-screen bg-slate-50 py-12">
+            <Script src="https://checkout.razorpay.com/v1/checkout.js" />
+
+            <div className="container mx-auto px-4 max-w-5xl">
+                <h1 className="text-3xl font-bold text-center text-slate-900 mb-8">
+                    Unlock Your Complete Health Transformation
+                </h1>
+
+                <div className="flex flex-col lg:flex-row gap-8">
+
+                    {/* Left Column: Product Details */}
+                    <div className="lg:w-2/3 space-y-6">
+
+                        {/* Value Props Card */}
+                        <div className="bg-white rounded-3xl shadow-lg p-8">
+                            <h2 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2">
+                                <Star className="text-yellow-500 fill-yellow-500" />
+                                What You Get inside the Kit
+                            </h2>
+
+                            <ul className="space-y-4">
+                                {[
+                                    '30 Days of Personalized Nutrient Sachets (AM/PM packs)',
+                                    'Comprehensive 20+ Page Biology Report',
+                                    'Doctor Consultation (15 mins)',
+                                    'Thyrocare Blood Test (Home Collection Included)',
+                                    'Daily Whatsapp Tracker & Compliance Support'
+                                ].map((item, i) => (
+                                    <li key={i} className="flex items-start gap-3">
+                                        <div className="bg-teal-100 p-1 rounded-full mt-0.5">
+                                            <Check size={16} className="text-teal-600" />
+                                        </div>
+                                        <span className="text-slate-700 font-medium">{item}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+
+                        {/* Testimonials (Static for now) */}
+                        <div className="bg-blue-50 rounded-3xl p-8 border border-blue-100">
+                            <p className="text-blue-900 italic text-lg mb-4">
+                                "I never realized my fatigue was due to low Magnesium until I took this quiz. The daily sachets are so convenient!"
+                            </p>
+                            <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 bg-blue-200 rounded-full flex items-center justify-center font-bold text-blue-700">JS</div>
+                                <div>
+                                    <p className="font-bold text-slate-900">Jessica S.</p>
+                                    <p className="text-xs text-slate-500">Verified User</p>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    {/* Right Column: Pricing & Action */}
+                    <div className="lg:w-1/3">
+                        <div className="bg-white rounded-3xl shadow-xl p-8 sticky top-8 border-2 border-teal-500">
+                            <div className="text-center mb-6">
+                                <p className="text-slate-500 text-sm uppercase font-bold tracking-wider">Total Package Value</p>
+                                <div className="flex justify-center items-baseline gap-2">
+                                    <span className="text-lg text-slate-400 line-through">₹4,999</span>
+                                    <span className="text-4xl font-extrabold text-slate-900">₹2,999</span>
+                                </div>
+                                <div className="mt-2 inline-block bg-green-100 text-green-700 px-3 py-1 rounded-full text-xs font-bold">
+                                    SAVE 40% TODAY
+                                </div>
+                            </div>
+
+                            <button
+                                onClick={handlePayment}
+                                disabled={loading}
+                                className="w-full py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-lg shadow-lg hover:shadow-xl transition-all mb-4 relative overflow-hidden group"
+                            >
+                                {loading ? 'Processing...' : 'Unlock Full Access Now'}
+                            </button>
+
+                            {/* Dev Bypass Button */}
+                            <button
+                                onClick={() => verifyPayment('bypass_order_' + Date.now(), 'bypass_pay_id', true)}
+                                className="w-full py-2 bg-slate-100 text-slate-500 rounded-full font-medium text-sm hover:bg-slate-200 transition-all mb-4"
+                            >
+                                [Dev] Simulate Successful Payment
+                            </button>
+
+                            <div className="flex items-center justify-center gap-2 text-xs text-slate-500 mb-6">
+                                <ShieldCheck size={14} />
+                                Secure 256-bit SSL Encrypted Payment
+                            </div>
+
+                            <div className="border-t border-slate-100 pt-6">
+                                <h3 className="font-bold text-slate-800 mb-2 text-sm">Money-Back Guarantee</h3>
+                                <p className="text-xs text-slate-500">
+                                    If you're not satisfied with your report, we'll refund you within 7 days. No questions asked.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    );
+}

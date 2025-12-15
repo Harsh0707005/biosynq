@@ -1,0 +1,75 @@
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { ArrowRight, Check } from 'lucide-react';
+
+// Sub-components (inlined for now for simplicity, can be extracted)
+import DietNutrition from '@/components/post-payment/DietNutrition';
+import ActivityExercise from '@/components/post-payment/ActivityExercise';
+import MedicalHistory from '@/components/post-payment/MedicalHistory';
+import LifestyleHabits from '@/components/post-payment/LifestyleHabits';
+import ConsultationBooking from '@/components/post-payment/ConsultationBooking';
+
+export default function SecondaryQuestionnairePage() {
+    const router = useRouter();
+    const [currentStep, setCurrentStep] = useState(1);
+    const totalSteps = 5; // Added Consultation step
+
+    const handleNext = () => {
+        if (currentStep < totalSteps) {
+            setCurrentStep(prev => prev + 1);
+            window.scrollTo(0, 0);
+        } else {
+            // Final step completed
+            router.push('/post-payment/complete');
+        }
+    };
+
+    return (
+        <div className="min-h-screen bg-slate-50 py-12 px-4">
+            <div className="max-w-2xl mx-auto">
+
+                {/* Progress Header */}
+                <div className="mb-8">
+                    <h1 className="text-2xl font-bold text-slate-800 text-center mb-2">Detailed Health Profile</h1>
+                    <div className="flex items-center justify-between relative mt-6">
+                        {[1, 2, 3, 4, 5].map((step) => (
+                            <div key={step} className="flex flex-col items-center z-10 w-1/5">
+                                <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm transition-colors ${step === currentStep ? 'bg-teal-600 text-white' :
+                                        step < currentStep ? 'bg-green-500 text-white' : 'bg-slate-200 text-slate-500'
+                                    }`}>
+                                    {step < currentStep ? <Check size={16} /> : step}
+                                </div>
+                                <span className="text-[10px] mt-1 font-medium text-slate-500 hidden sm:block">
+                                    {step === 1 && 'Nutrition'}
+                                    {step === 2 && 'Activity'}
+                                    {step === 3 && 'Medical'}
+                                    {step === 4 && 'Lifestyle'}
+                                    {step === 5 && 'Expert'}
+                                </span>
+                            </div>
+                        ))}
+                        {/* Progress Line */}
+                        <div className="absolute top-4 left-0 w-full h-0.5 bg-slate-200 -z-0">
+                            <div
+                                className="h-full bg-teal-500 transition-all duration-300"
+                                style={{ width: `${((currentStep - 1) / (totalSteps - 1)) * 100}%` }}
+                            />
+                        </div>
+                    </div>
+                </div>
+
+                {/* Dynamic Content */}
+                <div className="bg-white rounded-2xl shadow-xl p-8 animate-fade-in">
+                    {currentStep === 1 && <DietNutrition onNext={handleNext} />}
+                    {currentStep === 2 && <ActivityExercise onNext={handleNext} />}
+                    {currentStep === 3 && <MedicalHistory onNext={handleNext} />}
+                    {currentStep === 4 && <LifestyleHabits onNext={handleNext} />}
+                    {currentStep === 5 && <ConsultationBooking onNext={handleNext} />}
+                </div>
+
+            </div>
+        </div>
+    );
+}

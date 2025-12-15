@@ -15,11 +15,70 @@ model User {
   phoneNumber             String                 @unique
   firebaseUid             String?                @unique
   name                    String
+  age                     Int?
+  gender                  String?
+  whatsappNumber          String?
+  heightCm                Float?
+  weightKg                Float?
   hasCompletedOnboarding  Boolean                @default(false)
+  hasCompletedQuiz        Boolean                @default(false)
   createdAt               DateTime               @default(now())
   updatedAt               DateTime               @updatedAt
   sessions                Session[]
   questionnaireResponse   QuestionnaireResponse?
+  quizResponses           QuizResponse[]
+  healthReports           HealthReport[]
+  orders                  Order[]
+  bloodReports            BloodReport[]
+  secondaryQuizResponses  SecondaryQuizResponse[]
+  consultations           Consultation[]
+  supplementLogs          SupplementLog[]
+}
+
+model Consultation {
+  id              String   @id @default(cuid())
+  userId          String
+  status          String   // 'requested', 'scheduled', 'completed', 'cancelled'
+  preferredDate   DateTime?
+  scheduledDate   DateTime?
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId, status])
+}
+
+model SecondaryQuizResponse {
+  id          String   @id @default(cuid())
+  userId      String
+  category    String   // 'diet', 'activity', 'medical', 'lifestyle'
+  questionId  String
+  answer      Json
+  createdAt   DateTime @default(now())
+  
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId, category])
+}
+
+model Order {
+  id                String   @id @default(cuid())
+  userId            String
+  amount            Float
+  currency          String   @default("INR")
+  status            String   // 'pending', 'completed', 'failed'
+  paymentGateway    String   // 'razorpay'
+  paymentId         String?
+  orderId           String?  @unique
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId, status])
 }
 
 model Session {
@@ -40,4 +99,83 @@ model QuestionnaireResponse {
   responses   Json
   completedAt DateTime @default(now())
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model QuizResponse {
+  id          String   @id @default(cuid())
+  userId      String
+  section     String   // 'lifestyle', 'secondary'
+  questionId  String
+  answer      Json     // Supports single or multi-select
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId, section])
+}
+
+model HealthReport {
+  id                    String   @id @default(cuid())
+  userId                String
+  reportType            String   // 'preliminary', 'final'
+  
+  // Body Scores
+  energyScore           Int?
+  sleepScore            Int?
+  stressScore           Int?
+  gutScore              Int?
+  skinHairScore         Int?
+  hormonalScore         Int?
+  overallScore          Int?
+  
+  // Deficiencies (JSON array of deficiency objects)
+  deficiencies          Json?
+  
+  // Nutrient Plan (JSON array of nutrient recommendations)
+  nutrientPlan          Json?
+  
+  // PDF URL
+  pdfUrl                String?
+  
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId, reportType])
+}
+
+model BloodReport {
+  id                String   @id @default(cuid())
+  userId            String
+  reportType        String   // 'uploaded', 'thyrocare'
+  fileUrl           String?
+  status            String   // 'pending', 'scheduled', 'uploaded', 'analyzed'
+  
+  // ... existing models
+
+  // Thyrocare specific
+  appointmentId     String?
+  appointmentDate   DateTime?
+  
+  // Analysis results (JSON)
+  results           Json?
+  
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId, status])
+}
+
+model SupplementLog {
+  id        String   @id @default(cuid())
+  userId    String
+  takenAt   DateTime @default(now())
+  
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@index([userId])
 }

@@ -1,0 +1,70 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma/db';
+import { getSession } from '@/lib/session';
+
+export async function POST(req: NextRequest) {
+    try {
+        const session = await getSession();
+        if (!session?.userId) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
+        const { section, questionId, answer } = await req.json();
+
+        if (!section || !questionId || answer === undefined) {
+            return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+        }
+
+        // Save or update the response
+        // We check if a response exists for this user, section, and question
+        // Since we don't have a unique constraint on (userId, questionId), we find first
+
+        // Ideally, we should have a unique constraint, but for now let's find and update or create
+        const existingResponse = await prisma.quizResponse.findFirst({
+            where: {
+                userId: session.userId,
+                questionId: questionId,
+                section: section,
+            },
+        });
+
+        if (existingResponse) {
+            await prisma.quizResponse.update({
+                where: { id: existingResponse.id },
+                data: { answer },
+            });
+        } else {
+            await prisma.quizResponse.create({
+                data: {
+                    userId: session.userId,
+                    section,
+                    questionId,
+                    answer,
+                },
+            });
+        }
+
+        // Also update user profile fields if applicable
+        if (section === 'lifestyle') {
+            const updateData: any = {};
+            if (questionId === 'name') updateData.name = answer;
+            if (questionId === 'age') updateData.age = parseInt(answer);
+            if (questionId === 'gender') updateData.gender = answer;
+            if (questionId === 'whatsapp') updateData.whatsappNumber = answer;
+            if (questionId === 'height') updateData.heightCm = parseFloat(answer);
+            if (questionId === 'weight') updateData.weightKg = parseFloat(answer);
+
+            if (Object.keys(updateData).length > 0) {
+                await prisma.user.update({
+                    where: { id: session.userId },
+                    data: updateData,
+                });
+            }
+        }
+
+        return NextResponse.json({ success: true });
+    } catch (error) {
+        console.error('Error saving quiz response:', error);
+        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    }
+}

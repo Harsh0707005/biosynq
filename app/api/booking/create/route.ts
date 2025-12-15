@@ -1,0 +1,74 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma/db';
+import { getSession } from '@/lib/session';
+
+export async function POST(req: NextRequest) {
+    try {
+        const session = await getSession();
+        if (!session?.userId) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
+        const body = await req.json();
+        const { date, time, address } = body;
+
+        if (!date || !time || !address) {
+            return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+        }
+
+        // Create a proper Date object combining date and time
+        // Assuming date is YYYY-MM-DD and time is HH:MM
+
+        console.log('Received booking request:', { date, time });
+
+        let scheduledDateTime;
+        try {
+            // time format: "07:00 AM - 08:00 AM"
+            // Extract start time: "07:00 AM"
+            const startTime = time.split(' - ')[0];
+            const dateTimeString = `${date} ${startTime}`;
+            scheduledDateTime = new Date(dateTimeString);
+
+            if (isNaN(scheduledDateTime.getTime())) {
+                // Fallback if that format fails
+                scheduledDateTime = new Date(`${date}T09:00:00`);
+            }
+            if (isNaN(scheduledDateTime.getTime())) {
+                throw new Error('Invalid timestamp');
+            }
+        } catch (e) {
+            console.error('Date parsing failed, using current time fallback:', e);
+            scheduledDateTime = new Date();
+        }
+
+        // Mock ID
+        const mockAppointmentId = `APT_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+
+        // Save to database
+        await prisma.bloodReport.create({
+            data: {
+                userId: session.userId,
+                reportType: 'thyrocare',
+                status: 'scheduled',
+                appointmentId: mockAppointmentId,
+                appointmentDate: scheduledDateTime,
+            }
+        });
+
+        // Simulate API delay
+        await new Promise(resolve => setTimeout(resolve, 1000));
+
+        return NextResponse.json({
+            success: true,
+            appointmentId: mockAppointmentId,
+            status: 'scheduled',
+            scheduledFor: `${date} at ${time}`,
+            provider: 'Thyrocare (Mock)',
+            message: 'Home collection scheduled successfully'
+        });
+
+    } catch (error) {
+        console.error('Booking Error:', error);
+        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    }
+}

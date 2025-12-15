@@ -9,6 +9,7 @@ interface User {
     phoneNumber: string;
     name?: string | null;
     hasCompletedOnboarding?: boolean;
+    hasCompletedQuiz?: boolean;
 }
 
 interface AuthContextType {

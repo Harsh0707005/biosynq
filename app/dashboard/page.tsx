@@ -1,154 +1,242 @@
 'use client';
 
-import { useState } from 'react';
-import Image from 'next/image';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import Header from '@/components/Header';
+import { AlertCircle, Clock, CheckCircle, FileText, Activity, Phone, Calendar, ArrowRight } from 'lucide-react';
+import TrackerCard from '@/components/dashboard/TrackerCard';
+import { useAuth } from '@/contexts/AuthContext';
+
+interface DashboardData {
+    userName: string;
+    bloodTest: {
+        status: string; // 'pending', 'scheduled', 'uploaded', 'analyzed'
+        date: string | null;
+        isCompleted: boolean;
+    };
+    secondaryQuiz: {
+        progress: number;
+        isCompleted: boolean;
+    };
+    consultation: {
+        status: string; // 'none', 'booked'
+        date: string | null;
+        isBooked: boolean;
+    };
+}
 
 export default function DashboardPage() {
-    const [scanPreview, setScanPreview] = useState<string | null>(null);
+    const { user, logout } = useAuth();
+    const router = useRouter();
+    const [data, setData] = useState<DashboardData | null>(null);
+    const [loading, setLoading] = useState(true);
 
-    const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            const url = URL.createObjectURL(file);
-            setScanPreview(url);
+    useEffect(() => {
+        if (!user) {
+            router.push('/');
+            return;
         }
-    };
+
+        const fetchDashboardData = async () => {
+            try {
+                const res = await fetch('/api/dashboard');
+                if (res.ok) {
+                    const json = await res.json();
+                    setData(json);
+                }
+            } catch (error) {
+                console.error('Failed to fetch dashboard data:', error);
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchDashboardData();
+    }, [user, router]);
+
+    if (loading) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-slate-50">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-500"></div>
+            </div>
+        );
+    }
+
+    if (!data) return null;
 
     return (
-        <div className="bg-gradient-to-br from-teal-50 via-white to-cyan-50 text-slate-800 min-h-screen">
-            <Header currentPage="dashboard" showLogin={false} />
+        <div className="min-h-screen bg-slate-50">
+            <Header currentPage="dashboard" />
 
-            <main className="pt-32 pb-20 container mx-auto px-6">
-                <div className="text-center mb-12">
-                    <h1 className="text-4xl font-extrabold text-slate-900 mb-3">Your Health Dashboard</h1>
-                    <p className="text-slate-600 max-w-xl mx-auto">
-                        A powerful overview of your health, activity and smart AI scan summaries — designed for clarity.
+            <main className="pt-28 pb-20 container mx-auto px-4 md:px-6 max-w-6xl">
+                {/* Welcome Section */}
+                <div className="mb-10">
+                    <h1 className="text-3xl md:text-4xl font-extrabold text-slate-900 mb-2">
+                        Welcome back, {data.userName} 👋
+                    </h1>
+                    <p className="text-slate-600 text-lg">
+                        Here is the status of your personalized health plan.
                     </p>
                 </div>
 
-                {/* Health Summary Cards */}
-                <section className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-                    <div className="summary-card bg-white/45 backdrop-blur-md p-6 rounded-2xl shadow-lg text-center border border-slate-100">
-                        <span className="text-4xl mb-2 block">❤️</span>
-                        <p className="text-slate-600 text-sm">Heart Rate</p>
-                        <h3 className="text-2xl font-bold">78 bpm</h3>
+                {/* Action Cards Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+
+                    {/* 1. Tracker Card (NEW) */}
+                    <div className="animate-fade-in" style={{ animationDelay: '0.1s' }}>
+                        <TrackerCard />
                     </div>
 
-                    <div className="summary-card bg-white/45 backdrop-blur-md p-6 rounded-2xl shadow-lg text-center border border-slate-100">
-                        <span className="text-4xl mb-2 block">🩸</span>
-                        <p className="text-slate-600 text-sm">Blood Pressure</p>
-                        <h3 className="text-2xl font-bold">118 / 76</h3>
-                    </div>
-
-                    <div className="summary-card bg-white/45 backdrop-blur-md p-6 rounded-2xl shadow-lg text-center border border-slate-100">
-                        <span className="text-4xl mb-2 block">🌡️</span>
-                        <p className="text-slate-600 text-sm">Body Temperature</p>
-                        <h3 className="text-2xl font-bold">98.2°F</h3>
-                    </div>
-
-                    <div className="summary-card bg-white/45 backdrop-blur-md p-6 rounded-2xl shadow-lg text-center border border-slate-100">
-                        <span className="text-4xl mb-2 block">🚶</span>
-                        <p className="text-slate-600 text-sm">Steps</p>
-                        <h3 className="text-2xl font-bold">6,240</h3>
-                    </div>
-
-                    <div className="summary-card bg-white/45 backdrop-blur-md p-6 rounded-2xl shadow-lg text-center border border-slate-100">
-                        <span className="text-4xl mb-2 block">🔥</span>
-                        <p className="text-slate-600 text-sm">Calories</p>
-                        <h3 className="text-2xl font-bold">452 kcal</h3>
-                    </div>
-
-                    <div className="summary-card bg-white/45 backdrop-blur-md p-6 rounded-2xl shadow-lg text-center border border-slate-100">
-                        <span className="text-4xl mb-2 block">💤</span>
-                        <p className="text-slate-600 text-sm">Sleep Duration</p>
-                        <h3 className="text-2xl font-bold">6.8 hrs</h3>
-                    </div>
-                </section>
-
-                {/* Activity Progress */}
-                <section className="bg-white/45 backdrop-blur-md p-8 rounded-2xl shadow-lg border border-slate-100 mb-8">
-                    <h3 className="text-2xl font-bold mb-6">Daily Activity Progress</h3>
-
-                    <div className="space-y-6">
-                        <div>
-                            <p className="mb-2 text-slate-700">Steps (6,240 / 8,000)</p>
-                            <div className="w-full bg-slate-200 rounded-full h-3">
-                                <div className="bg-gradient-to-r from-cyan-500 to-blue-500 h-3 rounded-full" style={{ width: '78%' }}></div>
+                    {/* 2. Blood Test Status */}
+                    <div className="bg-white rounded-3xl p-6 shadow-lg border border-slate-100 hover:shadow-xl transition-all animate-fade-in" style={{ animationDelay: '0.2s' }}>
+                        <div className="flex justify-between items-start mb-4">
+                            <div className="p-3 bg-red-50 rounded-2xl">
+                                <Activity className="text-red-500" size={24} />
                             </div>
+                            <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${data.bloodTest.status === 'analyzed' ? 'bg-green-100 text-green-700' :
+                                data.bloodTest.status === 'scheduled' ? 'bg-blue-100 text-blue-700' :
+                                    'bg-orange-100 text-orange-700'
+                                }`}>
+                                {data.bloodTest.status}
+                            </span>
                         </div>
 
-                        <div>
-                            <p className="mb-2 text-slate-700">Calories Burned (452 / 600)</p>
-                            <div className="w-full bg-slate-200 rounded-full h-3">
-                                <div className="bg-gradient-to-r from-cyan-500 to-blue-500 h-3 rounded-full" style={{ width: '65%' }}></div>
-                            </div>
+                        <div className="flex-grow">
+                            {data.bloodTest.status === 'pending' && (
+                                <p className="text-slate-600 text-sm">
+                                    Your kit is ready. Schedule a home pickup or upload an existing report to proceed.
+                                </p>
+                            )}
+                            {data.bloodTest.status === 'scheduled' && (
+                                <div>
+                                    <p className="text-slate-900 font-medium mb-1">Pickup Scheduled</p>
+                                    <p className="text-slate-500 text-sm flex items-center gap-1">
+                                        <Calendar size={14} />
+                                        {new Date(data.bloodTest.date!).toLocaleDateString()}
+                                    </p>
+                                </div>
+                            )}
+                            {data.bloodTest.status === 'uploaded' && (
+                                <p className="text-green-600 font-medium flex items-center gap-2">
+                                    <CheckCircle size={16} /> Report Uploaded
+                                </p>
+                            )}
                         </div>
 
-                        <div>
-                            <p className="mb-2 text-slate-700">Sleep Duration (6.8 / 8 hrs)</p>
-                            <div className="w-full bg-slate-200 rounded-full h-3">
-                                <div className="bg-gradient-to-r from-cyan-500 to-blue-500 h-3 rounded-full" style={{ width: '85%' }}></div>
-                            </div>
+                        <div className="mt-6 pt-4 border-t border-slate-50">
+                            {data.bloodTest.status === 'pending' ? (
+                                <Link href="/blood-test" className="w-full flex items-center justify-center gap-2 py-2.5 bg-slate-900 text-white rounded-lg font-semibold text-sm hover:bg-slate-800 transition-colors">
+                                    Action Required <ArrowRight size={16} />
+                                </Link>
+                            ) : (
+                                <Link href="/blood-test" className="text-sm font-medium text-slate-500 hover:text-slate-800 flex items-center gap-1">
+                                    View Details <ArrowRight size={14} />
+                                </Link>
+                            )}
                         </div>
                     </div>
-                </section>
 
-                {/* AI Health Summary */}
-                <section className="bg-white/45 backdrop-blur-md p-8 rounded-2xl shadow-lg border border-slate-100 mb-8">
-                    <h3 className="text-2xl font-bold mb-4">AI Health Summary</h3>
-                    <p className="text-slate-700 leading-relaxed">
-                        ✔ Your vitals look stable today.<br />
-                        ✔ Activity is slightly lower than recommended.<br />
-                        ✔ Suggestion: Drink 2–3 glasses of water and take a 10 min walk.
-                    </p>
-                </section>
+                    {/* Card 2: Secondary Profile */}
+                    <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 flex flex-col relative overflow-hidden group hover:shadow-md transition-shadow">
+                        <div className="absolute top-0 right-0 w-24 h-24 bg-blue-50 rounded-bl-full -mr-4 -mt-4 opacity-50 group-hover:scale-110 transition-transform"></div>
 
-                {/* Report Upload */}
-                <div className="bg-white/45 backdrop-blur-md p-8 rounded-2xl shadow-lg border border-slate-100 mb-10">
-                    <h3 className="text-2xl font-bold mb-4">Medical Report Upload</h3>
-                    <p className="text-slate-600 text-sm mb-4">
-                        Upload any blood report / scan to generate an AI-powered summary.
-                    </p>
-
-                    <input
-                        type="file"
-                        onChange={handleFileUpload}
-                        className="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-cyan-50 file:text-cyan-700 hover:file:bg-cyan-100"
-                    />
-
-                    {scanPreview && (
-                        <div className="mt-6 flex justify-center">
-                            <Image
-                                src={scanPreview}
-                                alt="Scan Preview"
-                                width={400}
-                                height={400}
-                                className="rounded-2xl shadow-lg border-2 border-cyan-200"
-                            />
+                        <div className="flex items-center gap-3 mb-4 relative z-10">
+                            <div className={`p-3 rounded-xl ${data.secondaryQuiz.isCompleted ? 'bg-green-100 text-green-600' : 'bg-blue-100 text-blue-600'}`}>
+                                <FileText size={24} />
+                            </div>
+                            <h3 className="font-bold text-lg text-slate-800">Health Profile</h3>
                         </div>
-                    )}
+
+                        <div className="flex-grow">
+                            <div className="flex justify-between items-end mb-2">
+                                <span className="text-3xl font-bold text-slate-900">{data.secondaryQuiz.progress}%</span>
+                                <span className="text-xs text-slate-500 uppercase font-semibold mb-1">Completed</span>
+                            </div>
+                            <div className="w-full bg-slate-100 rounded-full h-2">
+                                <div
+                                    className="bg-blue-500 h-2 rounded-full transition-all duration-1000"
+                                    style={{ width: `${data.secondaryQuiz.progress}%` }}
+                                ></div>
+                            </div>
+                            <p className="text-slate-500 text-sm mt-3">
+                                {data.secondaryQuiz.isCompleted
+                                    ? "All set! Your profile involves Diet, Activity, & Medical history."
+                                    : "Complete all sections to get the most accurate AI analysis."}
+                            </p>
+                        </div>
+
+                        <div className="mt-6 pt-4 border-t border-slate-50">
+                            {!data.secondaryQuiz.isCompleted ? (
+                                <Link href="/post-payment/questionnaire" className="w-full flex items-center justify-center gap-2 py-2.5 bg-blue-600 text-white rounded-lg font-semibold text-sm hover:bg-blue-700 transition-colors">
+                                    Continue Profile <ArrowRight size={16} />
+                                </Link>
+                            ) : (
+                                <Link href="/post-payment/questionnaire" className="text-sm font-medium text-slate-500 hover:text-slate-800 flex items-center gap-1">
+                                    Review Answers <ArrowRight size={14} />
+                                </Link>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Card 3: Consultation */}
+                    <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 flex flex-col relative overflow-hidden group hover:shadow-md transition-shadow">
+                        <div className="absolute top-0 right-0 w-24 h-24 bg-teal-50 rounded-bl-full -mr-4 -mt-4 opacity-50 group-hover:scale-110 transition-transform"></div>
+
+                        <div className="flex items-center gap-3 mb-4 relative z-10">
+                            <div className={`p-3 rounded-xl ${data.consultation.isBooked ? 'bg-green-100 text-green-600' : 'bg-teal-100 text-teal-600'}`}>
+                                <Calendar size={24} />
+                            </div>
+                            <h3 className="font-bold text-lg text-slate-800">Expert Call</h3>
+                        </div>
+
+                        <div className="flex-grow">
+                            {data.consultation.isBooked ? (
+                                <div>
+                                    <p className="text-slate-900 font-medium mb-1">Appointment Confirmed</p>
+                                    <p className="text-teal-600 text-lg font-bold flex items-center gap-2">
+                                        <Clock size={18} />
+                                        {new Date(data.consultation.date!).toLocaleString(undefined, {
+                                            month: 'short', day: 'numeric', hour: 'numeric', minute: 'numeric'
+                                        })}
+                                    </p>
+                                </div>
+                            ) : (
+                                <p className="text-slate-600 text-sm">
+                                    Book your 15-min consultation with a certified nutritionist to review your plan.
+                                </p>
+                            )}
+                        </div>
+
+                        <div className="mt-6 pt-4 border-t border-slate-50">
+                            {!data.consultation.isBooked ? (
+                                <Link href="/post-payment/questionnaire" className="w-full flex items-center justify-center gap-2 py-2.5 bg-teal-600 text-white rounded-lg font-semibold text-sm hover:bg-teal-700 transition-colors">
+                                    Book Now <ArrowRight size={16} />
+                                </Link>
+                            ) : (
+                                <div className="text-sm font-medium text-green-600 flex items-center gap-1">
+                                    <CheckCircle size={14} /> Confirmed
+                                </div>
+                            )}
+                        </div>
+                    </div>
                 </div>
 
-                {/* Action Buttons */}
-                <div className="flex flex-wrap gap-4 justify-center">
-                    <Link
-                        href="/queries"
-                        className="px-8 py-3 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-full font-semibold shadow-lg hover:shadow-xl transition"
-                    >
-                        Ask New Query
-                    </Link>
-                    <Link
-                        href="/queries"
-                        className="px-8 py-3 rounded-full border-2 border-blue-500 bg-white text-blue-500 font-semibold hover:bg-blue-50 transition"
-                    >
-                        View Queries
-                    </Link>
-                    <button className="px-8 py-3 rounded-full border-2 border-blue-500 bg-white text-blue-500 font-semibold hover:bg-blue-50 transition">
-                        Run AI Scan
-                    </button>
+                {/* Additional Modules (Future) */}
+                <div className="bg-gradient-to-r from-indigo-500 to-purple-600 rounded-2xl p-8 text-white relative overflow-hidden">
+                    <div className="relative z-10">
+                        <h2 className="text-2xl font-bold mb-2">AI Health Assistant</h2>
+                        <p className="text-indigo-100 max-w-xl mb-6">
+                            Ask questions about your blood report, symptoms, or recommended supplements. Our AI is trained on your personal data.
+                        </p>
+                        <Link href="/queries" className="inline-flex items-center gap-2 bg-white text-indigo-600 px-6 py-3 rounded-full font-bold hover:bg-slate-100 transition-colors">
+                            Chat with AI Assistant <ArrowRight size={18} />
+                        </Link>
+                    </div>
+                    {/* Decorative Blob */}
+                    <div className="absolute right-0 bottom-0 w-64 h-64 bg-white opacity-10 rounded-full blur-3xl -mr-16 -mb-16"></div>
                 </div>
+
             </main>
         </div>
     );
