@@ -13,6 +13,7 @@ import { Sparkles, FileText, HeartPulse, Stethoscope, ShieldCheck, ThumbsUp, Use
 
 export default function Home() {
   const [isLoginOpen, setIsLoginOpen] = useState(false);
+  const [loginRedirectPath, setLoginRedirectPath] = useState<string | undefined>(undefined);
   const { needsOnboarding, setNeedsOnboarding, user } = useAuth();
   const router = useRouter();
 
@@ -37,8 +38,18 @@ export default function Home() {
 
   return (
     <div className="bg-gradient-to-br from-teal-50 via-white to-cyan-50 text-slate-800">
-      <Header currentPage="home" onLoginClick={() => setIsLoginOpen(true)} />
-      <LoginModal isOpen={isLoginOpen} onClose={() => setIsLoginOpen(false)} />
+      <Header
+        currentPage="home"
+        onLoginClick={() => {
+          setLoginRedirectPath(undefined);
+          setIsLoginOpen(true);
+        }}
+      />
+      <LoginModal
+        isOpen={isLoginOpen}
+        onClose={() => setIsLoginOpen(false)}
+        redirectPath={loginRedirectPath}
+      />
       <OnboardingModal isOpen={needsOnboarding} onComplete={handleOnboardingComplete} />
 
       {/* Hero Section */}
@@ -63,12 +74,20 @@ export default function Home() {
           </p>
 
           <div className="flex justify-center gap-4 mb-16">
-            <Link
-              href={user?.hasCompletedQuiz ? '/report' : '/quiz'}
+            <button
+              onClick={() => {
+                if (!user) {
+                  alert("Please login to access the quiz");
+                  setLoginRedirectPath('/quiz');
+                  setIsLoginOpen(true);
+                } else {
+                  router.push(user.hasCompletedQuiz ? '/report' : '/quiz');
+                }
+              }}
               className="btn-primary px-8 py-4 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-full font-semibold shadow-lg hover:shadow-cyan-500/30 transition-all transform hover:-translate-y-1"
             >
               {user?.hasCompletedQuiz ? 'View My Health Report' : 'Start Free Biology Quiz'}
-            </Link>
+            </button>
             <Link
               href="#process"
               className="btn-secondary px-8 py-4 rounded-full border-2 border-blue-500 bg-white text-blue-500 font-semibold hover:bg-blue-50 transition-all"

@@ -2,13 +2,13 @@
 
 import { useState } from 'react';
 
-export default function MedicalHistory({ onNext }: { onNext: () => void }) {
+export default function MedicalHistory({ onNext, initialData }: { onNext: () => void, initialData?: any }) {
     const [loading, setLoading] = useState(false);
     const [formData, setFormData] = useState({
-        conditions: [] as string[],
-        medications: '',
-        familyHistory: [] as string[],
-        surgeries: ''
+        conditions: initialData?.conditions || [] as string[],
+        medications: initialData?.medications || '',
+        familyHistory: initialData?.familyHistory || [] as string[],
+        surgeries: initialData?.surgeries || ''
     });
 
     const toggleList = (field: 'conditions' | 'familyHistory', item: string) => {
@@ -17,7 +17,7 @@ export default function MedicalHistory({ onNext }: { onNext: () => void }) {
             const exists = list.includes(item);
             return {
                 ...prev,
-                [field]: exists ? list.filter(i => i !== item) : [...list, item]
+                [field]: exists ? list.filter((i: string) => i !== item) : [...list, item]
             };
         });
     };
@@ -59,8 +59,8 @@ export default function MedicalHistory({ onNext }: { onNext: () => void }) {
                             key={item}
                             onClick={() => toggleList('conditions', item)}
                             className={`px-4 py-2 border rounded-full text-sm cursor-pointer transition-all ${formData.conditions.includes(item)
-                                    ? 'border-red-500 bg-red-50 text-red-700 font-bold'
-                                    : 'border-slate-200 hover:border-red-200 text-slate-600'
+                                ? 'border-red-500 bg-red-50 text-red-700 font-bold'
+                                : 'border-slate-200 hover:border-red-200 text-slate-600'
                                 }`}
                         >
                             {item}
@@ -90,8 +90,8 @@ export default function MedicalHistory({ onNext }: { onNext: () => void }) {
                             key={item}
                             onClick={() => toggleList('familyHistory', item)}
                             className={`px-4 py-2 border rounded-full text-sm cursor-pointer transition-all ${formData.familyHistory.includes(item)
-                                    ? 'border-blue-500 bg-blue-50 text-blue-700 font-bold'
-                                    : 'border-slate-200 hover:border-blue-200 text-slate-600'
+                                ? 'border-blue-500 bg-blue-50 text-blue-700 font-bold'
+                                : 'border-slate-200 hover:border-blue-200 text-slate-600'
                                 }`}
                         >
                             {item}

@@ -11,9 +11,10 @@ import { X } from 'lucide-react';
 interface LoginModalProps {
     isOpen: boolean;
     onClose: () => void;
+    redirectPath?: string;
 }
 
-export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
+export default function LoginModal({ isOpen, onClose, redirectPath }: LoginModalProps) {
     const [step, setStep] = useState<'phone' | 'otp'>('phone');
     const [isRegister, setIsRegister] = useState(false);
     const [name, setName] = useState('');
@@ -140,9 +141,9 @@ export default function LoginModal({ isOpen, onClose }: LoginModalProps) {
             // Close modal - let AuthContext handle onboarding/redirect
             onClose();
 
-            // Only redirect if user has completed onboarding
-            if (data.user.hasCompletedOnboarding) {
-                router.push('/queries');
+            // Only redirect if user has completed onboarding AND a redirect path is provided
+            if (data.user.hasCompletedOnboarding && redirectPath) {
+                router.push(redirectPath);
             }
             // Otherwise, OnboardingModal will show automatically via AuthContext
 

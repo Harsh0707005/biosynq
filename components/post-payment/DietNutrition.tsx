@@ -2,14 +2,14 @@
 
 import { useState } from 'react';
 
-export default function DietNutrition({ onNext }: { onNext: () => void }) {
+export default function DietNutrition({ onNext, initialData }: { onNext: () => void, initialData?: any }) {
     const [loading, setLoading] = useState(false);
     const [formData, setFormData] = useState({
-        dietType: '',
-        mealsPerDay: '',
-        allergies: [] as string[],
-        waterIntake: '',
-        caffeine: ''
+        dietType: initialData?.dietType || '',
+        mealsPerDay: initialData?.mealsPerDay || '',
+        allergies: initialData?.allergies || [] as string[],
+        waterIntake: initialData?.waterIntake || '',
+        caffeine: initialData?.caffeine || ''
     });
 
     const handleSelect = (field: string, value: string) => {
@@ -22,7 +22,7 @@ export default function DietNutrition({ onNext }: { onNext: () => void }) {
             return {
                 ...prev,
                 allergies: exists
-                    ? prev.allergies.filter(a => a !== allergy)
+                    ? prev.allergies.filter((a: string) => a !== allergy)
                     : [...prev.allergies, allergy]
             };
         });
@@ -70,8 +70,8 @@ export default function DietNutrition({ onNext }: { onNext: () => void }) {
                             key={type}
                             onClick={() => handleSelect('dietType', type)}
                             className={`p-3 border rounded-xl text-center cursor-pointer transition-all ${formData.dietType === type
-                                    ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold shadow-sm'
-                                    : 'border-slate-200 hover:border-teal-200 text-slate-600'
+                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold shadow-sm'
+                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
                                 }`}
                         >
                             {type}
@@ -89,8 +89,8 @@ export default function DietNutrition({ onNext }: { onNext: () => void }) {
                             key={opt}
                             onClick={() => handleSelect('mealsPerDay', opt)}
                             className={`flex-1 p-3 border rounded-xl text-center cursor-pointer transition-all ${formData.mealsPerDay === opt
-                                    ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
-                                    : 'border-slate-200 hover:border-teal-200 text-slate-600'
+                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
+                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
                                 }`}
                         >
                             {opt}
@@ -108,8 +108,8 @@ export default function DietNutrition({ onNext }: { onNext: () => void }) {
                             key={item}
                             onClick={() => toggleAllergy(item)}
                             className={`px-4 py-2 border rounded-full text-sm cursor-pointer transition-all ${formData.allergies.includes(item)
-                                    ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
-                                    : 'border-slate-200 hover:border-teal-200 text-slate-600'
+                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
+                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
                                 }`}
                         >
                             {item}

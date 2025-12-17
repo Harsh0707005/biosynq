@@ -84,12 +84,12 @@ export default function DashboardPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
 
                     {/* 1. Tracker Card (NEW) */}
-                    <div className="animate-fade-in" style={{ animationDelay: '0.1s' }}>
+                    <div className="animate-fade-in h-full" style={{ animationDelay: '0.1s' }}>
                         <TrackerCard />
                     </div>
 
                     {/* 2. Blood Test Status */}
-                    <div className="bg-white rounded-3xl p-6 shadow-lg border border-slate-100 hover:shadow-xl transition-all animate-fade-in" style={{ animationDelay: '0.2s' }}>
+                    <div className="bg-white rounded-3xl p-6 shadow-lg border border-slate-100 hover:shadow-xl transition-all animate-fade-in h-full flex flex-col" style={{ animationDelay: '0.2s' }}>
                         <div className="flex justify-between items-start mb-4">
                             <div className="p-3 bg-red-50 rounded-2xl">
                                 <Activity className="text-red-500" size={24} />
@@ -138,7 +138,7 @@ export default function DashboardPage() {
                     </div>
 
                     {/* Card 2: Secondary Profile */}
-                    <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 flex flex-col relative overflow-hidden group hover:shadow-md transition-shadow">
+                    <div className="bg-white rounded-3xl shadow-lg border border-slate-100 p-6 flex flex-col relative overflow-hidden group hover:shadow-xl transition-all h-full">
                         <div className="absolute top-0 right-0 w-24 h-24 bg-blue-50 rounded-bl-full -mr-4 -mt-4 opacity-50 group-hover:scale-110 transition-transform"></div>
 
                         <div className="flex items-center gap-3 mb-4 relative z-10">
@@ -180,7 +180,7 @@ export default function DashboardPage() {
                     </div>
 
                     {/* Card 3: Consultation */}
-                    <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 flex flex-col relative overflow-hidden group hover:shadow-md transition-shadow">
+                    <div className="bg-white rounded-3xl shadow-lg border border-slate-100 p-6 flex flex-col relative overflow-hidden group hover:shadow-xl transition-all h-full">
                         <div className="absolute top-0 right-0 w-24 h-24 bg-teal-50 rounded-bl-full -mr-4 -mt-4 opacity-50 group-hover:scale-110 transition-transform"></div>
 
                         <div className="flex items-center gap-3 mb-4 relative z-10">
@@ -223,18 +223,18 @@ export default function DashboardPage() {
                 </div>
 
                 {/* Additional Modules (Future) */}
-                <div className="bg-gradient-to-r from-indigo-500 to-purple-600 rounded-2xl p-8 text-white relative overflow-hidden">
+                <div className="bg-white rounded-3xl p-8 shadow-lg border border-slate-100 relative overflow-hidden h-full">
                     <div className="relative z-10">
-                        <h2 className="text-2xl font-bold mb-2">AI Health Assistant</h2>
-                        <p className="text-indigo-100 max-w-xl mb-6">
+                        <h2 className="text-2xl font-bold mb-2 text-slate-900">AI Health Assistant</h2>
+                        <p className="text-slate-600 max-w-xl mb-6">
                             Ask questions about your blood report, symptoms, or recommended supplements. Our AI is trained on your personal data.
                         </p>
-                        <Link href="/queries" className="inline-flex items-center gap-2 bg-white text-indigo-600 px-6 py-3 rounded-full font-bold hover:bg-slate-100 transition-colors">
+                        <Link href="/queries" className="inline-flex items-center gap-2 bg-indigo-600 text-white px-6 py-3 rounded-full font-bold hover:bg-indigo-700 transition-colors shadow-md">
                             Chat with AI Assistant <ArrowRight size={18} />
                         </Link>
                     </div>
                     {/* Decorative Blob */}
-                    <div className="absolute right-0 bottom-0 w-64 h-64 bg-white opacity-10 rounded-full blur-3xl -mr-16 -mb-16"></div>
+                    <div className="absolute right-0 bottom-0 w-64 h-64 bg-indigo-50 opacity-50 rounded-full blur-3xl -mr-16 -mb-16"></div>
                 </div>
 
             </main>

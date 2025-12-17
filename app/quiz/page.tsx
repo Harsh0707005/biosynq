@@ -123,6 +123,21 @@ export default function QuizPage() {
                     currentStep={currentScreenIndex + 1}
                     totalSteps={QUIZ_SCREENS.length}
                     progress={progress}
+                    labels={QUIZ_SCREENS.map(s => {
+                        // Map internal IDs to short display titles
+                        switch (s.id) {
+                            case 'profile': return 'Profile';
+                            case 'goal': return 'Goal';
+                            case 'energy': return 'Energy';
+                            case 'sleep': return 'Sleep';
+                            case 'stress': return 'Stress';
+                            case 'gut': return 'Gut';
+                            case 'skin_hair': return 'Skin';
+                            case 'immunity': return 'Immunity';
+                            case 'hormonal': return 'Hormone';
+                            default: return s.title.split(' ')[0];
+                        }
+                    })}
                 />
 
                 {/* Screen Content */}

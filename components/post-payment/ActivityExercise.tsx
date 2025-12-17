@@ -2,13 +2,13 @@
 
 import { useState } from 'react';
 
-export default function ActivityExercise({ onNext }: { onNext: () => void }) {
+export default function ActivityExercise({ onNext, initialData }: { onNext: () => void, initialData?: any }) {
     const [loading, setLoading] = useState(false);
     const [formData, setFormData] = useState({
-        activityLevel: '',
-        exerciseFrequency: '',
-        exerciseType: [] as string[],
-        jobNature: ''
+        activityLevel: initialData?.activityLevel || '',
+        exerciseFrequency: initialData?.exerciseFrequency || '',
+        exerciseType: initialData?.exerciseType || [] as string[],
+        jobNature: initialData?.jobNature || ''
     });
 
     const handleSelect = (field: string, value: string) => {
@@ -21,7 +21,7 @@ export default function ActivityExercise({ onNext }: { onNext: () => void }) {
             return {
                 ...prev,
                 exerciseType: exists
-                    ? prev.exerciseType.filter(t => t !== type)
+                    ? prev.exerciseType.filter((t: string) => t !== type)
                     : [...prev.exerciseType, type]
             };
         });
@@ -69,8 +69,8 @@ export default function ActivityExercise({ onNext }: { onNext: () => void }) {
                             key={opt.val}
                             onClick={() => handleSelect('activityLevel', opt.val)}
                             className={`p-4 border rounded-xl cursor-pointer transition-all flex items-center justify-between ${formData.activityLevel === opt.val
-                                    ? 'border-blue-500 bg-blue-50 text-blue-700 font-bold'
-                                    : 'border-slate-200 hover:border-blue-200 text-slate-600'
+                                ? 'border-blue-500 bg-blue-50 text-blue-700 font-bold'
+                                : 'border-slate-200 hover:border-blue-200 text-slate-600'
                                 }`}
                         >
                             {opt.label}
@@ -89,8 +89,8 @@ export default function ActivityExercise({ onNext }: { onNext: () => void }) {
                             key={type}
                             onClick={() => toggleExercise(type)}
                             className={`px-4 py-2 border rounded-full text-sm cursor-pointer transition-all ${formData.exerciseType.includes(type)
-                                    ? 'border-blue-500 bg-blue-50 text-blue-700 font-bold'
-                                    : 'border-slate-200 hover:border-blue-200 text-slate-600'
+                                ? 'border-blue-500 bg-blue-50 text-blue-700 font-bold'
+                                : 'border-slate-200 hover:border-blue-200 text-slate-600'
                                 }`}
                         >
                             {type}

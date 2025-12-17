@@ -3,15 +3,15 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-export default function LifestyleHabits({ onNext }: { onNext: () => void }) {
+export default function LifestyleHabits({ onNext, initialData }: { onNext: () => void, initialData?: any }) {
     const router = useRouter(); // To redirect if needed, though parent handles orchestration
     const [loading, setLoading] = useState(false);
     const [formData, setFormData] = useState({
-        sleepDuration: '',
-        sleepQuality: '',
-        smoking: 'Never',
-        alcohol: 'Never',
-        stressLevel: 5
+        sleepDuration: initialData?.sleepDuration || '',
+        sleepQuality: initialData?.sleepQuality || '',
+        smoking: initialData?.smoking || 'Never',
+        alcohol: initialData?.alcohol || 'Never',
+        stressLevel: initialData?.stressLevel || 5
     });
 
     const handleSelect = (field: string, value: any) => {
@@ -62,8 +62,8 @@ export default function LifestyleHabits({ onNext }: { onNext: () => void }) {
                             key={opt}
                             onClick={() => handleSelect('sleepDuration', opt)}
                             className={`flex-1 p-3 border rounded-xl text-center cursor-pointer transition-all ${formData.sleepDuration === opt
-                                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 font-bold'
-                                    : 'border-slate-200 hover:border-indigo-200 text-slate-600'
+                                ? 'border-indigo-500 bg-indigo-50 text-indigo-700 font-bold'
+                                : 'border-slate-200 hover:border-indigo-200 text-slate-600'
                                 }`}
                         >
                             {opt}

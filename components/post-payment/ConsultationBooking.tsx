@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 
-export default function ConsultationBooking({ onNext }: { onNext: () => void }) {
-    const [date, setDate] = useState('');
-    const [time, setTime] = useState('');
+export default function ConsultationBooking({ onNext, initialData }: { onNext: () => void, initialData?: any }) {
+    const [date, setDate] = useState(initialData?.preferredDate || '');
+    const [time, setTime] = useState(initialData?.preferredTime || '');
     const [loading, setLoading] = useState(false);
 
     const handleBook = async () => {

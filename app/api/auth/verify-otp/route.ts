@@ -66,6 +66,7 @@ export async function POST(request: NextRequest) {
                 phoneNumber: user.phoneNumber,
                 name: user.name,
                 hasCompletedOnboarding: user.hasCompletedOnboarding,
+                hasCompletedQuiz: user.hasCompletedQuiz,
             },
         });
 
