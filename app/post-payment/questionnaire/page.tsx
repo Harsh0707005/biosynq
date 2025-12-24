@@ -58,7 +58,12 @@ export default function SecondaryQuestionnairePage() {
 
                 {/* Progress Header */}
                 <div className="mb-8">
-                    <h1 className="text-2xl font-bold text-slate-800 text-center mb-2">Detailed Health Profile</h1>
+                    <div className="flex flex-col md:flex-row justify-between items-center mb-6">
+                        <h1 className="text-2xl font-bold text-slate-800 text-center md:text-left">Detailed Health Profile</h1>
+                        <span className="text-lg font-bold text-teal-600 bg-teal-50 px-4 py-1 rounded-full border border-teal-100 mt-2 md:mt-0">
+                            {Math.round((currentStep / totalSteps) * 100)}% Completed
+                        </span>
+                    </div>
                     <div className="flex items-center justify-between relative mt-6">
                         {[1, 2, 3, 4, 5].map((step) => (
                             <div key={step} className="flex flex-col items-center z-10 w-1/5">

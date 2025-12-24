@@ -39,26 +39,22 @@ export default function PaymentSuccessPage() {
                             <span className="w-6 h-6 rounded-full bg-teal-100 text-teal-700 font-bold flex items-center justify-center text-xs">1</span>
                             Check your WhatsApp for order confirmation
                         </li>
-                        <li className="flex items-center gap-3 text-slate-600 hover:text-teal-600 transition-colors">
-                            <Link href="/blood-test" className="flex items-center gap-3 w-full">
-                                <span className="w-6 h-6 rounded-full bg-teal-100 text-teal-700 font-bold flex items-center justify-center text-xs">2</span>
-                                Schedule your blood test pickup →
-                            </Link>
+                        <li className="flex items-center gap-3 text-slate-600">
+                            <span className="w-6 h-6 rounded-full bg-teal-100 text-teal-700 font-bold flex items-center justify-center text-xs">2</span>
+                            Complete your secondary health profile to personalize your plan
                         </li>
-                        <li className="flex items-center gap-3 text-slate-600 hover:text-teal-600 transition-colors">
-                            <Link href="/post-payment/questionnaire" className="flex items-center gap-3 w-full">
-                                <span className="w-6 h-6 rounded-full bg-teal-100 text-teal-700 font-bold flex items-center justify-center text-xs">3</span>
-                                Complete your secondary health profile →
-                            </Link>
+                        <li className="flex items-center gap-3 text-slate-600">
+                            <span className="w-6 h-6 rounded-full bg-slate-200 text-slate-500 font-bold flex items-center justify-center text-xs">3</span>
+                            Schedule your blood test pickup
                         </li>
                     </ul>
                 </div>
 
                 <Link
-                    href="/dashboard"
+                    href="/post-payment/questionnaire"
                     className="w-full block py-4 bg-teal-600 text-white rounded-full font-bold shadow-lg hover:bg-teal-700 transition-all flex items-center justify-center gap-2"
                 >
-                    Go to Dashboard <ArrowRight size={20} />
+                    Complete Health Profile <ArrowRight size={20} />
                 </Link>
             </div>
         </div>

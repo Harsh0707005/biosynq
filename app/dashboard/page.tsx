@@ -223,7 +223,8 @@ export default function DashboardPage() {
                 </div>
 
                 {/* Additional Modules (Future) */}
-                <div className="bg-white rounded-3xl p-8 shadow-lg border border-slate-100 relative overflow-hidden h-full">
+                {/* Additional Modules (Future) */}
+                {/* <div className="bg-white rounded-3xl p-8 shadow-lg border border-slate-100 relative overflow-hidden h-full">
                     <div className="relative z-10">
                         <h2 className="text-2xl font-bold mb-2 text-slate-900">AI Health Assistant</h2>
                         <p className="text-slate-600 max-w-xl mb-6">
@@ -233,9 +234,9 @@ export default function DashboardPage() {
                             Chat with AI Assistant <ArrowRight size={18} />
                         </Link>
                     </div>
-                    {/* Decorative Blob */}
+                   
                     <div className="absolute right-0 bottom-0 w-64 h-64 bg-indigo-50 opacity-50 rounded-full blur-3xl -mr-16 -mb-16"></div>
-                </div>
+                </div> */}
 
             </main>
         </div>

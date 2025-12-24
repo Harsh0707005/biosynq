@@ -27,7 +27,7 @@ export default function Home() {
 
       if (response.ok) {
         setNeedsOnboarding(false);
-        router.push('/queries');
+        // router.push('/queries');
       } else {
         console.error('Failed to complete onboarding');
       }

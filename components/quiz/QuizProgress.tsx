@@ -10,8 +10,8 @@ interface QuizProgressProps {
 export default function QuizProgress({ currentStep, totalSteps, progress, labels }: QuizProgressProps) {
     return (
         <div className="bg-white rounded-3xl shadow-md p-6">
-            {/* Header / Mobile Progress Text */}
-            <div className="flex justify-between items-center mb-6 md:hidden">
+            {/* Header / Progress Text */}
+            <div className="flex justify-between items-center mb-6">
                 <span className="text-sm font-bold text-slate-700">
                     Step {currentStep} of {totalSteps}
                 </span>
@@ -40,16 +40,16 @@ export default function QuizProgress({ currentStep, totalSteps, progress, labels
                             <div key={index} className="flex flex-col items-center min-w-[80px] z-10 relative group">
                                 <div
                                     className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm transition-all duration-300 border-2 ${isCurrent ? 'bg-teal-600 border-teal-600 text-white scale-110 shadow-lg' :
-                                            isCompleted ? 'bg-green-500 border-green-500 text-white' :
-                                                'bg-white border-slate-200 text-slate-400'
+                                        isCompleted ? 'bg-green-500 border-green-500 text-white' :
+                                            'bg-white border-slate-200 text-slate-400'
                                         }`}
                                 >
                                     {isCompleted ? <Check size={14} strokeWidth={3} /> : stepNumber}
                                 </div>
                                 <span
                                     className={`text-xs mt-3 font-bold text-center leading-tight px-1 transition-colors duration-300 ${isCurrent ? 'text-teal-700' :
-                                            isCompleted ? 'text-slate-600' :
-                                                'text-slate-400'
+                                        isCompleted ? 'text-slate-600' :
+                                            'text-slate-400'
                                         }`}
                                 >
                                     {label}
