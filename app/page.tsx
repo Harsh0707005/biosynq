@@ -52,7 +52,7 @@ export default function Home() {
       />
       <OnboardingModal isOpen={needsOnboarding} onComplete={handleOnboardingComplete} />
 
-      {/* Hero Section */}
+      {/* Hero Section - Screen 1: Landing Page */}
       <section id="hero" className="pt-40 pb-24 relative overflow-hidden">
         {/* Background Waves */}
         <div className="absolute inset-0 opacity-30">
@@ -62,49 +62,51 @@ export default function Home() {
 
         <div className="container mx-auto px-6 text-center relative z-10">
           <h1 className="text-5xl md:text-6xl font-extrabold leading-tight mb-6">
-            Your AI-Powered<br />
+            Your Personalized<br />
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-teal-500 to-cyan-500">
-              Health Companion
+              Health Journey Starts Here
             </span>
           </h1>
 
           <p className="text-xl text-slate-600 max-w-2xl mx-auto mb-10">
-            Biosynq brings modern healthcare, AI-driven insights, and personalized tools into one simple,
-            beautiful, futuristic dashboard.
+            Get your free biology quiz, personalized deficiency report, and 30-day nutrient plan tailored to your body.
           </p>
+
+          {/* Scrolling Promotional Images */}
+          <div className="mb-16 overflow-hidden">
+            <div className="flex gap-6 animate-scroll-x">
+              {[
+                { title: 'Personalized Nutrient Plans', desc: 'Tailored to your biology' },
+                { title: 'Free Deficiency Analysis', desc: 'Know what your body needs' },
+                { title: '30-Day Supplement Kit', desc: 'Delivered to your doorstep' },
+                { title: 'Expert Support', desc: 'Nutritionist guidance included' },
+                { title: 'Blood Test Integration', desc: 'Clinical accuracy guaranteed' },
+              ].map((promo, idx) => (
+                <div key={idx} className="min-w-[300px] bg-white/80 backdrop-blur-md rounded-2xl p-6 shadow-lg border border-slate-200">
+                  <div className="w-16 h-16 bg-gradient-to-br from-teal-400 to-cyan-400 rounded-full mx-auto mb-4 flex items-center justify-center text-2xl">
+                    {idx + 1}
+                  </div>
+                  <h3 className="font-bold text-lg text-slate-900 mb-2">{promo.title}</h3>
+                  <p className="text-sm text-slate-600">{promo.desc}</p>
+                </div>
+              ))}
+            </div>
+          </div>
 
           <div className="flex justify-center gap-4 mb-16">
             <button
               onClick={() => {
                 if (!user) {
-                  alert("Please login to access the quiz");
                   setLoginRedirectPath('/quiz');
                   setIsLoginOpen(true);
                 } else {
-                  router.push(user.hasCompletedQuiz ? '/report' : '/quiz');
+                  router.push('/dashboard');
                 }
               }}
-              className="btn-primary px-8 py-4 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-full font-semibold shadow-lg hover:shadow-cyan-500/30 transition-all transform hover:-translate-y-1"
+              className="btn-primary px-8 py-4 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-full font-semibold shadow-lg hover:shadow-cyan-500/30 transition-all transform hover:-translate-y-1 text-lg"
             >
-              {user?.hasCompletedQuiz ? 'View My Health Report' : 'Start Free Biology Quiz'}
+              {user ? 'Go to Dashboard' : 'Start Free Biology Quiz'}
             </button>
-            <Link
-              href="#process"
-              className="btn-secondary px-8 py-4 rounded-full border-2 border-blue-500 bg-white text-blue-500 font-semibold hover:bg-blue-50 transition-all"
-            >
-              How It Works
-            </Link>
-          </div>
-
-          <div className="hero-image flex justify-center">
-            <Image
-              src="/hero-ai-health.png"
-              alt="AI Health Illustration"
-              width={550}
-              height={400}
-              className="rounded-3xl shadow-[0_18px_45px_rgba(0,180,255,0.35)] border-4 border-white/30 backdrop-blur-sm"
-              priority
-            />
           </div>
         </div>
       </section>

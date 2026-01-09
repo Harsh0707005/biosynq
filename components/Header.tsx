@@ -53,9 +53,9 @@ export default function Header({ currentPage = 'home', showLogin = true, onLogin
 
     return (
         <header className="glass-header fixed top-0 left-0 w-full z-50 bg-white/80 backdrop-blur-md border-b border-white/20">
-            <div className="container mx-auto px-6 h-20 flex justify-between items-center">
+            <div className="container mx-auto px-6 h-20 flex justify-between items-center gap-4">
                 {/* Brand */}
-                <Link href="/" className="flex items-center space-x-3 cursor-pointer z-50">
+                <Link href="/" className="flex items-center space-x-3 cursor-pointer z-50 shrink-0">
                     <div className="brand-badge">
                         <span className="brand-dot"></span>
                     </div>
@@ -63,27 +63,33 @@ export default function Header({ currentPage = 'home', showLogin = true, onLogin
                 </Link>
 
                 {/* Desktop Navigation */}
-                <nav className="hidden md:flex space-x-8 text-slate-600 font-medium">
+                <nav className="hidden md:flex space-x-8 text-slate-600 font-medium flex-1 justify-center min-w-0">
                     <NavItems />
                 </nav>
 
-                {/* Desktop Login/User Info */}
-                <div className="hidden md:flex items-center gap-4">
+                {/* Desktop Login/User Info - Always visible on desktop */}
+                <div className="hidden md:flex items-center gap-4 shrink-0">
                     {!isAuthenticated && showLogin ? (
                         <button
-                            onClick={onLoginClick}
-                            className="login-btn bg-gradient-to-r from-cyan-500 to-blue-500 text-white px-6 py-2.5 rounded-full font-semibold shadow-lg hover:shadow-cyan-500/30 transition-all"
+                            onClick={onLoginClick || (() => {})}
+                            className="login-btn bg-gradient-to-r from-cyan-500 to-blue-500 text-white px-6 py-2.5 rounded-full font-semibold shadow-lg hover:shadow-cyan-500/30 transition-all whitespace-nowrap"
                         >
                             Login
                         </button>
                     ) : isAuthenticated ? (
                         <div className="flex items-center gap-4">
-                            <span className="text-sm text-slate-600 font-medium">
-                                {user?.phoneNumber}
+                            <Link 
+                                href="/dashboard"
+                                className="text-sm text-slate-600 hover:text-teal-600 font-medium transition"
+                            >
+                                Dashboard
+                            </Link>
+                            <span className="text-sm text-slate-500 font-medium">
+                                {user?.name || user?.phoneNumber}
                             </span>
                             <button
                                 onClick={logout}
-                                className="text-sm text-slate-600 hover:text-red-600 font-medium transition"
+                                className="text-sm text-slate-600 hover:text-red-600 font-medium transition whitespace-nowrap"
                             >
                                 Logout
                             </button>

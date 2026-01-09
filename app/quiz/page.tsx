@@ -17,11 +17,14 @@ export default function QuizPage() {
     const [responses, setResponses] = useState<Record<string, any>>({});
     const [loading, setLoading] = useState(false);
 
-    // Redirect if not logged in
+    // Redirect if not logged in or if quiz already completed
     useEffect(() => {
         if (!user) {
             router.push('/');
-        } else if (user.hasCompletedQuiz) {
+            return;
+        }
+        // If quiz already completed, redirect to report (not complete page)
+        if (user.hasCompletedQuiz) {
             router.push('/report');
         }
     }, [user, router]);
@@ -101,7 +104,8 @@ export default function QuizPage() {
             });
 
             if (response.ok) {
-                router.push('/report');
+                // Redirect to completion page (Screen 12) which handles login if needed
+                router.push('/quiz/complete');
             } else {
                 console.error('Failed to submit quiz');
             }

@@ -27,35 +27,31 @@ export default function PaymentSuccessPage() {
                     <CheckCircle size={40} className="text-green-600" />
                 </div>
 
-                <h1 className="text-3xl font-bold text-slate-800 mb-2">Payment Successful!</h1>
-                <p className="text-slate-500 mb-8">
-                    Welcome to the Biosynq family. Your health transformation journey begins now.
+                {/* Screen 23: Congrats, (Name)! Your Personalized Journey Begins Now 🎉 */}
+                <h1 className="text-3xl font-bold text-slate-800 mb-2">
+                    Congrats, {user?.name || 'there'}! Your Personalized Journey Begins Now 🎉
+                </h1>
+                <p className="text-slate-500 mb-4">
+                    Your payment is successful. We've started preparing your personalized nutrient plan.
+                </p>
+                <p className="text-slate-600 mb-8">
+                    Next, let's complete a few steps to finalize your exact dosing and dispatch your kit.
                 </p>
 
-                <div className="bg-slate-50 rounded-xl p-6 mb-8 text-left border border-slate-100">
-                    <h3 className="font-bold text-slate-800 mb-4 border-b pb-2">Next Steps:</h3>
-                    <ul className="space-y-3">
-                        <li className="flex items-center gap-3 text-slate-600">
-                            <span className="w-6 h-6 rounded-full bg-teal-100 text-teal-700 font-bold flex items-center justify-center text-xs">1</span>
-                            Check your WhatsApp for order confirmation
-                        </li>
-                        <li className="flex items-center gap-3 text-slate-600">
-                            <span className="w-6 h-6 rounded-full bg-teal-100 text-teal-700 font-bold flex items-center justify-center text-xs">2</span>
-                            Complete your secondary health profile to personalize your plan
-                        </li>
-                        <li className="flex items-center gap-3 text-slate-600">
-                            <span className="w-6 h-6 rounded-full bg-slate-200 text-slate-500 font-bold flex items-center justify-center text-xs">3</span>
-                            Schedule your blood test pickup
-                        </li>
-                    </ul>
+                {/* Visual: Success badge and kit image */}
+                <div className="bg-gradient-to-br from-teal-100 to-cyan-100 rounded-2xl p-8 mb-8 text-center">
+                    <div className="w-24 h-24 bg-white rounded-full mx-auto mb-4 flex items-center justify-center shadow-lg">
+                        <CheckCircle size={48} className="text-green-600" />
+                    </div>
+                    <p className="text-slate-700 font-medium">Your 30-day nutrient kit is being prepared</p>
                 </div>
 
-                <Link
-                    href="/post-payment/questionnaire"
-                    className="w-full block py-4 bg-teal-600 text-white rounded-full font-bold shadow-lg hover:bg-teal-700 transition-all flex items-center justify-center gap-2"
+                <button
+                    onClick={() => router.push('/post-payment/blood-test')}
+                    className="w-full py-4 bg-teal-600 text-white rounded-full font-bold shadow-lg hover:bg-teal-700 transition-all flex items-center justify-center gap-2"
                 >
-                    Complete Health Profile <ArrowRight size={20} />
-                </Link>
+                    Continue → <ArrowRight size={20} />
+                </button>
             </div>
         </div>
     );

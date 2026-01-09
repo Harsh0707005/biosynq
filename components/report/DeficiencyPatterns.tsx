@@ -8,9 +8,10 @@ interface Deficiency {
 
 interface DeficiencyPatternsProps {
     deficiencies: Deficiency[];
+    compact?: boolean;
 }
 
-export default function DeficiencyPatterns({ deficiencies }: DeficiencyPatternsProps) {
+export default function DeficiencyPatterns({ deficiencies, compact = false }: DeficiencyPatternsProps) {
     if (!deficiencies || deficiencies.length === 0) {
         return (
             <div className="bg-white rounded-3xl shadow-xl p-8 text-center">
@@ -24,10 +25,12 @@ export default function DeficiencyPatterns({ deficiencies }: DeficiencyPatternsP
     }
 
     return (
-        <div className="bg-white rounded-3xl shadow-xl p-8">
-            <h2 className="text-2xl font-bold text-slate-800 mb-6 text-center">
-                Your Likely Deficiency Patterns
-            </h2>
+        <div className={compact ? "space-y-3" : "bg-white rounded-3xl shadow-xl p-8"}>
+            {!compact && (
+                <h2 className="text-2xl font-bold text-slate-800 mb-6 text-center">
+                    Your Likely Deficiency Patterns
+                </h2>
+            )}
 
             <div className="space-y-4">
                 {deficiencies.map((deficiency, index) => (

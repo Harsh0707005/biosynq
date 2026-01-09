@@ -137,9 +137,9 @@ export default function ReportPage() {
                             </p>
                         </div>
 
-                        {/* This button will eventually link to Phase 2 (Checkout) */}
+                        {/* Link to checkout flow */}
                         <button
-                            onClick={handleNext}
+                            onClick={() => router.push('/checkout/kit-preview')}
                             className="w-full py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1"
                         >
                             Unlock Full Plan + 30-Day Kit →

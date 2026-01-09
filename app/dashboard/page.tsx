@@ -8,6 +8,8 @@ import { AlertCircle, Clock, CheckCircle, FileText, Activity, Phone, Calendar, A
 import TrackerCard from '@/components/dashboard/TrackerCard';
 import { useAuth } from '@/contexts/AuthContext';
 
+import DashboardSections from '@/components/dashboard/DashboardSections';
+
 interface DashboardData {
     userName: string;
     bloodTest: {
@@ -24,6 +26,11 @@ interface DashboardData {
         date: string | null;
         isBooked: boolean;
     };
+    report: any;
+    quizResponses: Record<string, any>;
+    secondaryResponses: Record<string, any>;
+    orders: any[];
+    enrolledFrom: string;
 }
 
 export default function DashboardPage() {
@@ -126,11 +133,11 @@ export default function DashboardPage() {
 
                         <div className="mt-6 pt-4 border-t border-slate-50">
                             {data.bloodTest.status === 'pending' ? (
-                                <Link href="/blood-test" className="w-full flex items-center justify-center gap-2 py-2.5 bg-slate-900 text-white rounded-lg font-semibold text-sm hover:bg-slate-800 transition-colors">
+                                <Link href="/post-payment/blood-test" className="w-full flex items-center justify-center gap-2 py-2.5 bg-slate-900 text-white rounded-lg font-semibold text-sm hover:bg-slate-800 transition-colors">
                                     Action Required <ArrowRight size={16} />
                                 </Link>
                             ) : (
-                                <Link href="/blood-test" className="text-sm font-medium text-slate-500 hover:text-slate-800 flex items-center gap-1">
+                                <Link href="/post-payment/blood-test" className="text-sm font-medium text-slate-500 hover:text-slate-800 flex items-center gap-1">
                                     View Details <ArrowRight size={14} />
                                 </Link>
                             )}
@@ -222,21 +229,16 @@ export default function DashboardPage() {
                     </div>
                 </div>
 
-                {/* Additional Modules (Future) */}
-                {/* Additional Modules (Future) */}
-                {/* <div className="bg-white rounded-3xl p-8 shadow-lg border border-slate-100 relative overflow-hidden h-full">
-                    <div className="relative z-10">
-                        <h2 className="text-2xl font-bold mb-2 text-slate-900">AI Health Assistant</h2>
-                        <p className="text-slate-600 max-w-xl mb-6">
-                            Ask questions about your blood report, symptoms, or recommended supplements. Our AI is trained on your personal data.
-                        </p>
-                        <Link href="/queries" className="inline-flex items-center gap-2 bg-indigo-600 text-white px-6 py-3 rounded-full font-bold hover:bg-indigo-700 transition-colors shadow-md">
-                            Chat with AI Assistant <ArrowRight size={18} />
-                        </Link>
-                    </div>
-                   
-                    <div className="absolute right-0 bottom-0 w-64 h-64 bg-indigo-50 opacity-50 rounded-full blur-3xl -mr-16 -mb-16"></div>
-                </div> */}
+                {/* Expanded Dashboard Sections */}
+                {data.report && (
+                    <DashboardSections
+                        report={data.report}
+                        quizResponses={data.quizResponses || {}}
+                        secondaryResponses={data.secondaryResponses || {}}
+                        orders={data.orders || []}
+                        enrolledFrom={data.enrolledFrom}
+                    />
+                )}
 
             </main>
         </div>

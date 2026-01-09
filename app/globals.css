@@ -69,6 +69,25 @@ body {
   }
 }
 
+@keyframes scroll-x {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-scroll-x {
+  animation: scroll-x 30s linear infinite;
+  display: flex;
+  width: max-content;
+}
+
+.animate-scroll-x:hover {
+  animation-play-state: paused;
+}
+
 /* Glass Effects */
 .glass-header {
   backdrop-filter: blur(20px);

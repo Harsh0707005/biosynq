@@ -35,9 +35,9 @@ export const QUIZ_SCREENS: QuizScreen[] = [
             },
             {
                 id: 'height',
-                question: 'Height (cm)',
-                type: 'number',
-                placeholder: 'Enter height in cm',
+                question: 'Height',
+                type: 'height',
+                placeholder: 'Enter height',
             },
             {
                 id: 'weight',

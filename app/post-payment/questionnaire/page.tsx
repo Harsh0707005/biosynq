@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight, Check, AlertCircle, Clock, CheckCircle } from 'lucide-react';
 
 // Sub-components (inlined for now for simplicity, can be extracted)
 import DietNutrition from '@/components/post-payment/DietNutrition';
@@ -11,17 +11,36 @@ import MedicalHistory from '@/components/post-payment/MedicalHistory';
 import LifestyleHabits from '@/components/post-payment/LifestyleHabits';
 import ConsultationBooking from '@/components/post-payment/ConsultationBooking';
 
+interface BloodTestStatus {
+    status: 'uploaded' | 'scheduled' | 'pending';
+    date: string | null;
+}
+
 export default function SecondaryQuestionnairePage() {
     const [savedData, setSavedData] = useState<Record<string, any>>({});
     const [loading, setLoading] = useState(true);
+    const [bloodTestStatus, setBloodTestStatus] = useState<BloodTestStatus>({ status: 'pending', date: null });
 
     useEffect(() => {
         const fetchData = async () => {
             try {
-                const res = await fetch('/api/secondary-quiz/get');
-                const data = await res.json();
-                if (data.data) {
-                    setSavedData(data.data);
+                const [quizRes, dashboardRes] = await Promise.all([
+                    fetch('/api/secondary-quiz/get'),
+                    fetch('/api/dashboard'),
+                ]);
+                
+                const quizData = await quizRes.json();
+                if (quizData.data) {
+                    setSavedData(quizData.data);
+                }
+
+                const dashboardData = await dashboardRes.json();
+                if (dashboardData.bloodTest) {
+                    setBloodTestStatus({
+                        status: dashboardData.bloodTest.status === 'uploaded' ? 'uploaded' :
+                                dashboardData.bloodTest.status === 'scheduled' ? 'scheduled' : 'pending',
+                        date: dashboardData.bloodTest.date,
+                    });
                 }
             } catch (error) {
                 console.error('Failed to load saved data', error);
@@ -55,11 +74,75 @@ export default function SecondaryQuestionnairePage() {
     return (
         <div className="min-h-screen bg-slate-50 py-12 px-4">
             <div className="max-w-2xl mx-auto">
+                {/* Screen 25: We're Preparing Your Final Personalized Plan */}
+                <div className="mb-8">
+                    <h1 className="text-3xl font-bold text-slate-900 mb-4 text-center">
+                        We're Preparing Your Final Personalized Plan
+                    </h1>
+                    
+                    {/* Blood Test Status Indicator */}
+                    <div className="bg-white rounded-xl p-4 mb-6 shadow-md border-2 border-slate-200">
+                        {bloodTestStatus.status === 'uploaded' && (
+                            <div className="flex items-center gap-3">
+                                <div className="w-3 h-3 bg-green-500 rounded-full"></div>
+                                <span className="font-semibold text-green-700">Blood Report Uploaded — Analysis in Progress</span>
+                            </div>
+                        )}
+                        {bloodTestStatus.status === 'scheduled' && (
+                            <div className="flex items-center gap-3">
+                                <div className="w-3 h-3 bg-yellow-500 rounded-full"></div>
+                                <span className="font-semibold text-yellow-700">
+                                    Blood Sample Collection Scheduled
+                                    {bloodTestStatus.date && (
+                                        <span className="text-slate-600 ml-2">
+                                            Scheduled for: {new Date(bloodTestStatus.date).toLocaleDateString()}
+                                        </span>
+                                    )}
+                                </span>
+                            </div>
+                        )}
+                        {bloodTestStatus.status === 'pending' && (
+                            <div className="flex items-center gap-3">
+                                <div className="w-3 h-3 bg-red-500 rounded-full"></div>
+                                <span className="font-semibold text-red-700">
+                                    Blood Test Pending — Upload your report or schedule a free home sample anytime.
+                                </span>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="bg-blue-50 border border-blue-200 rounded-xl p-6 mb-6">
+                        <p className="text-blue-900 font-medium mb-2">
+                            {bloodTestStatus.status === 'uploaded' 
+                                ? 'Our Senior Nutritionist is currently reviewing your blood report.'
+                                : bloodTestStatus.status === 'scheduled'
+                                ? 'We are waiting for your home sample collection.'
+                                : 'Meanwhile, answering a few quick questions will help us fine-tune your plan with even greater accuracy.'}
+                        </p>
+                        {bloodTestStatus.status === 'uploaded' && (
+                            <p className="text-blue-800 text-sm">
+                                Meanwhile, answering a few quick questions will help us fine-tune your plan with even greater accuracy.
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="bg-slate-100 rounded-xl p-4 mb-6">
+                        <p className="text-slate-700 font-semibold mb-2">📅 Expected Timeline</p>
+                        <p className="text-slate-600 text-sm">
+                            Estimated time to finalize your plan: 6–12 hours after receiving your blood report & final set of questions
+                        </p>
+                        <p className="text-slate-500 text-xs mt-2">
+                            We'll notify you on WhatsApp as soon as your results are integrated.
+                        </p>
+                    </div>
+                </div>
 
                 {/* Progress Header */}
                 <div className="mb-8">
                     <div className="flex flex-col md:flex-row justify-between items-center mb-6">
-                        <h1 className="text-2xl font-bold text-slate-800 text-center md:text-left">Detailed Health Profile</h1>
+                        <h2 className="text-2xl font-bold text-slate-800 text-center md:text-left">
+                            Final set of questions for hyper personalization (Takes 2–3 Minutes):
+                        </h2>
                         <span className="text-lg font-bold text-teal-600 bg-teal-50 px-4 py-1 rounded-full border border-teal-100 mt-2 md:mt-0">
                             {Math.round((currentStep / totalSteps) * 100)}% Completed
                         </span>

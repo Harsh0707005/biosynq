@@ -1,5 +1,29 @@
 'use client';
 
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/contexts/AuthContext';
+
+export default function BloodTestPage() {
+    const router = useRouter();
+    const { user } = useAuth();
+
+    useEffect(() => {
+        // Redirect to the post-payment blood test page
+        if (user) {
+            router.replace('/post-payment/blood-test');
+        } else {
+            router.replace('/');
+        }
+    }, [user, router]);
+
+    return (
+        <div className="min-h-screen flex items-center justify-center bg-slate-50">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-500"></div>
+        </div>
+    );
+}
+
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Upload, Calendar, Check, FileText } from 'lucide-react';

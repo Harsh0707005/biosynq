@@ -25,9 +25,15 @@ export async function GET(req: NextRequest) {
                     take: 1,
                 },
                 quizResponses: {
-                    where: { section: 'lifestyle' }, // Primary quiz
+                    where: { section: 'lifestyle' },
+                },
+                healthReports: {
+                    orderBy: { createdAt: 'desc' },
                     take: 1,
-                }
+                },
+                orders: {
+                    orderBy: { createdAt: 'desc' },
+                },
             },
         });
 
@@ -36,7 +42,7 @@ export async function GET(req: NextRequest) {
         }
 
         // 1. Analyze Blood Report Status
-        let bloodTestStatus = 'pending'; // pending, scheduled, uploaded, analyzed
+        let bloodTestStatus = 'pending';
         let bloodTestDate = null;
 
         if (user.bloodReports.length > 0) {
@@ -49,10 +55,6 @@ export async function GET(req: NextRequest) {
 
         // 2. Analyze Secondary Quiz Progress
         const requiredCategories = ['diet', 'activity', 'medical', 'lifestyle'];
-
-        console.log('Dashboard Debug - User ID:', session.userId);
-        console.log('Dashboard Debug - Raw Responses:', user.secondaryQuizResponses.length, user.secondaryQuizResponses.map(r => r.category));
-
         const completedCategories = new Set(
             user.secondaryQuizResponses.map(r => r.category)
         );
@@ -61,13 +63,55 @@ export async function GET(req: NextRequest) {
         );
 
         // 3. Analyze Consultation
-        let consultationStatus = 'none'; // none, booked, completed
+        let consultationStatus = 'none';
         let consultationDate = null;
         if (user.consultations.length > 0) {
             const consultation = user.consultations[0];
-            consultationStatus = 'booked'; // simplified for now
+            consultationStatus = 'booked';
             consultationDate = consultation.preferredDate;
         }
+
+        // 4. Get Health Report Data
+        let reportData = null;
+        if (user.healthReports.length > 0) {
+            const report = user.healthReports[0];
+            reportData = {
+                scores: {
+                    energyScore: report.energyScore,
+                    sleepScore: report.sleepScore,
+                    stressScore: report.stressScore,
+                    gutScore: report.gutScore,
+                    skinHairScore: report.skinHairScore,
+                    hormonalScore: report.hormonalScore,
+                    overallScore: report.overallScore,
+                },
+                deficiencies: report.deficiencies,
+                nutrientPlan: report.nutrientPlan,
+            };
+        }
+
+        // 5. Get Quiz Responses for Health Profile
+        const quizResponsesMap: Record<string, any> = {};
+        user.quizResponses.forEach((r: any) => {
+            quizResponsesMap[r.questionId] = r.answer;
+        });
+
+        // 6. Get Secondary Quiz Responses
+        const secondaryResponses: Record<string, any> = {};
+        user.secondaryQuizResponses.forEach((r: any) => {
+            if (!secondaryResponses[r.category]) {
+                secondaryResponses[r.category] = {};
+            }
+            secondaryResponses[r.category][r.questionId] = r.answer;
+        });
+
+        // 7. Get Orders/Kits
+        const orders = user.orders.map((order: any) => ({
+            id: order.id,
+            status: order.status,
+            createdAt: order.createdAt,
+            amount: order.amount,
+        }));
 
         return NextResponse.json({
             userName: user.name,
@@ -85,7 +129,12 @@ export async function GET(req: NextRequest) {
                 date: consultationDate,
                 isBooked: consultationStatus !== 'none',
             },
-            hasPrimaryReport: true // Assumed true if they reached dashboard via paid flow
+            report: reportData,
+            quizResponses: quizResponsesMap,
+            secondaryResponses,
+            orders,
+            hasPrimaryReport: user.healthReports.length > 0,
+            enrolledFrom: user.createdAt,
         });
 
     } catch (error) {

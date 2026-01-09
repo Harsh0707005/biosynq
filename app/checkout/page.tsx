@@ -31,7 +31,7 @@ export default function CheckoutPage() {
             const response = await fetch('/api/payment/create-order', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ amount: 2999, currency: 'INR' }), // ₹2,999
+                body: JSON.stringify({ amount: 1999, currency: 'INR' }), // ₹1,999
             });
 
             const orderData = await response.json();
@@ -100,9 +100,13 @@ export default function CheckoutPage() {
             <Script src="https://checkout.razorpay.com/v1/checkout.js" />
 
             <div className="container mx-auto px-4 max-w-5xl">
-                <h1 className="text-3xl font-bold text-center text-slate-900 mb-8">
-                    Unlock Your Complete Health Transformation
+                {/* Screen 22: Start Your Personalized Health Journey Today */}
+                <h1 className="text-4xl font-bold text-center text-slate-900 mb-4">
+                    Start Your Personalized Health Journey Today
                 </h1>
+                <p className="text-center text-lg text-slate-600 mb-8">
+                    30-day supplement kit + expert support
+                </p>
 
                 <div className="flex flex-col lg:flex-row gap-8">
 
@@ -154,22 +158,34 @@ export default function CheckoutPage() {
                     <div className="lg:w-1/3">
                         <div className="bg-white rounded-3xl shadow-xl p-8 sticky top-8 border-2 border-teal-500">
                             <div className="text-center mb-6">
-                                <p className="text-slate-500 text-sm uppercase font-bold tracking-wider">Total Package Value</p>
+                                <p className="text-slate-500 text-sm uppercase font-bold tracking-wider">Monthly Subscription</p>
                                 <div className="flex justify-center items-baseline gap-2">
-                                    <span className="text-lg text-slate-400 line-through">₹4,999</span>
-                                    <span className="text-4xl font-extrabold text-slate-900">₹2,999</span>
+                                    <span className="text-4xl font-extrabold text-slate-900">₹1,999</span>
+                                    <span className="text-lg text-slate-500">/month</span>
                                 </div>
                                 <div className="mt-2 inline-block bg-green-100 text-green-700 px-3 py-1 rounded-full text-xs font-bold">
-                                    SAVE 40% TODAY
+                                    You save 46%
                                 </div>
+                                <p className="text-xs text-slate-500 mt-3">
+                                    Cancel anytime before next renewal
+                                </p>
                             </div>
 
                             <button
                                 onClick={handlePayment}
                                 disabled={loading}
-                                className="w-full py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-lg shadow-lg hover:shadow-xl transition-all mb-4 relative overflow-hidden group"
+                                className="w-full py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-lg shadow-lg hover:shadow-xl transition-all mb-3 relative overflow-hidden group"
                             >
-                                {loading ? 'Processing...' : 'Unlock Full Access Now'}
+                                {loading ? 'Processing...' : 'Pay Now →'}
+                            </button>
+
+                            <button
+                                onClick={() => {
+                                    alert(`Our health expert will be calling you on ${user?.phoneNumber || 'your number'} shortly`);
+                                }}
+                                className="w-full py-3 bg-white border-2 border-teal-500 text-teal-600 rounded-full font-semibold text-base hover:bg-teal-50 transition-all mb-4"
+                            >
+                                Still not confident: Talk to an expert →
                             </button>
 
                             {/* Dev Bypass Button */}
@@ -183,6 +199,12 @@ export default function CheckoutPage() {
                             <div className="flex items-center justify-center gap-2 text-xs text-slate-500 mb-6">
                                 <ShieldCheck size={14} />
                                 Secure 256-bit SSL Encrypted Payment
+                            </div>
+                            
+                            {/* Trusted Payment Badges */}
+                            <div className="flex justify-center gap-4 mb-6">
+                                <div className="text-xs text-slate-500">🔒 Secure</div>
+                                <div className="text-xs text-slate-500">💳 Cards Accepted</div>
                             </div>
 
                             <div className="border-t border-slate-100 pt-6">

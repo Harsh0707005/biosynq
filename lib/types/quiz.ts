@@ -3,7 +3,7 @@
 export interface QuizQuestion {
     id: string;
     question: string;
-    type: 'single' | 'multi' | 'text' | 'number';
+    type: 'single' | 'multi' | 'text' | 'number' | 'height';
     options?: string[];
     placeholder?: string;
     microPrompt?: string;

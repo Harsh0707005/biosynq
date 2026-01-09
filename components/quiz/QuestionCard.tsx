@@ -41,11 +41,55 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
         onChange(isNaN(num) ? '' : num);
     };
 
+    // Height input handler - stores value in cm
+    const handleHeightChange = (value: string, unit: 'cm' | 'inch') => {
+        const num = parseFloat(value);
+        if (isNaN(num)) {
+            onChange({ value: '', unit });
+            return;
+        }
+        // Convert to cm for storage
+        const heightInCm = unit === 'inch' ? num * 2.54 : num;
+        onChange({ value: num, unit, heightInCm });
+    };
+
     return (
         <div>
             <h3 className="text-lg font-semibold text-slate-900 mb-4">
                 {question.question}
             </h3>
+
+            {question.type === 'height' && (
+                <div className="space-y-3">
+                    <div className="flex gap-3">
+                        <input
+                            type="number"
+                            value={value?.value || ''}
+                            onChange={(e) => handleHeightChange(e.target.value, value?.unit || 'cm')}
+                            placeholder={question.placeholder}
+                            className="flex-1 px-4 py-3 border-2 border-slate-200 rounded-xl focus:border-teal-500 focus:outline-none transition"
+                        />
+                        <select
+                            value={value?.unit || 'cm'}
+                            onChange={(e) => {
+                                const unit = e.target.value as 'cm' | 'inch';
+                                if (value?.value) {
+                                    handleHeightChange(value.value.toString(), unit);
+                                } else {
+                                    onChange({ value: '', unit });
+                                }
+                            }}
+                            className="px-4 py-3 border-2 border-slate-200 rounded-xl focus:border-teal-500 focus:outline-none transition"
+                        >
+                            <option value="cm">cm</option>
+                            <option value="inch">inch</option>
+                        </select>
+                    </div>
+                    <p className="text-xs text-slate-500">
+                        Option to enter height in inch and cm
+                    </p>
+                </div>
+            )}
 
             {question.type === 'single' && question.options && (
                 <div className="grid grid-cols-1 gap-3">
