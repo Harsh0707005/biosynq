@@ -69,7 +69,7 @@ export default function Home() {
           </h1>
 
           <p className="text-xl text-slate-600 max-w-2xl mx-auto mb-10">
-            MediPortal brings modern healthcare, AI-driven insights, and personalized tools into one simple,
+            Biosynq brings modern healthcare, AI-driven insights, and personalized tools into one simple,
             beautiful, futuristic dashboard.
           </p>
 
@@ -221,7 +221,7 @@ export default function Home() {
       {/* Features Section */}
       <section id="features" className="py-24 bg-white relative">
         <div className="container mx-auto px-6 text-center">
-          <h2 className="text-4xl font-bold text-slate-900 mb-12">Why MediPortal?</h2>
+          <h2 className="text-4xl font-bold text-slate-900 mb-12">Why Biosynq?</h2>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
             <div className="feature-card glass-upgrade p-8 rounded-3xl">
@@ -344,7 +344,7 @@ export default function Home() {
           <div className="trust-card w-64 bg-white/35 backdrop-blur-md p-8 rounded-3xl shadow-lg">
             <Users className="w-8 h-8 text-cyan-500 mx-auto mb-3" />
             <h3 className="text-xl font-bold mb-2">1,200+ Patients</h3>
-            <p className="text-slate-600">People who rely on MediPortal daily.</p>
+            <p className="text-slate-600">People who rely on Biosynq daily.</p>
           </div>
         </div>
       </section>

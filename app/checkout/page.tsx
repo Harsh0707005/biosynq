@@ -49,7 +49,7 @@ export default function CheckoutPage() {
                 key: orderData.key,
                 amount: orderData.amount * 100, // paise
                 currency: orderData.currency,
-                name: 'MediPortal',
+                name: 'Biosynq',
                 description: 'Complete 30-Day Nutrient Pack + Health Plan',
                 order_id: orderData.orderId,
                 handler: function (response: any) {

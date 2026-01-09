@@ -9,7 +9,7 @@ export default function Footer() {
                     {/* Brand */}
                     <div>
                         <h2 className="text-2xl font-extrabold bg-gradient-to-r from-cyan-500 to-blue-500 bg-clip-text text-transparent">
-                            MediPortal
+                            Biosynq
                         </h2>
                         <p className="mt-2 text-sm text-slate-600">
                             Your AI-powered health companion.
@@ -85,7 +85,7 @@ export default function Footer() {
 
                 {/* Bottom */}
                 <div className="mt-10 text-center text-sm text-slate-500">
-                    © 2025 MediPortal — All rights reserved.
+                    © 2025 Biosynq — All rights reserved.
                 </div>
             </div>
         </footer>

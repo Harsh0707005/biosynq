@@ -29,7 +29,7 @@ export default function PaymentSuccessPage() {
 
                 <h1 className="text-3xl font-bold text-slate-800 mb-2">Payment Successful!</h1>
                 <p className="text-slate-500 mb-8">
-                    Welcome to the MediPortal family. Your health transformation journey begins now.
+                    Welcome to the Biosynq family. Your health transformation journey begins now.
                 </p>
 
                 <div className="bg-slate-50 rounded-xl p-6 mb-8 text-left border border-slate-100">

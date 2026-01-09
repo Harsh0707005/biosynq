@@ -59,7 +59,7 @@ export default function Header({ currentPage = 'home', showLogin = true, onLogin
                     <div className="brand-badge">
                         <span className="brand-dot"></span>
                     </div>
-                    <h1 className="text-2xl font-extrabold tracking-wide text-teal-700">MediPortal</h1>
+                    <h1 className="text-2xl font-extrabold tracking-wide text-teal-700">Biosynq</h1>
                 </Link>
 
                 {/* Desktop Navigation */}

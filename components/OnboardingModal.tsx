@@ -62,7 +62,7 @@ const QUESTIONS: Question[] = [
     },
     {
         id: 'goal',
-        question: 'What is your primary goal with MediPortal?',
+        question: 'What is your primary goal with Biosynq?',
         options: ['Track Health', 'Get AI Insights', 'Upload Reports', 'Consult Doctors', 'All of the above'],
     },
 ];
@@ -118,7 +118,7 @@ export default function OnboardingModal({ isOpen, onComplete }: OnboardingModalP
                         Complete Your Health Profile
                     </h2>
                     <p className="text-sm text-slate-600">
-                        Help us personalize your MediPortal experience
+                        Help us personalize your Biosynq experience
                     </p>
                 </div>
 

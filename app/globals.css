@@ -247,3 +247,14 @@ body {
   transform: translateY(-3px);
   box-shadow: 0 12px 24px rgba(6, 182, 212, 0.45);
 }
+
+/* Clickable Elements Cursor */
+button,
+a,
+input[type="button"],
+input[type="submit"],
+[onclick],
+[role="button"],
+.cursor-pointer {
+  cursor: pointer;
+}

@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
         const result = await sendWhatsAppMessage(
             phoneNumber,
             'report_generated',
-            [userName || 'User', reportLink || 'https://mediportal.com/dashboard']
+            [userName || 'User', reportLink || 'https://biosynq.com/dashboard']
         );
 
         return NextResponse.json(result);
