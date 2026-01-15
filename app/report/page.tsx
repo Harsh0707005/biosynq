@@ -30,11 +30,13 @@ export default function ReportPage() {
                     const data = await response.json();
                     setReportData(data);
                 } else {
-                    // Redirect to quiz if no report found
-                    router.push('/quiz');
+                    // If no report, redirect to dashboard instead of quiz to avoid loops
+                    router.push('/dashboard');
                 }
             } catch (error) {
                 console.error('Error fetching report:', error);
+                // On error, redirect to dashboard
+                router.push('/dashboard');
             } finally {
                 setLoading(false);
             }

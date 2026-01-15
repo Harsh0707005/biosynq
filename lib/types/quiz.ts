@@ -3,7 +3,7 @@
 export interface QuizQuestion {
     id: string;
     question: string;
-    type: 'single' | 'multi' | 'text' | 'number' | 'height';
+    type: 'single' | 'multi' | 'text' | 'number' | 'height' | 'goals';
     options?: string[];
     placeholder?: string;
     microPrompt?: string;
@@ -29,7 +29,7 @@ export interface QuizScreen {
 
 export interface QuizResponse {
     questionId: string;
-    answer: string | string[] | number;
+    answer: string | string[] | number | { primary_goals: string[]; secondary_goals: string[] };
 }
 
 export interface BodyScores {

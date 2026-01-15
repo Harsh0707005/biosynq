@@ -7,34 +7,14 @@ import { useRouter } from 'next/navigation';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import LoginModal from '@/components/LoginModal';
-import OnboardingModal from '@/components/OnboardingModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { Sparkles, FileText, HeartPulse, Stethoscope, ShieldCheck, ThumbsUp, Users, ChevronRight } from 'lucide-react';
 
 export default function Home() {
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [loginRedirectPath, setLoginRedirectPath] = useState<string | undefined>(undefined);
-  const { needsOnboarding, setNeedsOnboarding, user } = useAuth();
+  const { user } = useAuth();
   const router = useRouter();
-
-  const handleOnboardingComplete = async (responses: Record<string, string>) => {
-    try {
-      const response = await fetch('/api/onboarding/complete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ responses }),
-      });
-
-      if (response.ok) {
-        setNeedsOnboarding(false);
-        // router.push('/queries');
-      } else {
-        console.error('Failed to complete onboarding');
-      }
-    } catch (error) {
-      console.error('Error completing onboarding:', error);
-    }
-  };
 
   return (
     <div className="bg-gradient-to-br from-teal-50 via-white to-cyan-50 text-slate-800">
@@ -50,7 +30,6 @@ export default function Home() {
         onClose={() => setIsLoginOpen(false)}
         redirectPath={loginRedirectPath}
       />
-      <OnboardingModal isOpen={needsOnboarding} onComplete={handleOnboardingComplete} />
 
       {/* Hero Section - Screen 1: Landing Page */}
       <section id="hero" className="pt-40 pb-24 relative overflow-hidden">
@@ -96,11 +75,10 @@ export default function Home() {
           <div className="flex justify-center gap-4 mb-16">
             <button
               onClick={() => {
-                if (!user) {
-                  setLoginRedirectPath('/quiz');
-                  setIsLoginOpen(true);
-                } else {
+                if (user) {
                   router.push('/dashboard');
+                } else {
+                  router.push('/quiz');
                 }
               }}
               className="btn-primary px-8 py-4 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-full font-semibold shadow-lg hover:shadow-cyan-500/30 transition-all transform hover:-translate-y-1 text-lg"

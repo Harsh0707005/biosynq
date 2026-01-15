@@ -68,10 +68,17 @@ model Order {
   userId            String
   amount            Float
   currency          String   @default("INR")
-  status            String   // 'pending', 'completed', 'failed'
+  status            String   // 'pending', 'completed', 'failed', 'processing', 'dispatched', 'delivered'
   paymentGateway    String   // 'razorpay'
   paymentId         String?
   orderId           String?  @unique
+  
+  // Kit dispatch tracking
+  labelPrinted      Boolean  @default(false)
+  labelPrintedAt    DateTime?
+  dispatchedAt      DateTime?
+  trackingNumber    String?
+  deliveryDate      DateTime?
   
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
@@ -151,15 +158,16 @@ model BloodReport {
   userId            String
   reportType        String   // 'uploaded', 'thyrocare'
   fileUrl           String?
-  status            String   // 'pending', 'scheduled', 'uploaded', 'analyzed'
+  status            String   // 'pending', 'scheduled', 'sample_collected', 'processing', 'completed', 'analyzed'
   
-  // ... existing models
-
   // Thyrocare specific
   appointmentId     String?
   appointmentDate   DateTime?
+  sampleCollectedAt DateTime?
+  processingStartedAt DateTime?
+  completedAt      DateTime?
   
-  // Analysis results (JSON)
+  // Analysis results (JSON) - stores blood marker values
   results           Json?
   
   createdAt         DateTime @default(now())

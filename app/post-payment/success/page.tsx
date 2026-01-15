@@ -50,7 +50,7 @@ export default function PaymentSuccessPage() {
                     onClick={() => router.push('/post-payment/blood-test')}
                     className="w-full py-4 bg-teal-600 text-white rounded-full font-bold shadow-lg hover:bg-teal-700 transition-all flex items-center justify-center gap-2"
                 >
-                    Continue → <ArrowRight size={20} />
+                    Continue <ArrowRight size={20} />
                 </button>
             </div>
         </div>

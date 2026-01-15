@@ -63,12 +63,12 @@ export default function Header({ currentPage = 'home', showLogin = true, onLogin
                 </Link>
 
                 {/* Desktop Navigation */}
-                <nav className="hidden md:flex space-x-8 text-slate-600 font-medium flex-1 justify-center min-w-0">
+                <nav className="md:flex space-x-8 text-slate-600 font-medium flex-1 justify-center min-w-0">
                     <NavItems />
                 </nav>
 
                 {/* Desktop Login/User Info - Always visible on desktop */}
-                <div className="hidden md:flex items-center gap-4 shrink-0">
+                <div className="md:flex items-center gap-4 shrink-0">
                     {!isAuthenticated && showLogin ? (
                         <button
                             onClick={onLoginClick || (() => {})}
@@ -109,7 +109,7 @@ export default function Header({ currentPage = 'home', showLogin = true, onLogin
 
             {/* Mobile Menu Overlay */}
             <div
-                className={`fixed inset-0 bg-white/95 backdrop-blur-sm z-40 flex flex-col items-center pt-28 space-y-8 text-xl font-medium text-slate-800 transition-all duration-300 md:hidden ${isMobileMenuOpen ? 'opacity-100 visible' : 'opacity-0 invisible pointer-events-none'
+                className={`fixed inset-0 z-[90] w-full min-h-screen bg-white shadow-2xl border-b border-slate-200 flex flex-col items-center pt-28 space-y-8 text-xl font-medium text-slate-800 transition-all duration-300 md:hidden ${isMobileMenuOpen ? 'opacity-100 visible' : 'opacity-0 invisible pointer-events-none'
                     }`}
             >
                 <NavItems />

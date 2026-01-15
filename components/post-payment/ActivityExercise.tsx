@@ -1,33 +1,64 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { ArrowRight } from 'lucide-react';
 
 export default function ActivityExercise({ onNext, initialData }: { onNext: () => void, initialData?: any }) {
     const [loading, setLoading] = useState(false);
+    const [quizResponses, setQuizResponses] = useState<any>({});
     const [formData, setFormData] = useState({
         activityLevel: initialData?.activityLevel || '',
-        exerciseFrequency: initialData?.exerciseFrequency || '',
-        exerciseType: initialData?.exerciseType || [] as string[],
-        jobNature: initialData?.jobNature || ''
+        exerciseRegular: initialData?.exerciseRegular || '',
+        exerciseDaysPerWeek: initialData?.exerciseDaysPerWeek || '',
+        // Stress follow-up
+        stressContributors: initialData?.stressContributors || [] as string[],
+        mentalExhaustion: initialData?.mentalExhaustion || '',
     });
+
+    // Fetch initial quiz responses to check for stress symptoms
+    useEffect(() => {
+        const fetchQuizResponses = async () => {
+            try {
+                const response = await fetch('/api/dashboard');
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.quizResponses) {
+                        setQuizResponses(data.quizResponses);
+                    }
+                }
+            } catch (error) {
+                console.error('Error fetching quiz responses:', error);
+            }
+        };
+        fetchQuizResponses();
+    }, []);
+
+    const hasStressSymptoms = quizResponses.stress_levels && 
+        (quizResponses.stress_levels === 'High' || 
+         quizResponses.stress_levels === 'Very High' ||
+         (Array.isArray(quizResponses.stress_symptoms) && quizResponses.stress_symptoms.length > 0));
 
     const handleSelect = (field: string, value: string) => {
         setFormData(prev => ({ ...prev, [field]: value }));
     };
 
-    const toggleExercise = (type: string) => {
+    const toggleMultiSelect = (field: 'stressContributors', value: string) => {
         setFormData(prev => {
-            const exists = prev.exerciseType.includes(type);
+            const list = prev[field];
+            const exists = list.includes(value);
             return {
                 ...prev,
-                exerciseType: exists
-                    ? prev.exerciseType.filter((t: string) => t !== type)
-                    : [...prev.exerciseType, type]
+                [field]: exists ? list.filter((v: string) => v !== value) : [...list, value]
             };
         });
     };
 
     const handleSave = async () => {
+        if (!formData.activityLevel || !formData.exerciseRegular || !formData.exerciseDaysPerWeek) {
+            alert('Please answer all required questions.');
+            return;
+        }
+
         setLoading(true);
         try {
             await fetch('/api/secondary-quiz/save', {
@@ -51,76 +82,139 @@ export default function ActivityExercise({ onNext, initialData }: { onNext: () =
     return (
         <div className="space-y-6">
             <div>
-                <h2 className="text-xl font-bold text-slate-800 mb-2">Activity & Exercise</h2>
-                <p className="text-slate-500">How active are you in your daily life?</p>
+                <h2 className="text-2xl font-bold text-slate-800 mb-2">Your Daily Activity & Exercise</h2>
+                <p className="text-slate-500">Helps us customize your energy, metabolism & recovery support.</p>
             </div>
 
-            {/* Activity Level */}
+            {/* Question 1: Activity Level */}
             <div>
-                <label className="block text-sm font-medium text-slate-700 mb-3">Daily Activity Level</label>
-                <div className="space-y-3">
-                    {[
-                        { val: 'sedentary', label: 'Sedentary (Desk job, limited movement)' },
-                        { val: 'light', label: 'Lightly Active (1-3 days/week)' },
-                        { val: 'moderate', label: 'Moderately Active (3-5 days/week)' },
-                        { val: 'active', label: 'Very Active (Daily exercise / Physical job)' }
-                    ].map(opt => (
+                <label className="block text-sm font-medium text-slate-700 mb-3">
+                    <span className="text-red-500 mr-1">*</span>
+                    1️⃣ How active are you during the day?
+                </label>
+                <div className="space-y-2">
+                    {['Sedentary', 'Lightly active', 'Moderately active', 'Very active'].map(opt => (
                         <div
-                            key={opt.val}
-                            onClick={() => handleSelect('activityLevel', opt.val)}
-                            className={`p-4 border rounded-xl cursor-pointer transition-all flex items-center justify-between ${formData.activityLevel === opt.val
-                                ? 'border-blue-500 bg-blue-50 text-blue-700 font-bold'
-                                : 'border-slate-200 hover:border-blue-200 text-slate-600'
+                            key={opt}
+                            onClick={() => handleSelect('activityLevel', opt)}
+                            className={`p-4 border-2 rounded-xl cursor-pointer transition-all ${formData.activityLevel === opt
+                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
+                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
                                 }`}
                         >
-                            {opt.label}
-                            {formData.activityLevel === opt.val && <span className="text-blue-500">✓</span>}
+                            {opt}
                         </div>
                     ))}
                 </div>
             </div>
 
-            {/* Exercise Types */}
+            {/* Question 2: Exercise Regular */}
             <div>
-                <label className="block text-sm font-medium text-slate-700 mb-3">Types of Exercise</label>
-                <div className="flex flex-wrap gap-2">
-                    {['Cardio/Running', 'Weightlifting', 'Yoga/Pilates', 'Sports', 'Walking', 'None'].map(type => (
+                <label className="block text-sm font-medium text-slate-700 mb-3">
+                    <span className="text-red-500 mr-1">*</span>
+                    2️⃣ Do you exercise regularly?
+                </label>
+                <div className="space-y-2">
+                    {['Yes, strength training', 'Yes, cardio', 'Yes, both', 'No'].map(opt => (
                         <div
-                            key={type}
-                            onClick={() => toggleExercise(type)}
-                            className={`px-4 py-2 border rounded-full text-sm cursor-pointer transition-all ${formData.exerciseType.includes(type)
-                                ? 'border-blue-500 bg-blue-50 text-blue-700 font-bold'
-                                : 'border-slate-200 hover:border-blue-200 text-slate-600'
+                            key={opt}
+                            onClick={() => handleSelect('exerciseRegular', opt)}
+                            className={`p-4 border-2 rounded-xl cursor-pointer transition-all ${formData.exerciseRegular === opt
+                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
+                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
                                 }`}
                         >
-                            {type}
+                            {opt}
                         </div>
                     ))}
                 </div>
             </div>
 
-            {/* Job Nature */}
+            {/* Question 3: Exercise Days Per Week */}
             <div>
-                <label className="block text-sm font-medium text-slate-700 mb-3">Nature of Job</label>
-                <select
-                    className="w-full p-3 border border-slate-200 rounded-xl outline-none focus:border-blue-500 bg-white"
-                    onChange={(e) => handleSelect('jobNature', e.target.value)}
-                    value={formData.jobNature}
-                >
-                    <option value="">Select</option>
-                    <option value="desk">Desk Bound / Sitting</option>
-                    <option value="standing">Standing / Walking</option>
-                    <option value="labor">Physical Labor</option>
-                    <option value="travel">Frequent Travel</option>
-                </select>
+                <label className="block text-sm font-medium text-slate-700 mb-3">
+                    <span className="text-red-500 mr-1">*</span>
+                    3️⃣ How many days per week do you exercise?
+                </label>
+                <div className="grid grid-cols-4 gap-2">
+                    {['0', '1–2', '3–4', '5+'].map(opt => (
+                        <div
+                            key={opt}
+                            onClick={() => handleSelect('exerciseDaysPerWeek', opt)}
+                            className={`p-3 border-2 rounded-xl text-center cursor-pointer transition-all ${formData.exerciseDaysPerWeek === opt
+                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
+                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
+                                }`}
+                        >
+                            {opt}
+                        </div>
+                    ))}
+                </div>
+            </div>
+
+            {/* Dynamic Follow-up: Stress Symptoms */}
+            {hasStressSymptoms && (
+                <div className="bg-indigo-50 border-2 border-indigo-200 rounded-xl p-6 space-y-4">
+                    <p className="font-semibold text-indigo-900 mb-4">
+                        You mentioned stress-related symptoms earlier. These quick questions help us fine-tune your stress & recovery support.
+                    </p>
+                    
+                    <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                            (a) What contributes most to your stress? (Select all that apply)
+                        </label>
+                        <div className="space-y-2">
+                            {['Work pressure', 'Sleep issues', 'Personal life', 'Continuous worry', 'Physical fatigue'].map(opt => (
+                                <div
+                                    key={opt}
+                                    onClick={() => toggleMultiSelect('stressContributors', opt)}
+                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.stressContributors.includes(opt)
+                                        ? 'border-indigo-500 bg-indigo-100 text-indigo-700 font-bold'
+                                        : 'border-slate-200 hover:border-indigo-200 text-slate-600'
+                                        }`}
+                                >
+                                    {opt}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                            (b) How often do you feel mentally exhausted?
+                        </label>
+                        <div className="space-y-2">
+                            {['Rarely', 'Sometimes', 'Often'].map(opt => (
+                                <div
+                                    key={opt}
+                                    onClick={() => handleSelect('mentalExhaustion', opt)}
+                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.mentalExhaustion === opt
+                                        ? 'border-indigo-500 bg-indigo-100 text-indigo-700 font-bold'
+                                        : 'border-slate-200 hover:border-indigo-200 text-slate-600'
+                                        }`}
+                                >
+                                    {opt}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Micro-Prompt */}
+            <div className="bg-teal-50 border border-teal-200 rounded-xl p-4">
+                <p className="text-teal-800 text-sm">
+                    Movement levels influence energy, recovery & nutrient depletion.
+                </p>
             </div>
 
             <button
                 onClick={handleSave}
                 disabled={loading}
-                className="w-full bg-blue-600 text-white py-4 rounded-xl font-bold hover:bg-blue-700 disabled:opacity-50 transition-colors mt-4"
+                className="w-full bg-gradient-to-r from-teal-500 to-cyan-500 text-white py-4 rounded-full font-bold text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2 disabled:opacity-50"
             >
-                {loading ? 'Saving...' : 'Next Step'}
+                {loading ? 'Saving...' : 'Next'}
+                <ArrowRight size={20} />
             </button>
         </div>
     );

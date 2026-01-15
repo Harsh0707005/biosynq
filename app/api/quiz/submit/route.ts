@@ -35,7 +35,17 @@ export async function POST(req: NextRequest) {
         // Ensure we have gender and goal
         // If not in responses, try user profile or fallbacks
         const gender = (formattedResponses['gender'] as string) || (user as any).gender || 'Other';
-        const goal = (formattedResponses['primary_goal'] as string) || 'Overall Wellness';
+        
+        // Handle goals - can be new format { primary_goals: [], secondary_goals: [] } or old format string
+        let goal = 'Overall Wellness';
+        if (formattedResponses['goals'] && typeof formattedResponses['goals'] === 'object') {
+            const goalsData = formattedResponses['goals'] as { primary_goals?: string[]; secondary_goals?: string[] };
+            if (goalsData.primary_goals && goalsData.primary_goals.length > 0) {
+                goal = goalsData.primary_goals[0]; // Use first primary goal
+            }
+        } else if (formattedResponses['primary_goal']) {
+            goal = formattedResponses['primary_goal'] as string;
+        }
 
         // Add missing critical info to responses object for calculation
         formattedResponses['gender'] = gender;

@@ -32,6 +32,17 @@ export default function SecondaryQuestionnairePage() {
                 const quizData = await quizRes.json();
                 if (quizData.data) {
                     setSavedData(quizData.data);
+                    
+                    // Check if all required categories are completed
+                    const requiredCategories = ['diet', 'activity', 'medical', 'lifestyle'];
+                    const completedCategories = Object.keys(quizData.data);
+                    const isCompleted = requiredCategories.every(cat => completedCategories.includes(cat));
+                    
+                    if (isCompleted) {
+                        // All questions completed, redirect to completion page or dashboard
+                        router.push('/post-payment/complete');
+                        return;
+                    }
                 }
 
                 const dashboardData = await dashboardRes.json();
@@ -49,10 +60,10 @@ export default function SecondaryQuestionnairePage() {
             }
         };
         fetchData();
-    }, []);
+    }, [router]);
 
     const router = useRouter();
-    const [currentStep, setCurrentStep] = useState(1);
+    const [currentStep, setCurrentStep] = useState(0); // 0 = intro, 1-5 = questionnaire steps
     const totalSteps = 5; // Added Consultation step
 
     const handleNext = () => {
@@ -75,78 +86,110 @@ export default function SecondaryQuestionnairePage() {
         <div className="min-h-screen bg-slate-50 py-12 px-4">
             <div className="max-w-2xl mx-auto">
                 {/* Screen 25: We're Preparing Your Final Personalized Plan */}
-                <div className="mb-8">
-                    <h1 className="text-3xl font-bold text-slate-900 mb-4 text-center">
-                        We're Preparing Your Final Personalized Plan
-                    </h1>
-                    
-                    {/* Blood Test Status Indicator */}
-                    <div className="bg-white rounded-xl p-4 mb-6 shadow-md border-2 border-slate-200">
-                        {bloodTestStatus.status === 'uploaded' && (
-                            <div className="flex items-center gap-3">
-                                <div className="w-3 h-3 bg-green-500 rounded-full"></div>
-                                <span className="font-semibold text-green-700">Blood Report Uploaded — Analysis in Progress</span>
-                            </div>
-                        )}
-                        {bloodTestStatus.status === 'scheduled' && (
-                            <div className="flex items-center gap-3">
-                                <div className="w-3 h-3 bg-yellow-500 rounded-full"></div>
-                                <span className="font-semibold text-yellow-700">
-                                    Blood Sample Collection Scheduled
-                                    {bloodTestStatus.date && (
-                                        <span className="text-slate-600 ml-2">
-                                            Scheduled for: {new Date(bloodTestStatus.date).toLocaleDateString()}
-                                        </span>
-                                    )}
-                                </span>
-                            </div>
-                        )}
-                        {bloodTestStatus.status === 'pending' && (
-                            <div className="flex items-center gap-3">
-                                <div className="w-3 h-3 bg-red-500 rounded-full"></div>
-                                <span className="font-semibold text-red-700">
-                                    Blood Test Pending — Upload your report or schedule a free home sample anytime.
-                                </span>
-                            </div>
-                        )}
-                    </div>
+                {currentStep === 0 && (
+                    <div className="mb-8">
+                        <h1 className="text-3xl font-bold text-slate-900 mb-4 text-center">
+                            We're Preparing Your Final Personalized Plan
+                        </h1>
+                        
+                        {/* Blood Test Status Indicator */}
+                        <div className="bg-white rounded-xl p-4 mb-6 shadow-md border-2 border-slate-200">
+                            {bloodTestStatus.status === 'uploaded' && (
+                                <div className="flex items-center gap-3">
+                                    <div className="w-3 h-3 bg-green-500 rounded-full"></div>
+                                    <span className="font-semibold text-green-700">Blood Report Uploaded — Analysis in Progress</span>
+                                </div>
+                            )}
+                            {bloodTestStatus.status === 'scheduled' && (
+                                <div className="flex items-center gap-3">
+                                    <div className="w-3 h-3 bg-yellow-500 rounded-full"></div>
+                                    <span className="font-semibold text-yellow-700">
+                                        🟡 Blood Sample Collection Scheduled
+                                        {bloodTestStatus.date && (
+                                            <span className="text-slate-600 ml-2">
+                                                Scheduled for: {new Date(bloodTestStatus.date).toLocaleDateString()}
+                                            </span>
+                                        )}
+                                    </span>
+                                </div>
+                            )}
+                            {bloodTestStatus.status === 'pending' && (
+                                <div className="flex items-center gap-3">
+                                    <div className="w-3 h-3 bg-red-500 rounded-full"></div>
+                                    <span className="font-semibold text-red-700">
+                                        🔴 Blood Test Pending — Upload your report or schedule a free home sample anytime.
+                                    </span>
+                                </div>
+                            )}
+                        </div>
 
-                    <div className="bg-blue-50 border border-blue-200 rounded-xl p-6 mb-6">
-                        <p className="text-blue-900 font-medium mb-2">
-                            {bloodTestStatus.status === 'uploaded' 
-                                ? 'Our Senior Nutritionist is currently reviewing your blood report.'
-                                : bloodTestStatus.status === 'scheduled'
-                                ? 'We are waiting for your home sample collection.'
-                                : 'Meanwhile, answering a few quick questions will help us fine-tune your plan with even greater accuracy.'}
-                        </p>
-                        {bloodTestStatus.status === 'uploaded' && (
-                            <p className="text-blue-800 text-sm">
-                                Meanwhile, answering a few quick questions will help us fine-tune your plan with even greater accuracy.
+                        <div className="bg-blue-50 border border-blue-200 rounded-xl p-6 mb-6">
+                            <p className="text-blue-900 font-medium mb-2">
+                                {bloodTestStatus.status === 'uploaded' 
+                                    ? 'Our Senior Nutritionist is currently reviewing your blood report.'
+                                    : bloodTestStatus.status === 'scheduled'
+                                    ? 'We are waiting for your home sample collection.'
+                                    : 'Meanwhile, answering a few quick questions will help us fine-tune your plan with even greater accuracy.'}
                             </p>
-                        )}
-                    </div>
+                            {bloodTestStatus.status === 'uploaded' && (
+                                <p className="text-blue-800 text-sm">
+                                    Meanwhile, answering a few quick questions will help us fine-tune your plan with even greater accuracy.
+                                </p>
+                            )}
+                        </div>
 
-                    <div className="bg-slate-100 rounded-xl p-4 mb-6">
-                        <p className="text-slate-700 font-semibold mb-2">📅 Expected Timeline</p>
-                        <p className="text-slate-600 text-sm">
-                            Estimated time to finalize your plan: 6–12 hours after receiving your blood report & final set of questions
-                        </p>
-                        <p className="text-slate-500 text-xs mt-2">
-                            We'll notify you on WhatsApp as soon as your results are integrated.
-                        </p>
-                    </div>
-                </div>
+                        <div className="bg-slate-100 rounded-xl p-4 mb-6">
+                            <p className="text-slate-700 font-semibold mb-2">📅 Expected Timeline</p>
+                            <p className="text-slate-600 text-sm">
+                                Estimated time to finalize your plan: 6–12 hours after receiving your blood report & final set of questions
+                            </p>
+                            <p className="text-slate-500 text-xs mt-2">
+                                We'll notify you on WhatsApp as soon as your results are integrated.
+                            </p>
+                        </div>
 
-                {/* Progress Header */}
-                <div className="mb-8">
-                    <div className="flex flex-col md:flex-row justify-between items-center mb-6">
-                        <h2 className="text-2xl font-bold text-slate-800 text-center md:text-left">
-                            Final set of questions for hyper personalization (Takes 2–3 Minutes):
-                        </h2>
-                        <span className="text-lg font-bold text-teal-600 bg-teal-50 px-4 py-1 rounded-full border border-teal-100 mt-2 md:mt-0">
-                            {Math.round((currentStep / totalSteps) * 100)}% Completed
-                        </span>
+                        <div className="bg-white rounded-xl p-6 mb-6 border-2 border-teal-200">
+                            <h3 className="text-lg font-bold text-slate-900 mb-4">Final set of questions for hyper personalization (Takes 2–3 Minutes):</h3>
+                            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+                                <div className="text-center p-3 bg-teal-50 rounded-lg">
+                                    <span className="text-2xl">1️⃣</span>
+                                    <p className="text-sm font-medium text-slate-700 mt-1">Diet & Nutrition Patterns</p>
+                                </div>
+                                <div className="text-center p-3 bg-teal-50 rounded-lg">
+                                    <span className="text-2xl">2️⃣</span>
+                                    <p className="text-sm font-medium text-slate-700 mt-1">Activity & Exercise Routine</p>
+                                </div>
+                                <div className="text-center p-3 bg-teal-50 rounded-lg">
+                                    <span className="text-2xl">3️⃣</span>
+                                    <p className="text-sm font-medium text-slate-700 mt-1">Medical History & Safety Information</p>
+                                </div>
+                                <div className="text-center p-3 bg-teal-50 rounded-lg">
+                                    <span className="text-2xl">4️⃣</span>
+                                    <p className="text-sm font-medium text-slate-700 mt-1">Daily Lifestyle Habits</p>
+                                </div>
+                            </div>
+                            <button
+                                onClick={() => setCurrentStep(1)}
+                                className="w-full py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2"
+                            >
+                                Start my final assessment
+                                <ArrowRight size={20} />
+                            </button>
+                        </div>
                     </div>
+                )}
+
+                {/* Progress Header - Only show when started */}
+                {currentStep > 0 && (
+                    <div className="mb-8">
+                        <div className="flex flex-col md:flex-row justify-between items-center mb-6">
+                            <h2 className="text-2xl font-bold text-slate-800 text-center md:text-left">
+                                Final set of questions for hyper personalization (Takes 2–3 Minutes):
+                            </h2>
+                            <span className="text-lg font-bold text-teal-600 bg-teal-50 px-4 py-1 rounded-full border border-teal-100 mt-2 md:mt-0">
+                                {Math.round((currentStep / totalSteps) * 100)}% Completed
+                            </span>
+                        </div>
                     <div className="flex items-center justify-between relative mt-6">
                         {[1, 2, 3, 4, 5].map((step) => (
                             <div key={step} className="flex flex-col items-center z-10 w-1/5">
@@ -172,16 +215,19 @@ export default function SecondaryQuestionnairePage() {
                             />
                         </div>
                     </div>
-                </div>
+                    </div>
+                )}
 
                 {/* Dynamic Content */}
-                <div className="bg-white rounded-2xl shadow-xl p-8 animate-fade-in">
-                    {currentStep === 1 && <DietNutrition onNext={handleNext} initialData={savedData.diet} />}
-                    {currentStep === 2 && <ActivityExercise onNext={handleNext} initialData={savedData.activity} />}
-                    {currentStep === 3 && <MedicalHistory onNext={handleNext} initialData={savedData.medical} />}
-                    {currentStep === 4 && <LifestyleHabits onNext={handleNext} initialData={savedData.lifestyle} />}
-                    {currentStep === 5 && <ConsultationBooking onNext={handleNext} initialData={savedData.consultation} />}
-                </div>
+                {currentStep > 0 && (
+                    <div className="bg-white rounded-2xl shadow-xl p-8 animate-fade-in">
+                        {currentStep === 1 && <DietNutrition onNext={handleNext} initialData={savedData.diet} />}
+                        {currentStep === 2 && <ActivityExercise onNext={handleNext} initialData={savedData.activity} />}
+                        {currentStep === 3 && <MedicalHistory onNext={handleNext} initialData={savedData.medical} />}
+                        {currentStep === 4 && <LifestyleHabits onNext={handleNext} initialData={savedData.lifestyle} />}
+                        {currentStep === 5 && <ConsultationBooking onNext={handleNext} initialData={savedData.consultation} />}
+                    </div>
+                )}
 
             </div>
         </div>

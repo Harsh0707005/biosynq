@@ -1,28 +1,140 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { ArrowRight, X } from 'lucide-react';
+
+interface ConditionDetails {
+    condition: string;
+    duration: string;
+    medication: string;
+    medicationDetails?: string;
+}
 
 export default function MedicalHistory({ onNext, initialData }: { onNext: () => void, initialData?: any }) {
     const [loading, setLoading] = useState(false);
+    const [quizResponses, setQuizResponses] = useState<any>({});
+    const [userGender, setUserGender] = useState<string>('');
+    const [showConditionPopup, setShowConditionPopup] = useState(false);
+    const [selectedCondition, setSelectedCondition] = useState<string>('');
+    const [conditionDetails, setConditionDetails] = useState<ConditionDetails[]>(initialData?.conditionDetails || []);
     const [formData, setFormData] = useState({
         conditions: initialData?.conditions || [] as string[],
-        medications: initialData?.medications || '',
-        familyHistory: initialData?.familyHistory || [] as string[],
-        surgeries: initialData?.surgeries || ''
+        currentSupplements: initialData?.currentSupplements || '',
+        supplementsList: initialData?.supplementsList || [] as string[],
+        otherSupplement: initialData?.otherSupplement || '',
+        allergies: initialData?.allergies || '',
+        allergiesDetails: initialData?.allergiesDetails || '',
+        // Male hormonal follow-up
+        sexualChangesDuration: initialData?.sexualChangesDuration || '',
+        morningErections: initialData?.morningErections || '',
+        sexualDrive: initialData?.sexualDrive || '',
+        // Female hormonal follow-up
+        cycleLength: initialData?.cycleLength || '',
+        periodsHeavyPainful: initialData?.periodsHeavyPainful || '',
+        pmsSymptoms: initialData?.pmsSymptoms || [] as string[],
     });
 
-    const toggleList = (field: 'conditions' | 'familyHistory', item: string) => {
+    // Fetch initial quiz responses and user gender
+    useEffect(() => {
+        const fetchData = async () => {
+            try {
+                const response = await fetch('/api/dashboard');
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.quizResponses) {
+                        setQuizResponses(data.quizResponses);
+                        setUserGender(data.quizResponses.gender || '');
+                    }
+                }
+            } catch (error) {
+                console.error('Error fetching data:', error);
+            }
+        };
+        fetchData();
+    }, []);
+
+    const hasMaleHormonalSymptoms = userGender === 'Male' && (
+        quizResponses.male_hormonal_symptoms && 
+        Array.isArray(quizResponses.male_hormonal_symptoms) && 
+        quizResponses.male_hormonal_symptoms.length > 0 &&
+        !quizResponses.male_hormonal_symptoms.includes('None of these')
+    );
+
+    const hasFemaleHormonalSymptoms = userGender === 'Female' && (
+        quizResponses.periods_regular === 'No' ||
+        quizResponses.pms_symptoms ||
+        quizResponses.pcos_diagnosed === 'Yes'
+    );
+
+    const handleConditionSelect = (condition: string) => {
+        if (condition === 'None of the above') {
+            setFormData(prev => ({
+                ...prev,
+                conditions: ['None of the above']
+            }));
+            setConditionDetails([]);
+            return;
+        }
+
+        // Remove "None of the above" if selecting a specific condition
+        setFormData(prev => {
+            const newConditions = prev.conditions.filter((c: string) => c !== 'None of the above');
+            if (newConditions.includes(condition)) {
+                // Remove condition
+                setConditionDetails(prev => prev.filter(d => d.condition !== condition));
+                return { ...prev, conditions: newConditions.filter((c: string) => c !== condition) };
+            } else {
+                // Add condition and show popup
+                setSelectedCondition(condition);
+                setShowConditionPopup(true);
+                return { ...prev, conditions: [...newConditions, condition] };
+            }
+        });
+    };
+
+    const handleConditionPopupSave = (duration: string, medication: string, medicationDetails?: string) => {
+        setConditionDetails(prev => {
+            const existing = prev.findIndex(d => d.condition === selectedCondition);
+            const newDetail = {
+                condition: selectedCondition,
+                duration,
+                medication,
+                medicationDetails: medication === 'Yes' ? medicationDetails : undefined,
+            };
+            
+            if (existing >= 0) {
+                const updated = [...prev];
+                updated[existing] = newDetail;
+                return updated;
+            } else {
+                return [...prev, newDetail];
+            }
+        });
+        setShowConditionPopup(false);
+        setSelectedCondition('');
+    };
+
+    const toggleMultiSelect = (field: 'supplementsList' | 'pmsSymptoms', value: string) => {
         setFormData(prev => {
             const list = prev[field];
-            const exists = list.includes(item);
+            const exists = list.includes(value);
             return {
                 ...prev,
-                [field]: exists ? list.filter((i: string) => i !== item) : [...list, item]
+                [field]: exists ? list.filter((v: string) => v !== value) : [...list, value]
             };
         });
     };
 
+    const handleSelect = (field: string, value: string) => {
+        setFormData(prev => ({ ...prev, [field]: value }));
+    };
+
     const handleSave = async () => {
+        if (!formData.conditions.length) {
+            alert('Please answer all required questions.');
+            return;
+        }
+
         setLoading(true);
         try {
             await fetch('/api/secondary-quiz/save', {
@@ -31,7 +143,10 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                 body: JSON.stringify({
                     category: 'medical',
                     questionId: 'medical_comprehensive',
-                    answer: formData
+                    answer: {
+                        ...formData,
+                        conditionDetails,
+                    }
                 })
             });
             onNext();
@@ -43,70 +158,423 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
         }
     };
 
+    const medicalConditions = [
+        'Thyroid (Hypo / Hyper)',
+        'Diabetes / Prediabetes',
+        ...(userGender === 'Female' ? ['PCOS'] : []),
+        ...(userGender === 'Male' ? ['Sexual performance concerns'] : []),
+        'Hypertension (High BP)',
+        'High Cholesterol',
+        'Vitamin D Deficiency (diagnosed)',
+        'Iron Deficiency / Anemia',
+        'Anxiety Disorder / Panic Episodes',
+        'None of the above',
+    ];
+
     return (
         <div className="space-y-6">
             <div>
-                <h2 className="text-xl font-bold text-slate-800 mb-2">Medical History</h2>
-                <p className="text-slate-500">Helping us understand your clinical background.</p>
+                <h2 className="text-2xl font-bold text-slate-800 mb-2">Your Health Background</h2>
+                <p className="text-slate-500">We ask this to personalize safely and avoid interactions with medications.</p>
             </div>
 
-            {/* Existing Conditions */}
+            {/* Question 1: Medical Conditions */}
             <div>
-                <label className="block text-sm font-medium text-slate-700 mb-3">Diagnosed Conditions</label>
-                <div className="flex flex-wrap gap-2">
-                    {['Diabetes (Type 1/2)', 'Hypertension', 'Thyroid (Hypo/Hyper)', 'PCOD/PCOS', 'Cholesterol', 'Gut Issues', 'None'].map(item => (
+                <label className="block text-sm font-medium text-slate-700 mb-3">
+                    <span className="text-red-500 mr-1">*</span>
+                    1️⃣ Have you been diagnosed with any medical conditions?
+                </label>
+                <div className="space-y-2">
+                    {medicalConditions.map(condition => (
                         <div
-                            key={item}
-                            onClick={() => toggleList('conditions', item)}
-                            className={`px-4 py-2 border rounded-full text-sm cursor-pointer transition-all ${formData.conditions.includes(item)
+                            key={condition}
+                            onClick={() => handleConditionSelect(condition)}
+                            className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.conditions.includes(condition)
                                 ? 'border-red-500 bg-red-50 text-red-700 font-bold'
                                 : 'border-slate-200 hover:border-red-200 text-slate-600'
                                 }`}
                         >
-                            {item}
+                            {condition}
                         </div>
                     ))}
                 </div>
             </div>
 
-            {/* Medications */}
+            {/* Question 3: Current Supplements */}
             <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Current Medications / Supplements</label>
-                <textarea
-                    className="w-full p-4 border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-none"
-                    rows={3}
-                    placeholder="List any medicines you take regularly..."
-                    value={formData.medications}
-                    onChange={(e) => setFormData(p => ({ ...p, medications: e.target.value }))}
-                />
-            </div>
-
-            {/* Family History */}
-            <div>
-                <label className="block text-sm font-medium text-slate-700 mb-3">Family History (Parents/Siblings)</label>
-                <div className="flex flex-wrap gap-2">
-                    {['Diabetes', 'Heart Disease', 'Cancer', 'Thyroid', 'Autoimmune', 'None'].map(item => (
+                <label className="block text-sm font-medium text-slate-700 mb-3">
+                    <span className="text-red-500 mr-1">*</span>
+                    3️⃣ Are you currently taking any supplements?
+                </label>
+                <div className="space-y-2">
+                    {['Yes, regularly', 'Yes, occasionally', 'No'].map(opt => (
                         <div
-                            key={item}
-                            onClick={() => toggleList('familyHistory', item)}
-                            className={`px-4 py-2 border rounded-full text-sm cursor-pointer transition-all ${formData.familyHistory.includes(item)
-                                ? 'border-blue-500 bg-blue-50 text-blue-700 font-bold'
-                                : 'border-slate-200 hover:border-blue-200 text-slate-600'
+                            key={opt}
+                            onClick={() => handleSelect('currentSupplements', opt)}
+                            className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.currentSupplements === opt
+                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
+                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
                                 }`}
                         >
-                            {item}
+                            {opt}
                         </div>
                     ))}
                 </div>
+            </div>
+
+            {/* Dynamic Follow-up: Supplements List */}
+            {formData.currentSupplements !== 'No' && formData.currentSupplements && (
+                <div className="bg-blue-50 border-2 border-blue-200 rounded-xl p-6 space-y-4">
+                    <p className="font-semibold text-blue-900 mb-4">
+                        Knowing what you currently take helps us in understanding your adaptability, avoid overlaps and create a cleaner, more effective plan.
+                    </p>
+                    
+                    <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                            Which supplements do you currently take? (Select all that apply)
+                        </label>
+                        <div className="grid grid-cols-2 gap-2">
+                            {['Multivitamin', 'Omega-3 / Fish Oil', 'Vitamin D', 'Magnesium', 'B-Complex', 'Biotin / Hair supplements', 'Probiotics', 'Protein Powder', 'Collagen', 'Creatine', 'Ashwagandha or other herbal supplements', 'Iron', 'Calcium', 'Other'].map(opt => (
+                                <div
+                                    key={opt}
+                                    onClick={() => {
+                                        if (opt === 'Other') {
+                                            handleSelect('supplementsList', 'Other');
+                                        } else {
+                                            toggleMultiSelect('supplementsList', opt);
+                                        }
+                                    }}
+                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all text-sm ${formData.supplementsList.includes(opt)
+                                        ? 'border-blue-500 bg-blue-100 text-blue-700 font-bold'
+                                        : 'border-slate-200 hover:border-blue-200 text-slate-600'
+                                        }`}
+                                >
+                                    {opt}
+                                </div>
+                            ))}
+                        </div>
+                        {formData.supplementsList.includes('Other') && (
+                            <input
+                                type="text"
+                                placeholder="Please specify..."
+                                value={formData.otherSupplement}
+                                onChange={(e) => handleSelect('otherSupplement', e.target.value)}
+                                className="w-full mt-3 p-3 border-2 border-blue-300 rounded-xl focus:outline-none focus:border-blue-500"
+                            />
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {/* Question 4: Allergies */}
+            <div>
+                <label className="block text-sm font-medium text-slate-700 mb-3">
+                    <span className="text-red-500 mr-1">*</span>
+                    4️⃣ Any known allergies?
+                </label>
+                <div className="space-y-2 mb-3">
+                    {['Yes', 'No'].map(opt => (
+                        <div
+                            key={opt}
+                            onClick={() => handleSelect('allergies', opt)}
+                            className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.allergies === opt
+                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
+                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
+                                }`}
+                        >
+                            {opt}
+                        </div>
+                    ))}
+                </div>
+                {formData.allergies === 'Yes' && (
+                    <input
+                        type="text"
+                        placeholder="Please specify your allergies..."
+                        value={formData.allergiesDetails}
+                        onChange={(e) => handleSelect('allergiesDetails', e.target.value)}
+                        className="w-full p-3 border-2 border-teal-300 rounded-xl focus:outline-none focus:border-teal-500"
+                    />
+                )}
+            </div>
+
+            {/* Dynamic Follow-up: Male Hormonal */}
+            {hasMaleHormonalSymptoms && (
+                <div className="bg-purple-50 border-2 border-purple-200 rounded-xl p-6 space-y-4">
+                    <p className="font-semibold text-purple-900 mb-4">
+                        Since you mentioned sexual performance changes, a few details will help us personalize your support.
+                    </p>
+                    
+                    <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                            (a) How long have you been noticing this change?
+                        </label>
+                        <div className="space-y-2">
+                            {['Less than 3 months', '3–6 months', 'More than 6 months', 'Not sure'].map(opt => (
+                                <div
+                                    key={opt}
+                                    onClick={() => handleSelect('sexualChangesDuration', opt)}
+                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.sexualChangesDuration === opt
+                                        ? 'border-purple-500 bg-purple-100 text-purple-700 font-bold'
+                                        : 'border-slate-200 hover:border-purple-200 text-slate-600'
+                                        }`}
+                                >
+                                    {opt}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                            (b) Do you experience morning erections regularly?
+                        </label>
+                        <div className="space-y-2">
+                            {['Yes', 'Sometimes', 'Rarely'].map(opt => (
+                                <div
+                                    key={opt}
+                                    onClick={() => handleSelect('morningErections', opt)}
+                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.morningErections === opt
+                                        ? 'border-purple-500 bg-purple-100 text-purple-700 font-bold'
+                                        : 'border-slate-200 hover:border-purple-200 text-slate-600'
+                                        }`}
+                                >
+                                    {opt}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                            (c) How would you describe your sexual drive?
+                        </label>
+                        <div className="space-y-2">
+                            {['Low', 'Moderate', 'Normal'].map(opt => (
+                                <div
+                                    key={opt}
+                                    onClick={() => handleSelect('sexualDrive', opt)}
+                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.sexualDrive === opt
+                                        ? 'border-purple-500 bg-purple-100 text-purple-700 font-bold'
+                                        : 'border-slate-200 hover:border-purple-200 text-slate-600'
+                                        }`}
+                                >
+                                    {opt}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Dynamic Follow-up: Female Hormonal */}
+            {hasFemaleHormonalSymptoms && (
+                <div className="bg-pink-50 border-2 border-pink-200 rounded-xl p-6 space-y-4">
+                    <p className="font-semibold text-pink-900 mb-4">
+                        Since you selected hormonal or cycle-related concerns, these details help tailor your plan to your biology.
+                    </p>
+                    
+                    <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                            (a) How long is your typical cycle?
+                        </label>
+                        <div className="space-y-2">
+                            {['<24 days', '25–32 days', '>32 days', 'Not sure'].map(opt => (
+                                <div
+                                    key={opt}
+                                    onClick={() => handleSelect('cycleLength', opt)}
+                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.cycleLength === opt
+                                        ? 'border-pink-500 bg-pink-100 text-pink-700 font-bold'
+                                        : 'border-slate-200 hover:border-pink-200 text-slate-600'
+                                        }`}
+                                >
+                                    {opt}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                            (b) Are your periods usually heavy or painful?
+                        </label>
+                        <div className="space-y-2">
+                            {['Yes', 'No'].map(opt => (
+                                <div
+                                    key={opt}
+                                    onClick={() => handleSelect('periodsHeavyPainful', opt)}
+                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.periodsHeavyPainful === opt
+                                        ? 'border-pink-500 bg-pink-100 text-pink-700 font-bold'
+                                        : 'border-slate-200 hover:border-pink-200 text-slate-600'
+                                        }`}
+                                >
+                                    {opt}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                            (c) Which PMS symptoms affect you most? (Select all that apply)
+                        </label>
+                        <div className="grid grid-cols-2 gap-2">
+                            {['Mood swings', 'Cramps', 'Acne around cycle', 'Bloating', 'Low energy'].map(opt => (
+                                <div
+                                    key={opt}
+                                    onClick={() => toggleMultiSelect('pmsSymptoms', opt)}
+                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all text-sm ${formData.pmsSymptoms.includes(opt)
+                                        ? 'border-pink-500 bg-pink-100 text-pink-700 font-bold'
+                                        : 'border-slate-200 hover:border-pink-200 text-slate-600'
+                                        }`}
+                                >
+                                    {opt}
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Micro-Prompt */}
+            <div className="bg-teal-50 border border-teal-200 rounded-xl p-4">
+                <p className="text-teal-800 text-sm">
+                    This ensures your plan is accurate, safe & aligned with your biology.
+                </p>
             </div>
 
             <button
                 onClick={handleSave}
                 disabled={loading}
-                className="w-full bg-teal-600 text-white py-4 rounded-xl font-bold hover:bg-teal-700 disabled:opacity-50 transition-colors mt-4"
+                className="w-full bg-gradient-to-r from-teal-500 to-cyan-500 text-white py-4 rounded-full font-bold text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2 disabled:opacity-50"
             >
-                {loading ? 'Saving...' : 'Next Step'}
+                {loading ? 'Saving...' : 'Next'}
+                <ArrowRight size={20} />
             </button>
+
+            {/* Condition Details Popup */}
+            {showConditionPopup && (
+                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+                    <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl">
+                        <div className="flex justify-between items-center mb-4">
+                            <h3 className="text-xl font-bold text-slate-900">Tell us more about {selectedCondition}</h3>
+                            <button
+                                onClick={() => {
+                                    setShowConditionPopup(false);
+                                    setSelectedCondition('');
+                                }}
+                                className="text-slate-400 hover:text-slate-600"
+                            >
+                                <X size={24} />
+                            </button>
+                        </div>
+
+                        <ConditionPopupForm
+                            condition={selectedCondition}
+                            existingDetail={conditionDetails.find(d => d.condition === selectedCondition)}
+                            onSave={handleConditionPopupSave}
+                            onCancel={() => {
+                                setShowConditionPopup(false);
+                                setSelectedCondition('');
+                            }}
+                        />
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+// Condition Popup Form Component
+function ConditionPopupForm({ 
+    condition, 
+    existingDetail, 
+    onSave, 
+    onCancel 
+}: { 
+    condition: string; 
+    existingDetail?: ConditionDetails; 
+    onSave: (duration: string, medication: string, medicationDetails?: string) => void;
+    onCancel: () => void;
+}) {
+    const [duration, setDuration] = useState(existingDetail?.duration || '');
+    const [medication, setMedication] = useState(existingDetail?.medication || '');
+    const [medicationDetails, setMedicationDetails] = useState(existingDetail?.medicationDetails || '');
+
+    const handleSave = () => {
+        if (!duration || !medication) {
+            alert('Please answer all questions.');
+            return;
+        }
+        onSave(duration, medication, medication === 'Yes' ? medicationDetails : undefined);
+    };
+
+    return (
+        <div className="space-y-4">
+            <div>
+                <label className="block text-sm font-medium text-slate-700 mb-3">
+                    <span className="text-red-500 mr-1">*</span>
+                    a. How long have you had this condition?
+                </label>
+                <div className="space-y-2">
+                    {['Less than 6 months', '6–12 months', '1–3 years', 'More than 3 years', 'Not sure'].map(opt => (
+                        <div
+                            key={opt}
+                            onClick={() => setDuration(opt)}
+                            className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${duration === opt
+                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
+                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
+                                }`}
+                        >
+                            {opt}
+                        </div>
+                    ))}
+                </div>
+            </div>
+
+            <div>
+                <label className="block text-sm font-medium text-slate-700 mb-3">
+                    <span className="text-red-500 mr-1">*</span>
+                    b. Are you taking any medication for this condition?
+                </label>
+                <div className="space-y-2 mb-3">
+                    {['Yes', 'No'].map(opt => (
+                        <div
+                            key={opt}
+                            onClick={() => setMedication(opt)}
+                            className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${medication === opt
+                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
+                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
+                                }`}
+                        >
+                            {opt}
+                        </div>
+                    ))}
+                </div>
+                {medication === 'Yes' && (
+                    <input
+                        type="text"
+                        placeholder="Please enter medicine name and dosage"
+                        value={medicationDetails}
+                        onChange={(e) => setMedicationDetails(e.target.value)}
+                        className="w-full p-3 border-2 border-teal-300 rounded-xl focus:outline-none focus:border-teal-500"
+                    />
+                )}
+            </div>
+
+            <div className="flex gap-3 mt-6">
+                <button
+                    onClick={onCancel}
+                    className="flex-1 py-3 bg-slate-200 text-slate-700 rounded-xl font-semibold hover:bg-slate-300 transition-colors"
+                >
+                    Cancel
+                </button>
+                <button
+                    onClick={handleSave}
+                    className="flex-1 py-3 bg-teal-600 text-white rounded-xl font-semibold hover:bg-teal-700 transition-colors"
+                >
+                    Save
+                </button>
+            </div>
         </div>
     );
 }

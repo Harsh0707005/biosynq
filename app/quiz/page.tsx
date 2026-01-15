@@ -17,17 +17,36 @@ export default function QuizPage() {
     const [responses, setResponses] = useState<Record<string, any>>({});
     const [loading, setLoading] = useState(false);
 
-    // Redirect if not logged in or if quiz already completed
+    // Load responses from localStorage on mount (for anonymous users)
     useEffect(() => {
-        if (!user) {
-            router.push('/');
-            return;
+        const savedResponses = localStorage.getItem('quiz_responses');
+        if (savedResponses) {
+            try {
+                const parsed = JSON.parse(savedResponses);
+                setResponses(parsed);
+            } catch (error) {
+                console.error('Error loading saved responses:', error);
         }
-        // If quiz already completed, redirect to report (not complete page)
-        if (user.hasCompletedQuiz) {
-            router.push('/report');
         }
-    }, [user, router]);
+    }, []);
+
+    // Redirect if quiz already completed (only for logged in users)
+    useEffect(() => {
+        if (user && user.hasCompletedQuiz) {
+            // Check if report exists, if not go to dashboard
+            fetch('/api/report/latest')
+                .then(res => {
+                    if (res.ok) {
+                        router.push('/report');
+                    } else {
+                        router.push('/dashboard');
+                    }
+                })
+                .catch(() => {
+                    router.push('/dashboard');
+                });
+        }
+    }, [user]); // router is stable in Next.js App Router, doesn't need to be in deps
 
     const currentScreen = QUIZ_SCREENS[currentScreenIndex];
     const progress = ((currentScreenIndex + 1) / QUIZ_SCREENS.length) * 100;
@@ -49,23 +68,77 @@ export default function QuizPage() {
     // Check if all visible questions are answered
     const allAnswered = visibleQuestions.every(q => {
         const answer = responses[q.id];
+        
+        // Handle multi-select questions
         if (q.type === 'multi') {
             return Array.isArray(answer) && answer.length > 0;
         }
-        return answer !== undefined && answer !== '';
+        
+        // Handle height questions - need both value and unit
+        if (q.type === 'height') {
+            return answer && 
+                   typeof answer === 'object' &&
+                   answer.value !== undefined && 
+                   answer.value !== null && 
+                   answer.value !== '' &&
+                   !isNaN(Number(answer.value)) &&
+                   answer.unit !== undefined &&
+                   answer.unit !== null &&
+                   answer.unit !== '';
+        }
+        
+        // Handle number questions
+        if (q.type === 'number') {
+            return answer !== undefined && 
+                   answer !== null && 
+                   answer !== '' &&
+                   !isNaN(Number(answer));
+        }
+        
+        // Handle text questions
+        if (q.type === 'text') {
+            return answer !== undefined && 
+                   answer !== null && 
+                   answer !== '' &&
+                   String(answer).trim().length > 0;
+        }
+        
+        // Handle single select questions
+        if (q.type === 'single') {
+            return answer !== undefined && answer !== null && answer !== '';
+        }
+        
+        // Handle goals questions - need at least one primary goal
+        if (q.type === 'goals') {
+            return answer && 
+                   typeof answer === 'object' &&
+                   Array.isArray(answer.primary_goals) &&
+                   answer.primary_goals.length > 0;
+        }
+        
+        // Default: check if answer exists and is not empty
+        return answer !== undefined && answer !== null && answer !== '';
     });
 
     const handleAnswer = (questionId: string, answer: any) => {
-        setResponses(prev => ({
-            ...prev,
+        const updatedResponses = {
+            ...responses,
             [questionId]: answer,
-        }));
+        };
+        setResponses(updatedResponses);
 
-        // Auto-save to backend
+        // Save to localStorage for anonymous users
+        localStorage.setItem('quiz_responses', JSON.stringify(updatedResponses));
+
+        // Auto-save to backend if logged in
+        if (user) {
         saveResponse(questionId, answer);
+        }
     };
 
     const saveResponse = async (questionId: string, answer: any) => {
+        if (!user) return;
+        
         try {
             await fetch('/api/quiz/save', {
                 method: 'POST',
@@ -98,25 +171,36 @@ export default function QuizPage() {
     const handleSubmit = async () => {
         setLoading(true);
         try {
+            // Save all responses to localStorage
+            localStorage.setItem('quiz_responses', JSON.stringify(responses));
+            localStorage.setItem('quiz_completed', 'true');
+
+            if (user) {
+                // If logged in, submit to backend
             const response = await fetch('/api/quiz/submit', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
             });
 
             if (response.ok) {
-                // Redirect to completion page (Screen 12) which handles login if needed
+                    router.push('/report');
+                } else {
+                    console.error('Failed to submit quiz');
+                    // Still redirect to complete page even if backend fails
                 router.push('/quiz/complete');
+                }
             } else {
-                console.error('Failed to submit quiz');
+                // If not logged in, redirect to complete page to prompt login
+                router.push('/quiz/complete');
             }
         } catch (error) {
             console.error('Error submitting quiz:', error);
+            // Still redirect to complete page on error
+            router.push('/quiz/complete');
         } finally {
             setLoading(false);
         }
     };
-
-    if (!user) return null;
 
     return (
         <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 pt-20">
@@ -187,6 +271,12 @@ export default function QuizPage() {
                         </button>
 
                         {!isLastScreen ? (
+                            <div className="flex flex-col items-end gap-2">
+                                {!allAnswered && (
+                                    <p className="text-sm text-red-500 font-medium">
+                                        Please answer all questions to continue
+                                    </p>
+                                )}
                             <button
                                 onClick={handleNext}
                                 disabled={!allAnswered}
@@ -195,7 +285,14 @@ export default function QuizPage() {
                                 Next
                                 <ChevronRight size={20} />
                             </button>
+                            </div>
                         ) : (
+                            <div className="flex flex-col items-end gap-2">
+                                {!allAnswered && (
+                                    <p className="text-sm text-red-500 font-medium">
+                                        Please answer all questions to complete the quiz
+                                    </p>
+                                )}
                             <button
                                 onClick={handleSubmit}
                                 disabled={!allAnswered || loading}
@@ -203,13 +300,17 @@ export default function QuizPage() {
                             >
                                 {loading ? 'Generating Report...' : 'Complete Quiz'}
                             </button>
+                            </div>
                         )}
                     </div>
                 </div>
 
                 {/* Help Text */}
                 <p className="text-center text-sm text-slate-500 mt-6">
-                    Your responses are automatically saved. You can come back anytime.
+                    {user 
+                        ? 'Your responses are automatically saved. You can come back anytime.'
+                        : 'Your responses are saved locally. Login after completing to save permanently.'
+                    }
                 </p>
             </div>
         </div>

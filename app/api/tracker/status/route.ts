@@ -71,8 +71,11 @@ export async function GET(req: NextRequest) {
         });
 
     } catch (error) {
-        console.error('Tracker Error:', error);
-        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+        console.error('Tracker GET Error:', error);
+        return NextResponse.json({ 
+            error: 'Internal Server Error',
+            details: error instanceof Error ? error.message : 'Unknown error'
+        }, { status: 500 });
     }
 }
 
@@ -112,7 +115,10 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: true });
 
     } catch (error) {
-        console.error('Tracker Save Error:', error);
-        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+        console.error('Tracker POST Error:', error);
+        return NextResponse.json({ 
+            error: 'Internal Server Error',
+            details: error instanceof Error ? error.message : 'Unknown error'
+        }, { status: 500 });
     }
 }

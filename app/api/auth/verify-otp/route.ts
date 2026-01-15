@@ -36,18 +36,17 @@ export async function POST(request: NextRequest) {
                 },
             });
         } else {
-            // User already exists
-
-            // If they're trying to register (sent a name), show error
-            if (name && name.trim()) {
-                return NextResponse.json(
-                    { error: 'Phone number already registered. Please login instead.' },
-                    { status: 409 } // 409 Conflict
-                );
-            }
-
-            // Otherwise, it's a login - just update Firebase UID if needed
-            if (!user.firebaseUid) {
+            // User already exists - update name if provided (for quiz completion flow)
+            if (name && name.trim() && name.trim() !== user.name) {
+                user = await prisma.user.update({
+                    where: { id: user.id },
+                    data: { 
+                        firebaseUid: user.firebaseUid || firebaseUid,
+                        name: name.trim(), // Update name from quiz
+                    },
+                });
+            } else if (!user.firebaseUid) {
+                // Update Firebase UID if missing
                 user = await prisma.user.update({
                     where: { id: user.id },
                     data: { firebaseUid },

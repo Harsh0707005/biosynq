@@ -1,16 +1,21 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { CheckCircle, Flame, Bell } from 'lucide-react';
 
 export default function TrackerCard() {
     const [loading, setLoading] = useState(true);
     const [taken, setTaken] = useState(false);
     const [streak, setStreak] = useState(0);
+    const [currentDay, setCurrentDay] = useState(1);
     const [reminderSending, setReminderSending] = useState(false);
 
     useEffect(() => {
         fetchStatus();
+        // Calculate current day (simplified - would need enrollment date from API)
+        const day = (new Date().getDate() % 30) + 1;
+        setCurrentDay(day);
     }, []);
 
     const fetchStatus = async () => {
@@ -20,6 +25,7 @@ export default function TrackerCard() {
             if (res.ok) {
                 setTaken(data.takenToday);
                 setStreak(data.streak);
+                if (data.currentDay) setCurrentDay(data.currentDay);
             }
         } catch (error) {
             console.error(error);
@@ -61,15 +67,30 @@ export default function TrackerCard() {
 
             <div className="relative z-10 flex flex-col h-full justify-between flex-grow">
                 <div>
-                    <div className="flex justify-between items-start">
+                    <div className="flex justify-between items-start mb-4">
                         <div>
-                            <h3 className="text-xl font-bold mb-1 text-slate-900">Daily Sachet Tracker</h3>
-                            <p className="text-slate-500 text-sm">Keep your streak alive!</p>
+                            <h3 className="text-xl font-bold mb-1 text-slate-900">Your Daily Sachet</h3>
+                            <p className="text-slate-500 text-sm">Day {currentDay} of 30</p>
                         </div>
                         <div className="flex items-center gap-1 bg-orange-50 px-3 py-1 rounded-full border border-orange-100">
                             <Flame size={16} className="text-orange-500 fill-orange-500" />
                             <span className="font-bold text-orange-700">{streak} Day Streak</span>
                         </div>
+                    </div>
+                    
+                    <div className="mb-4">
+                        <p className="text-sm font-medium text-slate-700 mb-2">Status:</p>
+                        {taken ? (
+                            <div className="flex items-center gap-2 text-green-700">
+                                <CheckCircle className="text-green-500" size={20} />
+                                <span className="font-semibold">✔ Taken</span>
+                            </div>
+                        ) : (
+                            <div className="flex items-center gap-2 text-slate-500">
+                                <div className="w-5 h-5 border-2 border-slate-300 rounded"></div>
+                                <span className="font-semibold">◻ Pending</span>
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -82,21 +103,19 @@ export default function TrackerCard() {
                     ) : (
                         <button
                             onClick={handleMarkTaken}
-                            className="w-full bg-indigo-600 text-white py-4 rounded-xl font-bold hover:bg-indigo-700 transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2"
+                            className="w-full bg-gradient-to-r from-teal-500 to-cyan-500 text-white py-4 rounded-xl font-bold hover:shadow-lg transition-all shadow-md flex items-center justify-center gap-2"
                         >
                             <span className="text-xl">💊</span>
-                            Mark as Taken
+                            Take Today's Sachet
                         </button>
                     )}
 
-                    <button
-                        onClick={handleSimulateReminder}
-                        disabled={reminderSending}
-                        className="text-xs text-indigo-400 hover:text-indigo-600 flex items-center justify-center gap-1 mt-1 transition-colors"
+                    <Link 
+                        href="/report/nutrient-plan" 
+                        className="text-xs text-teal-600 hover:text-teal-700 flex items-center justify-center gap-1 mt-1 transition-colors underline"
                     >
-                        <Bell size={12} />
-                        {reminderSending ? 'Sending...' : '[Dev] Simulate WhatsApp Reminder'}
-                    </button>
+                        Why these nutrients today?
+                    </Link>
                 </div>
             </div>
         </div>

@@ -111,6 +111,10 @@ export async function GET(req: NextRequest) {
             status: order.status,
             createdAt: order.createdAt,
             amount: order.amount,
+            trackingNumber: order.trackingNumber,
+            labelPrinted: order.labelPrinted,
+            dispatchedAt: order.dispatchedAt,
+            deliveryDate: order.deliveryDate,
         }));
 
         return NextResponse.json({
@@ -118,7 +122,7 @@ export async function GET(req: NextRequest) {
             bloodTest: {
                 status: bloodTestStatus,
                 date: bloodTestDate,
-                isCompleted: bloodTestStatus === 'uploaded' || bloodTestStatus === 'analyzed' || bloodTestStatus === 'scheduled',
+                isCompleted: bloodTestStatus === 'uploaded' || bloodTestStatus === 'analyzed' || bloodTestStatus === 'completed',
             },
             secondaryQuiz: {
                 progress: secondaryCompletionPercentage,

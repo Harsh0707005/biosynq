@@ -9,6 +9,7 @@ import TrackerCard from '@/components/dashboard/TrackerCard';
 import { useAuth } from '@/contexts/AuthContext';
 
 import DashboardSections from '@/components/dashboard/DashboardSections';
+import ActionItems from '@/components/dashboard/ActionItems';
 
 interface DashboardData {
     userName: string;
@@ -86,6 +87,16 @@ export default function DashboardPage() {
                         Here is the status of your personalized health plan.
                     </p>
                 </div>
+
+                {/* Dynamic Action Items */}
+                <ActionItems
+                    bloodTestStatus={data.bloodTest?.status}
+                    secondaryQuizCompleted={data.secondaryQuiz.isCompleted}
+                    hasReport={!!data.report}
+                    hasOrder={data.orders.length > 0}
+                    orderStatus={data.orders[0]?.status}
+                    consultationBooked={data.consultation.isBooked}
+                />
 
                 {/* Action Cards Grid */}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -230,15 +241,14 @@ export default function DashboardPage() {
                 </div>
 
                 {/* Expanded Dashboard Sections */}
-                {data.report && (
-                    <DashboardSections
-                        report={data.report}
-                        quizResponses={data.quizResponses || {}}
-                        secondaryResponses={data.secondaryResponses || {}}
-                        orders={data.orders || []}
-                        enrolledFrom={data.enrolledFrom}
-                    />
-                )}
+                <DashboardSections
+                    report={data.report}
+                    quizResponses={data.quizResponses || {}}
+                    secondaryResponses={data.secondaryResponses || {}}
+                    orders={data.orders || []}
+                    enrolledFrom={data.enrolledFrom}
+                    bloodTestStatus={data.bloodTest?.status}
+                />
 
             </main>
         </div>

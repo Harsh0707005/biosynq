@@ -1,5 +1,6 @@
 import { QuizQuestion } from '@/lib/types/quiz';
-import { Check } from 'lucide-react';
+import { Check, Info } from 'lucide-react';
+import CustomDropdown from './CustomDropdown';
 
 interface QuestionCardProps {
     question: QuizQuestion;
@@ -37,13 +38,77 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
     };
 
     const handleNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const num = parseFloat(e.target.value);
+        // Only allow numbers and decimal point
+        const inputValue = e.target.value;
+        // Remove any non-numeric characters except decimal point
+        const sanitized = inputValue.replace(/[^0-9.]/g, '');
+        // Prevent multiple decimal points
+        const parts = sanitized.split('.');
+        const finalValue = parts.length > 2 
+            ? parts[0] + '.' + parts.slice(1).join('') 
+            : sanitized;
+        
+        // Update the input with sanitized value
+        e.target.value = finalValue;
+        
+        if (finalValue === '' || finalValue === '.') {
+            onChange('');
+            return;
+        }
+        
+        const num = parseFloat(finalValue);
         onChange(isNaN(num) ? '' : num);
     };
 
+    const handleNumberKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        // Allow: backspace, delete, tab, escape, enter, decimal point, and numbers
+        const allowedKeys = [
+            'Backspace', 'Delete', 'Tab', 'Escape', 'Enter',
+            'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
+            'Home', 'End'
+        ];
+        
+        // Allow decimal point only if not already present
+        if (e.key === '.' && e.currentTarget.value.includes('.')) {
+            e.preventDefault();
+            return;
+        }
+        
+        // Allow numbers and decimal point
+        if ((e.key >= '0' && e.key <= '9') || e.key === '.' || allowedKeys.includes(e.key)) {
+            return;
+        }
+        
+        // Allow Ctrl/Cmd + A, C, V, X, Z
+        if ((e.ctrlKey || e.metaKey) && ['a', 'c', 'v', 'x', 'z'].includes(e.key.toLowerCase())) {
+            return;
+        }
+        
+        // Prevent all other keys
+        e.preventDefault();
+    };
+
     // Height input handler - stores value in cm
-    const handleHeightChange = (value: string, unit: 'cm' | 'inch') => {
-        const num = parseFloat(value);
+    const handleHeightChange = (inputValue: string, unit: 'cm' | 'inch', inputElement?: HTMLInputElement) => {
+        // Only allow numbers and decimal point
+        const sanitized = inputValue.replace(/[^0-9.]/g, '');
+        // Prevent multiple decimal points
+        const parts = sanitized.split('.');
+        const finalValue = parts.length > 2 
+            ? parts[0] + '.' + parts.slice(1).join('') 
+            : sanitized;
+        
+        // Update the input with sanitized value if element provided
+        if (inputElement) {
+            inputElement.value = finalValue;
+        }
+        
+        if (finalValue === '' || finalValue === '.') {
+            onChange({ value: '', unit });
+            return;
+        }
+        
+        const num = parseFloat(finalValue);
         if (isNaN(num)) {
             onChange({ value: '', unit });
             return;
@@ -53,37 +118,127 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
         onChange({ value: num, unit, heightInCm });
     };
 
+    const handleHeightKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        // Allow: backspace, delete, tab, escape, enter, decimal point, and numbers
+        const allowedKeys = [
+            'Backspace', 'Delete', 'Tab', 'Escape', 'Enter',
+            'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
+            'Home', 'End'
+        ];
+        
+        // Allow decimal point only if not already present
+        if (e.key === '.' && e.currentTarget.value.includes('.')) {
+            e.preventDefault();
+            return;
+        }
+        
+        // Allow numbers and decimal point
+        if ((e.key >= '0' && e.key <= '9') || e.key === '.' || allowedKeys.includes(e.key)) {
+            return;
+        }
+        
+        // Allow Ctrl/Cmd + A, C, V, X, Z
+        if ((e.ctrlKey || e.metaKey) && ['a', 'c', 'v', 'x', 'z'].includes(e.key.toLowerCase())) {
+            return;
+        }
+        
+        // Prevent all other keys
+        e.preventDefault();
+    };
+
+    const handlePrimaryGoalToggle = (goal: string) => {
+        const currentValue = value || { primary_goals: [], secondary_goals: [] };
+        const primaryGoals = Array.isArray(currentValue.primary_goals) ? currentValue.primary_goals : [];
+        const secondaryGoals = Array.isArray(currentValue.secondary_goals) ? currentValue.secondary_goals : [];
+
+        if (primaryGoals.includes(goal)) {
+            // Remove from primary
+            const newPrimaryGoals = primaryGoals.filter((g: string) => g !== goal);
+            onChange({
+                primary_goals: newPrimaryGoals,
+                secondary_goals: secondaryGoals,
+            });
+        } else if (primaryGoals.length < 2) {
+            // Add to primary (max 2)
+            // Remove from secondary if it's there
+            const newSecondaryGoals = secondaryGoals.filter((g: string) => g !== goal);
+            onChange({
+                primary_goals: [...primaryGoals, goal],
+                secondary_goals: newSecondaryGoals,
+            });
+        }
+    };
+
+    const handleSecondaryGoalToggle = (goal: string) => {
+        const currentValue = value || { primary_goals: [], secondary_goals: [] };
+        const primaryGoals = Array.isArray(currentValue.primary_goals) ? currentValue.primary_goals : [];
+        const secondaryGoals = Array.isArray(currentValue.secondary_goals) ? currentValue.secondary_goals : [];
+
+        // Can't select primary goals as secondary
+        if (primaryGoals.includes(goal)) {
+            return;
+        }
+
+        if (secondaryGoals.includes(goal)) {
+            // Remove from secondary
+            onChange({
+                primary_goals: primaryGoals,
+                secondary_goals: secondaryGoals.filter((g: string) => g !== goal),
+            });
+        } else {
+            // Add to secondary
+            onChange({
+                primary_goals: primaryGoals,
+                secondary_goals: [...secondaryGoals, goal],
+            });
+        }
+    };
+
     return (
         <div>
             <h3 className="text-lg font-semibold text-slate-900 mb-4">
                 {question.question}
+                <span className="text-red-500 ml-1">*</span>
             </h3>
+
+            {/* Question-level Micro Prompt */}
+            {question.microPrompt && (
+                <div className="mb-4 p-4 bg-cyan-50 border-l-4 border-cyan-500 rounded-r-xl">
+                    <div className="flex items-start gap-3">
+                        <Info className="w-5 h-5 text-cyan-600 flex-shrink-0 mt-0.5" />
+                        <div className="text-sm text-cyan-900 whitespace-pre-line">
+                            {question.microPrompt.replace(/\\n/g, '\n')}
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {question.type === 'height' && (
                 <div className="space-y-3">
                     <div className="flex gap-3">
                         <input
-                            type="number"
-                            value={value?.value || ''}
-                            onChange={(e) => handleHeightChange(e.target.value, value?.unit || 'cm')}
+                            type="text"
+                            inputMode="numeric"
+                            value={value?.value !== undefined && value?.value !== null && value?.value !== '' ? String(value.value) : ''}
+                            onChange={(e) => handleHeightChange(e.target.value, value?.unit || 'cm', e.target)}
+                            onKeyDown={handleHeightKeyDown}
                             placeholder={question.placeholder}
                             className="flex-1 px-4 py-3 border-2 border-slate-200 rounded-xl focus:border-teal-500 focus:outline-none transition"
                         />
-                        <select
+                        <CustomDropdown
                             value={value?.unit || 'cm'}
-                            onChange={(e) => {
-                                const unit = e.target.value as 'cm' | 'inch';
+                            onChange={(unit) => {
                                 if (value?.value) {
-                                    handleHeightChange(value.value.toString(), unit);
+                                    handleHeightChange(String(value.value), unit);
                                 } else {
                                     onChange({ value: '', unit });
                                 }
                             }}
-                            className="px-4 py-3 border-2 border-slate-200 rounded-xl focus:border-teal-500 focus:outline-none transition"
-                        >
-                            <option value="cm">cm</option>
-                            <option value="inch">inch</option>
-                        </select>
+                            options={[
+                                { value: 'cm', label: 'cm' },
+                                { value: 'inch', label: 'inch' },
+                            ]}
+                        />
                     </div>
                     <p className="text-xs text-slate-500">
                         Option to enter height in inch and cm
@@ -154,12 +309,86 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
 
             {question.type === 'number' && (
                 <input
-                    type="number"
-                    value={value || ''}
+                    type="text"
+                    inputMode="numeric"
+                    value={value !== undefined && value !== null && value !== '' ? String(value) : ''}
                     onChange={handleNumberChange}
+                    onKeyDown={handleNumberKeyDown}
                     placeholder={question.placeholder}
                     className="w-full px-4 py-3 border-2 border-slate-200 rounded-xl focus:border-teal-500 focus:outline-none transition"
                 />
+            )}
+
+            {question.type === 'goals' && question.options && (
+                <div className="overflow-x-auto">
+                    <table className="w-full border-collapse">
+                        <thead>
+                            <tr className="border-b-2 border-slate-200">
+                                <th className="text-left py-3 px-4 font-semibold text-slate-700">Goal</th>
+                                <th className="text-center py-3 px-4 font-semibold text-slate-700">
+                                    Primary Goal
+                                    <span className="block text-xs font-normal text-slate-500 mt-1">(Max 2 selection)</span>
+                                </th>
+                                <th className="text-center py-3 px-4 font-semibold text-slate-700">Secondary Goal</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {question.options.map((goal, index) => {
+                                const currentValue = value || { primary_goals: [], secondary_goals: [] };
+                                const primaryGoals = Array.isArray(currentValue.primary_goals) ? currentValue.primary_goals : [];
+                                const secondaryGoals = Array.isArray(currentValue.secondary_goals) ? currentValue.secondary_goals : [];
+                                const isPrimarySelected = primaryGoals.includes(goal);
+                                const isSecondarySelected = secondaryGoals.includes(goal);
+                                const isPrimaryDisabled = !isPrimarySelected && primaryGoals.length >= 2;
+                                const isSecondaryDisabled = primaryGoals.includes(goal);
+
+                                return (
+                                    <tr key={goal} className="border-b border-slate-100 hover:bg-slate-50 transition">
+                                        <td className="py-4 px-4 font-medium text-slate-900">
+                                            {index + 1}. {goal}
+                                        </td>
+                                        <td className="py-4 px-4 text-center">
+                                            <button
+                                                type="button"
+                                                onClick={() => handlePrimaryGoalToggle(goal)}
+                                                disabled={isPrimaryDisabled}
+                                                className={`w-6 h-6 rounded border-2 flex items-center justify-center transition ${
+                                                    isPrimarySelected
+                                                        ? 'bg-teal-500 border-teal-500'
+                                                        : isPrimaryDisabled
+                                                        ? 'border-slate-200 bg-slate-100 cursor-not-allowed opacity-50'
+                                                        : 'border-slate-300 hover:border-teal-400 bg-white'
+                                                }`}
+                                            >
+                                                {isPrimarySelected && (
+                                                    <Check className="w-4 h-4 text-white" />
+                                                )}
+                                            </button>
+                                        </td>
+                                        <td className="py-4 px-4 text-center">
+                                            <button
+                                                type="button"
+                                                onClick={() => handleSecondaryGoalToggle(goal)}
+                                                disabled={isSecondaryDisabled}
+                                                className={`w-6 h-6 rounded border-2 flex items-center justify-center transition ${
+                                                    isSecondarySelected
+                                                        ? 'bg-teal-500 border-teal-500'
+                                                        : isSecondaryDisabled
+                                                        ? 'border-slate-200 bg-slate-100 cursor-not-allowed opacity-50'
+                                                        : 'border-slate-300 hover:border-teal-400 bg-white'
+                                                }`}
+                                            >
+                                                {isSecondarySelected && (
+                                                    <Check className="w-4 h-4 text-white" />
+                                                )}
+                                            </button>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
             )}
         </div>
     );

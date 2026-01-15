@@ -12,22 +12,43 @@ interface LoginModalProps {
     isOpen: boolean;
     onClose: () => void;
     redirectPath?: string;
+    initialPhoneNumber?: string;
 }
 
-export default function LoginModal({ isOpen, onClose, redirectPath }: LoginModalProps) {
+export default function LoginModal({ isOpen, onClose, redirectPath, initialPhoneNumber }: LoginModalProps) {
     const [step, setStep] = useState<'phone' | 'otp'>('phone');
     const [isRegister, setIsRegister] = useState(false);
     const [name, setName] = useState('');
-    const [phoneNumber, setPhoneNumber] = useState('');
+    const [phoneNumber, setPhoneNumber] = useState(initialPhoneNumber || '');
     const [countryCode, setCountryCode] = useState('+91');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
     const [recaptchaVerifier, setRecaptchaVerifier] = useState<RecaptchaVerifier | null>(null);
     const [resendTimer, setResendTimer] = useState(0);
+    const [userName, setUserName] = useState('');
+    const [sendingOTP, setSendingOTP] = useState(false);
 
     const router = useRouter();
     const { login } = useAuth();
+
+    // Get name from quiz responses when modal opens
+    useEffect(() => {
+        if (isOpen) {
+            const savedResponses = localStorage.getItem('quiz_responses');
+            if (savedResponses) {
+                try {
+                    const responses = JSON.parse(savedResponses);
+                    if (responses.name) {
+                        setName(responses.name);
+                        setUserName(responses.name);
+                    }
+                } catch (error) {
+                    console.error('Error parsing quiz responses:', error);
+                }
+            }
+        }
+    }, [isOpen]);
 
     useEffect(() => {
         if (isOpen && !recaptchaVerifier) {
@@ -50,7 +71,8 @@ export default function LoginModal({ isOpen, onClose, redirectPath }: LoginModal
                 setRecaptchaVerifier(null);
             }
         };
-    }, [isOpen]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isOpen]); // recaptchaVerifier intentionally excluded to avoid infinite loop
 
     useEffect(() => {
         if (resendTimer > 0) {
@@ -58,6 +80,45 @@ export default function LoginModal({ isOpen, onClose, redirectPath }: LoginModal
             return () => clearTimeout(timer);
         }
     }, [resendTimer]);
+
+    // Auto-send OTP if initial phone number is provided
+    useEffect(() => {
+        if (isOpen && initialPhoneNumber && recaptchaVerifier && step === 'phone' && !confirmationResult && !sendingOTP) {
+            const autoSendOTP = async () => {
+                try {
+                    setSendingOTP(true);
+                    setLoading(true);
+                    const fullPhoneNumber = initialPhoneNumber.startsWith('+') 
+                        ? initialPhoneNumber 
+                        : `${countryCode}${initialPhoneNumber}`;
+                    
+                    // Check if phone exists - if not, it's a new registration
+                    const checkResponse = await fetch('/api/auth/check-phone', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phoneNumber: fullPhoneNumber }),
+                    });
+                    const { exists } = await checkResponse.json();
+                    setIsRegister(!exists);
+
+                    // Set phone number for display
+                    setPhoneNumber(initialPhoneNumber.replace(/\D/g, ''));
+
+                    const confirmation = await sendOTP(fullPhoneNumber, recaptchaVerifier);
+                    setConfirmationResult(confirmation);
+                    setStep('otp');
+                    setResendTimer(60);
+                } catch (error: any) {
+                    console.error('Error auto-sending OTP:', error);
+                    setError(error.message || 'Failed to send OTP automatically');
+                } finally {
+                    setLoading(false);
+                    setSendingOTP(false);
+                }
+            };
+            autoSendOTP();
+        }
+    }, [isOpen, initialPhoneNumber, recaptchaVerifier, step, countryCode, confirmationResult, sendingOTP]);
 
     const handleSendOTP = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -119,6 +180,28 @@ export default function LoginModal({ isOpen, onClose, redirectPath }: LoginModal
             const userCredential = await verifyOTP(confirmationResult, otp);
             const firebaseUser = userCredential.user;
 
+            // Get quiz data from localStorage (used for both name extraction and quiz sync)
+            const savedResponses = localStorage.getItem('quiz_responses');
+            const quizCompleted = localStorage.getItem('quiz_completed');
+            
+            // Get name from quiz responses or state (always use quiz name for new registrations)
+            let finalUserName = userName || name;
+            if (savedResponses) {
+                try {
+                    const responses = JSON.parse(savedResponses);
+                    if (responses.name) {
+                        finalUserName = responses.name; // Always use name from quiz for registration
+                    }
+                } catch (error) {
+                    console.error('Error parsing quiz responses for name:', error);
+                }
+            }
+            
+            // If registering and no name found, use phone number as fallback
+            if (isRegister && !finalUserName) {
+                finalUserName = firebaseUser.phoneNumber || 'User';
+            }
+
             // Create/update user in database and create session
             const response = await fetch('/api/auth/verify-otp', {
                 method: 'POST',
@@ -126,7 +209,7 @@ export default function LoginModal({ isOpen, onClose, redirectPath }: LoginModal
                 body: JSON.stringify({
                     firebaseUid: firebaseUser.uid,
                     phoneNumber: firebaseUser.phoneNumber,
-                    name: isRegister ? name : undefined, // Only send name if registering
+                    name: isRegister ? finalUserName : undefined, // Only send name if registering
                 }),
             });
 
@@ -138,14 +221,89 @@ export default function LoginModal({ isOpen, onClose, redirectPath }: LoginModal
             const data = await response.json();
             login(data.user);
 
-            // Close modal - let AuthContext handle onboarding/redirect
+            // If coming from quiz complete, save quiz data
+            
+            if (savedResponses && quizCompleted === 'true') {
+                try {
+                    const responses = JSON.parse(savedResponses);
+                    
+                    // Save all responses to backend
+                    for (const [questionId, answer] of Object.entries(responses)) {
+                        await fetch('/api/quiz/save', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                section: 'lifestyle',
+                                questionId,
+                                answer,
+                            }),
+                        });
+                    }
+
+                    // Submit quiz to generate report
+                    const submitResponse = await fetch('/api/quiz/submit', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                    });
+
+                    if (submitResponse.ok) {
+                        // Wait a bit to ensure report is fully generated
+                        await new Promise(resolve => setTimeout(resolve, 1000));
+                        
+                        // Send PDF report to WhatsApp
+                        try {
+                            const reportLink = `${window.location.origin}/api/report/download`;
+                            const reportUserName = responses.name || data.user?.name || finalUserName || 'User';
+                            const phoneNum = firebaseUser.phoneNumber || responses.whatsapp || data.user?.phoneNumber;
+                            
+                            if (phoneNum) {
+                                await fetch('/api/whatsapp/send-report', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                        phoneNumber: phoneNum,
+                                        reportLink,
+                                        userName: reportUserName,
+                                    }),
+                                });
+                            }
+                        } catch (error) {
+                            console.error('Error sending WhatsApp message:', error);
+                            // Don't fail the flow if WhatsApp fails
+                        }
+
+                        // Clear localStorage after successful sync
+                        localStorage.removeItem('quiz_responses');
+                        localStorage.removeItem('quiz_completed');
+                        
+                        // Close modal
+                        onClose();
+
+                        // Redirect to welcome screen after quiz completion
+                        router.push('/report/welcome');
+                    } else {
+                        console.error('Failed to submit quiz after sync');
+                        setLoading(false);
+                    }
+            } catch (error) {
+                console.error('Error saving quiz data:', error);
+                // Still redirect even if there's an error
+                onClose();
+                if (savedResponses && quizCompleted === 'true') {
+                    router.push('/report/welcome');
+                } else {
+                    setLoading(false);
+                }
+            }
+        } else {
+            // Close modal
             onClose();
 
-            // Only redirect if user has completed onboarding AND a redirect path is provided
-            if (data.user.hasCompletedOnboarding && redirectPath) {
+            // Redirect to the specified path if provided
+            if (redirectPath) {
                 router.push(redirectPath);
             }
-            // Otherwise, OnboardingModal will show automatically via AuthContext
+        }
 
         } catch (error: any) {
             setError(error.message || 'Invalid OTP. Please try again.');
@@ -178,6 +336,11 @@ export default function LoginModal({ isOpen, onClose, redirectPath }: LoginModal
     };
 
     const handleClose = () => {
+        // Don't allow closing when on OTP step
+        if (step === 'otp') {
+            return;
+        }
+
         setStep('phone');
         setPhoneNumber('');
         setName('');
@@ -200,24 +363,39 @@ export default function LoginModal({ isOpen, onClose, redirectPath }: LoginModal
 
     if (!isOpen) return null;
 
+    // Prevent closing modal when on OTP step
+    const canClose = step === 'phone';
+
     return (
         <div
             className="modal-overlay fixed inset-0 bg-slate-900/55 backdrop-blur-sm flex justify-center items-center z-[2000]"
             onClick={(e) => {
-                if (e.target === e.currentTarget) handleClose();
+                if (canClose && e.target === e.currentTarget) handleClose();
             }}
         >
             <div className="modal-card w-full max-w-md bg-white rounded-3xl p-8 shadow-2xl relative">
-                {/* Close Button */}
+                {/* Close Button - Only show when not on OTP step and not auto-sending */}
+                {canClose && !sendingOTP && (
                 <button
                     onClick={handleClose}
                     className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 transition"
                 >
                     <X size={24} />
                 </button>
+                )}
 
-                {/* Phone Number Step */}
-                {step === 'phone' && (
+                {/* Loading State - Show when auto-sending OTP */}
+                {sendingOTP && step === 'phone' && (
+                    <div className="flex flex-col items-center justify-center py-12">
+                        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-500 mb-4"></div>
+                        <p className="text-slate-600 text-center">
+                            Sending OTP to your WhatsApp...
+                        </p>
+                    </div>
+                )}
+
+                {/* Phone Number Step - Only show if not auto-sending and no initial phone number */}
+                {step === 'phone' && !sendingOTP && !initialPhoneNumber && (
                     <form onSubmit={handleSendOTP} className="flex flex-col gap-4">
                         <h2 className="text-center text-2xl font-bold mb-2 text-slate-900">
                             {isRegister ? 'Create Account' : 'Welcome Back'}
@@ -226,8 +404,8 @@ export default function LoginModal({ isOpen, onClose, redirectPath }: LoginModal
                             {isRegister ? 'Register to get started' : 'Login to continue'}
                         </p>
 
-                        {/* Name Input - Only for Registration */}
-                        {isRegister && (
+                        {/* Name Input - Only for Registration and if name not from quiz */}
+                        {isRegister && !name && (
                             <input
                                 type="text"
                                 placeholder="Full Name"
@@ -270,7 +448,7 @@ export default function LoginModal({ isOpen, onClose, redirectPath }: LoginModal
 
                         <button
                             type="submit"
-                            disabled={loading || phoneNumber.length < 10 || (isRegister && !name.trim())}
+                            disabled={loading || phoneNumber.length < 10 || (isRegister && !name.trim() && !userName)}
                             className="btn-primary w-full py-3 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-full font-semibold shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {loading ? 'Sending OTP...' : 'Send OTP'}
@@ -311,12 +489,8 @@ export default function LoginModal({ isOpen, onClose, redirectPath }: LoginModal
                 {step === 'otp' && (
                     <div className="flex flex-col gap-4">
                         <h2 className="text-center text-2xl font-bold mb-2 text-slate-900">
-                            Verify OTP
+                            Hey {userName || name || 'there'}, please enter OTP received
                         </h2>
-                        <p className="text-center text-sm text-slate-600 mb-4">
-                            Enter the 6-digit code sent to<br />
-                            <span className="font-semibold">{countryCode} {phoneNumber}</span>
-                        </p>
 
                         <OTPInput
                             length={6}
@@ -343,13 +517,6 @@ export default function LoginModal({ isOpen, onClose, redirectPath }: LoginModal
                                 </button>
                             )}
                         </div>
-
-                        <button
-                            onClick={() => setStep('phone')}
-                            className="text-sm text-slate-600 hover:text-slate-800 mt-2"
-                        >
-                            ← Change phone number
-                        </button>
                     </div>
                 )}
 

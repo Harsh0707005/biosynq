@@ -16,10 +16,16 @@ export async function POST(req: NextRequest) {
         }
 
         // Save or update the response
+        // The answer field is JSON type, which supports:
+        // - Strings (single select, text)
+        // - Numbers (age, weight)
+        // - Arrays (multi-select)
+        // - Objects (height: {value, unit, heightInCm}, goals: {primary_goals: [], secondary_goals: []})
+        // Gender-specific questions (like hormonal balance) are only saved when visible/answered
+        // due to frontend conditional filtering
+        
         // We check if a response exists for this user, section, and question
         // Since we don't have a unique constraint on (userId, questionId), we find first
-
-        // Ideally, we should have a unique constraint, but for now let's find and update or create
         const existingResponse = await prisma.quizResponse.findFirst({
             where: {
                 userId: session.userId,
@@ -49,10 +55,25 @@ export async function POST(req: NextRequest) {
             const updateData: any = {};
             if (questionId === 'name') updateData.name = answer;
             if (questionId === 'age') updateData.age = parseInt(answer);
-            if (questionId === 'gender') updateData.gender = answer;
+            if (questionId === 'gender') {
+                updateData.gender = answer;
+                // When gender changes, we should clean up gender-specific responses that are no longer relevant
+                // This ensures data consistency, but we'll keep the old responses in DB for audit purposes
+                // The frontend filtering will handle showing/hiding questions correctly
+            }
             if (questionId === 'whatsapp') updateData.whatsappNumber = answer;
-            if (questionId === 'height') updateData.heightCm = parseFloat(answer);
-            if (questionId === 'weight') updateData.weightKg = parseFloat(answer);
+            if (questionId === 'height') {
+                // Height is stored as an object: { value, unit, heightInCm }
+                if (typeof answer === 'object' && answer !== null && answer.heightInCm) {
+                    updateData.heightCm = parseFloat(answer.heightInCm);
+                } else if (typeof answer === 'number') {
+                    // Fallback for legacy format
+                    updateData.heightCm = parseFloat(answer);
+                }
+            }
+            if (questionId === 'weight') {
+                updateData.weightKg = typeof answer === 'number' ? answer : parseFloat(answer);
+            }
 
             if (Object.keys(updateData).length > 0) {
                 await prisma.user.update({
