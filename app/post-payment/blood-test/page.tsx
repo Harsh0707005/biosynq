@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import Header from '@/components/Header';
 import { ArrowRight, Upload, TestTube, CheckCircle, Info } from 'lucide-react';
 
 export default function BloodTestPage() {
@@ -70,8 +71,9 @@ export default function BloodTestPage() {
     };
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 pt-20 pb-20">
-            <div className="container mx-auto px-4 py-8 max-w-4xl">
+        <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50">
+            <Header currentPage="dashboard" showLogin={false} />
+            <div className="container mx-auto px-4 py-8 max-w-4xl pt-20 pb-20">
                 {/* Screen 24: Refine Your Plan With a Blood Test (Recommended) */}
                 <div className="text-center mb-8">
                     <h1 className="text-4xl font-bold text-slate-900 mb-4">

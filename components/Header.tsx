@@ -63,12 +63,12 @@ export default function Header({ currentPage = 'home', showLogin = true, onLogin
                 </Link>
 
                 {/* Desktop Navigation */}
-                <nav className="md:flex space-x-8 text-slate-600 font-medium flex-1 justify-center min-w-0">
+                <nav className="hidden md:flex space-x-8 text-slate-600 font-medium flex-1 justify-center min-w-0">
                     <NavItems />
                 </nav>
 
                 {/* Desktop Login/User Info - Always visible on desktop */}
-                <div className="md:flex items-center gap-4 shrink-0">
+                <div className="hidden md:flex items-center gap-4 shrink-0">
                     {!isAuthenticated && showLogin ? (
                         <button
                             onClick={onLoginClick || (() => {})}
@@ -112,6 +112,15 @@ export default function Header({ currentPage = 'home', showLogin = true, onLogin
                 className={`fixed inset-0 z-[90] w-full min-h-screen bg-white shadow-2xl border-b border-slate-200 flex flex-col items-center pt-28 space-y-8 text-xl font-medium text-slate-800 transition-all duration-300 md:hidden ${isMobileMenuOpen ? 'opacity-100 visible' : 'opacity-0 invisible pointer-events-none'
                     }`}
             >
+                {/* Close Button */}
+                <button
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="absolute top-6 right-6 text-slate-600 hover:text-teal-600 transition p-2"
+                    aria-label="Close menu"
+                >
+                    <X size={28} />
+                </button>
+                
                 <NavItems />
                 <div className="pt-8 border-t border-slate-100 w-48 flex flex-col items-center gap-6">
                     {!isAuthenticated && showLogin ? (
