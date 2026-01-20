@@ -17,9 +17,11 @@ interface BloodTestStatus {
 }
 
 export default function SecondaryQuestionnairePage() {
+    const router = useRouter();
     const [savedData, setSavedData] = useState<Record<string, any>>({});
     const [loading, setLoading] = useState(true);
     const [bloodTestStatus, setBloodTestStatus] = useState<BloodTestStatus>({ status: 'pending', date: null });
+    const [currentStep, setCurrentStep] = useState(0); // 0 = intro, 1-5 = questionnaire steps
 
     useEffect(() => {
         const fetchData = async () => {
@@ -61,9 +63,6 @@ export default function SecondaryQuestionnairePage() {
         };
         fetchData();
     }, [router]);
-
-    const router = useRouter();
-    const [currentStep, setCurrentStep] = useState(0); // 0 = intro, 1-5 = questionnaire steps
     const totalSteps = 5; // Added Consultation step
 
     const handleNext = () => {
