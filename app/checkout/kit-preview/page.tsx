@@ -131,7 +131,7 @@ export default function KitPreviewPage() {
                 {/* Next Button */}
                 <div className="mt-6 md:mt-8">
                     <button
-                        onClick={() => router.push('/report/deficiencies')}
+                        onClick={() => router.push('/checkout/routine')}
                         className="w-full py-3 md:py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-base md:text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2"
                     >
                         Next
