@@ -96,31 +96,31 @@ export default function CheckoutPage() {
     };
 
     return (
-        <div className="min-h-screen bg-slate-50 py-12">
+        <div className="min-h-screen bg-slate-50 py-8 md:py-12">
             <Script src="https://checkout.razorpay.com/v1/checkout.js" />
 
-            <div className="container mx-auto px-4 max-w-5xl">
+            <div className="container mx-auto px-4 sm:px-6 max-w-5xl">
                 {/* Screen 22: Start Your Personalized Health Journey Today */}
-                <h1 className="text-4xl font-bold text-center text-slate-900 mb-4">
+                <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-center text-slate-900 mb-3 md:mb-4">
                     Start Your Personalized Health Journey Today
                 </h1>
-                <p className="text-center text-lg text-slate-600 mb-8">
+                <p className="text-center text-base md:text-lg text-slate-600 mb-6 md:mb-8">
                     30-day supplement kit + expert support
                 </p>
 
-                <div className="flex flex-col lg:flex-row gap-8">
+                <div className="flex flex-col lg:flex-row gap-6 md:gap-8">
 
                     {/* Left Column: Product Details */}
-                    <div className="lg:w-2/3 space-y-6">
+                    <div className="lg:w-2/3 space-y-4 md:space-y-6">
 
                         {/* Value Props Card */}
-                        <div className="bg-white rounded-3xl shadow-lg p-8">
-                            <h2 className="text-xl font-bold text-slate-800 mb-6 flex items-center gap-2">
-                                <Star className="text-yellow-500 fill-yellow-500" />
+                        <div className="bg-white rounded-2xl md:rounded-3xl shadow-lg p-5 md:p-8">
+                            <h2 className="text-lg md:text-xl font-bold text-slate-800 mb-4 md:mb-6 flex items-center gap-2">
+                                <Star className="text-yellow-500 fill-yellow-500" size={20} />
                                 What You Get inside the Kit
                             </h2>
 
-                            <ul className="space-y-4">
+                            <ul className="space-y-3 md:space-y-4">
                                 {[
                                     '30 Days of Personalized Nutrient Sachets (AM/PM packs)',
                                     'Comprehensive 20+ Page Biology Report',
@@ -128,25 +128,25 @@ export default function CheckoutPage() {
                                     'Thyrocare Blood Test (Home Collection Included)',
                                     'Daily Whatsapp Tracker & Compliance Support'
                                 ].map((item, i) => (
-                                    <li key={i} className="flex items-start gap-3">
-                                        <div className="bg-teal-100 p-1 rounded-full mt-0.5">
-                                            <Check size={16} className="text-teal-600" />
+                                    <li key={i} className="flex items-start gap-2 md:gap-3">
+                                        <div className="bg-teal-100 p-1 rounded-full mt-0.5 shrink-0">
+                                            <Check size={14} className="text-teal-600" />
                                         </div>
-                                        <span className="text-slate-700 font-medium">{item}</span>
+                                        <span className="text-sm md:text-base text-slate-700 font-medium">{item}</span>
                                     </li>
                                 ))}
                             </ul>
                         </div>
 
                         {/* Testimonials (Static for now) */}
-                        <div className="bg-blue-50 rounded-3xl p-8 border border-blue-100">
-                            <p className="text-blue-900 italic text-lg mb-4">
+                        <div className="bg-blue-50 rounded-2xl md:rounded-3xl p-5 md:p-8 border border-blue-100">
+                            <p className="text-blue-900 italic text-base md:text-lg mb-3 md:mb-4">
                                 "I never realized my fatigue was due to low Magnesium until I took this quiz. The daily sachets are so convenient!"
                             </p>
-                            <div className="flex items-center gap-3">
-                                <div className="w-10 h-10 bg-blue-200 rounded-full flex items-center justify-center font-bold text-blue-700">JS</div>
+                            <div className="flex items-center gap-2 md:gap-3">
+                                <div className="w-8 h-8 md:w-10 md:h-10 bg-blue-200 rounded-full flex items-center justify-center font-bold text-blue-700 text-sm md:text-base">JS</div>
                                 <div>
-                                    <p className="font-bold text-slate-900">Jessica S.</p>
+                                    <p className="font-bold text-slate-900 text-sm md:text-base">Jessica S.</p>
                                     <p className="text-xs text-slate-500">Verified User</p>
                                 </div>
                             </div>
@@ -156,17 +156,17 @@ export default function CheckoutPage() {
 
                     {/* Right Column: Pricing & Action */}
                     <div className="lg:w-1/3">
-                        <div className="bg-white rounded-3xl shadow-xl p-8 sticky top-8 border-2 border-teal-500">
-                            <div className="text-center mb-6">
-                                <p className="text-slate-500 text-sm uppercase font-bold tracking-wider">Monthly Subscription</p>
+                        <div className="bg-white rounded-2xl md:rounded-3xl shadow-xl p-5 md:p-8 sticky top-8 border-2 border-teal-500">
+                            <div className="text-center mb-4 md:mb-6">
+                                <p className="text-slate-500 text-xs md:text-sm uppercase font-bold tracking-wider">Monthly Subscription</p>
                                 <div className="flex justify-center items-baseline gap-2">
-                                    <span className="text-4xl font-extrabold text-slate-900">₹1,999</span>
-                                    <span className="text-lg text-slate-500">/month</span>
+                                    <span className="text-3xl md:text-4xl font-extrabold text-slate-900">₹1,999</span>
+                                    <span className="text-base md:text-lg text-slate-500">/month</span>
                                 </div>
-                                <div className="mt-2 inline-block bg-green-100 text-green-700 px-3 py-1 rounded-full text-xs font-bold">
+                                <div className="mt-2 inline-block bg-green-100 text-green-700 px-2 md:px-3 py-1 rounded-full text-xs font-bold">
                                     You save 46%
                                 </div>
-                                <p className="text-xs text-slate-500 mt-3">
+                                <p className="text-xs text-slate-500 mt-2 md:mt-3">
                                     Cancel anytime before next renewal
                                 </p>
                             </div>
@@ -174,7 +174,7 @@ export default function CheckoutPage() {
                             <button
                                 onClick={handlePayment}
                                 disabled={loading}
-                                className="w-full py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-lg shadow-lg hover:shadow-xl transition-all mb-3 relative overflow-hidden group"
+                                className="w-full py-3 md:py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-base md:text-lg shadow-lg hover:shadow-xl transition-all mb-3 relative overflow-hidden group"
                             >
                                 {loading ? 'Processing...' : 'Pay Now →'}
                             </button>
@@ -183,7 +183,7 @@ export default function CheckoutPage() {
                                 onClick={() => {
                                     alert(`Our health expert will be calling you on ${user?.phoneNumber || 'your number'} shortly`);
                                 }}
-                                className="w-full py-3 bg-white border-2 border-teal-500 text-teal-600 rounded-full font-semibold text-base hover:bg-teal-50 transition-all mb-4"
+                                className="w-full py-2.5 md:py-3 bg-white border-2 border-teal-500 text-teal-600 rounded-full font-semibold text-sm md:text-base hover:bg-teal-50 transition-all mb-3 md:mb-4 break-words"
                             >
                                 Still not confident: Talk to an expert →
                             </button>
@@ -191,24 +191,24 @@ export default function CheckoutPage() {
                             {/* Dev Bypass Button */}
                             <button
                                 onClick={() => verifyPayment('bypass_order_' + Date.now(), 'bypass_pay_id', true)}
-                                className="w-full py-2 bg-slate-100 text-slate-500 rounded-full font-medium text-sm hover:bg-slate-200 transition-all mb-4"
+                                className="w-full py-2 bg-slate-100 text-slate-500 rounded-full font-medium text-xs md:text-sm hover:bg-slate-200 transition-all mb-3 md:mb-4"
                             >
                                 [Dev] Simulate Successful Payment
                             </button>
 
-                            <div className="flex items-center justify-center gap-2 text-xs text-slate-500 mb-6">
-                                <ShieldCheck size={14} />
+                            <div className="flex items-center justify-center gap-2 text-xs text-slate-500 mb-4 md:mb-6">
+                                <ShieldCheck size={12} />
                                 Secure 256-bit SSL Encrypted Payment
                             </div>
                             
                             {/* Trusted Payment Badges */}
-                            <div className="flex justify-center gap-4 mb-6">
+                            <div className="flex justify-center gap-3 md:gap-4 mb-4 md:mb-6">
                                 <div className="text-xs text-slate-500">🔒 Secure</div>
                                 <div className="text-xs text-slate-500">💳 Cards Accepted</div>
                             </div>
 
-                            <div className="border-t border-slate-100 pt-6">
-                                <h3 className="font-bold text-slate-800 mb-2 text-sm">Money-Back Guarantee</h3>
+                            <div className="border-t border-slate-100 pt-4 md:pt-6">
+                                <h3 className="font-bold text-slate-800 mb-2 text-xs md:text-sm">Money-Back Guarantee</h3>
                                 <p className="text-xs text-slate-500">
                                     If you're not satisfied with your report, we'll refund you within 7 days. No questions asked.
                                 </p>

@@ -205,7 +205,7 @@ export default function QuizPage() {
     return (
         <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 pt-20">
             <Header currentPage="home" />
-            <div className="container mx-auto px-4 py-8 max-w-3xl">
+            <div className="container mx-auto px-4 sm:px-6 py-6 md:py-8 max-w-3xl">
                 {/* Progress Bar */}
                 <QuizProgress
                     currentStep={currentScreenIndex + 1}
@@ -229,21 +229,21 @@ export default function QuizPage() {
                 />
 
                 {/* Screen Content */}
-                <div className="bg-white rounded-3xl shadow-xl p-8 mt-8">
+                <div className="bg-white rounded-2xl md:rounded-3xl shadow-xl p-4 sm:p-6 md:p-8 mt-6 md:mt-8">
                     {/* Title */}
-                    <div className="mb-8">
-                        <h1 className="text-3xl font-bold text-slate-900 mb-2">
+                    <div className="mb-6 md:mb-8">
+                        <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-2">
                             {currentScreen.title}
                         </h1>
                         {currentScreen.subtitle && (
-                            <p className="text-slate-600">
+                            <p className="text-sm md:text-base text-slate-600">
                                 {currentScreen.subtitle}
                             </p>
                         )}
                     </div>
 
                     {/* Questions */}
-                    <div className="space-y-8">
+                    <div className="space-y-6 md:space-y-8">
                         {visibleQuestions.map(question => (
                             <QuestionCard
                                 key={question.id}
@@ -260,43 +260,43 @@ export default function QuizPage() {
                     )}
 
                     {/* Navigation */}
-                    <div className="flex justify-between items-center mt-10 pt-6 border-t border-slate-200">
+                    <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-4 mt-8 md:mt-10 pt-4 md:pt-6 border-t border-slate-200">
                         <button
                             onClick={handlePrevious}
                             disabled={currentScreenIndex === 0}
-                            className="flex items-center gap-2 px-4 py-2 text-slate-600 hover:text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                            className="flex items-center justify-center gap-2 px-4 py-2 text-sm md:text-base text-slate-600 hover:text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed transition"
                         >
-                            <ChevronLeft size={20} />
+                            <ChevronLeft size={18} />
                             Previous
                         </button>
 
                         {!isLastScreen ? (
-                            <div className="flex flex-col items-end gap-2">
+                            <div className="flex flex-col items-stretch sm:items-end gap-2">
                                 {!allAnswered && (
-                                    <p className="text-sm text-red-500 font-medium">
+                                    <p className="text-xs sm:text-sm text-red-500 font-medium text-center sm:text-right">
                                         Please answer all questions to continue
                                     </p>
                                 )}
                             <button
                                 onClick={handleNext}
                                 disabled={!allAnswered}
-                                className="flex items-center gap-2 px-8 py-3 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-semibold shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed transition"
+                                className="flex items-center justify-center gap-2 px-6 md:px-8 py-2.5 md:py-3 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-semibold shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed transition text-sm md:text-base w-full sm:w-auto"
                             >
                                 Next
-                                <ChevronRight size={20} />
+                                <ChevronRight size={18} />
                             </button>
                             </div>
                         ) : (
-                            <div className="flex flex-col items-end gap-2">
+                            <div className="flex flex-col items-stretch sm:items-end gap-2">
                                 {!allAnswered && (
-                                    <p className="text-sm text-red-500 font-medium">
+                                    <p className="text-xs sm:text-sm text-red-500 font-medium text-center sm:text-right">
                                         Please answer all questions to complete the quiz
                                     </p>
                                 )}
                             <button
                                 onClick={handleSubmit}
                                 disabled={!allAnswered || loading}
-                                className="px-8 py-3 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-semibold shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed transition"
+                                className="px-6 md:px-8 py-2.5 md:py-3 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-semibold shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed transition text-sm md:text-base w-full sm:w-auto"
                             >
                                 {loading ? 'Generating Report...' : 'Complete Quiz'}
                             </button>
@@ -306,7 +306,7 @@ export default function QuizPage() {
                 </div>
 
                 {/* Help Text */}
-                <p className="text-center text-sm text-slate-500 mt-6">
+                <p className="text-center text-xs md:text-sm text-slate-500 mt-4 md:mt-6 px-2">
                     {user 
                         ? 'Your responses are automatically saved. You can come back anytime.'
                         : 'Your responses are saved locally. Login after completing to save permanently.'

@@ -215,7 +215,7 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
 
             {question.type === 'height' && (
                 <div className="space-y-3">
-                    <div className="flex gap-3">
+                    <div className="flex gap-2 md:gap-3">
                         <input
                             type="text"
                             inputMode="numeric"
@@ -223,7 +223,7 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                             onChange={(e) => handleHeightChange(e.target.value, value?.unit || 'cm', e.target)}
                             onKeyDown={handleHeightKeyDown}
                             placeholder={question.placeholder}
-                            className="flex-1 px-4 py-3 border-2 border-slate-200 rounded-xl focus:border-teal-500 focus:outline-none transition"
+                            className="flex-1 min-w-0 px-3 md:px-4 py-2.5 md:py-3 border-2 border-slate-200 rounded-xl focus:border-teal-500 focus:outline-none transition text-sm md:text-base"
                         />
                         <CustomDropdown
                             value={value?.unit || 'cm'}

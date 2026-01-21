@@ -16,6 +16,18 @@ body {
   overflow-x: hidden;
 }
 
+/* Prevent horizontal overflow on mobile */
+html, body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+/* Ensure containers don't overflow */
+.container {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
 /* Hero Animations */
 @keyframes heroFloat {
 

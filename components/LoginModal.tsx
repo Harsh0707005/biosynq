@@ -6,6 +6,7 @@ import { RecaptchaVerifier, ConfirmationResult } from 'firebase/auth';
 import { initializeRecaptcha, sendOTP, verifyOTP } from '@/lib/firebase/auth';
 import { useAuth } from '@/contexts/AuthContext';
 import OTPInput from './OTPInput';
+import CountryCodeDropdown from './CountryCodeDropdown';
 import { X } from 'lucide-react';
 
 interface LoginModalProps {
@@ -28,6 +29,7 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
     const [resendTimer, setResendTimer] = useState(0);
     const [userName, setUserName] = useState('');
     const [sendingOTP, setSendingOTP] = useState(false);
+    const [nameFromQuiz, setNameFromQuiz] = useState(false);
 
     const router = useRouter();
     const { login } = useAuth();
@@ -42,22 +44,43 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                     if (responses.name) {
                         setName(responses.name);
                         setUserName(responses.name);
+                        setNameFromQuiz(true);
+                    } else {
+                        setNameFromQuiz(false);
                     }
                 } catch (error) {
                     console.error('Error parsing quiz responses:', error);
+                    setNameFromQuiz(false);
                 }
+            } else {
+                setNameFromQuiz(false);
             }
         }
     }, [isOpen]);
 
     useEffect(() => {
         if (isOpen && !recaptchaVerifier) {
-            try {
-                const verifier = initializeRecaptcha('recaptcha-container');
-                setRecaptchaVerifier(verifier);
-            } catch (error) {
-                console.error('Error initializing reCAPTCHA:', error);
-            }
+            // Wait for container to be available in DOM
+            const initRecaptcha = () => {
+                const container = document.getElementById('recaptcha-container');
+                if (container) {
+                    try {
+                        const verifier = initializeRecaptcha('recaptcha-container');
+                        setRecaptchaVerifier(verifier);
+                    } catch (error: any) {
+                        console.error('Error initializing reCAPTCHA:', error);
+                        setError(error.message || 'Failed to initialize reCAPTCHA. Please refresh the page.');
+                    }
+                } else {
+                    // Retry after a short delay if container not found
+                    setTimeout(initRecaptcha, 100);
+                }
+            };
+
+            // Small delay to ensure DOM is ready
+            const timeoutId = setTimeout(initRecaptcha, 100);
+
+            return () => clearTimeout(timeoutId);
         }
 
         // Cleanup when modal closes
@@ -88,6 +111,19 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                 try {
                     setSendingOTP(true);
                     setLoading(true);
+                    
+                    // Ensure reCAPTCHA is ready
+                    let verifier = recaptchaVerifier;
+                    if (!verifier) {
+                        const container = document.getElementById('recaptcha-container');
+                        if (!container) {
+                            throw new Error('reCAPTCHA container not found');
+                        }
+                        verifier = initializeRecaptcha('recaptcha-container');
+                        setRecaptchaVerifier(verifier);
+                        await new Promise(resolve => setTimeout(resolve, 500));
+                    }
+                    
                     const fullPhoneNumber = initialPhoneNumber.startsWith('+') 
                         ? initialPhoneNumber 
                         : `${countryCode}${initialPhoneNumber}`;
@@ -104,7 +140,7 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                     // Set phone number for display
                     setPhoneNumber(initialPhoneNumber.replace(/\D/g, ''));
 
-                    const confirmation = await sendOTP(fullPhoneNumber, recaptchaVerifier);
+                    const confirmation = await sendOTP(fullPhoneNumber, verifier!);
                     setConfirmationResult(confirmation);
                     setStep('otp');
                     setResendTimer(60);
@@ -126,8 +162,22 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
         setLoading(true);
 
         try {
-            if (!recaptchaVerifier) {
-                throw new Error('reCAPTCHA not initialized');
+            // Ensure reCAPTCHA is initialized
+            let verifier = recaptchaVerifier;
+            if (!verifier) {
+                // Try to initialize if not already done
+                try {
+                    const container = document.getElementById('recaptcha-container');
+                    if (!container) {
+                        throw new Error('reCAPTCHA container not found. Please refresh the page.');
+                    }
+                    verifier = initializeRecaptcha('recaptcha-container');
+                    setRecaptchaVerifier(verifier);
+                    // Wait a bit for reCAPTCHA to be ready
+                    await new Promise(resolve => setTimeout(resolve, 500));
+                } catch (initError: any) {
+                    throw new Error(initError.message || 'Failed to initialize reCAPTCHA. Please refresh the page.');
+                }
             }
 
             const fullPhoneNumber = `${countryCode}${phoneNumber}`;
@@ -155,7 +205,7 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
             }
 
             // Proceed with OTP
-            const confirmation = await sendOTP(fullPhoneNumber, recaptchaVerifier);
+            const confirmation = await sendOTP(fullPhoneNumber, verifier!);
             setConfirmationResult(confirmation);
             setStep('otp');
             setResendTimer(60); // 60 seconds cooldown
@@ -320,12 +370,25 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
         setLoading(true);
 
         try {
-            if (!recaptchaVerifier) {
-                throw new Error('reCAPTCHA not initialized');
+            // Ensure reCAPTCHA is initialized
+            let verifier = recaptchaVerifier;
+            if (!verifier) {
+                try {
+                    const container = document.getElementById('recaptcha-container');
+                    if (!container) {
+                        throw new Error('reCAPTCHA container not found. Please refresh the page.');
+                    }
+                    verifier = initializeRecaptcha('recaptcha-container');
+                    setRecaptchaVerifier(verifier);
+                    // Wait a bit for reCAPTCHA to be ready
+                    await new Promise(resolve => setTimeout(resolve, 500));
+                } catch (initError: any) {
+                    throw new Error(initError.message || 'Failed to initialize reCAPTCHA. Please refresh the page.');
+                }
             }
 
             const fullPhoneNumber = `${countryCode}${phoneNumber}`;
-            const confirmation = await sendOTP(fullPhoneNumber, recaptchaVerifier);
+            const confirmation = await sendOTP(fullPhoneNumber, verifier!);
             setConfirmationResult(confirmation);
             setResendTimer(60);
         } catch (error: any) {
@@ -344,6 +407,8 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
         setStep('phone');
         setPhoneNumber('');
         setName('');
+        setUserName('');
+        setNameFromQuiz(false);
         setIsRegister(false);
         setError('');
         setConfirmationResult(null);
@@ -373,22 +438,23 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                 if (canClose && e.target === e.currentTarget) handleClose();
             }}
         >
-            <div className="modal-card w-full max-w-md bg-white rounded-3xl p-8 shadow-2xl relative">
+            <div className="modal-card w-full max-w-md bg-white rounded-2xl md:rounded-3xl p-4 sm:p-6 md:p-8 shadow-2xl relative mx-4">
                 {/* Close Button - Only show when not on OTP step and not auto-sending */}
                 {canClose && !sendingOTP && (
                 <button
                     onClick={handleClose}
-                    className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 transition"
+                    className="absolute top-3 right-3 md:top-4 md:right-4 text-slate-400 hover:text-slate-600 transition p-1"
+                    aria-label="Close"
                 >
-                    <X size={24} />
+                    <X size={20} className="md:w-6 md:h-6" />
                 </button>
                 )}
 
                 {/* Loading State - Show when auto-sending OTP */}
                 {sendingOTP && step === 'phone' && (
-                    <div className="flex flex-col items-center justify-center py-12">
-                        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-500 mb-4"></div>
-                        <p className="text-slate-600 text-center">
+                    <div className="flex flex-col items-center justify-center py-8 md:py-12">
+                        <div className="animate-spin rounded-full h-10 w-10 md:h-12 md:w-12 border-b-2 border-teal-500 mb-3 md:mb-4"></div>
+                        <p className="text-sm md:text-base text-slate-600 text-center px-2">
                             Sending OTP to your WhatsApp...
                         </p>
                     </div>
@@ -396,22 +462,25 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
 
                 {/* Phone Number Step - Only show if not auto-sending and no initial phone number */}
                 {step === 'phone' && !sendingOTP && !initialPhoneNumber && (
-                    <form onSubmit={handleSendOTP} className="flex flex-col gap-4">
-                        <h2 className="text-center text-2xl font-bold mb-2 text-slate-900">
+                    <form onSubmit={handleSendOTP} className="flex flex-col gap-3 md:gap-4">
+                        <h2 className="text-center text-xl md:text-2xl font-bold mb-2 text-slate-900">
                             {isRegister ? 'Create Account' : 'Welcome Back'}
                         </h2>
-                        <p className="text-center text-sm text-slate-600 mb-4">
+                        <p className="text-center text-xs md:text-sm text-slate-600 mb-3 md:mb-4">
                             {isRegister ? 'Register to get started' : 'Login to continue'}
                         </p>
 
-                        {/* Name Input - Only for Registration and if name not from quiz */}
-                        {isRegister && !name && (
+                        {/* Name Input - Only for Registration */}
+                        {isRegister && (
                             <input
                                 type="text"
                                 placeholder="Full Name"
                                 value={name}
-                                onChange={(e) => setName(e.target.value)}
-                                className="p-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                                onChange={(e) => {
+                                    setName(e.target.value);
+                                    setNameFromQuiz(false); // User is editing, so it's no longer from quiz
+                                }}
+                                className="w-full px-3 md:px-4 py-2.5 md:py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-500 text-sm md:text-base"
                                 required
                                 disabled={loading}
                             />
@@ -419,23 +488,23 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
 
                         {/* Phone Number Input */}
                         <div className="flex gap-2">
-                            <select
+                            <CountryCodeDropdown
                                 value={countryCode}
-                                onChange={(e) => setCountryCode(e.target.value)}
-                                className="w-24 p-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                                onChange={setCountryCode}
                                 disabled={loading}
-                            >
-                                <option value="+91">+91</option>
-                                <option value="+1">+1</option>
-                                <option value="+44">+44</option>
-                                <option value="+61">+61</option>
-                            </select>
+                                options={[
+                                    { value: '+91', label: '+91' },
+                                    { value: '+1', label: '+1' },
+                                    { value: '+44', label: '+44' },
+                                    { value: '+61', label: '+61' },
+                                ]}
+                            />
                             <input
                                 type="tel"
                                 placeholder="Phone Number"
                                 value={phoneNumber}
                                 onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ''))}
-                                className="flex-1 p-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                                className="flex-1 min-w-0 px-3 md:px-4 py-2.5 md:py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-500 text-sm md:text-base"
                                 required
                                 maxLength={10}
                                 disabled={loading}
@@ -448,14 +517,14 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
 
                         <button
                             type="submit"
-                            disabled={loading || phoneNumber.length < 10 || (isRegister && !name.trim() && !userName)}
-                            className="btn-primary w-full py-3 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-full font-semibold shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                            disabled={loading || phoneNumber.length < 10 || (isRegister && !name.trim())}
+                            className="btn-primary w-full py-2.5 md:py-3 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-full font-semibold shadow-lg disabled:opacity-50 disabled:cursor-not-allowed text-sm md:text-base"
                         >
                             {loading ? 'Sending OTP...' : 'Send OTP'}
                         </button>
 
                         {/* Login/Register Toggle */}
-                        <p className="text-center text-sm text-slate-600">
+                        <p className="text-center text-xs md:text-sm text-slate-600">
                             {isRegister ? (
                                 <>
                                     Already have an account?{' '}
@@ -479,7 +548,7 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                             )}
                         </p>
 
-                        <p className="text-xs text-center text-slate-500 mt-2">
+                        <p className="text-[10px] md:text-xs text-center text-slate-500 mt-2">
                             By continuing, you agree to our Terms of Service and Privacy Policy
                         </p>
                     </form>
@@ -487,8 +556,8 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
 
                 {/* OTP Verification Step */}
                 {step === 'otp' && (
-                    <div className="flex flex-col gap-4">
-                        <h2 className="text-center text-2xl font-bold mb-2 text-slate-900">
+                    <div className="flex flex-col gap-3 md:gap-4">
+                        <h2 className="text-center text-lg md:text-2xl font-bold mb-2 text-slate-900">
                             Hey {userName || name || 'there'}, please enter OTP received
                         </h2>
 
@@ -502,16 +571,16 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                             <p className="text-red-500 text-sm text-center">{error}</p>
                         )}
 
-                        <div className="text-center mt-4">
+                        <div className="text-center mt-3 md:mt-4">
                             {resendTimer > 0 ? (
-                                <p className="text-sm text-slate-600">
+                                <p className="text-xs md:text-sm text-slate-600">
                                     Resend OTP in {resendTimer}s
                                 </p>
                             ) : (
                                 <button
                                     onClick={handleResendOTP}
                                     disabled={loading}
-                                    className="text-sm text-cyan-500 font-semibold hover:underline disabled:opacity-50"
+                                    className="text-xs md:text-sm text-cyan-500 font-semibold hover:underline disabled:opacity-50"
                                 >
                                     Resend OTP
                                 </button>
@@ -520,8 +589,8 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                     </div>
                 )}
 
-                {/* reCAPTCHA Container */}
-                <div id="recaptcha-container"></div>
+                {/* reCAPTCHA Container - Must be present in DOM */}
+                <div id="recaptcha-container" className="hidden"></div>
             </div>
         </div>
     );

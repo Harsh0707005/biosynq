@@ -12,12 +12,28 @@ const firebaseConfig = {
 };
 
 // Initialize Firebase
-let app: FirebaseApp;
-let auth: Auth;
+let app: FirebaseApp | undefined;
+let auth: Auth | undefined;
 
 if (typeof window !== 'undefined') {
-    app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
-    auth = getAuth(app);
+    // Validate Firebase config
+    if (!firebaseConfig.apiKey || !firebaseConfig.authDomain || !firebaseConfig.projectId) {
+        console.error('Firebase configuration is incomplete. Please check your .env file and ensure all NEXT_PUBLIC_FIREBASE_* variables are set.');
+        throw new Error('Firebase configuration is incomplete. Please check your .env file.');
+    }
+    
+    try {
+        app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
+        auth = getAuth(app);
+        
+        // Set language code if needed
+        if (auth) {
+            auth.languageCode = 'en';
+        }
+    } catch (error) {
+        console.error('Error initializing Firebase:', error);
+        throw error;
+    }
 }
 
 export { app, auth };
