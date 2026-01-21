@@ -103,7 +103,7 @@ export default function DashboardPage() {
 
                     {/* 1. Tracker Card (NEW) */}
                     <div className="animate-fade-in h-full" style={{ animationDelay: '0.1s' }}>
-                        <TrackerCard />
+                        <TrackerCard enrolledFrom={data.enrolledFrom} />
                     </div>
 
                     {/* 2. Blood Test Status */}

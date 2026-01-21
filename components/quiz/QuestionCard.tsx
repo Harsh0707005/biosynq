@@ -37,6 +37,43 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
         onChange(e.target.value);
     };
 
+    // Phone number handler - only allows numbers
+    const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        // Only allow numbers
+        const sanitized = e.target.value.replace(/\D/g, '');
+        // Limit to 10 digits
+        const limited = sanitized.slice(0, 10);
+        e.target.value = limited;
+        onChange(limited);
+    };
+
+    const handlePhoneKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        // Allow: backspace, delete, tab, escape, enter, and arrow keys
+        const allowedKeys = [
+            'Backspace', 'Delete', 'Tab', 'Escape', 'Enter',
+            'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown',
+            'Home', 'End'
+        ];
+        
+        // Allow numbers
+        if (e.key >= '0' && e.key <= '9') {
+            return;
+        }
+        
+        // Allow Ctrl/Cmd + A, C, V, X, Z
+        if ((e.ctrlKey || e.metaKey) && ['a', 'c', 'v', 'x', 'z'].includes(e.key.toLowerCase())) {
+            return;
+        }
+        
+        // Allow allowed keys
+        if (allowedKeys.includes(e.key)) {
+            return;
+        }
+        
+        // Prevent all other keys
+        e.preventDefault();
+    };
+
     const handleNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         // Only allow numbers and decimal point
         const inputValue = e.target.value;
@@ -297,7 +334,25 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                 </div>
             )}
 
-            {question.type === 'text' && (
+            {question.type === 'text' && question.id === 'whatsapp' && (
+                <div className="flex gap-2">
+                    <div className="flex items-center px-3 md:px-4 py-2.5 md:py-3 border-2 border-slate-200 rounded-xl bg-slate-50 text-slate-700 font-medium text-sm md:text-base shrink-0">
+                        +91
+                    </div>
+                    <input
+                        type="tel"
+                        inputMode="numeric"
+                        value={value || ''}
+                        onChange={handlePhoneChange}
+                        onKeyDown={handlePhoneKeyDown}
+                        placeholder="Enter 10-digit phone number"
+                        maxLength={10}
+                        className="flex-1 min-w-0 px-3 md:px-4 py-2.5 md:py-3 border-2 border-slate-200 rounded-xl focus:border-teal-500 focus:outline-none transition text-sm md:text-base"
+                    />
+                </div>
+            )}
+
+            {question.type === 'text' && question.id !== 'whatsapp' && (
                 <input
                     type="text"
                     value={value || ''}
@@ -315,7 +370,7 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                     onChange={handleNumberChange}
                     onKeyDown={handleNumberKeyDown}
                     placeholder={question.placeholder}
-                    className="w-full px-4 py-3 border-2 border-slate-200 rounded-xl focus:border-teal-500 focus:outline-none transition"
+                    className="w-full px-3 md:px-4 py-2.5 md:py-3 border-2 border-slate-200 rounded-xl focus:border-teal-500 focus:outline-none transition text-sm md:text-base"
                 />
             )}
 

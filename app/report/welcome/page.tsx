@@ -84,7 +84,7 @@ export default function ReportWelcomePage() {
                         onClick={() => router.push('/report/deficiencies')}
                         className="inline-flex items-center gap-2 px-8 py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1"
                     >
-                        View My Lifestyle based Report
+                        View Your Report
                         <ArrowRight size={20} />
                     </button>
                 </div>

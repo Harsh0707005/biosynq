@@ -17,7 +17,7 @@ interface LoginModalProps {
 }
 
 export default function LoginModal({ isOpen, onClose, redirectPath, initialPhoneNumber }: LoginModalProps) {
-    const [step, setStep] = useState<'phone' | 'otp'>('phone');
+    const [step, setStep] = useState<'phone' | 'confirm' | 'otp'>('phone');
     const [isRegister, setIsRegister] = useState(false);
     const [name, setName] = useState('');
     const [phoneNumber, setPhoneNumber] = useState(initialPhoneNumber || '');
@@ -30,6 +30,8 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
     const [userName, setUserName] = useState('');
     const [sendingOTP, setSendingOTP] = useState(false);
     const [nameFromQuiz, setNameFromQuiz] = useState(false);
+    const [isEditingPhone, setIsEditingPhone] = useState(false);
+    const [confirmedPhoneNumber, setConfirmedPhoneNumber] = useState('');
 
     const router = useRouter();
     const { login } = useAuth();
@@ -55,8 +57,18 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
             } else {
                 setNameFromQuiz(false);
             }
+            
+            // If initial phone number is provided, show confirmation step
+            if (initialPhoneNumber) {
+                setPhoneNumber(initialPhoneNumber.replace(/\D/g, ''));
+                setConfirmedPhoneNumber(initialPhoneNumber.replace(/\D/g, ''));
+                setStep('confirm');
+                setIsEditingPhone(false);
+            } else {
+                setStep('phone');
+            }
         }
-    }, [isOpen]);
+    }, [isOpen, initialPhoneNumber]);
 
     useEffect(() => {
         if (isOpen && !recaptchaVerifier) {
@@ -104,57 +116,69 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
         }
     }, [resendTimer]);
 
-    // Auto-send OTP if initial phone number is provided
-    useEffect(() => {
-        if (isOpen && initialPhoneNumber && recaptchaVerifier && step === 'phone' && !confirmationResult && !sendingOTP) {
-            const autoSendOTP = async () => {
-                try {
-                    setSendingOTP(true);
-                    setLoading(true);
-                    
-                    // Ensure reCAPTCHA is ready
-                    let verifier = recaptchaVerifier;
-                    if (!verifier) {
-                        const container = document.getElementById('recaptcha-container');
-                        if (!container) {
-                            throw new Error('reCAPTCHA container not found');
-                        }
-                        verifier = initializeRecaptcha('recaptcha-container');
-                        setRecaptchaVerifier(verifier);
-                        await new Promise(resolve => setTimeout(resolve, 500));
-                    }
-                    
-                    const fullPhoneNumber = initialPhoneNumber.startsWith('+') 
-                        ? initialPhoneNumber 
-                        : `${countryCode}${initialPhoneNumber}`;
-                    
-                    // Check if phone exists - if not, it's a new registration
-                    const checkResponse = await fetch('/api/auth/check-phone', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ phoneNumber: fullPhoneNumber }),
-                    });
-                    const { exists } = await checkResponse.json();
-                    setIsRegister(!exists);
+    // Handle phone confirmation and send OTP
+    const handleConfirmAndSendOTP = async () => {
+        setError('');
+        setLoading(true);
+        setSendingOTP(true);
 
-                    // Set phone number for display
-                    setPhoneNumber(initialPhoneNumber.replace(/\D/g, ''));
-
-                    const confirmation = await sendOTP(fullPhoneNumber, verifier!);
-                    setConfirmationResult(confirmation);
-                    setStep('otp');
-                    setResendTimer(60);
-                } catch (error: any) {
-                    console.error('Error auto-sending OTP:', error);
-                    setError(error.message || 'Failed to send OTP automatically');
-                } finally {
-                    setLoading(false);
-                    setSendingOTP(false);
+        try {
+            // Ensure reCAPTCHA is initialized
+            let verifier = recaptchaVerifier;
+            if (!verifier) {
+                const container = document.getElementById('recaptcha-container');
+                if (!container) {
+                    throw new Error('reCAPTCHA container not found');
                 }
-            };
-            autoSendOTP();
+                verifier = initializeRecaptcha('recaptcha-container');
+                setRecaptchaVerifier(verifier);
+                await new Promise(resolve => setTimeout(resolve, 500));
+            }
+            
+            // Use the confirmed phone number (either original or edited)
+            const phoneToUse = isEditingPhone ? phoneNumber : confirmedPhoneNumber;
+            const fullPhoneNumber = `${countryCode}${phoneToUse}`;
+            
+            // If phone number was edited, update it in localStorage quiz responses
+            if (isEditingPhone && phoneToUse !== confirmedPhoneNumber) {
+                const savedResponses = localStorage.getItem('quiz_responses');
+                if (savedResponses) {
+                    try {
+                        const responses = JSON.parse(savedResponses);
+                        responses.whatsapp = fullPhoneNumber;
+                        localStorage.setItem('quiz_responses', JSON.stringify(responses));
+                    } catch (error) {
+                        console.error('Error updating phone in quiz responses:', error);
+                    }
+                }
+            }
+            
+            // Check if phone exists - if not, it's a new registration
+            const checkResponse = await fetch('/api/auth/check-phone', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ phoneNumber: fullPhoneNumber }),
+            });
+            const { exists } = await checkResponse.json();
+            setIsRegister(!exists);
+
+            // Update phone number state
+            setPhoneNumber(phoneToUse);
+            setConfirmedPhoneNumber(phoneToUse);
+
+            const confirmation = await sendOTP(fullPhoneNumber, verifier!);
+            setConfirmationResult(confirmation);
+            setStep('otp');
+            setResendTimer(60);
+            setIsEditingPhone(false);
+        } catch (error: any) {
+            console.error('Error sending OTP:', error);
+            setError(error.message || 'Failed to send OTP. Please try again.');
+            setSendingOTP(false);
+        } finally {
+            setLoading(false);
         }
-    }, [isOpen, initialPhoneNumber, recaptchaVerifier, step, countryCode, confirmationResult, sendingOTP]);
+    };
 
     const handleSendOTP = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -412,6 +436,8 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
         setIsRegister(false);
         setError('');
         setConfirmationResult(null);
+        setIsEditingPhone(false);
+        setConfirmedPhoneNumber('');
 
         // Clean up reCAPTCHA
         if (recaptchaVerifier) {
@@ -429,7 +455,7 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
     if (!isOpen) return null;
 
     // Prevent closing modal when on OTP step
-    const canClose = step === 'phone';
+    const canClose = step === 'phone' || step === 'confirm';
 
     return (
         <div
@@ -439,7 +465,7 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
             }}
         >
             <div className="modal-card w-full max-w-md bg-white rounded-2xl md:rounded-3xl p-4 sm:p-6 md:p-8 shadow-2xl relative mx-4">
-                {/* Close Button - Only show when not on OTP step and not auto-sending */}
+                {/* Close Button - Only show when not on OTP step and not sending */}
                 {canClose && !sendingOTP && (
                 <button
                     onClick={handleClose}
@@ -450,8 +476,8 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                 </button>
                 )}
 
-                {/* Loading State - Show when auto-sending OTP */}
-                {sendingOTP && step === 'phone' && (
+                {/* Loading State - Show when sending OTP */}
+                {sendingOTP && (step === 'phone' || step === 'confirm') && (
                     <div className="flex flex-col items-center justify-center py-8 md:py-12">
                         <div className="animate-spin rounded-full h-10 w-10 md:h-12 md:w-12 border-b-2 border-teal-500 mb-3 md:mb-4"></div>
                         <p className="text-sm md:text-base text-slate-600 text-center px-2">
@@ -460,7 +486,98 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                     </div>
                 )}
 
-                {/* Phone Number Step - Only show if not auto-sending and no initial phone number */}
+                {/* Phone Confirmation Step - Show when initial phone number is provided */}
+                {step === 'confirm' && !sendingOTP && (
+                    <div className="flex flex-col gap-3 md:gap-4">
+                        <h2 className="text-center text-xl md:text-2xl font-bold mb-2 text-slate-900">
+                            Confirm Your Phone Number
+                        </h2>
+                        <p className="text-center text-xs md:text-sm text-slate-600 mb-3 md:mb-4">
+                            We'll send an OTP to this number to verify your account
+                        </p>
+
+                        {!isEditingPhone ? (
+                            <>
+                                <div className="bg-teal-50 border-2 border-teal-200 rounded-xl p-4 md:p-6 text-center">
+                                    <p className="text-xs md:text-sm text-slate-600 mb-2">Phone Number</p>
+                                    <p className="text-lg md:text-xl font-bold text-slate-900">
+                                        {countryCode} {confirmedPhoneNumber}
+                                    </p>
+                                </div>
+
+                                <div className="flex gap-2">
+                                    <button
+                                        onClick={() => setIsEditingPhone(true)}
+                                        className="flex-1 py-2.5 md:py-3 bg-white border-2 border-slate-300 text-slate-700 rounded-xl font-semibold hover:bg-slate-50 transition-colors text-sm md:text-base"
+                                        disabled={loading}
+                                    >
+                                        Edit
+                                    </button>
+                                    <button
+                                        onClick={handleConfirmAndSendOTP}
+                                        disabled={loading}
+                                        className="flex-1 py-2.5 md:py-3 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-xl font-semibold shadow-lg hover:shadow-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm md:text-base"
+                                    >
+                                        Continue
+                                    </button>
+                                </div>
+                            </>
+                        ) : (
+                            <>
+                                <div className="flex gap-2">
+                                    <CountryCodeDropdown
+                                        value={countryCode}
+                                        onChange={setCountryCode}
+                                        disabled={loading}
+                                        options={[
+                                            { value: '+91', label: '+91' },
+                                            { value: '+1', label: '+1' },
+                                            { value: '+44', label: '+44' },
+                                            { value: '+61', label: '+61' },
+                                        ]}
+                                    />
+                                    <input
+                                        type="tel"
+                                        placeholder="Phone Number"
+                                        value={phoneNumber}
+                                        onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ''))}
+                                        className="flex-1 min-w-0 px-3 md:px-4 py-2.5 md:py-3 border-2 border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 text-sm md:text-base"
+                                        maxLength={10}
+                                        disabled={loading}
+                                        autoFocus
+                                    />
+                                </div>
+
+                                {error && (
+                                    <p className="text-red-500 text-sm text-center">{error}</p>
+                                )}
+
+                                <div className="flex gap-2">
+                                    <button
+                                        onClick={() => {
+                                            setIsEditingPhone(false);
+                                            setPhoneNumber(confirmedPhoneNumber);
+                                            setError('');
+                                        }}
+                                        className="flex-1 py-2.5 md:py-3 bg-white border-2 border-slate-300 text-slate-700 rounded-xl font-semibold hover:bg-slate-50 transition-colors text-sm md:text-base"
+                                        disabled={loading}
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        onClick={handleConfirmAndSendOTP}
+                                        disabled={loading || phoneNumber.length < 10}
+                                        className="flex-1 py-2.5 md:py-3 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-xl font-semibold shadow-lg hover:shadow-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm md:text-base"
+                                    >
+                                        Continue
+                                    </button>
+                                </div>
+                            </>
+                        )}
+                    </div>
+                )}
+
+                {/* Phone Number Step - Only show if no initial phone number */}
                 {step === 'phone' && !sendingOTP && !initialPhoneNumber && (
                     <form onSubmit={handleSendOTP} className="flex flex-col gap-3 md:gap-4">
                         <h2 className="text-center text-xl md:text-2xl font-bold mb-2 text-slate-900">

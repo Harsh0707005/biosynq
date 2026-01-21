@@ -55,24 +55,24 @@ export default function KitPreviewPage() {
     
     // Map nutrient categories to icons
     const getCategoryIcon = (category: string) => {
-        if (category.includes('Energy')) return <Zap className="w-5 h-5 text-yellow-500" />;
-        if (category.includes('Sleep') || category.includes('Stress')) return <Moon className="w-5 h-5 text-indigo-500" />;
-        if (category.includes('Gut')) return <Leaf className="w-5 h-5 text-green-500" />;
-        if (category.includes('Skin') || category.includes('Hair')) return <Sparkles className="w-5 h-5 text-pink-500" />;
-        if (category.includes('Hormonal')) return <Heart className="w-5 h-5 text-red-500" />;
-        return <Zap className="w-5 h-5 text-teal-500" />;
+        if (category.includes('Energy')) return <Zap className="w-4 h-4 md:w-5 md:h-5 text-yellow-500" />;
+        if (category.includes('Sleep') || category.includes('Stress')) return <Moon className="w-4 h-4 md:w-5 md:h-5 text-indigo-500" />;
+        if (category.includes('Gut')) return <Leaf className="w-4 h-4 md:w-5 md:h-5 text-green-500" />;
+        if (category.includes('Skin') || category.includes('Hair')) return <Sparkles className="w-4 h-4 md:w-5 md:h-5 text-pink-500" />;
+        if (category.includes('Hormonal')) return <Heart className="w-4 h-4 md:w-5 md:h-5 text-red-500" />;
+        return <Zap className="w-4 h-4 md:w-5 md:h-5 text-teal-500" />;
     };
 
     // Generate 30 days of sachets
     const sachets = Array.from({ length: 30 }, (_, i) => i + 1);
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 pt-20 pb-20 overflow-x-hidden">
-            <div className="container mx-auto px-4 py-8 max-w-6xl">
-                <h2 className="text-3xl font-bold text-slate-900 mb-2 text-center">
+        <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 pt-20 pb-12 md:pb-20 overflow-x-hidden">
+            <div className="container mx-auto px-4 sm:px-6 py-6 md:py-8 max-w-6xl">
+                <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-2 text-center">
                     Your Personalized 30-Day Nutrient Pack Is Ready
                 </h2>
-                <p className="text-center text-slate-600 mb-8">
+                <p className="text-center text-sm md:text-base text-slate-600 mb-6 md:mb-8 px-2">
                     Custom-designed for your symptoms, goals, lifestyle inputs & predicted deficiencies.
                 </p>
 
@@ -82,10 +82,10 @@ export default function KitPreviewPage() {
                         {/* Box - Disappears when opened */}
                         {!boxOpen && (
                             <div className="flex justify-center">
-                                <div className="w-64 h-64 bg-gradient-to-br from-teal-500 to-cyan-500 rounded-2xl shadow-2xl flex items-center justify-center animate-pulse">
+                                <div className="w-48 h-48 md:w-64 md:h-64 bg-gradient-to-br from-teal-500 to-cyan-500 rounded-xl md:rounded-2xl shadow-2xl flex items-center justify-center animate-pulse">
                                     <div className="text-white text-center">
-                                        <div className="text-6xl mb-2">📦</div>
-                                        <p className="font-bold text-lg">30-Day Pack</p>
+                                        <div className="text-4xl md:text-6xl mb-2">📦</div>
+                                        <p className="font-bold text-base md:text-lg">30-Day Pack</p>
                                     </div>
                                 </div>
                             </div>
@@ -93,23 +93,23 @@ export default function KitPreviewPage() {
 
                         {/* Sachets Grid - Appears when box opens */}
                         {boxOpen && (
-                            <div className="grid grid-cols-5 md:grid-cols-10 gap-3">
+                            <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-10 gap-2 md:gap-3">
                                 {sachets.map((day) => (
                                     <div
                                         key={day}
-                                        className="bg-white rounded-xl shadow-lg border-2 border-teal-200 p-3 flex flex-col items-center justify-center hover:shadow-xl transition-all transform hover:-translate-y-1"
+                                        className="bg-white rounded-lg md:rounded-xl shadow-lg border-2 border-teal-200 p-2 md:p-3 flex flex-col items-center justify-center hover:shadow-xl transition-all transform hover:-translate-y-1"
                                         style={{
                                             animation: `fadeInUp 0.5s ease-out forwards`,
                                             animationDelay: `${day * 15}ms`,
                                             opacity: 0,
                                         }}
                                     >
-                                        <div className="text-xs font-bold text-teal-600 mb-2">
+                                        <div className="text-[10px] md:text-xs font-bold text-teal-600 mb-1 md:mb-2">
                                             Day {day}
                                         </div>
-                                        <div className="flex gap-1 flex-wrap justify-center">
+                                        <div className="flex gap-0.5 md:gap-1 flex-wrap justify-center">
                                             {nutrientPlan.slice(0, 3).map((item: any, idx: number) => (
-                                                <div key={idx} className="text-lg">
+                                                <div key={idx} className="text-sm md:text-lg">
                                                     {getCategoryIcon(item.category)}
                                                 </div>
                                             ))}
@@ -122,20 +122,20 @@ export default function KitPreviewPage() {
                 </div>
 
                 {/* Prompt */}
-                <div className="bg-white rounded-3xl shadow-xl p-8 border border-slate-100 mt-8 mb-8">
-                    <p className="text-slate-700 text-center leading-relaxed text-lg">
+                <div className="bg-white rounded-2xl md:rounded-3xl shadow-xl p-5 md:p-8 border border-slate-100 mt-6 md:mt-8 mb-6 md:mb-8">
+                    <p className="text-slate-700 text-center leading-relaxed text-sm md:text-lg">
                         Your daily sachet includes exactly what your body needs — already measured, already combined, no mixing or guesswork. Just one travel friendly packet a day.
                     </p>
                 </div>
 
                 {/* Next Button */}
-                <div className="mt-8">
+                <div className="mt-6 md:mt-8">
                     <button
-                        onClick={() => router.push('/checkout/routine')}
-                        className="w-full py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2"
+                        onClick={() => router.push('/report/deficiencies')}
+                        className="w-full py-3 md:py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-base md:text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2"
                     >
                         Next
-                        <ArrowRight size={20} />
+                        <ArrowRight size={18} className="md:w-5 md:h-5" />
                     </button>
                 </div>
             </div>

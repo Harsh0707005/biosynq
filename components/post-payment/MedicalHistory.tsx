@@ -53,6 +53,18 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
         fetchData();
     }, []);
 
+    // Prevent background scrolling when popup is open
+    useEffect(() => {
+        if (showConditionPopup) {
+            document.body.style.overflow = 'hidden';
+        } else {
+            document.body.style.overflow = '';
+        }
+        return () => {
+            document.body.style.overflow = '';
+        };
+    }, [showConditionPopup]);
+
     const hasMaleHormonalSymptoms = userGender === 'Male' && (
         quizResponses.male_hormonal_symptoms && 
         Array.isArray(quizResponses.male_hormonal_symptoms) && 
@@ -453,30 +465,40 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
 
             {/* Condition Details Popup */}
             {showConditionPopup && (
-                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-                    <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl">
-                        <div className="flex justify-between items-center mb-4">
-                            <h3 className="text-xl font-bold text-slate-900">Tell us more about {selectedCondition}</h3>
+                <div 
+                    className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 overflow-y-auto"
+                    onClick={(e) => {
+                        if (e.target === e.currentTarget) {
+                            setShowConditionPopup(false);
+                            setSelectedCondition('');
+                        }
+                    }}
+                >
+                    <div className="bg-white rounded-2xl p-4 sm:p-6 max-w-md w-full shadow-2xl my-auto max-h-[90vh] overflow-y-auto">
+                        <div className="flex justify-between items-center mb-4 sticky top-0 bg-white pb-2 border-b border-slate-200 -mx-4 sm:-mx-6 px-4 sm:px-6">
+                            <h3 className="text-lg sm:text-xl font-bold text-slate-900 pr-2">Tell us more about {selectedCondition}</h3>
                             <button
                                 onClick={() => {
                                     setShowConditionPopup(false);
                                     setSelectedCondition('');
                                 }}
-                                className="text-slate-400 hover:text-slate-600"
+                                className="text-slate-400 hover:text-slate-600 shrink-0"
                             >
                                 <X size={24} />
                             </button>
                         </div>
 
-                        <ConditionPopupForm
-                            condition={selectedCondition}
-                            existingDetail={conditionDetails.find(d => d.condition === selectedCondition)}
-                            onSave={handleConditionPopupSave}
-                            onCancel={() => {
-                                setShowConditionPopup(false);
-                                setSelectedCondition('');
-                            }}
-                        />
+                        <div className="pt-2">
+                            <ConditionPopupForm
+                                condition={selectedCondition}
+                                existingDetail={conditionDetails.find(d => d.condition === selectedCondition)}
+                                onSave={handleConditionPopupSave}
+                                onCancel={() => {
+                                    setShowConditionPopup(false);
+                                    setSelectedCondition('');
+                                }}
+                            />
+                        </div>
                     </div>
                 </div>
             )}

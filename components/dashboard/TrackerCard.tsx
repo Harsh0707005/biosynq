@@ -4,18 +4,31 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { CheckCircle, Flame, Bell } from 'lucide-react';
 
-export default function TrackerCard() {
+interface TrackerCardProps {
+    enrolledFrom?: string;
+}
+
+export default function TrackerCard({ enrolledFrom }: TrackerCardProps) {
     const [loading, setLoading] = useState(true);
     const [taken, setTaken] = useState(false);
     const [streak, setStreak] = useState(0);
     const [currentDay, setCurrentDay] = useState(1);
     const [reminderSending, setReminderSending] = useState(false);
 
+    // Calculate current day of 30-day cycle based on enrollment date
+    useEffect(() => {
+        if (enrolledFrom) {
+            const startDate = new Date(enrolledFrom);
+            const today = new Date();
+            const diffTime = today.getTime() - startDate.getTime();
+            const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+            const dayInCycle = (diffDays % 30) + 1;
+            setCurrentDay(dayInCycle > 0 ? dayInCycle : 1);
+        }
+    }, [enrolledFrom]);
+
     useEffect(() => {
         fetchStatus();
-        // Calculate current day (simplified - would need enrollment date from API)
-        const day = (new Date().getDate() % 30) + 1;
-        setCurrentDay(day);
     }, []);
 
     const fetchStatus = async () => {
@@ -25,7 +38,11 @@ export default function TrackerCard() {
             if (res.ok) {
                 setTaken(data.takenToday);
                 setStreak(data.streak);
-                if (data.currentDay) setCurrentDay(data.currentDay);
+                // Only use API currentDay if enrollment date is not available
+                // Otherwise, the enrollment-based calculation takes precedence
+                if (data.currentDay && !enrolledFrom) {
+                    setCurrentDay(data.currentDay);
+                }
             }
         } catch (error) {
             console.error(error);

@@ -50,22 +50,22 @@ export default function ReportScoresPage() {
     }
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 pt-20 pb-20">
+        <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 pt-20 pb-12 md:pb-20">
             <Header currentPage="dashboard" />
-            <div className="container mx-auto px-4 py-8 max-w-4xl">
-                <h2 className="text-3xl font-bold text-slate-900 mb-8 text-center">
+            <div className="container mx-auto px-4 sm:px-6 py-6 md:py-8 max-w-4xl">
+                <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-6 md:mb-8 text-center">
                     Your Body Score Overview
                 </h2>
                 
                 <BodyScoreOverview scores={reportData.scores} />
 
-                <div className="mt-8">
+                <div className="mt-6 md:mt-8">
                     <button
                         onClick={() => router.push('/report/nutrient-plan')}
-                        className="w-full py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2"
+                        className="w-full py-3 md:py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-sm sm:text-base md:text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2 px-4"
                     >
-                        Click here to get your personal nutrient plan
-                        <ArrowRight size={20} />
+                        <span className="text-center leading-tight">Click here to get your personal nutrient plan</span>
+                        <ArrowRight size={18} className="md:w-5 md:h-5 shrink-0" />
                     </button>
                 </div>
             </div>

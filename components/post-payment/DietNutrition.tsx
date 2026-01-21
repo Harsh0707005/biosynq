@@ -15,8 +15,10 @@ export default function DietNutrition({ onNext, initialData }: { onNext: () => v
         // Hair follow-up
         hairChangesDuration: initialData?.hairChangesDuration || '',
         hairFallStress: initialData?.hairFallStress || '',
-        // Skin follow-up
-        breakoutsWhen: initialData?.breakoutsWhen || '',
+        // Skin follow-up - normalize old format
+        breakoutsWhen: initialData?.breakoutsWhen === 'Around menstrual cycle (female only)' 
+            ? 'Around Menstrual Cycle' 
+            : (initialData?.breakoutsWhen || ''),
         skinOiliness: initialData?.skinOiliness || '',
     });
 
@@ -47,6 +49,9 @@ export default function DietNutrition({ onNext, initialData }: { onNext: () => v
         Array.isArray(quizResponses.skin_concerns) && 
         quizResponses.skin_concerns.length > 0 &&
         !quizResponses.skin_concerns.includes('None of these');
+
+    const userGender = quizResponses.gender || '';
+    const isFemale = userGender === 'Female';
 
     const handleSelect = (field: string, value: string) => {
         setFormData(prev => ({ ...prev, [field]: value }));
@@ -256,7 +261,13 @@ export default function DietNutrition({ onNext, initialData }: { onNext: () => v
                             (a) When do breakouts usually happen?
                         </label>
                         <div className="space-y-2">
-                            {['During stress', 'Around menstrual cycle (female only)', 'After oily/junk food', 'Randomly', 'Rarely'].map(opt => (
+                            {[
+                                'During stress',
+                                ...(isFemale ? ['Around Menstrual Cycle'] : []),
+                                'After oily/junk food',
+                                'Randomly',
+                                'Rarely'
+                            ].map(opt => (
                                 <div
                                     key={opt}
                                     onClick={() => handleSelect('breakoutsWhen', opt)}

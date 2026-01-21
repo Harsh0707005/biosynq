@@ -107,13 +107,13 @@ export default function NutrientPlanPage() {
                     </p>
                 </div>
 
-                {/* Next Button */}
+                {/* Unlock Button */}
                 <div className="mt-8">
                     <button
-                        onClick={() => router.push('/report/pack')}
+                        onClick={() => router.push('/checkout/kit-preview')}
                         className="w-full py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2"
                     >
-                        Next
+                        Unlock Full Plan + 30-Day Kit
                         <ArrowRight size={20} />
                     </button>
                 </div>

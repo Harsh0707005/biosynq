@@ -112,21 +112,21 @@ export default function TestimonialsPage() {
     const currentTestimonial = testimonials[currentIndex];
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 pt-20 pb-20 overflow-x-hidden">
-            <div className="container mx-auto px-4 py-8 max-w-4xl">
-                <h2 className="text-3xl font-bold text-slate-900 mb-2 text-center">
+        <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 pt-20 pb-12 md:pb-20 overflow-x-hidden">
+            <div className="container mx-auto px-4 sm:px-6 py-6 md:py-8 max-w-4xl">
+                <h2 className="text-xl sm:text-2xl md:text-3xl font-bold text-slate-900 mb-4 md:mb-2 text-center">
                     Stories from People Who Started Exactly Where You Are
                 </h2>
 
                 {/* Testimonial Card */}
                 <div 
-                    className="bg-white rounded-3xl shadow-xl p-8 mb-8 relative overflow-hidden"
+                    className="bg-white rounded-2xl md:rounded-3xl shadow-xl p-4 sm:p-6 md:p-8 mb-6 md:mb-8 relative overflow-hidden"
                     onTouchStart={handleTouchStart}
                     onTouchMove={handleTouchMove}
                     onTouchEnd={handleTouchEnd}
                 >
                     {/* Media Section */}
-                    <div className="relative w-full h-64 mb-6 rounded-2xl overflow-hidden bg-gradient-to-br from-teal-100 to-cyan-100">
+                    <div className="relative w-full h-48 sm:h-56 md:h-64 mb-4 md:mb-6 rounded-xl md:rounded-2xl overflow-hidden bg-gradient-to-br from-teal-100 to-cyan-100">
                         {currentTestimonial.video ? (
                             <div className="relative w-full h-full flex items-center justify-center">
                                 <video 
@@ -160,48 +160,48 @@ export default function TestimonialsPage() {
                     {/* Testimonial Content */}
                     <div className="text-center">
                         <div className="flex items-center justify-center gap-2 mb-2">
-                            <h3 className="text-xl font-bold text-slate-900">{currentTestimonial.name}</h3>
+                            <h3 className="text-base sm:text-lg md:text-xl font-bold text-slate-900">{currentTestimonial.name}</h3>
                             {currentTestimonial.age && (
-                                <span className="text-slate-500">, {currentTestimonial.age}</span>
+                                <span className="text-slate-500 text-sm md:text-base">, {currentTestimonial.age}</span>
                             )}
                         </div>
                         {currentTestimonial.location && (
-                            <p className="text-slate-500 text-sm mb-4">{currentTestimonial.location}</p>
+                            <p className="text-slate-500 text-xs sm:text-sm mb-3 md:mb-4">{currentTestimonial.location}</p>
                         )}
                         
                         {/* Rating */}
-                        <div className="flex items-center justify-center gap-1 mb-4">
+                        <div className="flex items-center justify-center gap-1 mb-3 md:mb-4">
                             {Array.from({ length: currentTestimonial.rating }).map((_, i) => (
-                                <span key={i} className="text-yellow-400 text-xl">⭐</span>
+                                <span key={i} className="text-yellow-400 text-base md:text-xl">⭐</span>
                             ))}
                         </div>
 
                         {/* Testimonial Text */}
-                        <p className="text-slate-700 text-lg leading-relaxed italic mb-6">
+                        <p className="text-slate-700 text-sm sm:text-base md:text-lg leading-relaxed italic mb-4 md:mb-6 px-2">
                             "{currentTestimonial.text}"
                         </p>
                     </div>
 
                     {/* Navigation Controls */}
-                    <div className="flex items-center justify-center gap-4 mb-8">
+                    <div className="flex items-center justify-center gap-2 sm:gap-3 md:gap-4 mb-6 md:mb-8">
                         <button
                             onClick={handlePrevious}
-                            className="p-3 bg-white rounded-full shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 border-2 border-teal-200"
+                            className="p-2 md:p-3 bg-white rounded-full shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 border-2 border-teal-200 shrink-0"
                             aria-label="Previous testimonial"
                         >
-                            <ChevronLeft className="w-6 h-6 text-teal-600" />
+                            <ChevronLeft className="w-5 h-5 md:w-6 md:h-6 text-teal-600" />
                         </button>
 
                         {/* Dots Indicator */}
-                        <div className="flex gap-2">
+                        <div className="flex gap-1.5 md:gap-2">
                             {testimonials.map((_, index) => (
                                 <button
                                     key={index}
                                     onClick={() => setCurrentIndex(index)}
-                                    className={`w-3 h-3 rounded-full transition-all ${
+                                    className={`h-2.5 md:h-3 rounded-full transition-all ${
                                         index === currentIndex
-                                            ? 'bg-teal-500 w-8'
-                                            : 'bg-slate-300'
+                                            ? 'bg-teal-500 w-6 md:w-8'
+                                            : 'bg-slate-300 w-2.5 md:w-3'
                                     }`}
                                     aria-label={`Go to testimonial ${index + 1}`}
                                 />
@@ -210,20 +210,20 @@ export default function TestimonialsPage() {
 
                         <button
                             onClick={handleNext}
-                            className="p-3 bg-white rounded-full shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 border-2 border-teal-200"
+                            className="p-2 md:p-3 bg-white rounded-full shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 border-2 border-teal-200 shrink-0"
                             aria-label="Next testimonial"
                         >
-                            <ChevronRight className="w-6 h-6 text-teal-600" />
+                            <ChevronRight className="w-5 h-5 md:w-6 md:h-6 text-teal-600" />
                         </button>
                     </div>
 
                     {/* CTA Button */}
                     <button
                         onClick={() => router.push('/checkout/support')}
-                        className="w-full py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2"
+                        className="w-full py-3 md:py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-sm sm:text-base md:text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 flex items-center justify-center gap-1.5 md:gap-2 px-4"
                     >
-                        Your Expert Support System
-                        <ArrowRight size={20} />
+                        <span className="text-center leading-tight">Your Expert Support System</span>
+                        <ArrowRight size={18} className="md:w-5 md:h-5 shrink-0" />
                     </button>
                 </div>
             </div>
