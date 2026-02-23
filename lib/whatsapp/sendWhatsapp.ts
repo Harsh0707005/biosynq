@@ -170,6 +170,19 @@ export const sendWhatsAppMessage = async (
     variables: string[] = []
 ): Promise<WhatsAppSendResult> => {
     const formattedPhone = normalizePhoneNumber(to);
+    const templateComponents =
+        variables.length > 0
+            ? [
+                  {
+                      type: 'body' as const,
+                      parameters: variables.map((value) => ({
+                          type: 'text' as const,
+                          text: value,
+                      })),
+                  },
+              ]
+            : undefined;
+
     const payload: WhatsAppPayload = {
         messaging_product: 'whatsapp',
         recipient_type: 'individual',
@@ -178,15 +191,7 @@ export const sendWhatsAppMessage = async (
         template: {
             name: templateName,
             language: { code: DEFAULT_LANGUAGE_CODE },
-            components: [
-                {
-                    type: 'body',
-                    parameters: variables.map((value) => ({
-                        type: 'text',
-                        text: value,
-                    })),
-                },
-            ],
+            components: templateComponents,
         },
     };
 
