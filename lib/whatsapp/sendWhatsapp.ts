@@ -1,76 +1,363 @@
-/**
- * WhatsApp Integration Helper
- * 
- * In production, this would use the WhatsApp Cloud API or Twilio.
- * For now, we simulate sending messages by logging to console 
- * or creating a record in the database if we had a NotificationLog model.
- */
+type WhatsAppPayload =
+    | {
+          messaging_product: 'whatsapp';
+          recipient_type: 'individual';
+          to: string;
+          type: 'template';
+          template: {
+              name: string;
+              language: { code: string };
+              components?: Array<{
+                  type: 'body';
+                  parameters: Array<{ type: 'text'; text: string }>;
+              }>;
+          };
+      }
+    | {
+          messaging_product: 'whatsapp';
+          recipient_type: 'individual';
+          to: string;
+          type: 'text';
+          text: {
+              body: string;
+              preview_url?: boolean;
+          };
+      }
+    | {
+          messaging_product: 'whatsapp';
+          recipient_type: 'individual';
+          to: string;
+          type: 'image';
+          image: {
+              link: string;
+              caption?: string;
+          };
+      }
+    | {
+          messaging_product: 'whatsapp';
+          recipient_type: 'individual';
+          to: string;
+          type: 'interactive';
+          interactive: {
+              type: 'button';
+              body: { text: string };
+              footer?: { text: string };
+              action: {
+                  buttons: Array<{
+                      type: 'reply';
+                      reply: {
+                          id: string;
+                          title: string;
+                      };
+                  }>;
+              };
+          };
+      }
+    | {
+          messaging_product: 'whatsapp';
+          recipient_type: 'individual';
+          to: string;
+          type: 'interactive';
+          interactive: {
+              type: 'list';
+              header?: { type: 'text'; text: string };
+              body: { text: string };
+              footer?: { text: string };
+              action: {
+                  button: string;
+                  sections: Array<{
+                      title?: string;
+                      rows: Array<{
+                          id: string;
+                          title: string;
+                          description?: string;
+                      }>;
+                  }>;
+              };
+          };
+      }
+    | {
+          messaging_product: 'whatsapp';
+          recipient_type: 'individual';
+          to: string;
+          type: 'interactive';
+          interactive: {
+              type: 'product_list';
+              header?: { type: 'text'; text: string };
+              body: { text: string };
+              footer?: { text: string };
+              action: {
+                  catalog_id: string;
+                  sections: Array<{
+                      title: string;
+                      product_items: Array<{
+                          product_retailer_id: string;
+                      }>;
+                  }>;
+              };
+          };
+      };
 
-interface WhatsAppMessage {
-    to: string;
-    type: 'template';
-    template: {
-        name: string;
-        language: { code: string };
-        components?: any[];
-    };
-}
+type WhatsAppSendResult = {
+    success: boolean;
+    messageId?: string;
+    error?: unknown;
+};
 
-export async function sendWhatsAppMessage(to: string, templateName: string, variables: string[] = []) {
-    const isProd = process.env.NODE_ENV === 'production';
-    const hasKeys = process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID;
+const DEFAULT_LANGUAGE_CODE = 'en_US';
+const DEFAULT_GRAPH_VERSION = process.env.WHATSAPP_GRAPH_VERSION || 'v17.0';
 
-    // Sanitize phone number (remove +, spaces, etc)
-    const formattedPhone = to.replace(/\D/g, '');
+const normalizePhoneNumber = (phoneNumber: string): string => {
+    return phoneNumber.replace(/\D/g, '');
+};
 
-    if (!isProd || !hasKeys) {
-        // Simulation Mode
-        console.log(`[WhatsApp Simulation] Sending '${templateName}' to ${formattedPhone}`);
-        console.log(`[WhatsApp Simulation] Variables:`, variables);
-        return { success: true, messageId: `mock_msg_${Date.now()}` };
+const hasApiKeys = (): boolean => {
+    return Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
+};
+
+const shouldSimulate = (): boolean => {
+    return process.env.NODE_ENV !== 'production' || !hasApiKeys();
+};
+
+const buildApiUrl = (): string => {
+    return `https://graph.facebook.com/${DEFAULT_GRAPH_VERSION}/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`;
+};
+
+const sendWhatsAppPayload = async (payload: WhatsAppPayload): Promise<WhatsAppSendResult> => {
+    if (shouldSimulate()) {
+        console.log('[WhatsApp Simulation] Sending payload:', JSON.stringify(payload, null, 2));
+        return {
+            success: true,
+            messageId: `mock_msg_${Date.now()}`,
+        };
     }
 
     try {
-        const url = `https://graph.facebook.com/v17.0/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`;
-
-        const payload: WhatsAppMessage = {
-            to: formattedPhone,
-            type: 'template',
-            template: {
-                name: templateName,
-                language: { code: 'en_US' },
-                components: [
-                    {
-                        type: 'body',
-                        parameters: variables.map(v => ({
-                            type: 'text',
-                            text: v
-                        }))
-                    }
-                ]
-            }
-        };
-
-        const response = await fetch(url, {
+        const response = await fetch(buildApiUrl(), {
             method: 'POST',
             headers: {
-                'Authorization': `Bearer ${process.env.WHATSAPP_ACCESS_TOKEN}`,
-                'Content-Type': 'application/json'
+                Authorization: `Bearer ${process.env.WHATSAPP_ACCESS_TOKEN}`,
+                'Content-Type': 'application/json',
             },
-            body: JSON.stringify(payload)
+            body: JSON.stringify(payload),
         });
 
         const data = await response.json();
-
         if (!response.ok) {
             console.error('WhatsApp API Error:', data);
-            return { success: false, error: data };
+            return {
+                success: false,
+                error: data,
+            };
         }
 
-        return { success: true, messageId: data.messages[0].id };
-
+        return {
+            success: true,
+            messageId: data?.messages?.[0]?.id,
+        };
     } catch (error) {
         console.error('WhatsApp Send Error:', error);
-        return { success: false, error };
+        return {
+            success: false,
+            error,
+        };
     }
-}
+};
+
+export const sendWhatsAppMessage = async (
+    to: string,
+    templateName: string,
+    variables: string[] = []
+): Promise<WhatsAppSendResult> => {
+    const formattedPhone = normalizePhoneNumber(to);
+    const payload: WhatsAppPayload = {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: formattedPhone,
+        type: 'template',
+        template: {
+            name: templateName,
+            language: { code: DEFAULT_LANGUAGE_CODE },
+            components: [
+                {
+                    type: 'body',
+                    parameters: variables.map((value) => ({
+                        type: 'text',
+                        text: value,
+                    })),
+                },
+            ],
+        },
+    };
+
+    return sendWhatsAppPayload(payload);
+};
+
+export const sendWhatsAppTextMessage = async (
+    to: string,
+    message: string,
+    previewUrl = false
+): Promise<WhatsAppSendResult> => {
+    const payload: WhatsAppPayload = {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: normalizePhoneNumber(to),
+        type: 'text',
+        text: {
+            body: message,
+            preview_url: previewUrl,
+        },
+    };
+
+    return sendWhatsAppPayload(payload);
+};
+
+export const sendWhatsAppImageMessage = async (
+    to: string,
+    imageUrl: string,
+    caption?: string
+): Promise<WhatsAppSendResult> => {
+    const payload: WhatsAppPayload = {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: normalizePhoneNumber(to),
+        type: 'image',
+        image: {
+            link: imageUrl,
+            caption,
+        },
+    };
+
+    return sendWhatsAppPayload(payload);
+};
+
+export const sendWhatsAppReplyButtons = async (
+    to: string,
+    bodyText: string,
+    buttons: Array<{ id: string; title: string }>,
+    footerText?: string
+): Promise<WhatsAppSendResult> => {
+    const trimmedButtons = buttons.slice(0, 3).map((button) => ({
+        type: 'reply' as const,
+        reply: {
+            id: button.id.slice(0, 256),
+            title: button.title.slice(0, 20),
+        },
+    }));
+
+    const payload: WhatsAppPayload = {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: normalizePhoneNumber(to),
+        type: 'interactive',
+        interactive: {
+            type: 'button',
+            body: { text: bodyText.slice(0, 1024) },
+            footer: footerText ? { text: footerText.slice(0, 60) } : undefined,
+            action: {
+                buttons: trimmedButtons,
+            },
+        },
+    };
+
+    return sendWhatsAppPayload(payload);
+};
+
+export const sendWhatsAppListMessage = async (
+    to: string,
+    options: {
+        headerText?: string;
+        bodyText: string;
+        footerText?: string;
+        buttonText: string;
+        sections: Array<{
+            title?: string;
+            rows: Array<{ id: string; title: string; description?: string }>;
+        }>;
+    }
+): Promise<WhatsAppSendResult> => {
+    const payload: WhatsAppPayload = {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: normalizePhoneNumber(to),
+        type: 'interactive',
+        interactive: {
+            type: 'list',
+            header: options.headerText
+                ? {
+                      type: 'text',
+                      text: options.headerText.slice(0, 60),
+                  }
+                : undefined,
+            body: {
+                text: options.bodyText.slice(0, 1024),
+            },
+            footer: options.footerText ? { text: options.footerText.slice(0, 60) } : undefined,
+            action: {
+                button: options.buttonText.slice(0, 20),
+                sections: options.sections.map((section) => ({
+                    title: section.title?.slice(0, 24),
+                    rows: section.rows.slice(0, 10).map((row) => ({
+                        id: row.id.slice(0, 200),
+                        title: row.title.slice(0, 24),
+                        description: row.description?.slice(0, 72),
+                    })),
+                })),
+            },
+        },
+    };
+
+    return sendWhatsAppPayload(payload);
+};
+
+export const sendWhatsAppCatalogMessage = async (
+    to: string,
+    options: {
+        catalogId: string;
+        bodyText: string;
+        headerText?: string;
+        footerText?: string;
+        sections: Array<{
+            title: string;
+            productRetailerIds: string[];
+        }>;
+    }
+): Promise<WhatsAppSendResult> => {
+    if (!options.catalogId.trim()) {
+        return {
+            success: false,
+            error: 'catalogId is required for product list messages.',
+        };
+    }
+
+    const payload: WhatsAppPayload = {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: normalizePhoneNumber(to),
+        type: 'interactive',
+        interactive: {
+            type: 'product_list',
+            header: options.headerText
+                ? {
+                      type: 'text',
+                      text: options.headerText.slice(0, 60),
+                  }
+                : undefined,
+            body: {
+                text: options.bodyText.slice(0, 1024),
+            },
+            footer: options.footerText ? { text: options.footerText.slice(0, 60) } : undefined,
+            action: {
+                catalog_id: options.catalogId,
+                sections: options.sections.map((section) => ({
+                    title: section.title.slice(0, 24),
+                    product_items: section.productRetailerIds.slice(0, 30).map((productRetailerId) => ({
+                        product_retailer_id: productRetailerId,
+                    })),
+                })),
+            },
+        },
+    };
+
+    return sendWhatsAppPayload(payload);
+};
