@@ -1,0 +1,120 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { handleIncomingWhatsAppMessage, IncomingWhatsappMessage } from '@/lib/whatsapp/conversation';
+
+interface MetaWebhookMessage {
+    from?: string;
+    id?: string;
+    type?: string;
+    text?: {
+        body?: string;
+    };
+    button?: {
+        payload?: string;
+        text?: string;
+    };
+    interactive?: {
+        type?: 'button_reply' | 'list_reply';
+        button_reply?: {
+            id?: string;
+            title?: string;
+        };
+        list_reply?: {
+            id?: string;
+            title?: string;
+            description?: string;
+        };
+    };
+}
+
+const WEBHOOK_VERIFY_TOKEN = process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN;
+
+type UnknownRecord = Record<string, unknown>;
+
+const asRecord = (value: unknown): UnknownRecord | null => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        return null;
+    }
+    return value as UnknownRecord;
+};
+
+const extractIncomingMessages = (payload: unknown): IncomingWhatsappMessage[] => {
+    const collected: IncomingWhatsappMessage[] = [];
+    const payloadRecord = asRecord(payload);
+    const entries = payloadRecord && Array.isArray(payloadRecord.entry) ? payloadRecord.entry : [];
+
+    for (const entry of entries) {
+        const entryRecord = asRecord(entry);
+        const changes = entryRecord && Array.isArray(entryRecord.changes) ? entryRecord.changes : [];
+        for (const change of changes) {
+            const changeRecord = asRecord(change);
+            const valueRecord = asRecord(changeRecord?.value);
+            const messages = valueRecord && Array.isArray(valueRecord.messages)
+                ? (valueRecord.messages as MetaWebhookMessage[])
+                : [];
+            for (const message of messages) {
+                if (!message.from) {
+                    continue;
+                }
+
+                const incoming: IncomingWhatsappMessage = {
+                    from: message.from,
+                    messageId: message.id,
+                    messageType: message.type,
+                };
+
+                if (message.type === 'text') {
+                    incoming.text = message.text?.body || '';
+                } else if (message.type === 'button') {
+                    incoming.text = message.button?.text || '';
+                    incoming.interactiveReplyId = message.button?.payload;
+                    incoming.interactiveReplyTitle = message.button?.text;
+                } else if (message.type === 'interactive') {
+                    incoming.interactiveReplyId =
+                        message.interactive?.button_reply?.id || message.interactive?.list_reply?.id;
+                    incoming.interactiveReplyTitle =
+                        message.interactive?.button_reply?.title || message.interactive?.list_reply?.title;
+                    incoming.text =
+                        message.interactive?.button_reply?.title ||
+                        message.interactive?.list_reply?.title ||
+                        '';
+                }
+
+                collected.push(incoming);
+            }
+        }
+    }
+
+    return collected;
+};
+
+export async function GET(req: NextRequest) {
+    const mode = req.nextUrl.searchParams.get('hub.mode');
+    const token = req.nextUrl.searchParams.get('hub.verify_token');
+    const challenge = req.nextUrl.searchParams.get('hub.challenge');
+
+    if (mode === 'subscribe' && token && WEBHOOK_VERIFY_TOKEN && token === WEBHOOK_VERIFY_TOKEN) {
+        return new NextResponse(challenge || '', { status: 200 });
+    }
+
+    return NextResponse.json({ error: 'Webhook verification failed' }, { status: 403 });
+}
+
+export async function POST(req: NextRequest) {
+    try {
+        const body = await req.json();
+        const incomingMessages = extractIncomingMessages(body);
+
+        for (const incoming of incomingMessages) {
+            try {
+                await handleIncomingWhatsAppMessage(incoming);
+            } catch (error) {
+                console.error('Failed to process WhatsApp message:', incoming, error);
+            }
+        }
+
+        return NextResponse.json({ success: true });
+    } catch (error) {
+        console.error('WhatsApp webhook error:', error);
+        return NextResponse.json({ error: 'Invalid webhook payload' }, { status: 400 });
+    }
+}
