@@ -48,10 +48,11 @@ export async function POST(request: NextRequest) {
             success: true,
             message: 'Onboarding completed successfully',
         });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Error completing onboarding:', error);
+        const message = error instanceof Error ? error.message : 'Internal server error';
         return NextResponse.json(
-            { error: error.message || 'Internal server error' },
+            { error: message },
             { status: 500 }
         );
     }

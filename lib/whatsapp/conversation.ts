@@ -194,7 +194,7 @@ const resetConversation = async (waPhoneNumber: string) => {
             onboardingCursor: 0,
             onboardingResponses: {},
             userId: null,
-            context: null,
+            context: [],
             lastInboundAt: new Date(),
         },
     });
