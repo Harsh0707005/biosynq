@@ -116,7 +116,8 @@ const hasApiKeys = (): boolean => {
 };
 
 const shouldSimulate = (): boolean => {
-    return process.env.NODE_ENV !== 'production' || !hasApiKeys();
+    if (process.env.WHATSAPP_SIMULATE === 'true') return true;
+    return !hasApiKeys();
 };
 
 const buildApiUrl = (): string => {
