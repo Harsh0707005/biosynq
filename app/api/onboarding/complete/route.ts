@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma/db';
 import { validateSession } from '@/lib/session';
+import { completeOnboardingWithResponses } from '@/lib/onboarding/service';
 
 export async function POST(request: NextRequest) {
     try {
@@ -33,28 +33,26 @@ export async function POST(request: NextRequest) {
             );
         }
 
-        // Save questionnaire responses
-        await prisma.questionnaireResponse.create({
-            data: {
-                userId: session.userId,
-                responses: responses,
-            },
-        });
-
-        // Update user's onboarding status
-        await prisma.user.update({
-            where: { id: session.userId },
-            data: { hasCompletedOnboarding: true },
-        });
+        const onboarding = await completeOnboardingWithResponses(session.userId, responses);
+        if (!onboarding.success) {
+            return NextResponse.json(
+                {
+                    error: 'Invalid onboarding responses',
+                    details: onboarding.errors,
+                },
+                { status: 400 }
+            );
+        }
 
         return NextResponse.json({
             success: true,
             message: 'Onboarding completed successfully',
         });
-    } catch (error: any) {
+    } catch (error: unknown) {
         console.error('Error completing onboarding:', error);
+        const message = error instanceof Error ? error.message : 'Internal server error';
         return NextResponse.json(
-            { error: error.message || 'Internal server error' },
+            { error: message },
             { status: 500 }
         );
     }
