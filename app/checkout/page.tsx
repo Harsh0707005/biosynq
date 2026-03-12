@@ -17,6 +17,8 @@ export default function CheckoutPage() {
     const router = useRouter();
     const { user } = useAuth();
     const [loading, setLoading] = useState(false);
+    const [price, setPrice] = useState<number | null>(null);
+    const [tier, setTier] = useState<string | null>(null);
 
     useEffect(() => {
         if (!user) {
@@ -24,14 +26,32 @@ export default function CheckoutPage() {
         }
     }, [user, router]);
 
+    useEffect(() => {
+        const fetchPricing = async () => {
+            try {
+                const res = await fetch('/api/pricing/current');
+                if (!res.ok) return;
+                const data = await res.json();
+                setPrice(data.price);
+                setTier(data.tier);
+            } catch (e) {
+                console.error('Error fetching pricing:', e);
+            }
+        };
+        if (user) {
+            fetchPricing();
+        }
+    }, [user]);
+
     const handlePayment = async () => {
+        if (!price) return;
         setLoading(true);
         try {
             // 1. Create Order
             const response = await fetch('/api/payment/create-order', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ amount: 1999, currency: 'INR' }), // ₹1,999
+                body: JSON.stringify({ amount: price, currency: 'INR' }),
             });
 
             const orderData = await response.json();
@@ -160,7 +180,9 @@ export default function CheckoutPage() {
                             <div className="text-center mb-4 md:mb-6">
                                 <p className="text-slate-500 text-xs md:text-sm uppercase font-bold tracking-wider">Monthly Subscription</p>
                                 <div className="flex justify-center items-baseline gap-2">
-                                    <span className="text-3xl md:text-4xl font-extrabold text-slate-900">₹1,999</span>
+                                    <span className="text-3xl md:text-4xl font-extrabold text-slate-900">
+                                        {price ? `₹${price}` : '—'}
+                                    </span>
                                     <span className="text-base md:text-lg text-slate-500">/month</span>
                                 </div>
                                 <div className="mt-2 inline-block bg-green-100 text-green-700 px-2 md:px-3 py-1 rounded-full text-xs font-bold">
