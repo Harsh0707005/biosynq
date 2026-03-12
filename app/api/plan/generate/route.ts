@@ -123,6 +123,60 @@ export async function POST(req: NextRequest) {
             });
         }
 
+        // 8. Create new IPD version for STACK_GENERATED / final state
+        const existingIpds = await prisma.iPD.findMany({
+            where: { userId: session.userId },
+            orderBy: { version: 'desc' },
+            take: 1,
+        });
+        const nextVersion = existingIpds[0]?.version
+            ? existingIpds[0].version + 1
+            : 1;
+
+        await prisma.iPD.create({
+            data: {
+                userId: session.userId,
+                version: nextVersion,
+                state: 'STACK_GENERATED',
+                reportType: 'final',
+                questionnaire: quizResponses,
+                secondaryQuestionnaire: secondaryResponses,
+                labs: latestBloodReport?.results ?? null,
+                bodyScores: evaluation.domainScores
+                    ? {
+                          ...evaluation.domainScores,
+                          overallScore: evaluation.overallScore ?? null,
+                      }
+                    : null,
+                clinicalEvaluation: {
+                    recommendedNutrients: evaluation.recommendedNutrients,
+                    contraindications: evaluation.contraindications,
+                    requiresNutritionistReview:
+                        evaluation.requiresNutritionistReview,
+                    reviewReason: evaluation.reviewReason,
+                    safetyFlags: evaluation.safetyFlags,
+                },
+                nutrientPlan,
+                pricing: null,
+                rulebookVersions: {
+                    bodyScoreEngine:
+                        process.env.BODY_SCORE_ENGINE_VERSION ?? '1.0',
+                    questionnaireScoringMap:
+                        process.env.QUESTIONNAIRE_SCORING_VERSION ?? '2.0',
+                    clinicalRulebook:
+                        process.env.CLINICAL_RULEBOOK_VERSION ?? '1.1',
+                    labRulebook:
+                        process.env.LAB_RULEBOOK_VERSION ?? '1.0',
+                    pricingRulebook:
+                        process.env.PRICING_RULEBOOK_VERSION ?? '10.0',
+                    dietaryRulebook:
+                        process.env.DIETARY_RULEBOOK_VERSION ?? '1.0',
+                    reportingGovernance:
+                        process.env.REPORTING_GOVERNANCE_VERSION ?? '1.0',
+                },
+            },
+        });
+
         return NextResponse.json({
             success: true,
             requiresReview: evaluation.requiresNutritionistReview,

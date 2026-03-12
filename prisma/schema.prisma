@@ -35,6 +35,7 @@ model User {
   supplementLogs          SupplementLog[]
   whatsappConversations   WhatsAppConversation[]
   assessments             UserAssessment[]
+  ipds                    IPD[]
 }
 
 model Consultation {
@@ -242,4 +243,29 @@ model UserAssessment {
   user            User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+}
+
+model IPD {
+  id               String   @id @default(cuid())
+  userId           String
+  version          Int
+  state            String   // DATA_CAPTURED, STACK_GENERATED, DOCTOR_APPROVED, ACTIVE_CYCLE, REVIEW_WINDOW, PAUSED, TERMINATED
+  reportType       String   // 'preliminary', 'final'
+
+  // Snapshotted data layers
+  questionnaire           Json?
+  secondaryQuestionnaire  Json?
+  labs                    Json?
+  bodyScores              Json?
+  clinicalEvaluation      Json?
+  nutrientPlan            Json?
+  pricing                 Json?
+  rulebookVersions        Json?
+
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, version])
 }

@@ -66,6 +66,54 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    // Create IPD version for DATA_CAPTURED / preliminary state
+    const existingIpds = await prisma.iPD.findMany({
+      where: { userId: session.userId },
+      orderBy: { version: 'desc' },
+      take: 1,
+    });
+    const nextVersion = existingIpds[0]?.version
+      ? existingIpds[0].version + 1
+      : 1;
+
+    await prisma.iPD.create({
+      data: {
+        userId: session.userId,
+        version: nextVersion,
+        state: 'DATA_CAPTURED',
+        reportType: 'preliminary',
+        questionnaire: assessment.answersJson,
+        secondaryQuestionnaire: null,
+        labs: null,
+        bodyScores: {
+          energyScore: domainScores.energy ?? null,
+          sleepScore: domainScores.sleep ?? null,
+          stressScore: domainScores.stress ?? null,
+          gutScore: domainScores.gut ?? null,
+          skinHairScore: domainScores.skin_hair ?? null,
+          hormonalScore: domainScores.hormonal ?? null,
+          overallScore: assessment.bodyScore ?? null,
+        },
+        clinicalEvaluation: null,
+        nutrientPlan: null,
+        pricing: null,
+        rulebookVersions: {
+          bodyScoreEngine: process.env.BODY_SCORE_ENGINE_VERSION ?? '1.0',
+          questionnaireScoringMap:
+            process.env.QUESTIONNAIRE_SCORING_VERSION ?? '2.0',
+          clinicalRulebook:
+            process.env.CLINICAL_RULEBOOK_VERSION ?? '1.1',
+          labRulebook: process.env.LAB_RULEBOOK_VERSION ?? '1.0',
+          pricingRulebook:
+            process.env.PRICING_RULEBOOK_VERSION ?? '10.0',
+          dietaryRulebook:
+            process.env.DIETARY_RULEBOOK_VERSION ?? '1.0',
+          reportingGovernance:
+            process.env.REPORTING_GOVERNANCE_VERSION ?? '1.0',
+        },
+      },
+    });
+
     // Mark user as having completed quiz
     await prisma.user.update({
       where: { id: session.userId },
