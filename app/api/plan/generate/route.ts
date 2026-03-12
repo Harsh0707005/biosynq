@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
-import { evaluatePlan, BloodMarkers } from '@/lib/plan-generation/evaluatePlan';
+import { BloodMarkers } from '@/lib/plan-generation/evaluatePlan';
 import { generateNutrientPlan } from '@/lib/nutrients/generatePlan';
+import { runFinalPlanEngine } from '@/lib/plan-generation/llmFinalPlan';
 
 /**
  * Generate Final Plan
@@ -70,11 +71,31 @@ export async function POST(req: NextRequest) {
             };
         }
 
-        // 5. Evaluate plan
-        const evaluation = evaluatePlan(quizResponses as any, secondaryResponses, bloodMarkers);
+        // 5. Evaluate plan using LLM engine with rule-based fallback
+        const evaluation = await runFinalPlanEngine(
+            quizResponses as any,
+            secondaryResponses,
+            bloodMarkers
+        );
 
-        // 6. Generate nutrient plan (using existing function)
-        const nutrientPlan = generateNutrientPlan(quizResponses as any, secondaryResponses);
+        // 6. Generate high-level nutrient plan cards based on recommended nutrients
+        const deficienciesForPlan = evaluation.recommendedNutrients.map(n => ({
+            name: n.name,
+            severity: n.priority === 'high' ? 'high' : n.priority === 'medium' ? 'moderate' : 'low',
+            description: n.reason,
+        }));
+
+        let primaryGoal = 'Overall Wellness';
+        const goalsData = quizResponses['goals'] as { primary_goals?: string[] } | undefined;
+        if (goalsData && Array.isArray(goalsData.primary_goals) && goalsData.primary_goals.length > 0) {
+            primaryGoal = goalsData.primary_goals[0];
+        } else if (typeof quizResponses['primary_goal'] === 'string') {
+            primaryGoal = quizResponses['primary_goal'] as string;
+        }
+
+        const gender = (quizResponses['gender'] as string) || 'Other';
+
+        const nutrientPlan = generateNutrientPlan(deficienciesForPlan as any, primaryGoal, gender);
 
         // 7. Create or update final health report
         const existingReport = await prisma.healthReport.findFirst({
@@ -84,21 +105,11 @@ export async function POST(req: NextRequest) {
             },
         });
 
-        const reportData = {
+        const reportData: any = {
             userId: session.userId,
             reportType: 'final',
             nutrientPlan: nutrientPlan,
-            deficiencies: evaluation.recommendedNutrients.map(n => ({
-                name: n.name,
-                severity: n.priority,
-                reason: n.reason,
-            })),
-            // Store evaluation metadata
-            metadata: {
-                requiresReview: evaluation.requiresNutritionistReview,
-                reviewReason: evaluation.reviewReason,
-                safetyFlags: evaluation.safetyFlags,
-            },
+            deficiencies: deficienciesForPlan,
         };
 
         if (existingReport) {
