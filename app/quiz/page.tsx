@@ -175,27 +175,12 @@ export default function QuizPage() {
             localStorage.setItem('quiz_responses', JSON.stringify(responses));
             localStorage.setItem('quiz_completed', 'true');
 
-            if (user) {
-                // If logged in, submit to backend
-            const response = await fetch('/api/quiz/submit', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-            });
-
-            if (response.ok) {
-                    router.push('/report');
-                } else {
-                    console.error('Failed to submit quiz');
-                    // Still redirect to complete page even if backend fails
-                router.push('/quiz/complete');
-                }
-            } else {
-                // If not logged in, redirect to complete page to prompt login
-                router.push('/quiz/complete');
-            }
+            // Always route to the preview screen.
+            // That screen will call the preliminary assessment API,
+            // show a blurred preview, and then sync to the backend after login.
+            router.push('/quiz/complete');
         } catch (error) {
             console.error('Error submitting quiz:', error);
-            // Still redirect to complete page on error
             router.push('/quiz/complete');
         } finally {
             setLoading(false);

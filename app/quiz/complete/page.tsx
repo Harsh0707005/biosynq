@@ -26,45 +26,78 @@ export default function QuizCompletePage() {
 
     useEffect(() => {
         // Check if there's quiz data in localStorage
-        const hasQuizData = localStorage.getItem('quiz_responses') && localStorage.getItem('quiz_completed') === 'true';
-        
+        const hasQuizData =
+            localStorage.getItem('quiz_responses') &&
+            localStorage.getItem('quiz_completed') === 'true';
+
         if (!hasQuizData && !user) {
             // No quiz data and not logged in - redirect to quiz
             router.push('/quiz');
             return;
         }
 
-        // Get WhatsApp number and fetch preview data from quiz responses
         const loadPreviewData = async () => {
-            if (hasQuizData) {
-                try {
-                    const responses = JSON.parse(localStorage.getItem('quiz_responses') || '{}');
-                    if (responses.whatsapp) {
-                        // Extract just the number part (remove country code if present)
-                        let phone = String(responses.whatsapp).replace(/\D/g, '');
-                        // If it starts with country code (91 for India), remove it
-                        if (phone.startsWith('91') && phone.length > 10) {
-                            phone = phone.substring(2);
-                        }
-                        setWhatsappNumber(phone);
-                    }
+            try {
+                const savedPreview = localStorage.getItem('assessment_preview');
+                if (savedPreview) {
+                    setPreviewData(JSON.parse(savedPreview));
+                }
 
-                    // Fetch preview data from backend
-                    const previewResponse = await fetch('/api/quiz/preview', {
+                if (!hasQuizData) {
+                    setLoading(false);
+                    return;
+                }
+
+                const responses = JSON.parse(
+                    localStorage.getItem('quiz_responses') || '{}',
+                );
+
+                if (responses.whatsapp) {
+                    // Extract just the number part (remove country code if present)
+                    let phone = String(responses.whatsapp).replace(/\D/g, '');
+                    // If it starts with country code (91 for India), remove it
+                    if (phone.startsWith('91') && phone.length > 10) {
+                        phone = phone.substring(2);
+                    }
+                    setWhatsappNumber(phone);
+                }
+
+                // If we already have an assessment id, don't re-run
+                const existingAssessmentId =
+                    localStorage.getItem('assessment_id');
+                if (!existingAssessmentId) {
+                    // Call preliminary assessment API (LLM + fallback)
+                    const resp = await fetch('/api/assessment/score', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ responses }),
                     });
 
-                    if (previewResponse.ok) {
-                        const data = await previewResponse.json();
-                        setPreviewData(data.preview);
+                    if (resp.ok) {
+                        const data = await resp.json();
+                        if (data.assessmentId) {
+                            localStorage.setItem(
+                                'assessment_id',
+                                data.assessmentId,
+                            );
+                        }
+                        if (data.preview) {
+                            setPreviewData(data.preview);
+                            localStorage.setItem(
+                                'assessment_preview',
+                                JSON.stringify(data.preview),
+                            );
+                        }
                     }
-                } catch (error) {
-                    console.error('Error parsing quiz responses or fetching preview:', error);
                 }
+            } catch (error) {
+                console.error(
+                    'Error parsing quiz responses or fetching preliminary assessment:',
+                    error,
+                );
+            } finally {
+                setLoading(false);
             }
-            setLoading(false);
         };
 
         loadPreviewData();
@@ -82,36 +115,36 @@ export default function QuizCompletePage() {
                 setSyncing(true);
                 try {
                     const responses = JSON.parse(savedResponses);
-                    
-                    // Save all responses to backend
-                    for (const [questionId, answer] of Object.entries(responses)) {
-                        await fetch('/api/quiz/save', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                section: 'lifestyle',
-                                questionId,
-                                answer,
-                            }),
-                        });
+
+                    // Attach existing preliminary assessment to this user
+                    const assessmentId =
+                        localStorage.getItem('assessment_id');
+
+                    if (assessmentId) {
+                        const attachResp = await fetch(
+                            '/api/assessment/attach',
+                            {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ assessmentId }),
+                            },
+                        );
+
+                        if (attachResp.ok) {
+                            // Clear localStorage after successful sync
+                            localStorage.removeItem('quiz_responses');
+                            localStorage.removeItem('quiz_completed');
+                            localStorage.removeItem('assessment_id');
+                            localStorage.removeItem('assessment_preview');
+                            // Redirect to report
+                            router.push('/report');
+                            return;
+                        }
                     }
 
-                    // Submit quiz to generate report
-                    const submitResponse = await fetch('/api/quiz/submit', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                    });
-
-                    if (submitResponse.ok) {
-                        // Clear localStorage after successful sync
-                        localStorage.removeItem('quiz_responses');
-                        localStorage.removeItem('quiz_completed');
-                        // Redirect to report
-                        router.push('/report');
-                    } else {
-                        console.error('Failed to submit quiz after sync');
-                        setSyncing(false);
-                    }
+                    // Fallback: if we have no assessment id, just redirect to report
+                    router.push('/report');
+                    setSyncing(false);
                 } catch (error) {
                     console.error('Error syncing quiz data:', error);
                     setSyncing(false);

@@ -34,6 +34,7 @@ model User {
   consultations           Consultation[]
   supplementLogs          SupplementLog[]
   whatsappConversations   WhatsAppConversation[]
+  assessments             UserAssessment[]
 }
 
 model Consultation {
@@ -223,5 +224,22 @@ model SupplementLog {
   
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   
+  @@index([userId])
+}
+
+model UserAssessment {
+  id              String   @id @default(cuid())
+  userId          String?
+  answersJson     Json
+  severityIndices Json?
+  domainScores    Json?
+  bodyScore       Int?
+  deficiencies    Json?
+  planCategories  Json?
+  createdAt       DateTime @default(now())
+  attachedAt      DateTime?
+
+  user            User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
   @@index([userId])
 }
