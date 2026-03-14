@@ -1,13 +1,34 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight, Check, Loader2 } from 'lucide-react';
+
+interface ComparisonItem {
+    item: string;
+    separatePrice: number;
+    isFixedService?: boolean;
+}
+
+interface PricingData {
+    price: number;
+    tier: string;
+    comparisonItems: ComparisonItem[] | null;
+    totalSeparatePrice: number | null;
+    savingsPercent: number | null;
+    stackCount: number;
+}
+
+function formatPrice(amount: number): string {
+    return `₹ ${amount.toLocaleString('en-IN')}`;
+}
 
 export default function ComparePage() {
     const router = useRouter();
     const { user } = useAuth();
+    const [pricing, setPricing] = useState<PricingData | null>(null);
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         if (!user) {
@@ -15,18 +36,36 @@ export default function ComparePage() {
         }
     }, [user, router]);
 
+    useEffect(() => {
+        const fetchPricing = async () => {
+            try {
+                const res = await fetch('/api/pricing/current');
+                if (!res.ok) return;
+                const data: PricingData = await res.json();
+                setPricing(data);
+            } catch (e) {
+                console.error('Error fetching pricing:', e);
+            } finally {
+                setLoading(false);
+            }
+        };
+        if (user) fetchPricing();
+    }, [user]);
+
     if (!user) return null;
 
-    const comparisonItems = [
-        { item: 'Blood marker Testing', separate: '₹ 1,299', included: 'Included' },
-        { item: 'Nutritionist Assessment & support', separate: '₹ 2,000', included: 'Included' },
-        { item: 'Omega-3', separate: '₹ 900', included: 'Included' },
-        { item: 'Magnesium', separate: '₹ 600', included: 'Included' },
-        { item: 'Vitamin D3', separate: '₹ 400', included: 'Included' },
-        { item: 'B-Complex', separate: '₹ 450', included: 'Included' },
-        { item: 'Zinc', separate: '₹ 250', included: 'Included' },
-        { item: 'Probiotic', separate: '₹ 1,100', included: 'Included' },
-    ];
+    if (loading) {
+        return (
+            <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 pt-20 pb-12 flex items-center justify-center">
+                <Loader2 className="animate-spin text-teal-500" size={40} />
+            </div>
+        );
+    }
+
+    const items = pricing?.comparisonItems ?? [];
+    const totalSeparate = pricing?.totalSeparatePrice ?? 0;
+    const uveraaPrice = pricing?.price ?? 1999;
+    const savingsPercent = pricing?.savingsPercent ?? (totalSeparate > 0 ? Math.round(((totalSeparate - uveraaPrice) / totalSeparate) * 100) : 0);
 
     return (
         <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 pt-20 pb-12 md:pb-20 overflow-x-hidden">
@@ -51,33 +90,44 @@ export default function ComparePage() {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {comparisonItems.map((row, idx) => (
+                                    {items.map((row, idx) => (
                                         <tr key={idx} className="border-b border-slate-100">
                                             <td className="py-3 md:py-4 px-3 md:px-4 text-slate-700 text-sm md:text-base">{row.item}</td>
-                                            <td className="py-3 md:py-4 px-3 md:px-4 text-right text-slate-500 text-sm md:text-base whitespace-nowrap">{row.separate}</td>
+                                            <td className="py-3 md:py-4 px-3 md:px-4 text-right text-slate-500 text-sm md:text-base whitespace-nowrap">
+                                                {formatPrice(row.separatePrice)}
+                                            </td>
                                             <td className="py-3 md:py-4 px-3 md:px-4 text-right text-teal-600 font-semibold text-sm md:text-base whitespace-nowrap">
                                                 <div className="flex items-center justify-end gap-2">
                                                     <Check size={14} className="md:w-4 md:h-4 text-green-500 shrink-0" />
-                                                    <span>{row.included}</span>
+                                                    <span>Included</span>
                                                 </div>
                                             </td>
                                         </tr>
                                     ))}
                                     <tr className="border-t-2 border-slate-300 font-bold">
                                         <td className="py-3 md:py-4 px-3 md:px-4 text-slate-900 text-sm md:text-base">Total</td>
-                                        <td className="py-3 md:py-4 px-3 md:px-4 text-right text-slate-500 line-through text-sm md:text-base whitespace-nowrap">₹3,700+</td>
-                                        <td className="py-3 md:py-4 px-3 md:px-4 text-right text-teal-600 text-lg md:text-xl whitespace-nowrap">₹ 1,999</td>
+                                        <td className="py-3 md:py-4 px-3 md:px-4 text-right text-slate-500 line-through text-sm md:text-base whitespace-nowrap">
+                                            {totalSeparate > 0 ? formatPrice(totalSeparate) : '—'}
+                                        </td>
+                                        <td className="py-3 md:py-4 px-3 md:px-4 text-right text-teal-600 text-lg md:text-xl whitespace-nowrap">
+                                            {formatPrice(uveraaPrice)}
+                                            {pricing?.tier && (
+                                                <span className="block text-xs font-normal text-slate-500 mt-0.5">{pricing.tier} tier</span>
+                                            )}
+                                        </td>
                                     </tr>
                                 </tbody>
                             </table>
                         </div>
                     </div>
 
-                    <div className="mt-4 md:mt-6 p-3 md:p-4 bg-green-50 border-2 border-green-200 rounded-xl text-center">
-                        <p className="text-green-900 font-bold text-sm md:text-base lg:text-lg">
-                            You save 46% every month — with expert personalization included.
-                        </p>
-                    </div>
+                    {savingsPercent > 0 && (
+                        <div className="mt-4 md:mt-6 p-3 md:p-4 bg-green-50 border-2 border-green-200 rounded-xl text-center">
+                            <p className="text-green-900 font-bold text-sm md:text-base lg:text-lg">
+                                You save {savingsPercent}% every month — with expert personalization included.
+                            </p>
+                        </div>
+                    )}
                 </div>
 
                 <button
@@ -90,4 +140,3 @@ export default function ComparePage() {
         </div>
     );
 }
-

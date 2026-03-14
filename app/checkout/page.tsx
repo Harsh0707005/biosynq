@@ -19,6 +19,7 @@ export default function CheckoutPage() {
     const [loading, setLoading] = useState(false);
     const [price, setPrice] = useState<number | null>(null);
     const [tier, setTier] = useState<string | null>(null);
+    const [savingsPercent, setSavingsPercent] = useState<number | null>(null);
 
     useEffect(() => {
         if (!user) {
@@ -34,6 +35,9 @@ export default function CheckoutPage() {
                 const data = await res.json();
                 setPrice(data.price);
                 setTier(data.tier);
+                if (typeof data.savingsPercent === 'number') {
+                    setSavingsPercent(data.savingsPercent);
+                }
             } catch (e) {
                 console.error('Error fetching pricing:', e);
             }
@@ -185,9 +189,11 @@ export default function CheckoutPage() {
                                     </span>
                                     <span className="text-base md:text-lg text-slate-500">/month</span>
                                 </div>
-                                <div className="mt-2 inline-block bg-green-100 text-green-700 px-2 md:px-3 py-1 rounded-full text-xs font-bold">
-                                    You save 46%
-                                </div>
+                                {savingsPercent != null && savingsPercent > 0 && (
+                                    <div className="mt-2 inline-block bg-green-100 text-green-700 px-2 md:px-3 py-1 rounded-full text-xs font-bold">
+                                        You save {savingsPercent}%
+                                    </div>
+                                )}
                                 <p className="text-xs text-slate-500 mt-2 md:mt-3">
                                     Cancel anytime before next renewal
                                 </p>
