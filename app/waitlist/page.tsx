@@ -1,8 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { Cormorant_Garamond } from "next/font/google";
+import ReCAPTCHA from "react-google-recaptcha";
 import styles from "./waitlist.module.css";
 
 const cormorantGaramond = Cormorant_Garamond({
@@ -11,27 +13,29 @@ const cormorantGaramond = Cormorant_Garamond({
   variable: "--font-cormorant-garamond",
 });
 
+const RECAPTCHA_SITE_KEY = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY ?? "";
+
 type FormData = {
   name: string;
   gender: string;
   age: string;
   phoneNumber: string;
+  email: string;
 };
 
 export default function WaitlistPage() {
+  const router = useRouter();
   const [showForm, setShowForm] = useState(false);
-  const [spotsLeft, setSpotsLeft] = useState<number | null>(null);
   const [isFull, setIsFull] = useState(false);
-  const [form, setForm] = useState<FormData>({ name: "", gender: "", age: "", phoneNumber: "" });
+  const [form, setForm] = useState<FormData>({ name: "", gender: "", age: "", phoneNumber: "", email: "" });
   const [submitting, setSubmitting] = useState(false);
-  const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
+  const recaptchaRef = useRef<ReCAPTCHA>(null);
 
   useEffect(() => {
     fetch("/api/waitlist")
       .then((r) => r.json())
       .then((d) => {
-        setSpotsLeft(d.limit - d.count);
         setIsFull(d.isFull);
       })
       .catch(() => {});
@@ -40,24 +44,32 @@ export default function WaitlistPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+
+    const captchaToken = recaptchaRef.current?.getValue() ?? null;
+    if (RECAPTCHA_SITE_KEY && !captchaToken) {
+      setError("Please complete the captcha.");
+      return;
+    }
+
     setSubmitting(true);
 
     try {
       const res = await fetch("/api/waitlist", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, captchaToken }),
       });
       const data = await res.json();
 
       if (!res.ok) {
+        recaptchaRef.current?.reset();
         setError(data.error);
         return;
       }
 
-      setSuccess(true);
-      setSpotsLeft(data.spotsLeft);
+      router.push("/waitlist/thank-you");
     } catch {
+      recaptchaRef.current?.reset();
       setError("Something went wrong. Please try again.");
     } finally {
       setSubmitting(false);
@@ -118,8 +130,7 @@ export default function WaitlistPage() {
                 <div
                   className={`${styles.statusPill} px-5 py-3 sm:px-6 sm:py-3.5 rounded-full text-sm sm:text-base md:text-lg text-white/95 font-semibold tracking-wide text-center`}
                 >
-                  Pay ₹0 today &middot; Cancel anytime &middot; Waitlist open for{" "}
-                  {spotsLeft ?? "…"} users
+                  Pay ₹0 today &middot; Cancel anytime
                 </div>
               </div>
             </div>
@@ -180,7 +191,7 @@ export default function WaitlistPage() {
           onClick={(e) => e.target === e.currentTarget && setShowForm(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl p-8 relative"
+            className="w-full max-w-md rounded-2xl p-8 relative overflow-y-auto max-h-[90vh]"
             style={{ background: "#f5f1eb", boxShadow: "0 25px 60px rgba(0,0,0,0.3)" }}
           >
             <button
@@ -191,118 +202,124 @@ export default function WaitlistPage() {
               &times;
             </button>
 
-            {success ? (
-              <div className="text-center py-6">
-                <div className="text-5xl mb-4">🎉</div>
-                <h3 className="text-2xl font-semibold mb-2 text-[#2d2d2d]">
-                  You&apos;re in!
-                </h3>
-                <p className="text-base" style={{ color: "#5a5a5a" }}>
-                  Welcome to the founding cohort. We&apos;ll reach out soon.
-                </p>
-                {spotsLeft !== null && (
-                  <p className="mt-3 text-sm" style={{ color: "#8b7d6b" }}>
-                    {spotsLeft} spots remaining
-                  </p>
-                )}
-              </div>
-            ) : (
-              <div className="text-center">
-                <h3 className="text-2xl font-semibold mb-1 text-[#2d2d2d]">
-                  Join the Founding Cohort
-                </h3>
-                <p className="mb-6 text-sm" style={{ color: "#7a7a7a" }}>
-                  Quick details to reserve your spot.
-                </p>
+            <div className="text-center">
+              <h3 className="text-2xl font-semibold mb-1 text-[#2d2d2d]">
+                Join the Founding Cohort
+              </h3>
+              <p className="mb-6 text-sm" style={{ color: "#7a7a7a" }}>
+                Quick details to reserve your spot.
+              </p>
 
-                {error && (
-                  <div className="mb-4 px-4 py-3 rounded-lg text-sm" style={{ background: "#fef2f2", color: "#b91c1c" }}>
-                    {error}
-                  </div>
-                )}
+              {error && (
+                <div className="mb-4 px-4 py-3 rounded-lg text-sm" style={{ background: "#fef2f2", color: "#b91c1c" }}>
+                  {error}
+                </div>
+              )}
 
-                <form onSubmit={handleSubmit} className="space-y-4">
-                  {/* Name */}
-                  <div>
-                    <label className="block text-sm font-medium mb-1 text-center" style={{ color: "#4a4a4a" }}>
-                      Full Name
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={form.name}
-                      onChange={(e) => setForm({ ...form, name: e.target.value })}
-                      className="w-full px-4 py-3 rounded-lg border text-base text-center outline-none transition-colors"
-                      style={{ borderColor: "#d4cfc7", background: "#fff", color: "#2d2d2d" }}
-                      placeholder="Your name"
-                    />
-                  </div>
+              <form onSubmit={handleSubmit} className="space-y-4">
+                {/* Name */}
+                <div>
+                  <label className="block text-sm font-medium mb-1 text-center" style={{ color: "#4a4a4a" }}>
+                    Full Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    className="w-full px-4 py-3 rounded-lg border text-base text-center outline-none transition-colors"
+                    style={{ borderColor: "#d4cfc7", background: "#fff", color: "#2d2d2d" }}
+                    placeholder="Your name"
+                  />
+                </div>
 
-                  {/* Gender */}
-                  <div>
-                    <label className="block text-sm font-medium mb-1 text-center" style={{ color: "#4a4a4a" }}>
-                      Gender
-                    </label>
-                    <select
-                      required
-                      value={form.gender}
-                      onChange={(e) => setForm({ ...form, gender: e.target.value })}
-                      className="w-full px-4 py-3 rounded-lg border text-base text-center outline-none transition-colors"
-                      style={{ borderColor: "#d4cfc7", background: "#fff", color: form.gender ? "#2d2d2d" : "#999" }}
-                    >
-                      <option value="" disabled>
-                        Select gender
-                      </option>
-                      <option value="male">Male</option>
-                      <option value="female">Female</option>
-                      <option value="other">Other</option>
-                    </select>
-                  </div>
-
-                  {/* Age */}
-                  <div>
-                    <label className="block text-sm font-medium mb-1 text-center" style={{ color: "#4a4a4a" }}>
-                      Age
-                    </label>
-                    <input
-                      type="number"
-                      required
-                      min={14}
-                      max={100}
-                      value={form.age}
-                      onChange={(e) => setForm({ ...form, age: e.target.value })}
-                      className="w-full px-4 py-3 rounded-lg border text-base text-center outline-none transition-colors"
-                      style={{ borderColor: "#d4cfc7", background: "#fff", color: "#2d2d2d" }}
-                      placeholder="Your age"
-                    />
-                  </div>
-
-                  {/* Phone */}
-                  <div>
-                    <label className="block text-sm font-medium mb-1 text-center" style={{ color: "#4a4a4a" }}>
-                      Mobile Number
-                    </label>
-                    <input
-                      type="tel"
-                      required
-                      value={form.phoneNumber}
-                      onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })}
-                      className="w-full px-4 py-3 rounded-lg border text-base text-center outline-none transition-colors"
-                      style={{ borderColor: "#d4cfc7", background: "#fff", color: "#2d2d2d" }}
-                      placeholder="10-digit mobile number"
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className={`${styles.ctaGold} w-full py-3.5 rounded-full text-base font-semibold text-white disabled:opacity-60`}
+                {/* Gender */}
+                <div>
+                  <label className="block text-sm font-medium mb-1 text-center" style={{ color: "#4a4a4a" }}>
+                    Gender
+                  </label>
+                  <select
+                    required
+                    value={form.gender}
+                    onChange={(e) => setForm({ ...form, gender: e.target.value })}
+                    className="w-full px-4 py-3 rounded-lg border text-base text-center outline-none transition-colors"
+                    style={{ borderColor: "#d4cfc7", background: "#fff", color: form.gender ? "#2d2d2d" : "#999" }}
                   >
-                    {submitting ? "Reserving your spot..." : "Reserve My Spot"}
-                  </button>
-                </form>
-              </div>
-            )}
+                    <option value="" disabled>
+                      Select gender
+                    </option>
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+
+                {/* Age */}
+                <div>
+                  <label className="block text-sm font-medium mb-1 text-center" style={{ color: "#4a4a4a" }}>
+                    Age <span style={{ color: "#b91c1c" }}>*</span>
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={14}
+                    max={100}
+                    value={form.age}
+                    onChange={(e) => setForm({ ...form, age: e.target.value })}
+                    className="w-full px-4 py-3 rounded-lg border text-base text-center outline-none transition-colors"
+                    style={{ borderColor: "#d4cfc7", background: "#fff", color: "#2d2d2d" }}
+                    placeholder="Your age"
+                  />
+                </div>
+
+                {/* Email */}
+                <div>
+                  <label className="block text-sm font-medium mb-1 text-center" style={{ color: "#4a4a4a" }}>
+                    Email Address <span style={{ color: "#b91c1c" }}>*</span>
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={form.email}
+                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    className="w-full px-4 py-3 rounded-lg border text-base text-center outline-none transition-colors"
+                    style={{ borderColor: "#d4cfc7", background: "#fff", color: "#2d2d2d" }}
+                    placeholder="you@example.com"
+                  />
+                </div>
+
+                {/* Phone */}
+                <div>
+                  <label className="block text-sm font-medium mb-1 text-center" style={{ color: "#4a4a4a" }}>
+                    Mobile Number <span style={{ color: "#b91c1c" }}>*</span>
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={form.phoneNumber}
+                    onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })}
+                    className="w-full px-4 py-3 rounded-lg border text-base text-center outline-none transition-colors"
+                    style={{ borderColor: "#d4cfc7", background: "#fff", color: "#2d2d2d" }}
+                    placeholder="10-digit mobile number"
+                  />
+                </div>
+
+                {/* reCAPTCHA */}
+                {RECAPTCHA_SITE_KEY && (
+                  <div className="flex justify-center">
+                    <ReCAPTCHA ref={recaptchaRef} sitekey={RECAPTCHA_SITE_KEY} />
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className={`${styles.ctaGold} w-full py-3.5 rounded-full text-base font-semibold text-white disabled:opacity-60`}
+                >
+                  {submitting ? "Reserving your spot..." : "Reserve My Spot"}
+                </button>
+              </form>
+            </div>
           </div>
         </div>
       )}

@@ -251,6 +251,7 @@ model WaitlistUser {
   gender      String
   age         Int
   phoneNumber String   @unique
+  email       String?  @unique
   createdAt   DateTime @default(now())
 
   @@index([phoneNumber])
