@@ -173,7 +173,7 @@ export const generateAssistantReply = async (options: {
                 {
                     role: 'system',
                     content: [
-                        'You are Biosynq WhatsApp health assistant.',
+                        'You are Uveraa WhatsApp health assistant.',
                         'Keep replies short (max 3-4 lines), practical, and safe.',
                         'Do not provide medical diagnosis. Suggest professional consultation for severe symptoms.',
                     ].join(' '),

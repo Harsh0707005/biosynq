@@ -86,7 +86,7 @@ export async function GET(req: NextRequest) {
         return new NextResponse(stream as unknown as ReadableStream, {
             headers: {
                 'Content-Type': 'application/pdf',
-                'Content-Disposition': `attachment; filename="Biosynq_Health_Report_${report.user.name.replace(/\s+/g, '_')}.pdf"`,
+                'Content-Disposition': `attachment; filename="Uveraa_Health_Report_${report.user.name.replace(/\s+/g, '_')}.pdf"`,
             },
         });
 

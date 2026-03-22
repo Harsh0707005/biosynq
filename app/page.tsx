@@ -203,7 +203,7 @@ export default function Home() {
       {/* Features Section */}
       <section id="features" className="py-12 md:py-24 bg-white relative">
         <div className="container mx-auto px-4 md:px-6 text-center">
-          <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-slate-900 mb-8 md:mb-12">Why Biosynq?</h2>
+          <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-slate-900 mb-8 md:mb-12">Why Uveraa?</h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 md:gap-10">
             <div className="feature-card glass-upgrade p-6 md:p-8 rounded-2xl md:rounded-3xl">
@@ -326,7 +326,7 @@ export default function Home() {
           <div className="trust-card w-full sm:w-64 bg-white/35 backdrop-blur-md p-6 md:p-8 rounded-2xl md:rounded-3xl shadow-lg">
             <Users className="w-6 h-6 md:w-8 md:h-8 text-cyan-500 mx-auto mb-2 md:mb-3" />
             <h3 className="text-lg md:text-xl font-bold mb-1 md:mb-2">1,200+ Patients</h3>
-            <p className="text-sm md:text-base text-slate-600">People who rely on Biosynq daily.</p>
+            <p className="text-sm md:text-base text-slate-600">People who rely on Uveraa daily.</p>
           </div>
         </div>
       </section>
