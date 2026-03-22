@@ -32,6 +32,9 @@ export interface QuizResponse {
     answer: string | string[] | number | { primary_goals: string[]; secondary_goals: string[] };
 }
 
+/** Lifestyle quiz answers keyed by question id (API / evaluation shape). */
+export type QuizResponses = Record<string, any>;
+
 // Severity indices per UVERAA Scoring Map v2.1
 export interface SeverityIndices {
     ESI: number;  // Energy Severity Index (0–18)

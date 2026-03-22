@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { BloodMarkers } from '@/lib/plan-generation/evaluatePlan';
@@ -139,15 +140,21 @@ export async function POST(req: NextRequest) {
                 version: nextVersion,
                 state: 'STACK_GENERATED',
                 reportType: 'final',
-                questionnaire: quizResponses,
-                secondaryQuestionnaire: secondaryResponses,
-                labs: latestBloodReport?.results ?? null,
-                bodyScores: evaluation.domainScores
+                questionnaire: quizResponses as Prisma.InputJsonValue,
+                secondaryQuestionnaire: secondaryResponses as Prisma.InputJsonValue,
+                ...(latestBloodReport?.results != null
                     ? {
-                          ...evaluation.domainScores,
-                          overallScore: evaluation.overallScore ?? null,
+                          labs: latestBloodReport.results as Prisma.InputJsonValue,
                       }
-                    : null,
+                    : {}),
+                ...(evaluation.domainScores
+                    ? {
+                          bodyScores: {
+                              ...evaluation.domainScores,
+                              overallScore: evaluation.overallScore ?? null,
+                          } as Prisma.InputJsonValue,
+                      }
+                    : {}),
                 clinicalEvaluation: {
                     recommendedNutrients: evaluation.recommendedNutrients,
                     contraindications: evaluation.contraindications,
@@ -155,9 +162,8 @@ export async function POST(req: NextRequest) {
                         evaluation.requiresNutritionistReview,
                     reviewReason: evaluation.reviewReason,
                     safetyFlags: evaluation.safetyFlags,
-                },
-                nutrientPlan,
-                pricing: null,
+                } as unknown as Prisma.InputJsonValue,
+                nutrientPlan: nutrientPlan as unknown as Prisma.InputJsonValue,
                 rulebookVersions: {
                     bodyScoreEngine:
                         process.env.BODY_SCORE_ENGINE_VERSION ?? '1.0',
@@ -173,7 +179,7 @@ export async function POST(req: NextRequest) {
                         process.env.DIETARY_RULEBOOK_VERSION ?? '1.0',
                     reportingGovernance:
                         process.env.REPORTING_GOVERNANCE_VERSION ?? '1.0',
-                },
+                } as Prisma.InputJsonValue,
             },
         });
 
