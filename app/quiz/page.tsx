@@ -10,6 +10,32 @@ import MicroPrompt from '@/components/quiz/MicroPrompt';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Header from '@/components/Header';
 
+// "None" sentinel values used in multi-select questions
+const NONE_VALUES = ['None of the above', 'None of these'];
+
+/**
+ * Returns true when a conditional with a magic sentinel value is satisfied.
+ *   __any_stress__   → any stress symptom selected (not "None of the above")
+ *   __any_concern__  → any concern selected in a multi-select (not "None of these")
+ *   __any_condition__ → any medical condition selected (not "None of the above" / "Other")
+ */
+function evaluateSpecialConditional(sentinel: string, dependentValue: any): boolean {
+    if (!Array.isArray(dependentValue) || dependentValue.length === 0) return false;
+
+    if (sentinel === '__any_stress__') {
+        return dependentValue.some((v: string) => !NONE_VALUES.includes(v));
+    }
+    if (sentinel === '__any_concern__') {
+        return dependentValue.some((v: string) => !NONE_VALUES.includes(v));
+    }
+    if (sentinel === '__any_condition__') {
+        return dependentValue.some(
+            (v: string) => !NONE_VALUES.includes(v) && v !== 'Other'
+        );
+    }
+    return false;
+}
+
 export default function QuizPage() {
     const router = useRouter();
     const { user } = useAuth();
@@ -61,7 +87,6 @@ export default function QuizPage() {
     // Redirect if quiz already completed (only for logged in users)
     useEffect(() => {
         if (user && user.hasCompletedQuiz) {
-            // Check if report exists, if not go to dashboard
             fetch('/api/report/latest')
                 .then(res => {
                     if (res.ok) {
@@ -74,7 +99,7 @@ export default function QuizPage() {
                     router.push('/dashboard');
                 });
         }
-    }, [user]); // router is stable in Next.js App Router, doesn't need to be in deps
+    }, [user]);
 
     const effectiveScreens = QUIZ_SCREENS.map((screen) => ({
         ...screen,
@@ -92,14 +117,23 @@ export default function QuizPage() {
         : 100;
     const isLastScreen = safeScreenIndex === effectiveScreens.length - 1;
 
-    // Filter questions based on conditional logic
+    // Filter questions based on conditional logic (supports special sentinels)
     const visibleQuestions = currentScreen.questions.filter(question => {
         if (!question.conditional) return true;
 
         const { dependsOn, value } = question.conditional;
         const dependentValue = responses[dependsOn];
 
+        // Handle special sentinel values for dynamic follow-ups
+        if (typeof value === 'string' && value.startsWith('__')) {
+            return evaluateSpecialConditional(value, dependentValue);
+        }
+
         if (Array.isArray(value)) {
+            if (Array.isArray(dependentValue)) {
+                // multi-select dependent: show if any dependent value matches
+                return dependentValue.some((v: string) => value.includes(v));
+            }
             return value.includes(dependentValue);
         }
         return dependentValue === value;
@@ -108,55 +142,48 @@ export default function QuizPage() {
     // Check if all visible questions are answered
     const allAnswered = visibleQuestions.every(q => {
         const answer = responses[q.id];
-        
-        // Handle multi-select questions
+
         if (q.type === 'multi') {
             return Array.isArray(answer) && answer.length > 0;
         }
-        
-        // Handle height questions - need both value and unit
+
         if (q.type === 'height') {
-            return answer && 
+            return answer &&
                    typeof answer === 'object' &&
-                   answer.value !== undefined && 
-                   answer.value !== null && 
+                   answer.value !== undefined &&
+                   answer.value !== null &&
                    answer.value !== '' &&
                    !isNaN(Number(answer.value)) &&
                    answer.unit !== undefined &&
                    answer.unit !== null &&
                    answer.unit !== '';
         }
-        
-        // Handle number questions
+
         if (q.type === 'number') {
-            return answer !== undefined && 
-                   answer !== null && 
+            return answer !== undefined &&
+                   answer !== null &&
                    answer !== '' &&
                    !isNaN(Number(answer));
         }
-        
-        // Handle text questions
+
         if (q.type === 'text') {
-            return answer !== undefined && 
-                   answer !== null && 
+            return answer !== undefined &&
+                   answer !== null &&
                    answer !== '' &&
                    String(answer).trim().length > 0;
         }
-        
-        // Handle single select questions
+
         if (q.type === 'single') {
             return answer !== undefined && answer !== null && answer !== '';
         }
-        
-        // Handle goals questions - need at least one primary goal
+
         if (q.type === 'goals') {
-            return answer && 
+            return answer &&
                    typeof answer === 'object' &&
                    Array.isArray(answer.primary_goals) &&
                    answer.primary_goals.length > 0;
         }
-        
-        // Default: check if answer exists and is not empty
+
         return answer !== undefined && answer !== null && answer !== '';
     });
 
@@ -167,10 +194,8 @@ export default function QuizPage() {
         };
         setResponses(updatedResponses);
 
-        // Save to localStorage for anonymous users
         localStorage.setItem('quiz_responses', JSON.stringify(updatedResponses));
 
-        // Auto-save to backend if logged in
         if (user) {
         saveResponse(questionId, answer);
         }
@@ -178,7 +203,7 @@ export default function QuizPage() {
 
     const saveResponse = async (questionId: string, answer: any) => {
         if (!user) return;
-        
+
         try {
             await fetch('/api/quiz/save', {
                 method: 'POST',
@@ -211,14 +236,10 @@ export default function QuizPage() {
     const handleSubmit = async () => {
         setLoading(true);
         try {
-            // Save all responses to localStorage
             localStorage.setItem('quiz_responses', JSON.stringify(responses));
             localStorage.setItem('quiz_completed', 'true');
 
             if (user) {
-                // V2 funnel: user is already logged in via OTP (/start),
-                // so generate the preliminary deficiency report (LLM pipeline),
-                // attach it, and continue to deficiencies → blood report gate.
                 const savedResponses = localStorage.getItem('quiz_responses');
                 const parsedResponses = savedResponses ? JSON.parse(savedResponses) : responses;
 
@@ -245,7 +266,6 @@ export default function QuizPage() {
                     throw new Error('Failed to save preliminary report. Please try again.');
                 }
 
-                // Clear local draft once saved
                 localStorage.removeItem('quiz_responses');
                 localStorage.removeItem('quiz_completed');
 
@@ -253,16 +273,35 @@ export default function QuizPage() {
                 return;
             }
 
-            // Legacy flow for anonymous users (kept for now)
-            // router.push('/quiz/complete');
             router.push('/quiz/complete');
         } catch (error) {
             console.error('Error submitting quiz:', error);
-            // router.push('/quiz/complete');
             router.push('/quiz/complete');
         } finally {
             setLoading(false);
         }
+    };
+
+    // Map screen IDs to short progress labels
+    const getScreenLabel = (id: string): string => {
+        const labels: Record<string, string> = {
+            profile: 'Profile',
+            goal: 'Goal',
+            energy: 'Energy',
+            sleep: 'Sleep',
+            stress: 'Stress',
+            gut: 'Gut',
+            skin_hair: 'Skin',
+            immunity: 'Immunity',
+            hormonal: 'Hormone',
+            diet: 'Diet',
+            activity: 'Activity',
+            habits: 'Habits',
+            medical: 'Medical',
+            medications: 'Meds',
+            preferences: 'Prefs',
+        };
+        return labels[id] || id;
     };
 
     return (
@@ -274,21 +313,7 @@ export default function QuizPage() {
                     currentStep={safeScreenIndex + 1}
                     totalSteps={effectiveScreens.length || 1}
                     progress={progress}
-                    labels={effectiveScreens.map(s => {
-                        // Map internal IDs to short display titles
-                        switch (s.id) {
-                            case 'profile': return 'Profile';
-                            case 'goal': return 'Goal';
-                            case 'energy': return 'Energy';
-                            case 'sleep': return 'Sleep';
-                            case 'stress': return 'Stress';
-                            case 'gut': return 'Gut';
-                            case 'skin_hair': return 'Skin';
-                            case 'immunity': return 'Immunity';
-                            case 'hormonal': return 'Hormone';
-                            default: return s.title.split(' ')[0];
-                        }
-                    })}
+                    labels={effectiveScreens.map(s => getScreenLabel(s.id))}
                 />
 
                 {/* Screen Content */}
@@ -370,7 +395,7 @@ export default function QuizPage() {
 
                 {/* Help Text */}
                 <p className="text-center text-xs md:text-sm text-slate-500 mt-4 md:mt-6 px-2">
-                    {user 
+                    {user
                         ? 'Your responses are automatically saved. You can come back anytime.'
                         : 'Your responses are saved locally. Login after completing to save permanently.'
                     }

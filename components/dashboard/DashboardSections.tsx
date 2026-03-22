@@ -162,7 +162,7 @@ export default function DashboardSections({ report, quizResponses, secondaryResp
                             <div className="p-2 md:p-3 bg-slate-50 rounded-lg break-words">
                                 <span className="text-slate-500 font-medium">Energy:</span>
                                 <span className="ml-2 font-semibold text-slate-900">
-                                    {quizResponses.energy_levels || secondaryResponses.activity?.activityLevel || 'N/A'}
+                                    {quizResponses.energyLevel || quizResponses.energy_levels || secondaryResponses.activity?.activityLevel || 'N/A'}
                                 </span>
                             </div>
                             
@@ -170,7 +170,7 @@ export default function DashboardSections({ report, quizResponses, secondaryResp
                             <div className="p-3 bg-slate-50 rounded-lg">
                                 <span className="text-slate-500 font-medium">Sleep:</span>
                                 <span className="ml-2 font-semibold text-slate-900">
-                                    {quizResponses.sleep_hours || secondaryResponses.lifestyle?.sleepDuration || 'N/A'} hours
+                                    {quizResponses.sleepHours || quizResponses.sleep_hours || secondaryResponses.lifestyle?.sleepDuration || 'N/A'}
                                 </span>
                             </div>
                             
@@ -178,8 +178,8 @@ export default function DashboardSections({ report, quizResponses, secondaryResp
                             <div className="p-3 bg-slate-50 rounded-lg">
                                 <span className="text-slate-500 font-medium">Stress:</span>
                                 <span className="ml-2 font-semibold text-slate-900">
-                                    {Array.isArray(quizResponses.stress_symptoms) 
-                                        ? quizResponses.stress_symptoms.join(', ') 
+                                    {Array.isArray(quizResponses.stressSymptoms || quizResponses.stress_symptoms)
+                                        ? (quizResponses.stressSymptoms || quizResponses.stress_symptoms).join(', ')
                                         : quizResponses.stress_levels || 'N/A'}
                                 </span>
                             </div>
@@ -198,13 +198,13 @@ export default function DashboardSections({ report, quizResponses, secondaryResp
                             <div className="p-2 md:p-3 bg-slate-50 rounded-lg break-words">
                                 <span className="text-slate-500 font-medium">Skin & Hair:</span>
                                 <span className="ml-2 font-semibold text-slate-900">
-                                    {Array.isArray(quizResponses.skin_concerns) 
-                                        ? `Skin: ${quizResponses.skin_concerns.join(', ')}` 
+                                    {Array.isArray(quizResponses.skinConcerns || quizResponses.skin_concerns)
+                                        ? `Skin: ${(quizResponses.skinConcerns || quizResponses.skin_concerns).join(', ')}`
                                         : ''}
-                                    {Array.isArray(quizResponses.hair_concerns) 
-                                        ? ` Hair: ${quizResponses.hair_concerns.join(', ')}` 
+                                    {Array.isArray(quizResponses.hairConcerns || quizResponses.hair_concerns)
+                                        ? ` Hair: ${(quizResponses.hairConcerns || quizResponses.hair_concerns).join(', ')}`
                                         : ''}
-                                    {!quizResponses.skin_concerns && !quizResponses.hair_concerns && 'N/A'}
+                                    {!quizResponses.skinConcerns && !quizResponses.skin_concerns && !quizResponses.hairConcerns && !quizResponses.hair_concerns && 'N/A'}
                                 </span>
                             </div>
                             
@@ -212,7 +212,7 @@ export default function DashboardSections({ report, quizResponses, secondaryResp
                             <div className="p-3 bg-slate-50 rounded-lg">
                                 <span className="text-slate-500 font-medium">Hormones:</span>
                                 <span className="ml-2 font-semibold text-slate-900">
-                                    {quizResponses.periods_regular || quizResponses.male_hormonal_symptoms || 'N/A'}
+                                    {quizResponses.periodsRegular || quizResponses.periods_regular || quizResponses.maleHormonalSymptoms || quizResponses.male_hormonal_symptoms || 'N/A'}
                                 </span>
                             </div>
                             
