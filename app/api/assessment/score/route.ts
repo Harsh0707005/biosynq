@@ -27,9 +27,9 @@ export async function POST(req: NextRequest) {
 
     // Build minimal preview payload for blurred screen
     const topDeficiencies = (assessment.deficiencies || []).slice(0, 2).map(
-      (name) => ({
-        name,
-        status: 'Possible deficiency',
+      (d) => ({
+        name: d.name,
+        status: d.severity === 'high' ? 'High likelihood' : d.severity === 'moderate' ? 'Moderate signs' : 'Possible deficiency',
       }),
     );
 

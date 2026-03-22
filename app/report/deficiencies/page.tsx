@@ -5,13 +5,66 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import DeficiencyPatterns from '@/components/report/DeficiencyPatterns';
 import Header from '@/components/Header';
-import { ArrowRight } from 'lucide-react';
+
+type DeficiencyForUI = {
+    name: string;
+    severity: 'low' | 'moderate' | 'high';
+    description: string;
+    explanation?: string;
+};
+
+function normalizeDeficiencies(input: unknown): DeficiencyForUI[] {
+    if (!Array.isArray(input)) return [];
+
+    if (input.every((x) => typeof x === 'string')) {
+        return (input as string[])
+            .map((name) => name?.trim())
+            .filter(Boolean)
+            .map((name) => ({
+                name,
+                severity: 'moderate' as const,
+                description: 'Based on your questionnaire patterns, this is a likely deficiency signal.',
+            }));
+    }
+
+    return (input as any[])
+        .map((d) => {
+            const name = typeof d?.name === 'string' ? d.name.trim() : '';
+            if (!name) return null;
+            const severityRaw =
+                d?.severity === 'high' || d?.severity === 'moderate' || d?.severity === 'low'
+                    ? d.severity
+                    : 'moderate';
+            const description =
+                typeof d?.description === 'string' && d.description.trim()
+                    ? d.description.trim()
+                    : 'Based on your questionnaire patterns, this is a likely deficiency signal.';
+            return { name, severity: severityRaw, description };
+        })
+        .filter(Boolean) as DeficiencyForUI[];
+}
+
+function getScoreColor(score: number) {
+    if (score >= 80) return 'text-green-400';
+    if (score >= 60) return 'text-yellow-400';
+    return 'text-red-400';
+}
+
+function getScoreLabel(score: number) {
+    if (score >= 80) return 'Excellent';
+    if (score >= 60) return 'Good';
+    if (score >= 40) return 'Needs Attention';
+    return 'Needs Improvement';
+}
 
 export default function ReportDeficienciesPage() {
     const router = useRouter();
     const { user } = useAuth();
-    const [reportData, setReportData] = useState<any>(null);
     const [loading, setLoading] = useState(true);
+    const [deficiencies, setDeficiencies] = useState<DeficiencyForUI[]>([]);
+    const [overallSummary, setOverallSummary] = useState<string | undefined>();
+    const [bodyScore, setBodyScore] = useState<number | null>(null);
+    const [userName, setUserName] = useState<string>('');
 
     useEffect(() => {
         if (!user) {
@@ -24,63 +77,116 @@ export default function ReportDeficienciesPage() {
                 const response = await fetch('/api/report/latest');
                 if (response.ok) {
                     const data = await response.json();
-                    setReportData(data);
+                    const normalized = normalizeDeficiencies(data.deficiencies);
+                    setDeficiencies(normalized);
+                    setBodyScore(data.scores?.overallScore ?? null);
+                    setUserName(data.userName || user.name || '');
+                    setLoading(false);
+
+                    fetchExplanations();
                 } else {
-                    // If no report, redirect to dashboard instead of quiz to avoid loops
                     router.push('/dashboard');
                 }
             } catch (error) {
                 console.error('Error fetching report:', error);
-                // On error, redirect to dashboard
                 router.push('/dashboard');
-            } finally {
-                setLoading(false);
             }
         };
 
         fetchReport();
-    }, [user]); // router is stable in Next.js App Router
+    }, [user]);
 
-    if (loading || !reportData) {
+    const fetchExplanations = async () => {
+        try {
+            const resp = await fetch('/api/assessment/explain', { method: 'POST' });
+            if (!resp.ok) return;
+            const data = await resp.json();
+
+            if (data.overallSummary) {
+                setOverallSummary(data.overallSummary);
+            }
+
+            if (Array.isArray(data.deficiencyExplanations)) {
+                const explanationMap = new Map<string, string>();
+                for (const item of data.deficiencyExplanations) {
+                    if (item.name && item.explanation) {
+                        explanationMap.set(item.name, item.explanation);
+                    }
+                }
+
+                setDeficiencies((prev) =>
+                    prev.map((d) => ({
+                        ...d,
+                        explanation: explanationMap.get(d.name) || d.explanation,
+                    })),
+                );
+            }
+        } catch (e) {
+            console.error('Failed to fetch explanations:', e);
+        }
+    };
+
+    if (loading) {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-teal-50 via-white to-cyan-50">
+            <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-teal-50 via-white to-cyan-50">
                 <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-500"></div>
             </div>
         );
     }
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 pt-20 pb-12 md:pb-20">
+        <div className="min-h-screen bg-linear-to-br from-teal-50 via-white to-cyan-50 pt-20 pb-12 md:pb-20">
             <Header currentPage="dashboard" />
             <div className="container mx-auto px-4 sm:px-6 py-6 md:py-8 max-w-4xl">
-                <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-6 md:mb-8 text-center">
-                    Your Likely Deficiency Patterns
-                </h2>
-                
-                <DeficiencyPatterns deficiencies={reportData.deficiencies} />
+
+                {/* Body Score Hero */}
+                {bodyScore !== null && (
+                    <div className="mb-8 rounded-2xl md:rounded-3xl bg-linear-to-br from-slate-800 to-slate-900 shadow-2xl overflow-hidden">
+                        <div className="relative px-6 py-8 md:px-10 md:py-12 text-center text-white">
+                            <div className="absolute top-0 right-0 w-40 h-40 bg-teal-500 opacity-10 rounded-full blur-3xl -mt-12 -mr-12" />
+                            <div className="absolute bottom-0 left-0 w-40 h-40 bg-cyan-500 opacity-10 rounded-full blur-3xl -mb-12 -ml-12" />
+
+                            {userName && (
+                                <p className="text-sm md:text-base text-slate-400 mb-1">
+                                    {userName}&apos;s Assessment
+                                </p>
+                            )}
+                            <h2 className="text-lg md:text-xl font-medium text-slate-300 mb-4">
+                                Your Body Score
+                            </h2>
+
+                            <div className={`text-7xl md:text-8xl font-extrabold tracking-tighter ${getScoreColor(bodyScore)}`}>
+                                {bodyScore}
+                                <span className="text-2xl md:text-3xl text-slate-500 font-normal ml-1">/100</span>
+                            </div>
+
+                            <div className="mt-4 inline-block px-5 py-1.5 rounded-full bg-white/10 backdrop-blur-sm text-sm md:text-base font-medium">
+                                {getScoreLabel(bodyScore)}
+                            </div>
+
+                            <p className="mt-4 text-xs md:text-sm text-slate-400 max-w-md mx-auto">
+                                Preliminary estimate based on your lifestyle and health inputs. Subject to change after blood work and doctor review.
+                            </p>
+                        </div>
+                    </div>
+                )}
+
+                {/* Deficiency Patterns */}
+                <DeficiencyPatterns
+                    deficiencies={deficiencies}
+                    overallSummary={overallSummary}
+                />
 
                 <div className="mt-6 md:mt-8 flex flex-col gap-3 md:gap-4">
-                    {/*
-                      V2 funnel: body score temporarily hidden.
-                      <button
-                          onClick={() => router.push('/report/scores')}
-                          className="w-full py-3 md:py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-base md:text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2"
-                      >
-                          Click here to know your body score
-                          <ArrowRight size={18} className="md:w-5 md:h-5" />
-                      </button>
-                    */}
-
                     <a
                         href="/api/report/download"
                         target="_blank"
                         className="w-full py-2.5 md:py-3 bg-white border-2 border-teal-500 text-teal-600 rounded-full font-bold text-base md:text-lg text-center shadow-sm hover:bg-teal-50 transition-all"
                     >
-                        Download PDF Report 📄
+                        Download PDF Report
                     </a>
                 </div>
             </div>
         </div>
     );
 }
-
