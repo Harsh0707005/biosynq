@@ -70,7 +70,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                         <Activity size={14} className="text-white" />
                     </div>
                     <div className="flex-1 min-w-0">
-                        <span className="text-slate-900 font-bold text-sm">Biosynq</span>
+                        <span className="text-slate-900 font-bold text-sm">Uveraa</span>
                         <span className="block text-slate-400 text-xs leading-none mt-0.5">Admin</span>
                     </div>
                     <button onClick={() => setSidebarOpen(false)} className="lg:hidden text-slate-400 hover:text-slate-600">

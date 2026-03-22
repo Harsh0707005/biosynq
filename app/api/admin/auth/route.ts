@@ -2,12 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'biosynq-admin-2024';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
 
 function computeToken(password: string): string {
     return createHash('sha256')
-        .update(password + (process.env.NEXTAUTH_SECRET || 'biosynq-secret'))
+        .update(password + (process.env.NEXTAUTH_SECRET || 'uveraa-secret'))
         .digest('hex');
 }
 

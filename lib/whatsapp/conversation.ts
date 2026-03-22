@@ -93,7 +93,7 @@ const findUserByPhone = async (phoneInput: string) => {
 };
 
 const sendAuthPrompt = async (to: string) => {
-    await sendWhatsAppReplyButtons(to, 'Welcome to Biosynq. Please choose an option to continue:', [
+    await sendWhatsAppReplyButtons(to, 'Welcome to Uveraa. Please choose an option to continue:', [
         { id: 'auth_intent:signup', title: 'Sign up' },
         { id: 'auth_intent:login', title: 'Login' },
     ]);
@@ -422,7 +422,7 @@ const handleCurrentNumberAuth = async (options: {
 };
 
 const sendOtpToPhone = async (phoneNumber: string, code: string) => {
-    await sendWhatsAppTextMessage(phoneNumber, `Your Biosynq OTP is ${code}. It expires in 10 minutes.`);
+    await sendWhatsAppTextMessage(phoneNumber, `Your Uveraa OTP is ${code}. It expires in 10 minutes.`);
 };
 
 const extractOtp = (message: string): string | null => {
@@ -456,7 +456,7 @@ const handleAuthenticatedConversation = async (options: {
         if (catalogId && retailerId) {
             await sendWhatsAppCatalogMessage(options.waPhoneNumber, {
                 catalogId,
-                headerText: 'Biosynq Catalog',
+                headerText: 'Uveraa Catalog',
                 bodyText: 'Here are recommended products from our catalog.',
                 footerText: 'Tap a product to view details',
                 sections: [
