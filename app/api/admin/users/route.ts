@@ -1,0 +1,89 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma/db';
+import { createHash } from 'crypto';
+import { cookies } from 'next/headers';
+
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'biosynq-admin-2024';
+const COOKIE_NAME = 'admin_session';
+
+function isAdminAuthed(token: string | undefined): boolean {
+    if (!token) return false;
+    const expected = createHash('sha256')
+        .update(ADMIN_PASSWORD + (process.env.NEXTAUTH_SECRET || 'biosynq-secret'))
+        .digest('hex');
+    return token === expected;
+}
+
+export async function GET(req: NextRequest) {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(COOKIE_NAME)?.value;
+
+    if (!isAdminAuthed(token)) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const { searchParams } = req.nextUrl;
+    const page = parseInt(searchParams.get('page') || '1', 10);
+    const limit = parseInt(searchParams.get('limit') || '20', 10);
+    const search = searchParams.get('search') || '';
+
+    const skip = (page - 1) * limit;
+
+    const where = search
+        ? {
+              OR: [
+                  { name: { contains: search, mode: 'insensitive' as const } },
+                  { phoneNumber: { contains: search } },
+              ],
+          }
+        : {};
+
+    const [users, total] = await Promise.all([
+        prisma.user.findMany({
+            where,
+            skip,
+            take: limit,
+            orderBy: { createdAt: 'desc' },
+            include: {
+                orders: {
+                    orderBy: { createdAt: 'desc' },
+                    take: 1,
+                    select: { id: true, status: true, amount: true, createdAt: true },
+                },
+                bloodReports: {
+                    orderBy: { createdAt: 'desc' },
+                    take: 1,
+                    select: { id: true, status: true, reportType: true, createdAt: true },
+                },
+                ipds: {
+                    orderBy: { version: 'desc' },
+                    take: 1,
+                    select: { id: true, state: true, version: true },
+                },
+            },
+        }),
+        prisma.user.count({ where }),
+    ]);
+
+    return NextResponse.json({
+        users: users.map((u) => ({
+            id: u.id,
+            name: u.name,
+            phoneNumber: u.phoneNumber,
+            age: u.age,
+            gender: u.gender,
+            hasCompletedOnboarding: u.hasCompletedOnboarding,
+            hasCompletedQuiz: u.hasCompletedQuiz,
+            createdAt: u.createdAt,
+            latestOrder: u.orders[0] || null,
+            latestBloodReport: u.bloodReports[0] || null,
+            latestIPD: u.ipds[0] || null,
+        })),
+        pagination: {
+            total,
+            page,
+            limit,
+            pages: Math.ceil(total / limit),
+        },
+    });
+}
