@@ -17,6 +17,22 @@ export default function QuizPage() {
     const [responses, setResponses] = useState<Record<string, any>>({});
     const [loading, setLoading] = useState(false);
 
+    const shouldSkipQuestion = (questionId: string): boolean => {
+        if (!user) return false;
+
+        if (questionId === 'name') return !!user.name;
+        if (questionId === 'age') return user.age !== undefined && user.age !== null;
+        if (questionId === 'gender') return !!user.gender;
+
+        // V2 funnel: OTP login already captures mobile, and the UI should not ask WhatsApp.
+        if (questionId === 'whatsapp') return true;
+
+        // V2 funnel: primary goal is captured before the quiz starts.
+        if (questionId === 'goals') return true;
+
+        return false;
+    };
+
     // Load responses from localStorage on mount (for anonymous users)
     useEffect(() => {
         const savedResponses = localStorage.getItem('quiz_responses');
@@ -29,6 +45,18 @@ export default function QuizPage() {
         }
         }
     }, []);
+
+    // Prefill known values for logged-in users (supports conditional questions)
+    useEffect(() => {
+        if (!user) return;
+
+        setResponses((prev) => ({
+            ...prev,
+            ...(user.name ? { name: user.name } : {}),
+            ...(user.age !== undefined && user.age !== null ? { age: user.age } : {}),
+            ...(user.gender ? { gender: user.gender } : {}),
+        }));
+    }, [user]);
 
     // Redirect if quiz already completed (only for logged in users)
     useEffect(() => {
@@ -48,9 +76,21 @@ export default function QuizPage() {
         }
     }, [user]); // router is stable in Next.js App Router, doesn't need to be in deps
 
-    const currentScreen = QUIZ_SCREENS[currentScreenIndex];
-    const progress = ((currentScreenIndex + 1) / QUIZ_SCREENS.length) * 100;
-    const isLastScreen = currentScreenIndex === QUIZ_SCREENS.length - 1;
+    const effectiveScreens = QUIZ_SCREENS.map((screen) => ({
+        ...screen,
+        questions: screen.questions.filter((q) => !shouldSkipQuestion(q.id)),
+    })).filter((screen) => screen.questions.length > 0);
+
+    const safeScreenIndex =
+        currentScreenIndex >= effectiveScreens.length
+            ? Math.max(0, effectiveScreens.length - 1)
+            : currentScreenIndex;
+
+    const currentScreen = effectiveScreens[safeScreenIndex];
+    const progress = effectiveScreens.length
+        ? ((safeScreenIndex + 1) / effectiveScreens.length) * 100
+        : 100;
+    const isLastScreen = safeScreenIndex === effectiveScreens.length - 1;
 
     // Filter questions based on conditional logic
     const visibleQuestions = currentScreen.questions.filter(question => {
@@ -155,14 +195,14 @@ export default function QuizPage() {
     };
 
     const handleNext = () => {
-        if (currentScreenIndex < QUIZ_SCREENS.length - 1) {
+        if (safeScreenIndex < effectiveScreens.length - 1) {
             setCurrentScreenIndex(prev => prev + 1);
             window.scrollTo(0, 0);
         }
     };
 
     const handlePrevious = () => {
-        if (currentScreenIndex > 0) {
+        if (safeScreenIndex > 0) {
             setCurrentScreenIndex(prev => prev - 1);
             window.scrollTo(0, 0);
         }
@@ -175,12 +215,50 @@ export default function QuizPage() {
             localStorage.setItem('quiz_responses', JSON.stringify(responses));
             localStorage.setItem('quiz_completed', 'true');
 
-            // Always route to the preview screen.
-            // That screen will call the preliminary assessment API,
-            // show a blurred preview, and then sync to the backend after login.
+            if (user) {
+                // V2 funnel: user is already logged in via OTP (/start),
+                // so generate the preliminary deficiency report (LLM pipeline),
+                // attach it, and continue to deficiencies → blood report gate.
+                const savedResponses = localStorage.getItem('quiz_responses');
+                const parsedResponses = savedResponses ? JSON.parse(savedResponses) : responses;
+
+                const scoreResp = await fetch('/api/assessment/score', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ responses: parsedResponses }),
+                });
+                if (!scoreResp.ok) {
+                    throw new Error('Failed to generate preliminary report. Please try again.');
+                }
+                const scoreData = await scoreResp.json();
+                const assessmentId = scoreData?.assessmentId;
+                if (!assessmentId) {
+                    throw new Error('Failed to generate preliminary report. Please try again.');
+                }
+
+                const attachResp = await fetch('/api/assessment/attach', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ assessmentId }),
+                });
+                if (!attachResp.ok) {
+                    throw new Error('Failed to save preliminary report. Please try again.');
+                }
+
+                // Clear local draft once saved
+                localStorage.removeItem('quiz_responses');
+                localStorage.removeItem('quiz_completed');
+
+                router.push('/funnel/deficiencies');
+                return;
+            }
+
+            // Legacy flow for anonymous users (kept for now)
+            // router.push('/quiz/complete');
             router.push('/quiz/complete');
         } catch (error) {
             console.error('Error submitting quiz:', error);
+            // router.push('/quiz/complete');
             router.push('/quiz/complete');
         } finally {
             setLoading(false);
@@ -193,10 +271,10 @@ export default function QuizPage() {
             <div className="container mx-auto px-4 sm:px-6 py-6 md:py-8 max-w-3xl">
                 {/* Progress Bar */}
                 <QuizProgress
-                    currentStep={currentScreenIndex + 1}
-                    totalSteps={QUIZ_SCREENS.length}
+                    currentStep={safeScreenIndex + 1}
+                    totalSteps={effectiveScreens.length || 1}
                     progress={progress}
-                    labels={QUIZ_SCREENS.map(s => {
+                    labels={effectiveScreens.map(s => {
                         // Map internal IDs to short display titles
                         switch (s.id) {
                             case 'profile': return 'Profile';
@@ -248,7 +326,7 @@ export default function QuizPage() {
                     <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-4 mt-8 md:mt-10 pt-4 md:pt-6 border-t border-slate-200">
                         <button
                             onClick={handlePrevious}
-                            disabled={currentScreenIndex === 0}
+                            disabled={safeScreenIndex === 0}
                             className="flex items-center justify-center gap-2 px-4 py-2 text-sm md:text-base text-slate-600 hover:text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed transition"
                         >
                             <ChevronLeft size={18} />

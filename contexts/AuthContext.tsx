@@ -8,6 +8,8 @@ interface User {
     id: string;
     phoneNumber: string;
     name?: string | null;
+    age?: number | null;
+    gender?: string | null;
     hasCompletedOnboarding?: boolean;
     hasCompletedQuiz?: boolean;
 }

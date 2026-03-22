@@ -78,7 +78,8 @@ export default function Home() {
                 if (user) {
                   router.push('/dashboard');
                 } else {
-                  router.push('/quiz');
+                  // router.push('/quiz');
+                  router.push('/start');
                 }
               }}
               className="btn-primary px-6 md:px-8 py-3 md:py-4 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-full font-semibold shadow-lg hover:shadow-cyan-500/30 transition-all transform hover:-translate-y-1 text-base md:text-lg w-full sm:w-auto"
@@ -189,7 +190,8 @@ export default function Home() {
 
           <div className="text-center mt-8 md:mt-12">
             <Link
-              href="/quiz"
+              // href="/quiz"
+              href="/start"
               className="inline-flex items-center gap-2 text-teal-600 font-semibold hover:text-teal-700 transition"
             >
               Start Your Journey Now <ChevronRight size={20} />
