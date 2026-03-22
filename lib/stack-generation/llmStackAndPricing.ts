@@ -3,12 +3,12 @@ import { QuizResponses } from '@/lib/types/quiz';
 const STACK_MODEL =
   process.env.OPENAI_STACK_MODEL || 'gpt-5-mini-2025-08-07';
 
-const QUESTIONNAIRE_FILE_ID =
-  process.env.OPENAI_QUESTIONNAIRE_FILE_ID || '';
+const QSM_FILE_ID =
+  process.env.OPENAI_QSM_FILE_ID || '';
 const MASTER_QUESTIONNAIRE_FILE_ID =
   process.env.OPENAI_MASTER_QUESTIONNAIRE_FILE_ID || '';
 const BODY_SCORE_ENGINE_FILE_ID =
-  process.env.OPENAI_BODY_SCORE_FILE_ID || '';
+  process.env.OPENAI_BSE_FILE_ID || '';
 const LAB_RULEBOOK_FILE_ID =
   process.env.OPENAI_LAB_RULEBOOK_FILE_ID || '';
 const CLINICAL_RULEBOOK_FILE_ID =
@@ -19,6 +19,8 @@ const DIETARY_RULEBOOK_FILE_ID =
   process.env.OPENAI_DIETARY_RULEBOOK_FILE_ID || '';
 const SKU_MASTER_FILE_ID =
   process.env.OPENAI_SKU_MASTER_FILE_ID || '';
+const REPORTING_GOVERNANCE_FILE_ID =
+  process.env.OPENAI_REPORTING_GOVERNANCE_FILE_ID || '';
 
 export type StackSku = {
   skuCode: string;
@@ -81,7 +83,7 @@ export async function runStackAndPricingEngine(options: {
   }
 
   const fileIds = [
-    QUESTIONNAIRE_FILE_ID,
+    QSM_FILE_ID,
     MASTER_QUESTIONNAIRE_FILE_ID,
     BODY_SCORE_ENGINE_FILE_ID,
     LAB_RULEBOOK_FILE_ID,
@@ -89,6 +91,7 @@ export async function runStackAndPricingEngine(options: {
     PRICING_RULEBOOK_FILE_ID,
     DIETARY_RULEBOOK_FILE_ID,
     SKU_MASTER_FILE_ID,
+    REPORTING_GOVERNANCE_FILE_ID,
   ].filter(Boolean);
 
   const systemPrompt = [

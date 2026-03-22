@@ -258,22 +258,27 @@ export default function FunnelBloodReportPage() {
 
           {mode === 'success' ? (
             <div className="mt-8 max-w-3xl mx-auto text-center">
-              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl px-5 py-5 text-emerald-800">
-                Thyrocare request sent / report received.
+              <div className="w-16 h-16 rounded-full bg-emerald-100 flex items-center justify-center mx-auto mb-4">
+                <svg className="w-8 h-8 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
               </div>
-              <p className="text-slate-700 mt-5">
-                We have got your request. Our doctor is analyzing and approving
-                your case.
+              <h2 className="text-xl md:text-2xl font-bold text-slate-900">
+                Thanks for submitting!
+              </h2>
+              <p className="text-slate-600 mt-3 max-w-md mx-auto">
+                Our doctor will analyze your report and get back to you within{' '}
+                <span className="font-semibold text-slate-800">12 hours</span>.
               </p>
-              <p className="text-slate-600 mt-2">
-                We will get back to you within <span className="font-semibold">48 hours</span>.
+              <p className="text-sm text-slate-500 mt-2">
+                We&apos;ll notify you via WhatsApp once your personalized plan is ready.
               </p>
               <div className="mt-7 flex justify-center">
                 <button
                   onClick={() => router.push('/funnel/48h')}
-                  className="px-10 py-3 rounded-xl border border-slate-200 bg-white text-slate-900 font-bold hover:bg-slate-50"
+                  className="px-10 py-3 bg-linear-to-r from-teal-500 to-cyan-500 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition"
                 >
-                  Done
+                  Got it
                 </button>
               </div>
             </div>

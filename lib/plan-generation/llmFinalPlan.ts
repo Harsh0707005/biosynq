@@ -9,11 +9,17 @@ const FINAL_MODEL =
   process.env.OPENAI_FINAL_MODEL || 'gpt-5-mini-2025-08-07';
 
 const BODY_SCORE_ENGINE_FILE_ID =
-  process.env.OPENAI_BODY_SCORE_FILE_ID || 'file-5dQD6hc4rqfj5ML31HYJ11';
+  process.env.OPENAI_BSE_FILE_ID || '';
 const LAB_RULEBOOK_FILE_ID =
   process.env.OPENAI_LAB_RULEBOOK_FILE_ID || '';
 const CLINICAL_RULEBOOK_FILE_ID =
   process.env.OPENAI_CLINICAL_RULEBOOK_FILE_ID || '';
+const QSM_FILE_ID =
+  process.env.OPENAI_QSM_FILE_ID || '';
+const DIETARY_RULEBOOK_FILE_ID =
+  process.env.OPENAI_DIETARY_RULEBOOK_FILE_ID || '';
+const REPORTING_GOVERNANCE_FILE_ID =
+  process.env.OPENAI_REPORTING_GOVERNANCE_FILE_ID || '';
 
 export interface FinalPlanResult extends PlanEvaluationResult {
   domainScores?: {
@@ -115,9 +121,12 @@ async function callOpenAiForFinalPlan(
     });
 
     const fileIds = [
+      QSM_FILE_ID,
       BODY_SCORE_ENGINE_FILE_ID,
       LAB_RULEBOOK_FILE_ID,
       CLINICAL_RULEBOOK_FILE_ID,
+      DIETARY_RULEBOOK_FILE_ID,
+      REPORTING_GOVERNANCE_FILE_ID,
     ].filter(Boolean);
 
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
