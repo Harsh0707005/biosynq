@@ -245,6 +245,17 @@ model UserAssessment {
   @@index([userId])
 }
 
+model WaitlistUser {
+  id          String   @id @default(cuid())
+  name        String
+  gender      String
+  age         Int
+  phoneNumber String   @unique
+  createdAt   DateTime @default(now())
+
+  @@index([phoneNumber])
+}
+
 model IPD {
   id               String   @id @default(cuid())
   userId           String
