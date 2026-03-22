@@ -46,6 +46,8 @@ export const validateSession = async (token: string) => {
                     id: true,
                     phoneNumber: true,
                     name: true,
+                    age: true,
+                    gender: true,
                     hasCompletedOnboarding: true,
                     hasCompletedQuiz: true,
                 },

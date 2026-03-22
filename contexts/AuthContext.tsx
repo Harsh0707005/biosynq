@@ -55,11 +55,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         checkSession();
 
         // Listen to Firebase auth state changes
-        const unsubscribe = auth.onAuthStateChanged((firebaseUser) => {
+        const unsubscribe = auth?.onAuthStateChanged((firebaseUser) => {
             setFirebaseUser(firebaseUser);
         });
 
-        return () => unsubscribe();
+        return () => unsubscribe?.();
     }, []);
 
     const login = (userData: User) => {

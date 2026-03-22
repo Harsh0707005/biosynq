@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
                     updateData.heightCm = parseFloat(answer.heightInCm);
                 } else if (typeof answer === 'number') {
                     // Fallback for legacy format
-                    updateData.heightCm = parseFloat(answer);
+                    updateData.heightCm = answer;
                 }
             }
             if (questionId === 'weight') {

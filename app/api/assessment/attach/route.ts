@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 
@@ -62,7 +63,6 @@ export async function POST(req: NextRequest) {
         hormonalScore: domainScores.hormonal ?? null,
         overallScore: assessment.bodyScore ?? null,
         deficiencies: assessment.deficiencies as any,
-        nutrientPlan: null,
       },
     });
 
@@ -82,9 +82,7 @@ export async function POST(req: NextRequest) {
         version: nextVersion,
         state: 'DATA_CAPTURED',
         reportType: 'preliminary',
-        questionnaire: assessment.answersJson,
-        secondaryQuestionnaire: null,
-        labs: null,
+        questionnaire: assessment.answersJson as Prisma.InputJsonValue,
         bodyScores: {
           energyScore: domainScores.energy ?? null,
           sleepScore: domainScores.sleep ?? null,
@@ -93,10 +91,7 @@ export async function POST(req: NextRequest) {
           skinHairScore: domainScores.skin_hair ?? null,
           hormonalScore: domainScores.hormonal ?? null,
           overallScore: assessment.bodyScore ?? null,
-        },
-        clinicalEvaluation: null,
-        nutrientPlan: null,
-        pricing: null,
+        } as Prisma.InputJsonValue,
         rulebookVersions: {
           bodyScoreEngine: process.env.BODY_SCORE_ENGINE_VERSION ?? '1.0',
           questionnaireScoringMap:

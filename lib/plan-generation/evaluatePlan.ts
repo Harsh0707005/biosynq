@@ -277,7 +277,7 @@ export function evaluatePlan(
     return {
         recommendedNutrients: optimizedRecommendations,
         contraindications: safetyFlags.medicalConditions,
-        requiresNutritionistReview: requiresReview,
+        requiresNutritionistReview: Boolean(requiresReview),
         reviewReason: requiresReview 
             ? 'Medical conditions or medications detected - requires nutritionist review'
             : '',
