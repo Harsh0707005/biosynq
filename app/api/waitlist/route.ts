@@ -10,10 +10,31 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
-  const { name, gender, age, phoneNumber } = body;
+  const { name, gender, age, phoneNumber, email, captchaToken } = body;
 
-  if (!name || !gender || !age || !phoneNumber) {
+  if (!name || !gender || !age || !phoneNumber || !email) {
     return NextResponse.json({ error: "All fields are required" }, { status: 400 });
+  }
+
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(email)) {
+    return NextResponse.json({ error: "Invalid email address" }, { status: 400 });
+  }
+
+  const secretKey = process.env.RECAPTCHA_SECRET_KEY;
+  if (secretKey) {
+    if (!captchaToken) {
+      return NextResponse.json({ error: "Please complete the captcha." }, { status: 400 });
+    }
+    const verifyRes = await fetch("https://www.google.com/recaptcha/api/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: `secret=${secretKey}&response=${captchaToken}`,
+    });
+    const verifyData = await verifyRes.json();
+    if (!verifyData.success) {
+      return NextResponse.json({ error: "Captcha verification failed. Please try again." }, { status: 400 });
+    }
   }
 
   const phone = phoneNumber.replace(/\D/g, "");
@@ -26,15 +47,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Waitlist is full. We've reached our 200 founding member limit." }, { status: 409 });
   }
 
-  const existing = await prisma.waitlistUser.findUnique({ where: { phoneNumber: phone } });
-  if (existing) {
+  const existingPhone = await prisma.waitlistUser.findUnique({ where: { phoneNumber: phone } });
+  if (existingPhone) {
     return NextResponse.json({ error: "You're already on the waitlist!" }, { status: 409 });
   }
 
+  const existingEmail = await prisma.waitlistUser.findUnique({ where: { email: email.toLowerCase() } });
+  if (existingEmail) {
+    return NextResponse.json({ error: "This email is already on the waitlist!" }, { status: 409 });
+  }
+
   const user = await prisma.waitlistUser.create({
-    data: { name, gender, age: parseInt(age), phoneNumber: phone },
+    data: { name, gender, age: parseInt(age), phoneNumber: phone, email: email.toLowerCase() },
   });
 
-  const newCount = await prisma.waitlistUser.count();
-  return NextResponse.json({ success: true, spotsLeft: WAITLIST_LIMIT - newCount, user: { id: user.id, name: user.name } });
+  return NextResponse.json({ success: true, user: { id: user.id, name: user.name } });
 }
