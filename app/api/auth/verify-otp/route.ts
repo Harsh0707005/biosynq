@@ -4,7 +4,15 @@ import { createSession } from '@/lib/session';
 
 export async function POST(request: NextRequest) {
     try {
-        const { firebaseUid, phoneNumber, name } = await request.json();
+        const {
+            firebaseUid,
+            phoneNumber,
+            name,
+            age,
+            gender,
+            city,
+            primaryGoal,
+        } = await request.json();
 
         if (!firebaseUid || !phoneNumber) {
             return NextResponse.json(
@@ -13,6 +21,18 @@ export async function POST(request: NextRequest) {
             );
         }
 
+        const normalizedName = typeof name === 'string' ? name.trim() : '';
+        const normalizedGender = typeof gender === 'string' ? gender.trim() : null;
+        const normalizedCity = typeof city === 'string' ? city.trim() : null;
+        const normalizedPrimaryGoal =
+            typeof primaryGoal === 'string' ? primaryGoal.trim() : null;
+        const normalizedAge =
+            typeof age === 'number'
+                ? age
+                : typeof age === 'string' && age.trim()
+                    ? Number.parseInt(age.trim(), 10)
+                    : null;
+
         // Find or create user
         let user = await prisma.user.findUnique({
             where: { phoneNumber },
@@ -20,7 +40,7 @@ export async function POST(request: NextRequest) {
 
         if (!user) {
             // Create new user - name is required
-            if (!name || !name.trim()) {
+            if (!normalizedName) {
                 return NextResponse.json(
                     { error: 'Name is required for new users' },
                     { status: 400 }
@@ -31,18 +51,34 @@ export async function POST(request: NextRequest) {
                 data: {
                     phoneNumber,
                     firebaseUid,
-                    name: name.trim(),
+                    name: normalizedName,
+                    age:
+                        typeof normalizedAge === 'number' && Number.isFinite(normalizedAge)
+                            ? normalizedAge
+                            : null,
+                    gender: normalizedGender,
                     hasCompletedOnboarding: false,
                 },
             });
         } else {
-            // User already exists - update name if provided (for quiz completion flow)
-            if (name && name.trim() && name.trim() !== user.name) {
+            const shouldUpdateName =
+                normalizedName && normalizedName !== user.name;
+            const shouldUpdateFirebaseUid = !user.firebaseUid;
+            const shouldUpdateAge =
+                typeof normalizedAge === 'number' &&
+                Number.isFinite(normalizedAge) &&
+                user.age !== normalizedAge;
+            const shouldUpdateGender =
+                normalizedGender !== null && user.gender !== normalizedGender;
+
+            if (shouldUpdateName || shouldUpdateFirebaseUid || shouldUpdateAge || shouldUpdateGender) {
                 user = await prisma.user.update({
                     where: { id: user.id },
                     data: { 
                         firebaseUid: user.firebaseUid || firebaseUid,
-                        name: name.trim(), // Update name from quiz
+                        ...(shouldUpdateName ? { name: normalizedName } : {}),
+                        ...(shouldUpdateAge ? { age: normalizedAge } : {}),
+                        ...(shouldUpdateGender ? { gender: normalizedGender } : {}),
                     },
                 });
             } else if (!user.firebaseUid) {
@@ -52,6 +88,36 @@ export async function POST(request: NextRequest) {
                     data: { firebaseUid },
                 });
             }
+        }
+
+        if (normalizedCity || normalizedPrimaryGoal) {
+            const existing = await prisma.questionnaireResponse.findUnique({
+                where: { userId: user.id },
+                select: { responses: true },
+            });
+
+            const existingResponses =
+                existing?.responses && typeof existing.responses === 'object'
+                    ? (existing.responses as Record<string, unknown>)
+                    : {};
+
+            const mergedResponses: Record<string, unknown> = {
+                ...existingResponses,
+                ...(normalizedCity ? { city: normalizedCity } : {}),
+                ...(normalizedPrimaryGoal ? { primaryGoal: normalizedPrimaryGoal } : {}),
+            };
+
+            await prisma.questionnaireResponse.upsert({
+                where: { userId: user.id },
+                create: {
+                    userId: user.id,
+                    responses: mergedResponses,
+                },
+                update: {
+                    responses: mergedResponses,
+                    completedAt: new Date(),
+                },
+            });
         }
 
         // Create session
@@ -64,6 +130,8 @@ export async function POST(request: NextRequest) {
                 id: user.id,
                 phoneNumber: user.phoneNumber,
                 name: user.name,
+                age: user.age,
+                gender: user.gender,
                 hasCompletedOnboarding: user.hasCompletedOnboarding,
                 hasCompletedQuiz: user.hasCompletedQuiz,
             },

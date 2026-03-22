@@ -60,13 +60,16 @@ export default function ReportDeficienciesPage() {
                 <DeficiencyPatterns deficiencies={reportData.deficiencies} />
 
                 <div className="mt-6 md:mt-8 flex flex-col gap-3 md:gap-4">
-                    <button
-                        onClick={() => router.push('/report/scores')}
-                        className="w-full py-3 md:py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-base md:text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2"
-                    >
-                        Click here to know your body score
-                        <ArrowRight size={18} className="md:w-5 md:h-5" />
-                    </button>
+                    {/*
+                      V2 funnel: body score temporarily hidden.
+                      <button
+                          onClick={() => router.push('/report/scores')}
+                          className="w-full py-3 md:py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-base md:text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2"
+                      >
+                          Click here to know your body score
+                          <ArrowRight size={18} className="md:w-5 md:h-5" />
+                      </button>
+                    */}
 
                     <a
                         href="/api/report/download"
