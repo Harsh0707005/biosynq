@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma/db';
 import { createSession } from '@/lib/session';
 
@@ -111,10 +112,10 @@ export async function POST(request: NextRequest) {
                 where: { userId: user.id },
                 create: {
                     userId: user.id,
-                    responses: mergedResponses,
+                    responses: mergedResponses as Prisma.InputJsonValue,
                 },
                 update: {
-                    responses: mergedResponses,
+                    responses: mergedResponses as Prisma.InputJsonValue,
                     completedAt: new Date(),
                 },
             });
