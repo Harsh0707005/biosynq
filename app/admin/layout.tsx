@@ -8,6 +8,7 @@ import {
     Users,
     TestTube,
     ClipboardList,
+    Clock,
     LogOut,
     Menu,
     X,
@@ -20,6 +21,7 @@ const NAV = [
     { href: '/admin/users', label: 'Users', icon: Users, exact: false },
     { href: '/admin/blood-tests', label: 'Blood Tests', icon: TestTube, exact: false },
     { href: '/admin/ipds', label: 'IPDs', icon: ClipboardList, exact: false },
+    { href: '/admin/waitlist', label: 'Waitlist', icon: Clock, exact: false },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
