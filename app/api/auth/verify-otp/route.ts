@@ -13,6 +13,7 @@ export async function POST(request: NextRequest) {
             gender,
             city,
             primaryGoal,
+            goals,
         } = await request.json();
 
         if (!firebaseUid || !phoneNumber) {
@@ -25,8 +26,29 @@ export async function POST(request: NextRequest) {
         const normalizedName = typeof name === 'string' ? name.trim() : '';
         const normalizedGender = typeof gender === 'string' ? gender.trim() : null;
         const normalizedCity = typeof city === 'string' ? city.trim() : null;
-        const normalizedPrimaryGoal =
+        const goalsPayload =
+            goals &&
+            typeof goals === 'object' &&
+            goals !== null &&
+            Array.isArray((goals as { primary_goals?: unknown }).primary_goals)
+                ? (goals as {
+                      primary_goals: string[];
+                      secondary_goals?: string[];
+                  })
+                : null;
+
+        const primaryFromGoals =
+            goalsPayload &&
+            goalsPayload.primary_goals.length > 0 &&
+            typeof goalsPayload.primary_goals[0] === 'string'
+                ? goalsPayload.primary_goals[0].trim()
+                : null;
+
+        const normalizedPrimaryGoalFromString =
             typeof primaryGoal === 'string' ? primaryGoal.trim() : null;
+
+        const normalizedPrimaryGoal =
+            primaryFromGoals || normalizedPrimaryGoalFromString || null;
         const normalizedAge =
             typeof age === 'number'
                 ? age
@@ -91,7 +113,19 @@ export async function POST(request: NextRequest) {
             }
         }
 
-        if (normalizedCity || normalizedPrimaryGoal) {
+        const secondaryGoals =
+            goalsPayload && Array.isArray(goalsPayload.secondary_goals)
+                ? goalsPayload.secondary_goals.filter(
+                      (g): g is string => typeof g === 'string',
+                  )
+                : [];
+
+        const shouldPersistQuestionnaire =
+            normalizedCity ||
+            normalizedPrimaryGoal ||
+            (goalsPayload && goalsPayload.primary_goals.length > 0);
+
+        if (shouldPersistQuestionnaire) {
             const existing = await prisma.questionnaireResponse.findUnique({
                 where: { userId: user.id },
                 select: { responses: true },
@@ -106,6 +140,16 @@ export async function POST(request: NextRequest) {
                 ...existingResponses,
                 ...(normalizedCity ? { city: normalizedCity } : {}),
                 ...(normalizedPrimaryGoal ? { primaryGoal: normalizedPrimaryGoal } : {}),
+                ...(goalsPayload && goalsPayload.primary_goals.length > 0
+                    ? {
+                          goals: {
+                              primary_goals: goalsPayload.primary_goals.filter(
+                                  (g): g is string => typeof g === 'string',
+                              ),
+                              secondary_goals: secondaryGoals,
+                          },
+                      }
+                    : {}),
             };
 
             await prisma.questionnaireResponse.upsert({
@@ -119,6 +163,41 @@ export async function POST(request: NextRequest) {
                     completedAt: new Date(),
                 },
             });
+        }
+
+        // Mirror goals into QuizResponse so dashboard, plan generation, and quiz submit
+        // see `goals` the same way as answers saved via /api/quiz/save (goals screen is skipped post-OTP).
+        if (goalsPayload && goalsPayload.primary_goals.length > 0) {
+            const goalsAnswer = {
+                primary_goals: goalsPayload.primary_goals.filter(
+                    (g): g is string => typeof g === 'string',
+                ),
+                secondary_goals: secondaryGoals,
+            };
+
+            const existingGoalRow = await prisma.quizResponse.findFirst({
+                where: {
+                    userId: user.id,
+                    section: 'lifestyle',
+                    questionId: 'goals',
+                },
+            });
+
+            if (existingGoalRow) {
+                await prisma.quizResponse.update({
+                    where: { id: existingGoalRow.id },
+                    data: { answer: goalsAnswer as Prisma.InputJsonValue },
+                });
+            } else {
+                await prisma.quizResponse.create({
+                    data: {
+                        userId: user.id,
+                        section: 'lifestyle',
+                        questionId: 'goals',
+                        answer: goalsAnswer as Prisma.InputJsonValue,
+                    },
+                });
+            }
         }
 
         // Create session

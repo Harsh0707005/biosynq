@@ -1,6 +1,7 @@
 // Quiz questions data for all screens — UVERAA Master Questionnaire v2.0
 
 import { QuizScreen } from '../types/quiz';
+import { GOAL_SELECTION_OPTIONS } from './goalSelectionOptions';
 
 export const QUIZ_SCREENS: QuizScreen[] = [
     // Screen 2: Profile
@@ -79,17 +80,7 @@ export const QUIZ_SCREENS: QuizScreen[] = [
                 id: 'goals',
                 question: 'Select your goals',
                 type: 'goals',
-                options: [
-                    'Energy & Focus',
-                    'Weight Management',
-                    'Sleep Improvement',
-                    'Stress & Anxiety',
-                    'Gut Health',
-                    'Skin & Hair',
-                    'Hormonal Balance',
-                    'Muscle & Fitness',
-                    'General Wellbeing',
-                ],
+                options: [...GOAL_SELECTION_OPTIONS],
             },
         ],
     },

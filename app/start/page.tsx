@@ -8,21 +8,10 @@ import OTPInput from '@/components/OTPInput';
 import { useAuth } from '@/contexts/AuthContext';
 import { initializeRecaptcha, sendOTP, verifyOTP } from '@/lib/firebase/auth';
 import Select, { type SelectOption } from '@/components/inputs/Select';
-import { ChevronRight } from 'lucide-react';
+import { GOAL_SELECTION_OPTIONS } from '@/lib/data/goalSelectionOptions';
+import { Check, ChevronRight } from 'lucide-react';
 
 type StepStage = 'details' | 'otp' | 'next';
-
-const PRIMARY_GOAL_OPTIONS: SelectOption[] = [
-  { value: 'Improve Energy', label: 'Improve Energy' },
-  { value: 'Reduce Stress & Anxiety', label: 'Reduce Stress & Anxiety' },
-  { value: 'Improve Sleep', label: 'Improve Sleep' },
-  { value: 'Weight Loss / Metabolism', label: 'Weight Loss / Metabolism' },
-  { value: 'Muscle Gain / Strength', label: 'Muscle Gain / Strength' },
-  { value: 'Gut Health', label: 'Gut Health' },
-  { value: 'Skin & Hair Improvement', label: 'Skin & Hair Improvement' },
-  { value: 'Immunity Boost', label: 'Immunity Boost' },
-  { value: 'General Wellness', label: 'General Wellness' },
-];
 
 const GENDER_OPTIONS: SelectOption[] = [
   { value: 'Male', label: 'Male' },
@@ -48,7 +37,10 @@ export default function StartPage() {
   const [age, setAge] = useState<string>('');
   const [gender, setGender] = useState<string>('');
   const [city, setCity] = useState('');
-  const [primaryGoal, setPrimaryGoal] = useState('');
+  const [goals, setGoals] = useState<{
+    primary_goals: string[];
+    secondary_goals: string[];
+  }>({ primary_goals: [], secondary_goals: [] });
   const [mobile, setMobile] = useState('');
 
   const [confirmationResult, setConfirmationResult] =
@@ -83,8 +75,46 @@ export default function StartPage() {
     age.trim().length > 0 &&
     gender.trim().length > 0 &&
     city.trim().length > 0 &&
-    primaryGoal.trim().length > 0 &&
+    goals.primary_goals.length > 0 &&
     mobile.replace(/\D/g, '').length === 10;
+
+  const handlePrimaryGoalToggle = (goal: string) => {
+    const primaryGoals = goals.primary_goals;
+    const secondaryGoals = goals.secondary_goals;
+
+    if (primaryGoals.includes(goal)) {
+      setGoals({
+        primary_goals: primaryGoals.filter((g) => g !== goal),
+        secondary_goals: secondaryGoals,
+      });
+    } else if (primaryGoals.length < 2) {
+      setGoals({
+        primary_goals: [...primaryGoals, goal],
+        secondary_goals: secondaryGoals.filter((g) => g !== goal),
+      });
+    }
+  };
+
+  const handleSecondaryGoalToggle = (goal: string) => {
+    const primaryGoals = goals.primary_goals;
+    const secondaryGoals = goals.secondary_goals;
+
+    if (primaryGoals.includes(goal)) {
+      return;
+    }
+
+    if (secondaryGoals.includes(goal)) {
+      setGoals({
+        primary_goals: primaryGoals,
+        secondary_goals: secondaryGoals.filter((g) => g !== goal),
+      });
+    } else {
+      setGoals({
+        primary_goals: primaryGoals,
+        secondary_goals: [...secondaryGoals, goal],
+      });
+    }
+  };
 
   const handleSendOtp = async () => {
     setErrorMessage('');
@@ -119,8 +149,8 @@ export default function StartPage() {
       age: Number.isFinite(parsedAge) ? parsedAge : age.trim(),
       gender: gender.trim(),
       goals: {
-        primary_goals: [primaryGoal.trim()],
-        secondary_goals: [],
+        primary_goals: [...goals.primary_goals],
+        secondary_goals: [...goals.secondary_goals],
       },
     };
 
@@ -160,7 +190,12 @@ export default function StartPage() {
           age: Number.isFinite(parsedAge) ? parsedAge : null,
           gender: gender.trim(),
           city: city.trim(),
-          primaryGoal: primaryGoal.trim(),
+          primaryGoal:
+            goals.primary_goals.length > 0 ? goals.primary_goals[0] : '',
+          goals: {
+            primary_goals: goals.primary_goals,
+            secondary_goals: goals.secondary_goals,
+          },
         }),
       });
 
@@ -259,23 +294,10 @@ export default function StartPage() {
                 />
               </div>
 
-                <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Primary goal
-                </label>
-                <Select
-                  value={primaryGoal}
-                  onChange={setPrimaryGoal}
-                  options={PRIMARY_GOAL_OPTIONS}
-                  placeholder="Select"
-                  buttonClassName="w-full"
-                />
-              </div>
-
                 <div className="sm:col-span-2">
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Mobile number
-                </label>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Mobile number
+                  </label>
                   <div className="flex gap-2 max-w-md">
                     <div className="flex items-center px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700">
                       +91
@@ -288,6 +310,92 @@ export default function StartPage() {
                       inputMode="numeric"
                       autoComplete="tel"
                     />
+                  </div>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Primary & secondary goals
+                  </label>
+                  <p className="text-sm text-slate-500 mb-3">
+                    Pick up to two primary goals and any secondary goals that apply.
+                  </p>
+                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                    <table className="w-full border-collapse text-sm">
+                      <thead>
+                        <tr className="border-b-2 border-slate-200 bg-slate-50/80">
+                          <th className="text-left py-3 px-3 md:px-4 font-semibold text-slate-700">
+                            Goal
+                          </th>
+                          <th className="text-center py-3 px-2 md:px-4 font-semibold text-slate-700 whitespace-nowrap">
+                            Primary
+                            <span className="block text-xs font-normal text-slate-500 mt-0.5">
+                              (max 2)
+                            </span>
+                          </th>
+                          <th className="text-center py-3 px-2 md:px-4 font-semibold text-slate-700">
+                            Secondary
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {GOAL_SELECTION_OPTIONS.map((goal, index) => {
+                          const isPrimarySelected = goals.primary_goals.includes(goal);
+                          const isSecondarySelected =
+                            goals.secondary_goals.includes(goal);
+                          const isPrimaryDisabled =
+                            !isPrimarySelected && goals.primary_goals.length >= 2;
+                          const isSecondaryDisabled = goals.primary_goals.includes(goal);
+
+                          return (
+                            <tr
+                              key={goal}
+                              className="border-b border-slate-100 hover:bg-slate-50/80 transition"
+                            >
+                              <td className="py-3 px-3 md:px-4 font-medium text-slate-900">
+                                {index + 1}. {goal}
+                              </td>
+                              <td className="py-3 px-2 md:px-4 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => handlePrimaryGoalToggle(goal)}
+                                  disabled={isPrimaryDisabled}
+                                  className={`w-6 h-6 rounded border-2 flex items-center justify-center mx-auto transition ${
+                                    isPrimarySelected
+                                      ? 'bg-teal-500 border-teal-500'
+                                      : isPrimaryDisabled
+                                        ? 'border-slate-200 bg-slate-100 cursor-not-allowed opacity-50'
+                                        : 'border-slate-300 hover:border-teal-400 bg-white'
+                                  }`}
+                                >
+                                  {isPrimarySelected && (
+                                    <Check className="w-4 h-4 text-white" />
+                                  )}
+                                </button>
+                              </td>
+                              <td className="py-3 px-2 md:px-4 text-center">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSecondaryGoalToggle(goal)}
+                                  disabled={isSecondaryDisabled}
+                                  className={`w-6 h-6 rounded border-2 flex items-center justify-center mx-auto transition ${
+                                    isSecondarySelected
+                                      ? 'bg-teal-500 border-teal-500'
+                                      : isSecondaryDisabled
+                                        ? 'border-slate-200 bg-slate-100 cursor-not-allowed opacity-50'
+                                        : 'border-slate-300 hover:border-teal-400 bg-white'
+                                  }`}
+                                >
+                                  {isSecondarySelected && (
+                                    <Check className="w-4 h-4 text-white" />
+                                  )}
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
 
