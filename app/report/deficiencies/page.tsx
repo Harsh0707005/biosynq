@@ -6,13 +6,10 @@ import { useAuth } from '@/contexts/AuthContext';
 import DeficiencyPatterns from '@/components/report/DeficiencyPatterns';
 import DeficiencyInsightsPageLoading from '@/components/report/DeficiencyInsightsPageLoading';
 import Header from '@/components/Header';
-
-type DeficiencyForUI = {
-    name: string;
-    severity: 'low' | 'moderate' | 'high';
-    description: string;
-    explanation?: string;
-};
+import {
+    type DeficiencyForUI,
+    resolvePreliminaryDeficiencyUi,
+} from '@/lib/assessment/preliminaryLlmPack';
 
 function normalizeDeficiencies(input: unknown): DeficiencyForUI[] {
     if (!Array.isArray(input)) return [];
@@ -130,24 +127,19 @@ export default function ReportDeficienciesPage() {
                 setBodyScore(data.scores?.overallScore ?? null);
                 setUserName(data.userName || user.name || '');
 
-                const detailedPromise =
-                    normalized.length > 0
-                        ? fetchDetailedPack().catch((e) => {
-                              console.error(e);
-                              return { overall: '', byName: {} };
-                          })
-                        : Promise.resolve({ overall: '', byName: {} });
+                const { deficiencies: defs, overallSummary: summary, detailPack } =
+                    await resolvePreliminaryDeficiencyUi(
+                        normalized,
+                        data.preliminaryLlmPack,
+                        fetchShortExplanations,
+                        fetchDetailedPack,
+                    );
 
-                const [short, pack] = await Promise.all([
-                    fetchShortExplanations(normalized),
-                    detailedPromise,
-                ]);
-
-                setDeficiencies(short.deficiencies);
-                if (short.overallSummary) {
-                    setOverallSummary(short.overallSummary);
+                setDeficiencies(defs);
+                if (summary) {
+                    setOverallSummary(summary);
                 }
-                setDetailPack({ overall: pack.overall, byName: pack.byName });
+                setDetailPack(detailPack);
 
                 setLoading(false);
             } catch (error) {

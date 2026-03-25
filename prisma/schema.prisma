@@ -229,18 +229,20 @@ model SupplementLog {
 }
 
 model UserAssessment {
-  id              String   @id @default(cuid())
-  userId          String?
-  answersJson     Json
-  severityIndices Json?
-  domainScores    Json?
-  bodyScore       Int?
-  deficiencies    Json?
-  planCategories  Json?
-  createdAt       DateTime @default(now())
-  attachedAt      DateTime?
+  id                    String   @id @default(cuid())
+  userId                String?
+  answersJson           Json
+  severityIndices       Json?
+  domainScores          Json?
+  bodyScore             Int?
+  deficiencies          Json?
+  planCategories        Json?
+  /// Cached LLM copy for preliminary report (short + detailed); keyed to this assessment row
+  preliminaryLlmPack    Json?
+  createdAt             DateTime @default(now())
+  attachedAt            DateTime?
 
-  user            User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user                  User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([userId])
 }

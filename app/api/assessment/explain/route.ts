@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
+import { mergePreliminaryLlmPack } from '@/lib/assessment/persistPreliminaryLlmPack';
 
 /**
  * POST /api/assessment/explain
@@ -13,6 +14,29 @@ import { getSession } from '@/lib/session';
  */
 
 const OPENAI_MODEL = process.env.OPENAI_PRELIM_MODEL || 'gpt-4o-mini';
+
+async function persistShortPack(
+  assessmentId: string,
+  payload: {
+    deficiencyExplanations: Array<{ name: string; severity: string; explanation: string }>;
+    overallSummary: string;
+  },
+) {
+  try {
+    await mergePreliminaryLlmPack(assessmentId, {
+      short: {
+        overallSummary: payload.overallSummary,
+        deficiencyExplanations: payload.deficiencyExplanations.map((x) => ({
+          name: x.name,
+          severity: x.severity,
+          explanation: x.explanation,
+        })),
+      },
+    });
+  } catch (e) {
+    console.error('persist preliminary short pack:', e);
+  }
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -43,14 +67,16 @@ export async function POST(req: NextRequest) {
 
     // If no OpenAI key, return deterministic descriptions only
     if (!process.env.OPENAI_API_KEY) {
-      return NextResponse.json({
+      const payload = {
         deficiencyExplanations: deficiencies.map((d) => ({
           name: d.name,
           severity: d.severity,
           explanation: d.description,
         })),
         overallSummary: generateFallbackSummary(domainScores, bodyScore, deficiencies),
-      });
+      };
+      await persistShortPack(assessment.id, payload);
+      return NextResponse.json(payload);
     }
 
     const systemPrompt = `You are a health & wellness communication specialist for UVERAA, a personalized nutrition platform.
@@ -114,14 +140,16 @@ Return STRICT JSON ONLY:
     if (!response.ok) {
       console.error('OpenAI explain error:', await response.text());
       // Fallback to deterministic descriptions
-      return NextResponse.json({
+      const payload = {
         deficiencyExplanations: deficiencies.map((d) => ({
           name: d.name,
           severity: d.severity,
           explanation: d.description,
         })),
         overallSummary: generateFallbackSummary(domainScores, bodyScore, deficiencies),
-      });
+      };
+      await persistShortPack(assessment.id, payload);
+      return NextResponse.json(payload);
     }
 
     const data = await response.json();
@@ -142,14 +170,16 @@ Return STRICT JSON ONLY:
     }
 
     if (!parsed) {
-      return NextResponse.json({
+      const payload = {
         deficiencyExplanations: deficiencies.map((d) => ({
           name: d.name,
           severity: d.severity,
           explanation: d.description,
         })),
         overallSummary: generateFallbackSummary(domainScores, bodyScore, deficiencies),
-      });
+      };
+      await persistShortPack(assessment.id, payload);
+      return NextResponse.json(payload);
     }
 
     // Merge LLM explanations with the deterministic severity (LLM cannot override severity)
@@ -168,10 +198,12 @@ Return STRICT JSON ONLY:
       explanation: explanationMap.get(d.name) || d.description,
     }));
 
-    return NextResponse.json({
+    const payload = {
       deficiencyExplanations,
       overallSummary: parsed.overall_summary || generateFallbackSummary(domainScores, bodyScore, deficiencies),
-    });
+    };
+    await persistShortPack(assessment.id, payload);
+    return NextResponse.json(payload);
   } catch (error) {
     console.error('Error generating explanations:', error);
     return NextResponse.json(

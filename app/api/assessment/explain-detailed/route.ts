@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
+import { mergePreliminaryLlmPack } from '@/lib/assessment/persistPreliminaryLlmPack';
 
 /**
  * POST /api/assessment/explain-detailed
@@ -10,6 +11,28 @@ import { getSession } from '@/lib/session';
  */
 
 const OPENAI_MODEL = process.env.OPENAI_PRELIM_MODEL || 'gpt-4o-mini';
+
+async function persistDetailedPack(
+  assessmentId: string,
+  payload: {
+    deficiencyDetailedExplanations: Array<{ name: string; detailedExplanation: string }>;
+    overallSummaryDetailed: string;
+  },
+) {
+  try {
+    await mergePreliminaryLlmPack(assessmentId, {
+      detailed: {
+        overallSummaryDetailed: payload.overallSummaryDetailed,
+        deficiencyDetailedExplanations: payload.deficiencyDetailedExplanations.map((x) => ({
+          name: x.name,
+          detailedExplanation: x.detailedExplanation,
+        })),
+      },
+    });
+  } catch (e) {
+    console.error('persist preliminary detailed pack:', e);
+  }
+}
 
 export async function POST(_req: NextRequest) {
   try {
@@ -38,13 +61,15 @@ export async function POST(_req: NextRequest) {
     const answers = (assessment.answersJson ?? {}) as Record<string, unknown>;
 
     if (!process.env.OPENAI_API_KEY) {
-      return NextResponse.json({
+      const payload = {
         deficiencyDetailedExplanations: deficiencies.map((d) => ({
           name: d.name,
           detailedExplanation: buildFallbackDetailed(d, bodyScore),
         })),
         overallSummaryDetailed: buildFallbackOverallDetailed(domainScores, bodyScore, deficiencies),
-      });
+      };
+      await persistDetailedPack(assessment.id, payload);
+      return NextResponse.json(payload);
     }
 
     const systemPrompt = `You are a health & wellness educator for UVERAA, a personalized nutrition platform.
@@ -98,13 +123,15 @@ Return STRICT JSON ONLY:
 
     if (!response.ok) {
       console.error('OpenAI explain-detailed error:', await response.text());
-      return NextResponse.json({
+      const payload = {
         deficiencyDetailedExplanations: deficiencies.map((d) => ({
           name: d.name,
           detailedExplanation: buildFallbackDetailed(d, bodyScore),
         })),
         overallSummaryDetailed: buildFallbackOverallDetailed(domainScores, bodyScore, deficiencies),
-      });
+      };
+      await persistDetailedPack(assessment.id, payload);
+      return NextResponse.json(payload);
     }
 
     const data = await response.json();
@@ -128,13 +155,15 @@ Return STRICT JSON ONLY:
     }
 
     if (!parsed) {
-      return NextResponse.json({
+      const payload = {
         deficiencyDetailedExplanations: deficiencies.map((d) => ({
           name: d.name,
           detailedExplanation: buildFallbackDetailed(d, bodyScore),
         })),
         overallSummaryDetailed: buildFallbackOverallDetailed(domainScores, bodyScore, deficiencies),
-      });
+      };
+      await persistDetailedPack(assessment.id, payload);
+      return NextResponse.json(payload);
     }
 
     const map = new Map<string, string>();
@@ -151,12 +180,14 @@ Return STRICT JSON ONLY:
       detailedExplanation: map.get(d.name) || buildFallbackDetailed(d, bodyScore),
     }));
 
-    return NextResponse.json({
+    const payload = {
       deficiencyDetailedExplanations,
       overallSummaryDetailed:
         parsed.overall_summary_detailed ||
         buildFallbackOverallDetailed(domainScores, bodyScore, deficiencies),
-    });
+    };
+    await persistDetailedPack(assessment.id, payload);
+    return NextResponse.json(payload);
   } catch (error) {
     console.error('Error generating detailed explanations:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
