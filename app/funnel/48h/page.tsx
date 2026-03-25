@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Header from '@/components/Header';
 import { useAuth } from '@/contexts/AuthContext';
-import { Clock, CheckCircle, Stethoscope, Loader2 } from 'lucide-react';
+import { Clock, CheckCircle, Stethoscope } from 'lucide-react';
 
 type Status = 'waiting' | 'ready';
 
@@ -88,7 +88,17 @@ export default function Funnel48hPage() {
                 </div>
               </div>
 
-              <p className="mt-8 text-xs text-slate-400">
+              <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => router.push('/funnel/deficiencies')}
+                  className="w-full sm:w-auto px-8 py-3 rounded-xl font-bold border-2 border-teal-500 text-teal-700 bg-white hover:bg-teal-50 transition shadow-sm"
+                >
+                  View body score &amp; deficiency report
+                </button>
+              </div>
+
+              <p className="mt-6 text-xs text-slate-400">
                 You can close this page — we&apos;ll notify you when your report is ready.
               </p>
             </div>
