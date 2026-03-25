@@ -68,8 +68,8 @@ Your job is ONLY to EXPLAIN the results in plain, empathetic language. You must 
 - Use clinical jargon
 
 You MUST:
-- Explain each deficiency in 2-3 sentences: what it means, why their answers suggest it, and how it might affect them day-to-day
-- Write an overall summary (3-4 sentences) about their health profile
+- Explain each deficiency in 1-2 SHORT lines only (at most two sentences): a quick takeaway the user sees first
+- Write a brief overall summary (2 sentences max) about their health profile
 - Be warm, non-alarming, and encouraging
 - Reference specific answers they gave (e.g. "Since you mentioned sleeping less than 5 hours...")
 - Use "your responses suggest" or "based on your inputs" — never "you have" or "you are deficient"
@@ -79,10 +79,10 @@ Return STRICT JSON ONLY:
   "deficiency_explanations": [
     {
       "name": "exact deficiency name from input",
-      "explanation": "2-3 sentence explanation"
+      "explanation": "1-2 short lines only"
     }
   ],
-  "overall_summary": "3-4 sentence summary of their health profile"
+  "overall_summary": "2 sentences max"
 }`;
 
     const userPrompt = JSON.stringify({
