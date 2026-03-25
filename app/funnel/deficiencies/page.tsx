@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import Header from '@/components/Header';
 import DeficiencyPatterns from '@/components/report/DeficiencyPatterns';
+import DeficiencyInsightsPageLoading from '@/components/report/DeficiencyInsightsPageLoading';
 
 type DeficiencyForUI = {
   name: string;
@@ -45,6 +46,46 @@ function normalizeDeficiencies(input: unknown): DeficiencyForUI[] {
     .filter(Boolean) as DeficiencyForUI[];
 }
 
+async function fetchShortExplanations(normalized: DeficiencyForUI[]): Promise<{
+  deficiencies: DeficiencyForUI[];
+  overallSummary?: string;
+}> {
+  const resp = await fetch('/api/assessment/explain', { method: 'POST' });
+  if (!resp.ok) return { deficiencies: normalized };
+  const data = await resp.json();
+  const overallSummary = typeof data.overallSummary === 'string' ? data.overallSummary : undefined;
+  if (!Array.isArray(data.deficiencyExplanations)) {
+    return { deficiencies: normalized, overallSummary };
+  }
+  const explanationMap = new Map<string, string>();
+  for (const item of data.deficiencyExplanations) {
+    if (item.name && item.explanation) {
+      explanationMap.set(item.name, item.explanation);
+    }
+  }
+  const deficiencies = normalized.map((d) => ({
+    ...d,
+    explanation: explanationMap.get(d.name) || d.explanation,
+  }));
+  return { deficiencies, overallSummary };
+}
+
+async function fetchDetailedPack(): Promise<{ overall?: string; byName: Record<string, string> }> {
+  const resp = await fetch('/api/assessment/explain-detailed', { method: 'POST' });
+  if (!resp.ok) return { overall: '', byName: {} };
+  const data = await resp.json();
+  const byName: Record<string, string> = {};
+  for (const x of data.deficiencyDetailedExplanations || []) {
+    if (x.name && x.detailedExplanation) {
+      byName[x.name] = x.detailedExplanation;
+    }
+  }
+  return {
+    overall: data.overallSummaryDetailed,
+    byName,
+  };
+}
+
 function getScoreColor(score: number) {
   if (score >= 80) return 'text-green-400';
   if (score >= 60) return 'text-yellow-400';
@@ -66,6 +107,10 @@ export default function FunnelDeficienciesPage() {
   const [overallSummary, setOverallSummary] = useState<string | undefined>();
   const [bodyScore, setBodyScore] = useState<number | null>(null);
   const [userName, setUserName] = useState<string>('');
+  const [detailPack, setDetailPack] = useState<{
+    overall?: string;
+    byName: Record<string, string>;
+  } | null>(null);
 
   useEffect(() => {
     if (!user) {
@@ -77,17 +122,35 @@ export default function FunnelDeficienciesPage() {
       try {
         const resp = await fetch('/api/report/latest');
         if (!resp.ok) {
+          setLoading(false);
           router.push('/funnel/48h');
           return;
         }
         const data = await resp.json();
         const normalized = normalizeDeficiencies(data.deficiencies);
-        setDeficiencies(normalized);
         setBodyScore(data.scores?.overallScore ?? null);
         setUserName(data.userName || user.name || '');
-        setLoading(false);
 
-        fetchExplanations();
+        const detailedPromise =
+          normalized.length > 0
+            ? fetchDetailedPack().catch((e) => {
+                console.error(e);
+                return { overall: '', byName: {} };
+              })
+            : Promise.resolve({ overall: '', byName: {} });
+
+        const [short, pack] = await Promise.all([
+          fetchShortExplanations(normalized),
+          detailedPromise,
+        ]);
+
+        setDeficiencies(short.deficiencies);
+        if (short.overallSummary) {
+          setOverallSummary(short.overallSummary);
+        }
+        setDetailPack({ overall: pack.overall, byName: pack.byName });
+
+        setLoading(false);
       } catch (e) {
         console.error(e);
         router.push('/funnel/48h');
@@ -97,42 +160,8 @@ export default function FunnelDeficienciesPage() {
     run();
   }, [user]);
 
-  const fetchExplanations = async () => {
-    try {
-      const resp = await fetch('/api/assessment/explain', { method: 'POST' });
-      if (!resp.ok) return;
-      const data = await resp.json();
-
-      if (data.overallSummary) {
-        setOverallSummary(data.overallSummary);
-      }
-
-      if (Array.isArray(data.deficiencyExplanations)) {
-        const explanationMap = new Map<string, string>();
-        for (const item of data.deficiencyExplanations) {
-          if (item.name && item.explanation) {
-            explanationMap.set(item.name, item.explanation);
-          }
-        }
-
-        setDeficiencies((prev) =>
-          prev.map((d) => ({
-            ...d,
-            explanation: explanationMap.get(d.name) || d.explanation,
-          })),
-        );
-      }
-    } catch (e) {
-      console.error('Failed to fetch explanations:', e);
-    }
-  };
-
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-linear-to-br from-teal-50 via-white to-cyan-50">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-500"></div>
-      </div>
-    );
+    return <DeficiencyInsightsPageLoading />;
   }
 
   return (
@@ -177,6 +206,8 @@ export default function FunnelDeficienciesPage() {
           <DeficiencyPatterns
             deficiencies={deficiencies}
             overallSummary={overallSummary}
+            overallSummaryDetailed={detailPack?.overall}
+            detailedByName={detailPack?.byName ?? {}}
             compact
           />
 
