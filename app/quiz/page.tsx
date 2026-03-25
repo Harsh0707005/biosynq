@@ -305,7 +305,7 @@ export default function QuizPage() {
     };
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 pt-20">
+        <div className="min-h-screen pt-20" style={{ background: '#f7f4ee' }}>
             <Header currentPage="home" />
             <div className="container mx-auto px-4 sm:px-6 py-6 md:py-8 max-w-3xl">
                 {/* Progress Bar */}
@@ -317,14 +317,14 @@ export default function QuizPage() {
                 />
 
                 {/* Screen Content */}
-                <div className="bg-white rounded-2xl md:rounded-3xl shadow-xl p-4 sm:p-6 md:p-8 mt-6 md:mt-8">
+                <div className="bg-white rounded-2xl md:rounded-3xl shadow-sm border p-4 sm:p-6 md:p-8 mt-6 md:mt-8" style={{ borderColor: '#d8d1c2' }}>
                     {/* Title */}
                     <div className="mb-6 md:mb-8">
-                        <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-2">
+                        <h1 className="text-2xl sm:text-3xl font-bold mb-2" style={{ color: '#1c2b1f', fontFamily: 'Georgia, serif' }}>
                             {currentScreen.title}
                         </h1>
                         {currentScreen.subtitle && (
-                            <p className="text-sm md:text-base text-slate-600">
+                            <p className="text-sm md:text-base" style={{ color: '#6b7f71' }}>
                                 {currentScreen.subtitle}
                             </p>
                         )}
@@ -348,11 +348,12 @@ export default function QuizPage() {
                     )}
 
                     {/* Navigation */}
-                    <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-4 mt-8 md:mt-10 pt-4 md:pt-6 border-t border-slate-200">
+                    <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-4 mt-8 md:mt-10 pt-4 md:pt-6 border-t" style={{ borderColor: '#d8d1c2' }}>
                         <button
                             onClick={handlePrevious}
                             disabled={safeScreenIndex === 0}
-                            className="flex items-center justify-center gap-2 px-4 py-2 text-sm md:text-base text-slate-600 hover:text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                            className="flex items-center justify-center gap-2 px-4 py-2 text-sm md:text-base disabled:opacity-50 disabled:cursor-not-allowed transition"
+                            style={{ color: '#3d5244' }}
                         >
                             <ChevronLeft size={18} />
                             Previous
@@ -368,7 +369,8 @@ export default function QuizPage() {
                             <button
                                 onClick={handleNext}
                                 disabled={!allAnswered}
-                                className="flex items-center justify-center gap-2 px-6 md:px-8 py-2.5 md:py-3 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-semibold shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed transition text-sm md:text-base w-full sm:w-auto"
+                                className="flex items-center justify-center gap-2 px-6 md:px-8 py-2.5 md:py-3 text-white rounded-full font-semibold shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition text-sm md:text-base w-full sm:w-auto"
+                                style={{ background: '#1e4a30' }}
                             >
                                 Next
                                 <ChevronRight size={18} />
@@ -384,7 +386,8 @@ export default function QuizPage() {
                             <button
                                 onClick={handleSubmit}
                                 disabled={!allAnswered || loading}
-                                className="px-6 md:px-8 py-2.5 md:py-3 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-semibold shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed transition text-sm md:text-base w-full sm:w-auto"
+                                className="px-6 md:px-8 py-2.5 md:py-3 text-white rounded-full font-semibold shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition text-sm md:text-base w-full sm:w-auto"
+                                style={{ background: '#1e4a30' }}
                             >
                                 {loading ? 'Generating Report...' : 'Complete Quiz'}
                             </button>
@@ -394,7 +397,7 @@ export default function QuizPage() {
                 </div>
 
                 {/* Help Text */}
-                <p className="text-center text-xs md:text-sm text-slate-500 mt-4 md:mt-6 px-2">
+                <p className="text-center text-xs md:text-sm mt-4 md:mt-6 px-2" style={{ color: '#6b7f71' }}>
                     {user
                         ? 'Your responses are automatically saved. You can come back anytime.'
                         : 'Your responses are saved locally. Login after completing to save permanently.'

@@ -1,6 +1,23 @@
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;1,400&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600;9..40,700&family=Poppins:wght@300;400;500;600;700;800;900&display=swap');
 
 @import "tailwindcss";
+
+@theme {
+  --color-cream:       #f7f4ee;
+  --color-cream-2:     #efebe1;
+  --color-forest:      #1e4a30;
+  --color-forest-2:    #2d6644;
+  --color-forest-pale: #e4ede7;
+  --color-terra:       #b85c35;
+  --color-terra-pale:  #f5e9e2;
+  --color-gold:        #c49a3c;
+  --color-ink:         #1c2b1f;
+  --color-ink-mid:     #3d5244;
+  --color-ink-muted:   #6b7f71;
+  --color-warm-border: #d8d1c2;
+  --font-serif: 'Playfair Display', Georgia, serif;
+  --font-sans:  'DM Sans', 'Poppins', system-ui, sans-serif;
+}
 
 * {
   box-sizing: border-box;
@@ -12,7 +29,8 @@
 
 body {
   margin: 0;
-  font-family: 'Poppins', sans-serif;
+  font-family: 'DM Sans', 'Poppins', sans-serif;
+  background: #f7f4ee;
   overflow-x: hidden;
 }
 
@@ -30,60 +48,28 @@ html, body {
 
 /* Hero Animations */
 @keyframes heroFloat {
-
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-
-  50% {
-    transform: translateY(-12px);
-  }
+  0%, 100% { transform: translateY(0); }
+  50%       { transform: translateY(-12px); }
 }
 
 @keyframes floatBadge {
-
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-
-  50% {
-    transform: translateY(-7px);
-  }
+  0%, 100% { transform: translateY(0); }
+  50%       { transform: translateY(-7px); }
 }
 
 @keyframes pop {
-  0% {
-    transform: scale(0.75);
-    opacity: 0;
-  }
-
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
+  0%   { transform: scale(0.75); opacity: 0; }
+  100% { transform: scale(1);    opacity: 1; }
 }
 
 @keyframes scanGlow {
-
-  0%,
-  100% {
-    opacity: 0.45;
-  }
-
-  50% {
-    opacity: 0.9;
-  }
+  0%, 100% { opacity: 0.45; }
+  50%       { opacity: 0.9;  }
 }
 
 @keyframes scroll-x {
-  0% {
-    transform: translateX(0);
-  }
-  100% {
-    transform: translateX(-50%);
-  }
+  0%   { transform: translateX(0);    }
+  100% { transform: translateX(-50%); }
 }
 
 .animate-scroll-x {
@@ -99,32 +85,32 @@ html, body {
 /* Glass Effects */
 .glass-header {
   backdrop-filter: blur(20px);
-  background: rgba(255, 255, 255, 0.35);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.45);
+  background: rgba(247, 244, 238, 0.88);
+  border-bottom: 1px solid rgba(216, 209, 194, 0.55);
 }
 
 .glass-upgrade {
-  background: rgba(255, 255, 255, 0.45) !important;
+  background: rgba(255, 255, 255, 0.55) !important;
   backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(216, 209, 194, 0.5);
   transition: 0.4s ease;
 }
 
 .glass-upgrade:hover {
   transform: translateY(-10px) scale(1.03);
-  box-shadow: 0 15px 40px rgba(0, 140, 170, 0.30);
+  box-shadow: 0 15px 40px rgba(30, 74, 48, 0.18);
 }
 
 /* Brand Badge */
 .brand-badge {
   width: 42px;
   height: 42px;
-  background: linear-gradient(135deg, #00e0d8, #0095ff);
+  background: linear-gradient(135deg, #2d6644, #1e4a30);
   border-radius: 50%;
   display: flex;
   justify-content: center;
   align-items: center;
-  box-shadow: 0 0 15px rgba(0, 200, 255, 0.5);
+  box-shadow: 0 0 15px rgba(30, 74, 48, 0.4);
   animation: floatBadge 4s ease-in-out infinite;
 }
 
@@ -143,7 +129,7 @@ html, body {
 
 .hero-image img:hover {
   transform: translateY(-10px);
-  box-shadow: 0 25px 55px rgba(0, 180, 255, 0.55);
+  box-shadow: 0 25px 55px rgba(30, 74, 48, 0.35);
 }
 
 /* Feature Cards */
@@ -153,8 +139,8 @@ html, body {
 
 .feature-card:hover .feature-img {
   transform: scale(1.05);
-  border-color: rgba(0, 200, 255, 0.45);
-  box-shadow: 0 10px 25px rgba(0, 150, 255, 0.28);
+  border-color: rgba(45, 102, 68, 0.35);
+  box-shadow: 0 10px 25px rgba(30, 74, 48, 0.2);
 }
 
 /* AI Scan Panel */
@@ -164,8 +150,8 @@ html, body {
 
 .scan-illustration:hover {
   transform: translateY(-10px);
-  border-color: rgba(0, 200, 255, 0.55);
-  box-shadow: 0 0 35px rgba(0, 200, 255, 0.55), inset 0 0 32px rgba(0, 180, 255, 0.35);
+  border-color: rgba(45, 102, 68, 0.45);
+  box-shadow: 0 0 35px rgba(30, 74, 48, 0.3), inset 0 0 32px rgba(30, 74, 48, 0.15);
 }
 
 .scan-glow {
@@ -174,8 +160,8 @@ html, body {
 
 .scan-illustration:hover .ai-scan-img {
   transform: scale(1.04);
-  filter: brightness(1.15) contrast(1.1);
-  border-color: rgba(0, 200, 255, 0.55);
+  filter: brightness(1.1) contrast(1.05);
+  border-color: rgba(45, 102, 68, 0.45);
 }
 
 /* AI Assistant */
@@ -185,8 +171,8 @@ html, body {
 
 .ai-assistant-img:hover {
   transform: translateY(-8px) scale(1.05);
-  border-color: rgba(0, 200, 255, 0.6);
-  box-shadow: 0px 15px 45px rgba(0, 160, 255, 0.45);
+  border-color: rgba(45, 102, 68, 0.5);
+  box-shadow: 0px 15px 45px rgba(30, 74, 48, 0.3);
 }
 
 .assistant-line {
@@ -194,7 +180,7 @@ html, body {
 }
 
 .assistant-line:hover {
-  background: rgba(0, 200, 255, 0.15);
+  background: rgba(30, 74, 48, 0.12);
   transform: translateX(6px);
 }
 
@@ -204,24 +190,13 @@ html, body {
 }
 
 @keyframes fadeIn {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
 @keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0);    }
 }
 
 .modal-card {
@@ -240,7 +215,7 @@ html, body {
 
 .trust-card:hover {
   transform: translateY(-10px);
-  box-shadow: 0 15px 40px rgba(0, 150, 180, 0.25);
+  box-shadow: 0 15px 40px rgba(30, 74, 48, 0.18);
 }
 
 /* Stats */
@@ -255,7 +230,7 @@ html, body {
 
 .summary-card:hover {
   transform: translateY(-5px);
-  box-shadow: 0 10px 30px rgba(0, 150, 200, 0.25);
+  box-shadow: 0 10px 30px rgba(30, 74, 48, 0.2);
 }
 
 /* Buttons */
@@ -265,7 +240,7 @@ html, body {
 
 .btn-primary:hover {
   transform: translateY(-4px);
-  box-shadow: 0 12px 30px rgba(6, 182, 212, 0.55);
+  box-shadow: 0 12px 30px rgba(30, 74, 48, 0.4);
 }
 
 .btn-secondary {
@@ -274,7 +249,7 @@ html, body {
 
 .btn-secondary:hover {
   transform: translateY(-3px);
-  box-shadow: 0 10px 22px rgba(14, 165, 233, 0.25);
+  box-shadow: 0 10px 22px rgba(30, 74, 48, 0.2);
 }
 
 .login-btn {
@@ -283,7 +258,7 @@ html, body {
 
 .login-btn:hover {
   transform: translateY(-3px);
-  box-shadow: 0 12px 24px rgba(6, 182, 212, 0.45);
+  box-shadow: 0 12px 24px rgba(30, 74, 48, 0.4);
 }
 
 /* Clickable Elements Cursor */
