@@ -719,3 +719,36 @@ export const QUIZ_SCREENS: QuizScreen[] = [
         microPrompt: 'Your preferences shape a routine you will actually stick to.',
     },
 ];
+
+/** Top progress bar: 6 master parts (UVERAA Master Questionnaire v2). Order is fixed. */
+export const QUIZ_MASTER_GROUP_LABELS = [
+    'Profile',
+    'Vitality',
+    'Body Symptoms',
+    'Hormonal Health',
+    'Lifestyle & Nutrition',
+    'Health Background',
+] as const;
+
+const SCREEN_ID_TO_MASTER_GROUP_INDEX: Record<string, number> = {
+    profile: 0,
+    goal: 0,
+    energy: 1,
+    sleep: 1,
+    stress: 1,
+    gut: 2,
+    skin_hair: 2,
+    immunity: 2,
+    hormonal: 3,
+    diet: 4,
+    activity: 4,
+    habits: 4,
+    medical: 5,
+    medications: 5,
+    preferences: 5,
+};
+
+/** Which master group (0–5) the current screen belongs to — drives the 6-step top progress. */
+export function getQuizMasterGroupIndex(screenId: string): number {
+    return SCREEN_ID_TO_MASTER_GROUP_INDEX[screenId] ?? 0;
+}
