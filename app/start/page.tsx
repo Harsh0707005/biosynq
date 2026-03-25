@@ -11,7 +11,7 @@ import Select, { type SelectOption } from '@/components/inputs/Select';
 import { GOAL_SELECTION_OPTIONS } from '@/lib/data/goalSelectionOptions';
 import { Check, ChevronRight } from 'lucide-react';
 
-type StepStage = 'details' | 'otp' | 'next';
+type StepStage = 'details' | 'otp' | 'explainer' | 'next';
 
 const GENDER_OPTIONS: SelectOption[] = [
   { value: 'Male', label: 'Male' },
@@ -56,7 +56,9 @@ export default function StartPage() {
 
   useEffect(() => {
     if (user) {
-      setStage('next');
+      if (stage !== 'explainer') {
+        setStage('next');
+      }
       return;
     }
 
@@ -68,7 +70,7 @@ export default function StartPage() {
     } catch (error) {
       console.error('Failed to initialize reCAPTCHA', error);
     }
-  }, [user, recaptchaVerifier]);
+  }, [user, recaptchaVerifier, stage]);
 
   const canSubmitDetails =
     name.trim().length > 0 &&
@@ -209,7 +211,7 @@ export default function StartPage() {
       }
 
       persistPrefillResponses();
-      setStage('next');
+      setStage('explainer');
     } catch (error: any) {
       setErrorMessage(error?.message || 'Invalid OTP. Please try again.');
     } finally {
@@ -222,16 +224,131 @@ export default function StartPage() {
     router.push('/quiz');
   };
 
+  if (stage === 'explainer') {
+    return (
+      <div style={{ minHeight: '100vh', background: '#f7f4ee' }}>
+        <Header currentPage="home" />
+        <div style={{ paddingTop: 'var(--header-h)' }}>
+          <div className="max-w-[500px] mx-auto px-5 pb-20 pt-6">
+
+            {/* Time banner */}
+            <div className="rounded-2xl p-5 flex items-center gap-5" style={{ background: '#1e4a30' }}>
+              <div className="shrink-0 w-16 h-16 rounded-full flex flex-col items-center justify-center" style={{ background: 'rgba(255,255,255,0.12)', border: '1.5px solid rgba(255,255,255,0.25)' }}>
+                <span className="text-white text-2xl font-light leading-none" style={{ fontFamily: 'Georgia, serif' }}>8</span>
+                <span className="text-white/60 text-[10px] uppercase tracking-wider mt-0.5">min</span>
+              </div>
+              <div>
+                <p className="text-white font-medium text-sm leading-snug">This assessment takes 8–10 minutes</p>
+                <p className="text-white/60 text-xs mt-1 leading-relaxed">Not because we couldn't make it shorter. Because we chose not to.</p>
+              </div>
+            </div>
+
+            {/* Founder note */}
+            <div className="mt-6">
+              <p className="text-[10px] font-medium uppercase tracking-widest mb-3" style={{ color: '#6b7f71' }}>A note before you start</p>
+              <div className="bg-white rounded-2xl p-5 border relative" style={{ borderColor: '#d8d1c2' }}>
+                <span className="absolute top-2 left-4 text-5xl leading-none select-none pointer-events-none" style={{ fontFamily: 'Georgia, serif', color: '#e4ede7' }}>"</span>
+                <div className="relative z-10 pt-4 space-y-3 text-sm leading-relaxed" style={{ color: '#3d5244' }}>
+                  <p>We had a choice. I could have built a 90-second quiz — ask your age, your goal, maybe your sleep quality. A lot of supplement brands do exactly that.</p>
+                  <p>I wouldn't do that to myself. So I won't do it to you.</p>
+                  <p>Every question ahead has a clinical reason. Your answers score seven biological indices — from how your body metabolises energy, to inflammation signals, to hormonal patterns. These scores determine what actually goes in your sachet. <strong className="font-medium" style={{ color: '#1e4a30' }}>Not a template. Your biology.</strong></p>
+                  <p>Give it 8–10 honest minutes. That's all we need to start getting this right.</p>
+                </div>
+                <div className="mt-4 pt-4 flex items-center gap-3" style={{ borderTop: '1px solid #efebe1' }}>
+                  <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0 text-sm" style={{ background: '#e4ede7', border: '1.5px solid #2d6644', fontFamily: 'Georgia, serif', color: '#1e4a30' }}>P</div>
+                  <div>
+                    <p className="text-sm font-medium" style={{ color: '#1c2b1f' }}>Prateek Siyal</p>
+                    <p className="text-xs" style={{ color: '#6b7f71' }}>Founder, Uveraa</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* What we'll cover */}
+            <div className="mt-6">
+              <div className="flex items-baseline justify-between mb-3">
+                <p className="text-sm font-medium" style={{ color: '#1c2b1f' }}>What we'll cover</p>
+                <p className="text-xs" style={{ color: '#6b7f71' }}>6 areas · ~8 min</p>
+              </div>
+              <div className="space-y-2">
+                {[
+                  { icon: '👤', bg: '#e4ede7', label: 'Profile & Goals', desc: 'Who you are, what you want to fix', time: '~1 min' },
+                  { icon: '⚡', bg: '#e8f0fb', label: 'Energy, Sleep & Stress', desc: 'Your vitality patterns across the day', time: '~2 min' },
+                  { icon: '🫁', bg: '#fdeee8', label: 'Body & Gut Symptoms', desc: 'How your body signals its needs', time: '~1.5 min' },
+                  { icon: '🔬', bg: '#f5edf8', label: 'Hormonal Health', desc: 'Specific to your biology', time: '~30 sec' },
+                  { icon: '🥗', bg: '#fef7e6', label: 'Lifestyle & Nutrition', desc: 'Your daily patterns and diet profile', time: '~2 min' },
+                  { icon: '🛡️', bg: '#efebe1', label: 'Health & Safety', desc: 'Conditions, medications, safety flags', time: '~1 min' },
+                ].map((s) => (
+                  <div key={s.label} className="bg-white rounded-xl px-4 py-3 flex items-center gap-3 border" style={{ borderColor: '#d8d1c2' }}>
+                    <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-base" style={{ background: s.bg }}>{s.icon}</div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate" style={{ color: '#1c2b1f' }}>{s.label}</p>
+                      <p className="text-xs truncate" style={{ color: '#6b7f71' }}>{s.desc}</p>
+                    </div>
+                    <span className="text-xs font-medium px-2 py-1 rounded-full shrink-0" style={{ background: '#e4ede7', color: '#2d6644' }}>{s.time}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* What happens after */}
+            <div className="mt-6">
+              <p className="text-lg mb-4" style={{ fontFamily: 'Georgia, serif', color: '#1c2b1f' }}>What happens after</p>
+              <div className="space-y-5">
+                {[
+                  { n: '1', title: 'Complete this assessment', sub: '8–10 minutes · 6 clinical areas', tag: 'Right now', tagStyle: { background: '#e4ede7', color: '#2d6644' }, active: true },
+                  { n: '2', title: 'Get your free Body Score + likely deficiencies', sub: 'Instantly after you finish. Your biological health across 5 domains, plus a report on nutrient gaps behind your symptoms.', tag: 'Free · Instant', tagStyle: { background: '#f5e9e2', color: '#b85c35' }, active: false },
+                  { n: '3', title: 'Upload blood report or schedule one', sub: "Already have a blood report? Upload it. Or we'll arrange a home collection. This separates a generic plan from one built on your actual biology.", tag: 'Crucial for accuracy', tagStyle: { background: '#fdeee8', color: '#b85c35', border: '1px solid #f0c4b0' }, active: false, highlight: true },
+                  { n: '4', title: 'Review, activate & receive your 30-day kit', sub: "See your full plan — every supplement, why it's there. Once you activate, your kit ships within 3 days as pre-curated daily sachets.", active: false },
+                ].map((step) => (
+                  <div key={step.n} className={`flex items-start gap-4 ${step.highlight ? 'rounded-2xl p-3' : ''}`} style={step.highlight ? { background: '#fff9f6', border: '1.5px solid #f0c4b0' } : {}}>
+                    <div className="flex flex-col items-center shrink-0">
+                      <div className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium" style={step.active ? { background: '#1e4a30', color: '#fff' } : step.highlight ? { background: '#b85c35', color: '#fff' } : { background: '#efebe1', border: '1.5px solid #d8d1c2', color: '#6b7f71' }}>{step.n}</div>
+                      {step.n !== '4' && <div className="w-px flex-1 min-h-[20px] mt-1" style={{ background: '#d8d1c2' }} />}
+                    </div>
+                    <div className="flex-1 pt-1 pb-1">
+                      <p className="text-sm font-medium" style={{ color: '#1c2b1f' }}>{step.title}</p>
+                      <p className="text-xs mt-1 leading-relaxed" style={{ color: '#6b7f71' }}>{step.sub}</p>
+                      {step.tag && <span className="inline-block mt-2 text-[11px] font-medium px-2.5 py-1 rounded-full" style={step.tagStyle}>{step.tag}</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Closing line */}
+            <div className="mt-8 text-center px-2">
+              <p className="text-lg italic leading-relaxed" style={{ fontFamily: 'Georgia, serif', color: '#1e4a30' }}>Fill this honestly. Share your blood work. The rest is on us.</p>
+            </div>
+
+            {/* CTA */}
+            <div className="mt-6">
+              <button
+                onClick={() => setStage('next')}
+                className="w-full py-4 rounded-2xl text-white font-medium text-sm tracking-wide transition active:scale-[0.98]"
+                style={{ background: '#1e4a30' }}
+              >
+                Start My Biology Assessment →
+              </button>
+              <p className="text-center mt-3 text-xs" style={{ color: '#6b7f71' }}>Your answers are clinically reviewed, not shared, and used only to build your plan.</p>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50">
+    <div className="min-h-screen" style={{ background: '#f7f4ee' }}>
       <Header currentPage="home" />
       <div className="container mx-auto px-4 sm:px-6 py-10 min-h-[calc(100vh-80px)] flex items-center justify-center">
-        <div className="bg-white rounded-2xl md:rounded-3xl shadow-xl p-6 md:p-10 w-full max-w-[920px]">
-          <h1 className="text-2xl md:text-3xl font-bold text-slate-900">
+        <div className="bg-white rounded-2xl md:rounded-3xl shadow-sm border p-6 md:p-10 w-full max-w-[920px]" style={{ borderColor: '#d8d1c2' }}>
+          <h1 className="text-2xl md:text-3xl font-bold" style={{ color: '#1c2b1f', fontFamily: 'Georgia, serif' }}>
             Start the questionnaire
           </h1>
-          <p className="text-slate-600 mt-2">
-            Share a few details and verify your number to continue the questionnaire.
+          <p className="mt-2 text-sm" style={{ color: '#6b7f71' }}>
+            Share a few details and verify your number to continue.
           </p>
 
           {errorMessage ? (
@@ -244,32 +361,32 @@ export default function StartPage() {
             <div className="mt-7">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-5 max-w-3xl mx-auto">
                 <div className="sm:col-span-2">
-                <label className="block text-sm font-medium text-slate-700 mb-1">
+                <label className="block text-sm font-medium mb-1" style={{ color: '#3d5244' }}>
                   Name
                 </label>
                 <input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-cyan-400"
+                  className="w-full rounded-xl border px-4 py-3 focus:outline-none focus:ring-2 bg-white" style={{ borderColor: '#d8d1c2' }} onFocus={e => e.currentTarget.style.boxShadow = '0 0 0 2px #2d6644'} onBlur={e => e.currentTarget.style.boxShadow = ''}
                   placeholder="Your name"
                   autoComplete="name"
                 />
               </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label className="block text-sm font-medium mb-1" style={{ color: '#3d5244' }}>
                     Age
                   </label>
                   <input
                     value={age}
                     onChange={(e) => setAge(e.target.value.replace(/[^\d]/g, '').slice(0, 3))}
-                    className="w-full rounded-xl border border-slate-200 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-cyan-400"
+                    className="w-full rounded-xl border px-4 py-3 focus:outline-none focus:ring-2 bg-white" style={{ borderColor: '#d8d1c2' }} onFocus={e => e.currentTarget.style.boxShadow = '0 0 0 2px #2d6644'} onBlur={e => e.currentTarget.style.boxShadow = ''}
                     placeholder="e.g. 28"
                     inputMode="numeric"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label className="block text-sm font-medium mb-1" style={{ color: '#3d5244' }}>
                     Gender
                   </label>
                   <Select
@@ -282,30 +399,30 @@ export default function StartPage() {
                 </div>
 
                 <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
+                <label className="block text-sm font-medium mb-1" style={{ color: '#3d5244' }}>
                   City
                 </label>
                 <input
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-cyan-400"
+                  className="w-full rounded-xl border px-4 py-3 focus:outline-none focus:ring-2 bg-white" style={{ borderColor: '#d8d1c2' }} onFocus={e => e.currentTarget.style.boxShadow = '0 0 0 2px #2d6644'} onBlur={e => e.currentTarget.style.boxShadow = ''}
                   placeholder="Your city"
                   autoComplete="address-level2"
                 />
               </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label className="block text-sm font-medium mb-1" style={{ color: '#3d5244' }}>
                     Mobile number
                   </label>
                   <div className="flex gap-2 max-w-md">
-                    <div className="flex items-center px-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-700">
+                    <div className="flex items-center px-3 rounded-xl border font-medium" style={{ borderColor: '#d8d1c2', background: '#efebe1', color: '#3d5244' }}>
                       +91
                     </div>
                     <input
                       value={mobile}
                       onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                      className="flex-1 rounded-xl border border-slate-200 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-cyan-400"
+                      className="flex-1 rounded-xl border px-4 py-3 focus:outline-none bg-white" style={{ borderColor: '#d8d1c2' }} onFocus={e => e.currentTarget.style.boxShadow = '0 0 0 2px #2d6644'} onBlur={e => e.currentTarget.style.boxShadow = ''}
                       placeholder="10-digit number"
                       inputMode="numeric"
                       autoComplete="tel"
@@ -314,16 +431,16 @@ export default function StartPage() {
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                  <label className="block text-sm font-medium mb-1" style={{ color: '#3d5244' }}>
                     Primary & secondary goals
                   </label>
                   <p className="text-sm text-slate-500 mb-3">
                     Pick up to two primary goals and any secondary goals that apply.
                   </p>
-                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <div className="overflow-x-auto rounded-xl border" style={{ borderColor: '#d8d1c2' }}>
                     <table className="w-full border-collapse text-sm">
                       <thead>
-                        <tr className="border-b-2 border-slate-200 bg-slate-50/80">
+                        <tr className="border-b-2" style={{ borderColor: '#d8d1c2', background: '#efebe1' }}>
                           <th className="text-left py-3 px-3 md:px-4 font-semibold text-slate-700">
                             Goal
                           </th>
@@ -350,7 +467,8 @@ export default function StartPage() {
                           return (
                             <tr
                               key={goal}
-                              className="border-b border-slate-100 hover:bg-slate-50/80 transition"
+                              className="border-b transition"
+                              style={{ borderColor: '#efebe1' }}
                             >
                               <td className="py-3 px-3 md:px-4 font-medium text-slate-900">
                                 {index + 1}. {goal}
@@ -360,13 +478,8 @@ export default function StartPage() {
                                   type="button"
                                   onClick={() => handlePrimaryGoalToggle(goal)}
                                   disabled={isPrimaryDisabled}
-                                  className={`w-6 h-6 rounded border-2 flex items-center justify-center mx-auto transition ${
-                                    isPrimarySelected
-                                      ? 'bg-teal-500 border-teal-500'
-                                      : isPrimaryDisabled
-                                        ? 'border-slate-200 bg-slate-100 cursor-not-allowed opacity-50'
-                                        : 'border-slate-300 hover:border-teal-400 bg-white'
-                                  }`}
+                                  className="w-6 h-6 rounded border-2 flex items-center justify-center mx-auto transition"
+                                  style={isPrimarySelected ? { background: '#1e4a30', borderColor: '#1e4a30' } : isPrimaryDisabled ? { borderColor: '#d8d1c2', background: '#f7f4ee', cursor: 'not-allowed', opacity: 0.5 } : { borderColor: '#d8d1c2', background: '#fff' }}
                                 >
                                   {isPrimarySelected && (
                                     <Check className="w-4 h-4 text-white" />
@@ -378,13 +491,8 @@ export default function StartPage() {
                                   type="button"
                                   onClick={() => handleSecondaryGoalToggle(goal)}
                                   disabled={isSecondaryDisabled}
-                                  className={`w-6 h-6 rounded border-2 flex items-center justify-center mx-auto transition ${
-                                    isSecondarySelected
-                                      ? 'bg-teal-500 border-teal-500'
-                                      : isSecondaryDisabled
-                                        ? 'border-slate-200 bg-slate-100 cursor-not-allowed opacity-50'
-                                        : 'border-slate-300 hover:border-teal-400 bg-white'
-                                  }`}
+                                  className="w-6 h-6 rounded border-2 flex items-center justify-center mx-auto transition"
+                                  style={isSecondarySelected ? { background: '#2d6644', borderColor: '#2d6644' } : isSecondaryDisabled ? { borderColor: '#d8d1c2', background: '#f7f4ee', cursor: 'not-allowed', opacity: 0.5 } : { borderColor: '#d8d1c2', background: '#fff' }}
                                 >
                                   {isSecondarySelected && (
                                     <Check className="w-4 h-4 text-white" />
@@ -407,7 +515,8 @@ export default function StartPage() {
                   <button
                     onClick={handleSendOtp}
                     disabled={!canSubmitDetails || loading}
-                    className="btn-primary px-8 py-3 bg-linear-to-r from-cyan-500 to-blue-500 text-white rounded-xl font-semibold shadow-lg disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="btn-primary px-8 py-3 text-white rounded-xl font-semibold shadow-md disabled:opacity-60 disabled:cursor-not-allowed"
+                    style={{ background: '#1e4a30' }}
                   >
                     {loading ? 'Sending OTP…' : 'Continue with OTP'}
                   </button>
@@ -418,7 +527,7 @@ export default function StartPage() {
 
           {stage === 'otp' ? (
             <div className="mt-7 flex flex-col items-center gap-4">
-              <p className="text-slate-700 text-center max-w-lg">
+              <p className="text-center max-w-lg" style={{ color: '#3d5244' }}>
                 Enter the 6-digit OTP sent to <span className="font-semibold">{mobile}</span>.
               </p>
               <div className="w-full max-w-md flex justify-center">
@@ -432,7 +541,8 @@ export default function StartPage() {
                 <button
                   onClick={() => setStage('details')}
                   disabled={loading}
-                  className="rounded-xl border border-slate-200 px-6 py-3 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                  className="rounded-xl border px-6 py-3 font-semibold disabled:opacity-60"
+                  style={{ borderColor: '#d8d1c2', color: '#3d5244' }}
                 >
                   Change details
                 </button>
@@ -444,14 +554,15 @@ export default function StartPage() {
             <div className="mt-7 flex flex-col items-center gap-3">
               <button
                 onClick={handleContinueHere}
-                className="inline-flex items-center justify-center gap-2 px-7 py-3 rounded-xl border border-slate-200 bg-white text-slate-900 font-semibold hover:bg-slate-50 w-[320px]"
+                className="inline-flex items-center justify-center gap-2 px-7 py-3 rounded-xl border font-semibold w-full max-w-xs"
+                style={{ borderColor: '#d8d1c2', color: '#1c2b1f', background: '#fff' }}
               >
                 Continue with questionnaire
-                <ChevronRight size={18} className="text-slate-500" />
+                <ChevronRight size={18} style={{ color: '#6b7f71' }} />
               </button>
               <a
                 href={whatsappLink}
-                className="inline-flex items-center justify-center gap-2 rounded-xl px-7 py-3 font-semibold text-white hover:opacity-95 w-[320px]"
+                className="inline-flex items-center justify-center gap-2 rounded-xl px-7 py-3 font-semibold text-white hover:opacity-95 w-full max-w-xs"
                 style={{ backgroundColor: '#25D366' }}
               >
                 <svg

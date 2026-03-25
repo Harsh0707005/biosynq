@@ -9,24 +9,23 @@ interface QuizProgressProps {
 
 export default function QuizProgress({ currentStep, totalSteps, progress, labels }: QuizProgressProps) {
     return (
-        <div className="bg-white rounded-3xl shadow-md p-6">
-            {/* Header / Progress Text */}
-            <div className="flex justify-between items-center mb-6">
-                <span className="text-sm font-bold text-slate-700">
+        <div className="rounded-3xl shadow-sm border p-5 md:p-6" style={{ background: '#fff', borderColor: '#d8d1c2' }}>
+            {/* Header */}
+            <div className="flex justify-between items-center mb-5">
+                <span className="text-sm font-semibold" style={{ color: '#3d5244' }}>
                     Step {currentStep} of {totalSteps}
                 </span>
-                <span className="text-sm font-bold text-teal-600">
+                <span className="text-sm font-bold" style={{ color: '#1e4a30' }}>
                     {Math.round(progress)}%
                 </span>
             </div>
 
-            {/* Desktop / Scrollable Stepper */}
+            {/* Desktop Stepper */}
             <div className="relative">
-                {/* Connecting Line */}
-                <div className="absolute top-4 left-0 w-full h-0.5 bg-slate-100 hidden md:block" />
+                <div className="absolute top-4 left-0 w-full h-0.5 hidden md:block" style={{ background: '#efebe1' }} />
                 <div
-                    className="absolute top-4 left-0 h-0.5 bg-teal-500 transition-all duration-500 hidden md:block"
-                    style={{ width: `${((currentStep - 1) / (totalSteps - 1)) * 100}%` }}
+                    className="absolute top-4 left-0 h-0.5 transition-all duration-500 hidden md:block"
+                    style={{ width: `${((currentStep - 1) / Math.max(totalSteps - 1, 1)) * 100}%`, background: '#1e4a30' }}
                 />
 
                 <div className="flex justify-between overflow-x-auto pb-4 md:pb-0 gap-4 md:gap-0 no-scrollbar">
@@ -37,20 +36,22 @@ export default function QuizProgress({ currentStep, totalSteps, progress, labels
                         const isCurrent = stepNumber === currentStep;
 
                         return (
-                            <div key={index} className="flex flex-col items-center min-w-[80px] z-10 relative group">
+                            <div key={index} className="flex flex-col items-center min-w-[72px] z-10 relative">
                                 <div
-                                    className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm transition-all duration-300 border-2 ${isCurrent ? 'bg-teal-600 border-teal-600 text-white scale-110 shadow-lg' :
-                                        isCompleted ? 'bg-green-500 border-green-500 text-white' :
-                                            'bg-white border-slate-200 text-slate-400'
-                                        }`}
+                                    className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm transition-all duration-300 border-2"
+                                    style={
+                                        isCurrent
+                                            ? { background: '#1e4a30', borderColor: '#1e4a30', color: '#fff', transform: 'scale(1.1)', boxShadow: '0 4px 12px rgba(30,74,48,0.3)' }
+                                            : isCompleted
+                                            ? { background: '#2d6644', borderColor: '#2d6644', color: '#fff' }
+                                            : { background: '#fff', borderColor: '#d8d1c2', color: '#6b7f71' }
+                                    }
                                 >
                                     {isCompleted ? <Check size={14} strokeWidth={3} /> : stepNumber}
                                 </div>
                                 <span
-                                    className={`text-xs mt-3 font-bold text-center leading-tight px-1 transition-colors duration-300 ${isCurrent ? 'text-teal-700' :
-                                        isCompleted ? 'text-slate-600' :
-                                            'text-slate-400'
-                                        }`}
+                                    className="text-xs mt-2.5 font-semibold text-center leading-tight px-1 transition-colors duration-300"
+                                    style={{ color: isCurrent ? '#1e4a30' : isCompleted ? '#3d5244' : '#6b7f71' }}
                                 >
                                     {label}
                                 </span>
@@ -60,11 +61,11 @@ export default function QuizProgress({ currentStep, totalSteps, progress, labels
                 </div>
             </div>
 
-            {/* Mobile Progress Bar (Visible only on small screens) */}
-            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden md:hidden mt-2">
+            {/* Mobile Progress Bar */}
+            <div className="w-full h-1.5 rounded-full overflow-hidden md:hidden mt-3" style={{ background: '#efebe1' }}>
                 <div
-                    className="h-full bg-teal-500 transition-all duration-500"
-                    style={{ width: `${progress}%` }}
+                    className="h-full transition-all duration-500 rounded-full"
+                    style={{ width: `${progress}%`, background: '#1e4a30' }}
                 />
             </div>
         </div>
