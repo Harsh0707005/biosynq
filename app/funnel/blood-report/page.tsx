@@ -109,8 +109,17 @@ export default function FunnelBloodReportPage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50">
       <Header currentPage="dashboard" showLogin={false} />
-      <div className="container mx-auto px-4 sm:px-6 py-10 min-h-[calc(100vh-80px)] flex items-center justify-center">
+      <div className="container mx-auto px-4 sm:px-6 pt-24 md:pt-28 pb-10 min-h-[calc(100vh-80px)] flex items-center justify-center">
         <div className="bg-white rounded-2xl md:rounded-3xl shadow-xl p-6 md:p-10 w-full max-w-[920px]">
+          <div className="mb-6">
+            <button
+              type="button"
+              onClick={() => router.push('/funnel/deficiencies')}
+              className="text-sm font-medium text-slate-600 hover:text-slate-900 flex items-center gap-1.5 relative z-10"
+            >
+              <span aria-hidden>←</span> Back to body score report
+            </button>
+          </div>
           <h1 className="text-2xl md:text-3xl font-bold text-slate-900 text-center">
             Do you have a blood report?
           </h1>
@@ -127,6 +136,7 @@ export default function FunnelBloodReportPage() {
           {mode === 'choose' ? (
             <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
               <button
+                type="button"
                 onClick={() => setMode('upload')}
                 className="bg-white p-7 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 border-slate-200 hover:border-teal-500 text-left"
               >
@@ -139,6 +149,7 @@ export default function FunnelBloodReportPage() {
               </button>
 
               <button
+                type="button"
                 onClick={() => setMode('schedule')}
                 className="bg-white p-7 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 border-slate-200 hover:border-teal-500 text-left"
               >
@@ -154,10 +165,11 @@ export default function FunnelBloodReportPage() {
 
           {mode === 'upload' ? (
             <div className="mt-8 max-w-3xl mx-auto">
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center justify-between mb-4 relative z-10">
                 <button
+                  type="button"
                   onClick={() => setMode('choose')}
-                  className="text-sm text-slate-500 hover:text-slate-700"
+                  className="text-sm font-medium text-slate-600 hover:text-slate-900"
                 >
                   ← Back
                 </button>
@@ -192,10 +204,11 @@ export default function FunnelBloodReportPage() {
 
           {mode === 'schedule' ? (
             <div className="mt-8 max-w-3xl mx-auto">
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center justify-between mb-4 relative z-10">
                 <button
+                  type="button"
                   onClick={() => setMode('choose')}
-                  className="text-sm text-slate-500 hover:text-slate-700"
+                  className="text-sm font-medium text-slate-600 hover:text-slate-900"
                 >
                   ← Back
                 </button>
