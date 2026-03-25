@@ -3,7 +3,11 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { QUIZ_SCREENS } from '@/lib/data/quizQuestions';
+import {
+    QUIZ_SCREENS,
+    QUIZ_MASTER_GROUP_LABELS,
+    getQuizMasterGroupIndex,
+} from '@/lib/data/quizQuestions';
 import QuizProgress from '@/components/quiz/QuizProgress';
 import QuestionCard from '@/components/quiz/QuestionCard';
 import MicroPrompt from '@/components/quiz/MicroPrompt';
@@ -282,27 +286,9 @@ export default function QuizPage() {
         }
     };
 
-    // Map screen IDs to short progress labels
-    const getScreenLabel = (id: string): string => {
-        const labels: Record<string, string> = {
-            profile: 'Profile',
-            goal: 'Goal',
-            energy: 'Energy',
-            sleep: 'Sleep',
-            stress: 'Stress',
-            gut: 'Gut',
-            skin_hair: 'Skin',
-            immunity: 'Immunity',
-            hormonal: 'Hormone',
-            diet: 'Diet',
-            activity: 'Activity',
-            habits: 'Habits',
-            medical: 'Medical',
-            medications: 'Meds',
-            preferences: 'Prefs',
-        };
-        return labels[id] || id;
-    };
+    const activeMasterGroupIndex = currentScreen
+        ? getQuizMasterGroupIndex(currentScreen.id)
+        : 0;
 
     return (
         <div className="min-h-screen pt-20" style={{ background: '#f7f4ee' }}>
@@ -313,7 +299,8 @@ export default function QuizPage() {
                     currentStep={safeScreenIndex + 1}
                     totalSteps={effectiveScreens.length || 1}
                     progress={progress}
-                    labels={effectiveScreens.map(s => getScreenLabel(s.id))}
+                    masterGroupLabels={[...QUIZ_MASTER_GROUP_LABELS]}
+                    activeMasterGroupIndex={activeMasterGroupIndex}
                 />
 
                 {/* Screen Content */}
