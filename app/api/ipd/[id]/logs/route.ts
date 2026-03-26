@@ -2,10 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
+import { getAuthenticatedDoctor } from '@/lib/auth/doctorSession';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
-const DOCTOR_PASSWORD = process.env.DOCTOR_PASSWORD || 'uveraa-doctor-2024';
-
 function isAuthed(token: string | undefined, password: string): boolean {
     if (!token) return false;
     const expected = createHash('sha256')
@@ -18,9 +17,9 @@ function isAuthed(token: string | undefined, password: string): boolean {
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     const cookieStore = await cookies();
     const adminToken = cookieStore.get('admin_session')?.value;
-    const doctorToken = cookieStore.get('doctor_session')?.value;
+    const doctor = await getAuthenticatedDoctor();
 
-    if (!isAuthed(adminToken, ADMIN_PASSWORD) && !isAuthed(doctorToken, DOCTOR_PASSWORD)) {
+    if (!isAuthed(adminToken, ADMIN_PASSWORD) && !doctor) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
