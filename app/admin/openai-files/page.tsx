@@ -1,22 +1,64 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefreshCw, Files, Search, Copy, Check } from 'lucide-react';
+import {
+    ChevronDown,
+    ChevronUp,
+    Files,
+    RefreshCw,
+    Upload,
+} from 'lucide-react';
+import Dropdown from '@/components/admin/Dropdown';
 
-interface OpenAiFile {
-    id: string;
-    filename: string;
-    bytes: number;
-    purpose: string;
-    created_at: number;
-    status?: string;
+type FileTypeValue =
+    | 'QUESTIONNAIRE_SCORING_MAP'
+    | 'BODY_SCORE_ENGINE'
+    | 'LAB_RULEBOOK'
+    | 'CLINICAL_RULEBOOK'
+    | 'PRICING_RULEBOOK'
+    | 'DIETARY_RULEBOOK'
+    | 'SKU_MASTER_LIST'
+    | 'MASTER_QUESTIONNAIRE'
+    | 'REPORTING_GOVERNANCE'
+    | 'IPD_REPORT_SKILL'
+    | 'DOCTOR_REPORT_SKILL';
+
+interface DbOpenAiFile {
+    id: string; // db primary key
+    openaiFileId: string;
+    name: string;
+    fileType: FileTypeValue;
+    purpose: string | null;
+    bytes: number | null;
+    openaiCreatedAt: string | null; // serialized DateTime
+    status: string | null;
+    createdAt: string; // serialized DateTime
 }
 
-function formatBytes(bytes: number): string {
-    if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
-    if (bytes < 1024) return `${bytes} B`;
+interface FileTypeOption {
+    value: FileTypeValue;
+    label: string;
+}
+
+const FILE_TYPE_OPTIONS: FileTypeOption[] = [
+    { value: 'QUESTIONNAIRE_SCORING_MAP', label: 'Questionnaire Scoring Map' },
+    { value: 'BODY_SCORE_ENGINE', label: 'Body Score Engine' },
+    { value: 'LAB_RULEBOOK', label: 'Lab Rulebook' },
+    { value: 'CLINICAL_RULEBOOK', label: 'Clinical Rulebook' },
+    { value: 'PRICING_RULEBOOK', label: 'Pricing Rulebook' },
+    { value: 'DIETARY_RULEBOOK', label: 'Dietary Rulebook' },
+    { value: 'SKU_MASTER_LIST', label: 'SKU Master List' },
+    { value: 'MASTER_QUESTIONNAIRE', label: 'Master Questionnaire' },
+    { value: 'REPORTING_GOVERNANCE', label: 'Reporting Governance' },
+    { value: 'IPD_REPORT_SKILL', label: 'IPD Report Skill' },
+    { value: 'DOCTOR_REPORT_SKILL', label: 'Doctor Report Skill' },
+];
+
+function formatBytes(bytes: number | null | undefined): string {
+    if (!Number.isFinite(bytes) || (bytes ?? 0) < 0) return '0 B';
+    if ((bytes ?? 0) < 1024) return `${bytes} B`;
     const units = ['KB', 'MB', 'GB', 'TB'];
-    let value = bytes / 1024;
+    let value = (bytes ?? 0) / 1024;
     let unitIndex = 0;
     while (value >= 1024 && unitIndex < units.length - 1) {
         value /= 1024;
@@ -25,8 +67,9 @@ function formatBytes(bytes: number): string {
     return `${value.toFixed(value >= 100 ? 0 : 1)} ${units[unitIndex]}`;
 }
 
-function formatDate(unixSeconds: number): string {
-    return new Date(unixSeconds * 1000).toLocaleString('en-IN', {
+function formatDate(isoOrNull: string | null | undefined): string {
+    if (!isoOrNull) return '—';
+    return new Date(isoOrNull).toLocaleString('en-IN', {
         day: 'numeric',
         month: 'short',
         year: 'numeric',
@@ -36,11 +79,17 @@ function formatDate(unixSeconds: number): string {
 }
 
 export default function AdminOpenAiFilesPage() {
-    const [files, setFiles] = useState<OpenAiFile[]>([]);
+    const [files, setFiles] = useState<DbOpenAiFile[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [search, setSearch] = useState('');
-    const [copiedId, setCopiedId] = useState<string | null>(null);
+    const [expandedType, setExpandedType] = useState<FileTypeValue | null>(null);
+
+    const [uploading, setUploading] = useState(false);
+    const [uploadError, setUploadError] = useState<string | null>(null);
+    const [uploadMessage, setUploadMessage] = useState<string | null>(null);
+    const [selectedType, setSelectedType] = useState<FileTypeValue>(FILE_TYPE_OPTIONS[0]!.value);
+    const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [fileInputResetKey, setFileInputResetKey] = useState(0);
 
     const fetchFiles = useCallback(async () => {
         setLoading(true);
@@ -51,7 +100,7 @@ export default function AdminOpenAiFilesPage() {
             if (!res.ok) {
                 throw new Error(data?.error || 'Failed to load files');
             }
-            setFiles((data.files || []) as OpenAiFile[]);
+            setFiles((data.files || []) as DbOpenAiFile[]);
         } catch (err) {
             const msg = err instanceof Error ? err.message : 'Failed to load files';
             setError(msg);
@@ -65,42 +114,78 @@ export default function AdminOpenAiFilesPage() {
         fetchFiles();
     }, [fetchFiles]);
 
-    const filteredFiles = useMemo(() => {
-        const q = search.trim().toLowerCase();
-        if (!q) return files;
-        return files.filter((file) =>
-            file.filename.toLowerCase().includes(q)
-            || file.id.toLowerCase().includes(q)
-            || file.purpose.toLowerCase().includes(q),
-        );
-    }, [files, search]);
+    const fileTypeLabel = useCallback((value: FileTypeValue) => {
+        return FILE_TYPE_OPTIONS.find((o) => o.value === value)?.label ?? value;
+    }, []);
 
-    async function copyFileId(fileId: string) {
-        await navigator.clipboard.writeText(fileId);
-        setCopiedId(fileId);
-        window.setTimeout(() => {
-            setCopiedId((current) => (current === fileId ? null : current));
-        }, 1200);
+    const groups = useMemo(() => {
+        const map = new Map<FileTypeValue, DbOpenAiFile[]>();
+        for (const f of files) {
+            const arr = map.get(f.fileType) ?? [];
+            arr.push(f);
+            map.set(f.fileType, arr);
+        }
+
+        function millis(f: DbOpenAiFile) {
+            const d = f.openaiCreatedAt ?? f.createdAt ?? null;
+            return d ? new Date(d).getTime() : 0;
+        }
+
+        const result = Array.from(map.entries()).map(([fileType, items]) => {
+            const sorted = [...items].sort((a, b) => millis(b) - millis(a));
+            const latest = sorted[0];
+            return { fileType, items: sorted, latest };
+        });
+
+        // Order file type groups by latest upload/creation date desc
+        result.sort((a, b) => (a.latest ? millis(a.latest) : 0) - (b.latest ? millis(b.latest) : 0)).reverse();
+        return result;
+    }, [files]);
+
+    async function handleUpload() {
+        setUploading(true);
+        setUploadError(null);
+        setUploadMessage(null);
+
+        try {
+            if (!selectedFile) {
+                throw new Error('Choose a file to upload');
+            }
+
+            const fd = new FormData();
+            fd.append('fileType', selectedType);
+            fd.append('file', selectedFile);
+
+            const res = await fetch('/api/admin/openai-files/upload', {
+                method: 'POST',
+                body: fd,
+            });
+            const data = await res.json();
+
+            if (!res.ok) {
+                throw new Error(data?.error || 'Upload failed');
+            }
+
+            setUploadMessage('Upload complete.');
+            setSelectedFile(null);
+            setFileInputResetKey((k) => k + 1);
+            await fetchFiles();
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Upload failed';
+            setUploadError(msg);
+        } finally {
+            setUploading(false);
+        }
     }
 
     return (
-        <div className="space-y-5 max-w-7xl">
+        <div className="space-y-5 w-full max-w-none min-h-full">
             <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div>
                     <h1 className="text-xl font-bold text-slate-900">Files</h1>
-                    <p className="text-slate-400 text-sm mt-0.5">{files.length} total files</p>
+                    <p className="text-slate-400 text-sm mt-0.5">{files.length} stored files</p>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
-                    <div className="relative">
-                        <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                        <input
-                            type="text"
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Search filename, file id, purpose..."
-                            className="pl-8 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10 w-72"
-                        />
-                    </div>
                     <button
                         onClick={fetchFiles}
                         className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors"
@@ -117,64 +202,124 @@ export default function AdminOpenAiFilesPage() {
                 </div>
             )}
 
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-                <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                        <thead>
-                            <tr className="border-b border-slate-100 bg-slate-50/60">
-                                <th className="text-left px-5 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Filename</th>
-                                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">File ID</th>
-                                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Purpose</th>
-                                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Size</th>
-                                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Created</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-50">
-                            {loading ? (
-                                Array.from({ length: 8 }).map((_, i) => (
-                                    <tr key={i}>
-                                        {Array.from({ length: 5 }).map((__, j) => (
-                                            <td key={j} className="px-5 py-4"><div className="h-4 bg-slate-100 rounded animate-pulse" /></td>
-                                        ))}
-                                    </tr>
-                                ))
-                            ) : filteredFiles.length === 0 ? (
-                                <tr>
-                                    <td colSpan={5} className="text-center py-16">
-                                        <div className="flex flex-col items-center gap-2 text-slate-300">
-                                            <Files size={28} />
-                                            <p className="text-sm">No files found.</p>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ) : (
-                                filteredFiles.map((file) => (
-                                    <tr key={file.id} className="hover:bg-slate-50/40 transition-colors">
-                                        <td className="px-5 py-3.5 text-slate-700 font-medium">{file.filename}</td>
-                                        <td className="px-4 py-3.5">
-                                            <div className="flex items-center gap-2">
-                                                <span className="font-mono text-xs text-slate-500">{file.id}</span>
-                                                <button
-                                                    onClick={() => copyFileId(file.id)}
-                                                    className="p-1 rounded-md text-slate-400 hover:text-teal-600 hover:bg-teal-50 transition-colors"
-                                                    title="Copy file id"
-                                                >
-                                                    {copiedId === file.id ? <Check size={12} /> : <Copy size={12} />}
-                                                </button>
-                                            </div>
-                                        </td>
-                                        <td className="px-4 py-3.5">
-                                            <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium border bg-slate-50 text-slate-600 border-slate-200">
-                                                {file.purpose}
-                                            </span>
-                                        </td>
-                                        <td className="px-4 py-3.5 text-xs text-slate-500">{formatBytes(file.bytes)}</td>
-                                        <td className="px-4 py-3.5 text-xs text-slate-400 whitespace-nowrap">{formatDate(file.created_at)}</td>
-                                    </tr>
-                                ))
+            <div className="grid grid-cols-1 gap-4">
+                {/* Upload */}
+                <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 space-y-3 w-full">
+                    <div className="flex items-start justify-between gap-4">
+                        <div>
+                            <h2 className="text-sm font-semibold text-slate-900">Upload</h2>
+                            <p className="text-xs text-slate-500 mt-1">Store a new file id</p>
+                        </div>
+                        <Upload size={18} className="text-teal-500" />
+                    </div>
+
+                    {uploadError && (
+                        <div className="bg-red-50 border border-red-100 text-red-700 rounded-xl px-4 py-3 text-sm">
+                            {uploadError}
+                        </div>
+                    )}
+                    {uploadMessage && (
+                        <div className="bg-teal-50 border border-teal-100 text-teal-700 rounded-xl px-4 py-3 text-sm">
+                            {uploadMessage}
+                        </div>
+                    )}
+
+                    <div className="space-y-3">
+                        <div className="space-y-1">
+                            <label className="text-xs text-slate-500 font-medium">File type</label>
+                            <Dropdown
+                                value={selectedType}
+                                onChange={(value) => setSelectedType(value as FileTypeValue)}
+                                options={FILE_TYPE_OPTIONS}
+                                className={uploading ? 'pointer-events-none opacity-60' : 'w-full'}
+                            />
+                        </div>
+
+                        <div className="space-y-1">
+                            <label className="text-xs text-slate-500 font-medium">Choose file</label>
+                            <input
+                                key={fileInputResetKey}
+                                type="file"
+                                disabled={uploading}
+                                onChange={(e) => {
+                                    const f = e.target.files?.[0] ?? null;
+                                    setSelectedFile(f);
+                                }}
+                                className="w-full text-sm text-slate-600"
+                            />
+                            {selectedFile && (
+                                <p className="text-xs text-slate-500">{selectedFile.name}</p>
                             )}
-                        </tbody>
-                    </table>
+                        </div>
+
+                        <button
+                            onClick={handleUpload}
+                            disabled={uploading}
+                            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium bg-teal-500 hover:bg-teal-600 text-white rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {uploading ? 'Uploading…' : 'Upload'}
+                        </button>
+                    </div>
+                </div>
+
+                {/* List */}
+                <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 lg:col-span-1 col-span-1 w-full">
+                    {loading ? (
+                        <div className="space-y-3">
+                            {Array.from({ length: 6 }).map((_, i) => (
+                                <div key={i} className="h-10 bg-slate-100 rounded animate-pulse" />
+                            ))}
+                        </div>
+                    ) : groups.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center gap-3 py-10">
+                            <Files size={28} className="text-slate-300" />
+                            <p className="text-sm text-slate-400">No files stored yet.</p>
+                        </div>
+                    ) : (
+                        <div className="space-y-2">
+                            {groups.map((g) => {
+                                const expanded = expandedType === g.fileType;
+                                const label = fileTypeLabel(g.fileType);
+                                return (
+                                    <div key={g.fileType} className="border border-slate-100 rounded-xl overflow-hidden">
+                                        <button
+                                            type="button"
+                                            onClick={() => setExpandedType(expanded ? null : g.fileType)}
+                                            className="w-full px-4 py-3 flex items-center justify-between gap-4 hover:bg-slate-50 transition-colors text-left"
+                                        >
+                                            <div className="min-w-0">
+                                                <p className="text-sm font-semibold text-slate-900 truncate">{label}</p>
+                                                <p className="text-xs text-slate-500 mt-1">
+                                                    Latest: {g.latest?.name ?? '—'} · {g.items.length} version(s)
+                                                </p>
+                                            </div>
+                                            <div className="shrink-0 text-slate-400">
+                                                {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                                            </div>
+                                        </button>
+
+                                        {expanded && (
+                                            <div className="px-4 py-3 border-t border-slate-100 bg-white">
+                                                <div className="space-y-2">
+                                                    {g.items.map((item) => (
+                                                        <div
+                                                            key={item.openaiFileId}
+                                                            className="pl-5 border-l border-slate-100"
+                                                        >
+                                                            <p className="text-sm text-slate-700 font-medium truncate">{item.name}</p>
+                                                            <p className="text-xs text-slate-500 mt-0.5">
+                                                                {formatDate(item.openaiCreatedAt ?? item.createdAt)} · {formatBytes(item.bytes)}
+                                                            </p>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
                 </div>
             </div>
         </div>

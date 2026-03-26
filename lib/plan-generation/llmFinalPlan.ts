@@ -5,17 +5,10 @@ import {
   PlanEvaluationResult,
 } from '@/lib/plan-generation/evaluatePlan';
 import { callResponsesApi } from '@/lib/openai/responsesApi';
+import { getLatestOpenAiFileIdsOrNull } from '@/lib/openai/latestFile';
+import type { OpenAiFileType } from '@prisma/client';
 
 const FINAL_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-4o-mini';
-
-const PLAN_FILE_IDS = [
-  process.env.OPENAI_QSM_FILE_ID,
-  process.env.OPENAI_BSE_FILE_ID,
-  process.env.OPENAI_LAB_RULEBOOK_FILE_ID,
-  process.env.OPENAI_CLINICAL_RULEBOOK_FILE_ID,
-  process.env.OPENAI_DIETARY_RULEBOOK_FILE_ID,
-  process.env.OPENAI_REPORTING_GOVERNANCE_FILE_ID,
-].filter((id): id is string => Boolean(id));
 
 export interface FinalPlanResult extends PlanEvaluationResult {
   domainScores?: {
@@ -55,6 +48,20 @@ async function callOpenAiForFinalPlan(
   }
 
   try {
+    const requiredTypes: OpenAiFileType[] = [
+      'QUESTIONNAIRE_SCORING_MAP',
+      'BODY_SCORE_ENGINE',
+      'LAB_RULEBOOK',
+      'CLINICAL_RULEBOOK',
+      'DIETARY_RULEBOOK',
+      'REPORTING_GOVERNANCE',
+    ];
+    const latestFileIds = await getLatestOpenAiFileIdsOrNull(requiredTypes);
+    if (!latestFileIds) {
+      console.error('[runFinalPlanEngine] Missing required OpenAI files in DB');
+      return null;
+    }
+
     const systemPrompt = [
       'You are the UVERAA FINAL PLAN ENGINE.',
       'Use ONLY these uploaded rulebooks:',
@@ -120,7 +127,7 @@ async function callOpenAiForFinalPlan(
       model: FINAL_MODEL,
       instructions: systemPrompt,
       userText: userPrompt,
-      fileIds: PLAN_FILE_IDS,
+      fileIds: latestFileIds,
       temperature: 0.1,
     });
 

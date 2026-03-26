@@ -11,11 +11,10 @@
  */
 
 import { callResponsesApi } from '@/lib/openai/responsesApi';
+import { getLatestOpenAiFileIdsOrNull } from '@/lib/openai/latestFile';
+import type { OpenAiFileType } from '@prisma/client';
 
 const IPD_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-4o';
-
-// File ID helpers
-const fid = (key: string) => process.env[key] || undefined;
 
 export interface IPDInput {
   patientId: string;
@@ -72,7 +71,12 @@ const parseJsonSafely = <T>(value: string): T | null => {
 // ─── BATCH A: Sections 01-04 — Clinical Assessment ──────────────────────────
 // Files: BSE (domain scoring) + Lab Rulebook (biomarker thresholds) + QSM (severity indices)
 async function batchA(input: IPDInput): Promise<{ sections: IPDSection[]; metadata: IPDOutput['metadata'] } | null> {
-  const fileIds = [fid('OPENAI_BSE_FILE_ID'), fid('OPENAI_LAB_RULEBOOK_FILE_ID'), fid('OPENAI_QSM_FILE_ID')].filter(Boolean) as string[];
+  const fileIds = await getLatestOpenAiFileIdsOrNull([
+    'BODY_SCORE_ENGINE',
+    'LAB_RULEBOOK',
+    'QUESTIONNAIRE_SCORING_MAP',
+  ]);
+  if (!fileIds) return null;
 
   const system = `You are the UVERAA IPD ENGINE — Clinical Assessment module.
 Generate EXACTLY sections 01, 02, 03, 04 of the IPD and a metadata block.
@@ -153,7 +157,12 @@ OUTPUT — strict JSON only, no markdown:
 // ─── BATCH B: Sections 05, 06, 08, 09 — Supplement & Lifestyle ──────────────
 // Files: Clinical Rulebook (dosage + safety) + SKU Master (display names + COGS)
 async function batchB(input: IPDInput): Promise<IPDSection[] | null> {
-  const fileIds = [fid('OPENAI_CLINICAL_RULEBOOK_FILE_ID'), fid('OPENAI_SKU_MASTER_FILE_ID'), fid('OPENAI_DIETARY_RULEBOOK_FILE_ID')].filter(Boolean) as string[];
+  const fileIds = await getLatestOpenAiFileIdsOrNull([
+    'CLINICAL_RULEBOOK',
+    'SKU_MASTER_LIST',
+    'DIETARY_RULEBOOK',
+  ]);
+  if (!fileIds) return null;
 
   const system = `You are the UVERAA IPD ENGINE — Supplement & Lifestyle module.
 Generate EXACTLY sections 05, 06, 08, 09 of the IPD.
@@ -223,7 +232,8 @@ OUTPUT — strict JSON only:
 // ─── BATCH C: Sections 07, 10-17 — Journey, Commercial & ESI ────────────────
 // Files: IPD Skill (format spec) only — no clinical files needed
 async function batchC(input: IPDInput): Promise<IPDSection[] | null> {
-  const fileIds = [fid('OPENAI_IPD_SKILL_FILE_ID')].filter(Boolean) as string[];
+  const fileIds = await getLatestOpenAiFileIdsOrNull(['IPD_REPORT_SKILL']);
+  if (!fileIds) return null;
 
   const system = `You are the UVERAA IPD ENGINE — Journey, Commercial & ESI module.
 Generate EXACTLY sections 07, 10, 11, 12, 13, 14, 15, 16, 17.

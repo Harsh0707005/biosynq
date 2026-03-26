@@ -1,19 +1,9 @@
 import { QuizResponses } from '@/lib/types/quiz';
 import { callResponsesApi } from '@/lib/openai/responsesApi';
+import { getLatestOpenAiFileIdsOrNull } from '@/lib/openai/latestFile';
+import type { OpenAiFileType } from '@prisma/client';
 
 const STACK_MODEL = process.env.OPENAI_STACK_MODEL || 'gpt-4o-mini';
-
-const STACK_FILE_IDS = [
-  process.env.OPENAI_QSM_FILE_ID,
-  process.env.OPENAI_MASTER_QUESTIONNAIRE_FILE_ID,
-  process.env.OPENAI_BSE_FILE_ID,
-  process.env.OPENAI_LAB_RULEBOOK_FILE_ID,
-  process.env.OPENAI_CLINICAL_RULEBOOK_FILE_ID,
-  process.env.OPENAI_PRICING_RULEBOOK_FILE_ID,
-  process.env.OPENAI_DIETARY_RULEBOOK_FILE_ID,
-  process.env.OPENAI_SKU_MASTER_FILE_ID,
-  process.env.OPENAI_REPORTING_GOVERNANCE_FILE_ID,
-].filter((id): id is string => Boolean(id));
 
 export type StackSku = {
   skuCode: string;
@@ -72,6 +62,24 @@ export async function runStackAndPricingEngine(options: {
   bodyScores: Record<string, any> | null;
 }): Promise<StackAndPricingResult | null> {
   if (!hasOpenAiKey()) {
+    return null;
+  }
+
+  const requiredTypes: OpenAiFileType[] = [
+    'QUESTIONNAIRE_SCORING_MAP',
+    'MASTER_QUESTIONNAIRE',
+    'BODY_SCORE_ENGINE',
+    'LAB_RULEBOOK',
+    'CLINICAL_RULEBOOK',
+    'PRICING_RULEBOOK',
+    'DIETARY_RULEBOOK',
+    'SKU_MASTER_LIST',
+    'REPORTING_GOVERNANCE',
+  ];
+
+  const latestFileIds = await getLatestOpenAiFileIdsOrNull(requiredTypes);
+  if (!latestFileIds) {
+    console.error('[runStackAndPricingEngine] Missing required OpenAI files in DB');
     return null;
   }
 
@@ -169,7 +177,7 @@ export async function runStackAndPricingEngine(options: {
     model: STACK_MODEL,
     instructions: systemPrompt,
     userText: userPrompt,
-    fileIds: STACK_FILE_IDS,
+    fileIds: latestFileIds,
     temperature: 0.1,
   });
 

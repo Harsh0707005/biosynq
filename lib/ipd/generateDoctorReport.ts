@@ -9,17 +9,10 @@
  */
 
 import { callResponsesApi } from '@/lib/openai/responsesApi';
+import { getLatestOpenAiFileIdsOrNull } from '@/lib/openai/latestFile';
+import type { OpenAiFileType } from '@prisma/client';
 
 const DOCTOR_REPORT_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-4o-mini';
-
-const DR_FILE_IDS = [
-  process.env.OPENAI_CLINICAL_RULEBOOK_FILE_ID,
-  process.env.OPENAI_LAB_RULEBOOK_FILE_ID,
-  process.env.OPENAI_BSE_FILE_ID,
-  process.env.OPENAI_SKU_MASTER_FILE_ID,
-  process.env.OPENAI_DOCTOR_REPORT_SKILL_FILE_ID,
-  process.env.OPENAI_REPORTING_GOVERNANCE_FILE_ID,
-].filter((id): id is string => Boolean(id));
 
 export interface DoctorReportInput {
   patientId: string;
@@ -78,6 +71,20 @@ const parseJsonSafely = <T>(value: string): T | null => {
 export async function generateDoctorReport(input: DoctorReportInput): Promise<DoctorReportOutput | null> {
   if (!process.env.OPENAI_API_KEY) {
     console.error('No OpenAI API key configured');
+    return null;
+  }
+
+  const requiredTypes: OpenAiFileType[] = [
+    'CLINICAL_RULEBOOK',
+    'LAB_RULEBOOK',
+    'BODY_SCORE_ENGINE',
+    'SKU_MASTER_LIST',
+    'DOCTOR_REPORT_SKILL',
+    'REPORTING_GOVERNANCE',
+  ];
+  const latestFileIds = await getLatestOpenAiFileIdsOrNull(requiredTypes);
+  if (!latestFileIds) {
+    console.error('[generateDoctorReport] Missing required OpenAI files in DB');
     return null;
   }
 
@@ -147,7 +154,7 @@ Do NOT include text outside the JSON.`;
       model: DOCTOR_REPORT_MODEL,
       instructions: systemPrompt,
       userText: userPrompt,
-      fileIds: DR_FILE_IDS,
+      fileIds: latestFileIds,
     });
 
     if (!content) return null;
