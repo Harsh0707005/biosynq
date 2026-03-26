@@ -13,7 +13,7 @@ import { callResponsesApi } from '@/lib/openai/responsesApi';
 import { getLatestOpenAiFileIdsOrNull } from '@/lib/openai/latestFile';
 import type { OpenAiFileType } from '@prisma/client';
 
-const USER_REPORT_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-4o-mini';
+const USER_REPORT_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-5-mini-2025-08-07';
 
 export interface UserReportInput {
   patientId: string;

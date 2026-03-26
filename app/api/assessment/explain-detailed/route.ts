@@ -10,7 +10,7 @@ import { mergePreliminaryLlmPack } from '@/lib/assessment/persistPreliminaryLlmP
  * produce longer, human-friendly explanations for each deficiency (and optional overall deep-dive).
  */
 
-const OPENAI_MODEL = process.env.OPENAI_PRELIM_MODEL || 'gpt-4o-mini';
+const OPENAI_MODEL = process.env.OPENAI_PRELIM_MODEL || 'gpt-5-mini-2025-08-07';
 
 async function persistDetailedPack(
   assessmentId: string,

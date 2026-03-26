@@ -14,7 +14,7 @@ import { callResponsesApi } from '@/lib/openai/responsesApi';
 import { getLatestOpenAiFileIdsOrNull } from '@/lib/openai/latestFile';
 import type { OpenAiFileType } from '@prisma/client';
 
-const IPD_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-4o';
+const IPD_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-5-mini-2025-08-07';
 
 export interface IPDInput {
   patientId: string;

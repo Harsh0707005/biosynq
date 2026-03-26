@@ -3,7 +3,7 @@ import { callResponsesApi } from '@/lib/openai/responsesApi';
 import { getLatestOpenAiFileIdsOrNull } from '@/lib/openai/latestFile';
 import type { OpenAiFileType } from '@prisma/client';
 
-const STACK_MODEL = process.env.OPENAI_STACK_MODEL || 'gpt-4o-mini';
+const STACK_MODEL = process.env.OPENAI_STACK_MODEL || 'gpt-5-mini-2025-08-07';
 
 export type StackSku = {
   skuCode: string;
@@ -178,7 +178,6 @@ export async function runStackAndPricingEngine(options: {
     instructions: systemPrompt,
     userText: userPrompt,
     fileIds: latestFileIds,
-    temperature: 0.1,
   });
 
   if (!content) return null;
