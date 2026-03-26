@@ -13,7 +13,7 @@ import { mergePreliminaryLlmPack } from '@/lib/assessment/persistPreliminaryLlmP
  * It ONLY generates plain-language explanations of the results.
  */
 
-const OPENAI_MODEL = process.env.OPENAI_PRELIM_MODEL || 'gpt-4o-mini';
+const OPENAI_MODEL = process.env.OPENAI_PRELIM_MODEL || 'gpt-5-mini-2025-08-07';
 
 async function persistShortPack(
   assessmentId: string,

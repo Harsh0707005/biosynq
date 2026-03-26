@@ -8,7 +8,7 @@ import { callResponsesApi } from '@/lib/openai/responsesApi';
 import { getLatestOpenAiFileIdsOrNull } from '@/lib/openai/latestFile';
 import type { OpenAiFileType } from '@prisma/client';
 
-const FINAL_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-4o-mini';
+const FINAL_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-5-mini-2025-08-07';
 
 export interface FinalPlanResult extends PlanEvaluationResult {
   domainScores?: {
@@ -128,7 +128,6 @@ async function callOpenAiForFinalPlan(
       instructions: systemPrompt,
       userText: userPrompt,
       fileIds: latestFileIds,
-      temperature: 0.1,
     });
 
     if (!content) return null;

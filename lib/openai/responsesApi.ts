@@ -11,7 +11,6 @@ export interface ResponsesApiOptions {
   instructions: string;       // System-level instructions
   userText: string;            // The main user message text
   fileIds?: string[];          // Uploaded file IDs (rulebooks, SKU master, etc.)
-  temperature?: number;
 }
 
 const RESPONSES_API_URL = 'https://api.openai.com/v1/responses';
@@ -61,10 +60,6 @@ export async function callResponsesApi(opts: ResponsesApiOptions): Promise<strin
       },
     ],
   };
-
-  if (opts.temperature != null) {
-    body.temperature = opts.temperature;
-  }
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt += 1) {
     const controller = new AbortController();
