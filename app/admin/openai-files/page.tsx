@@ -91,11 +91,12 @@ export default function AdminOpenAiFilesPage() {
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [fileInputResetKey, setFileInputResetKey] = useState(0);
 
-    const fetchFiles = useCallback(async () => {
+    const fetchFiles = useCallback(async (sync = false) => {
         setLoading(true);
         setError(null);
         try {
-            const res = await fetch('/api/admin/openai-files');
+            const endpoint = sync ? '/api/admin/openai-files?sync=1' : '/api/admin/openai-files';
+            const res = await fetch(endpoint);
             const data = await res.json();
             if (!res.ok) {
                 throw new Error(data?.error || 'Failed to load files');
@@ -111,7 +112,8 @@ export default function AdminOpenAiFilesPage() {
     }, []);
 
     useEffect(() => {
-        fetchFiles();
+        // Whenever this tab opens, trigger a sync from OpenAI into DB.
+        fetchFiles(true);
     }, [fetchFiles]);
 
     const fileTypeLabel = useCallback((value: FileTypeValue) => {
@@ -187,7 +189,7 @@ export default function AdminOpenAiFilesPage() {
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                     <button
-                        onClick={fetchFiles}
+                        onClick={() => fetchFiles(true)}
                         className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors"
                         title="Refresh files"
                     >
