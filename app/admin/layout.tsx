@@ -10,6 +10,7 @@ import {
     ClipboardList,
     Files,
     Clock,
+    Stethoscope,
     LogOut,
     Menu,
     X,
@@ -23,6 +24,7 @@ const NAV = [
     { href: '/admin/blood-tests', label: 'Blood Tests', icon: TestTube, exact: false },
     { href: '/admin/ipds', label: 'IPDs', icon: ClipboardList, exact: false },
     { href: '/admin/openai-files', label: 'Files', icon: Files, exact: false },
+    { href: '/admin/doctors', label: 'Doctors', icon: Stethoscope, exact: false },
     { href: '/admin/waitlist', label: 'Waitlist', icon: Clock, exact: false },
 ];
 

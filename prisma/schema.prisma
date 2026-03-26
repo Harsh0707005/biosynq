@@ -299,6 +299,16 @@ model IPDChangeLog {
   @@index([ipdId, createdAt])
 }
 
+model Doctor {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
 /// OpenAI uploaded artifacts (rulebooks, master docs, skills, etc.) tracked in the DB.
 enum OpenAiFileType {
   QUESTIONNAIRE_SCORING_MAP

@@ -2,10 +2,11 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Stethoscope, Lock, Eye, EyeOff, Activity } from 'lucide-react';
+import { Stethoscope, Lock, Eye, EyeOff, Activity, Mail } from 'lucide-react';
 
 export default function DoctorLoginPage() {
     const router = useRouter();
+    const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPw, setShowPw] = useState(false);
     const [loading, setLoading] = useState(false);
@@ -19,12 +20,12 @@ export default function DoctorLoginPage() {
             const res = await fetch('/api/doctor/auth', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ password }),
+                body: JSON.stringify({ email, password }),
             });
             if (res.ok) {
                 router.replace('/doctor');
             } else {
-                setError('Incorrect password. Please try again.');
+                setError('Incorrect email or password. Please try again.');
             }
         } catch {
             setError('Something went wrong. Please try again.');
@@ -47,7 +48,24 @@ export default function DoctorLoginPage() {
                 <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 space-y-4">
                     <div>
                         <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
-                            Access Password
+                            Email
+                        </label>
+                        <div className="relative">
+                            <Mail size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300" />
+                            <input
+                                type="email"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                placeholder="doctor@uveraa.com"
+                                autoComplete="email"
+                                required
+                                className="w-full pl-9 pr-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10"
+                            />
+                        </div>
+                    </div>
+                    <div>
+                        <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">
+                            Password
                         </label>
                         <div className="relative">
                             <Lock size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300" />
@@ -56,6 +74,7 @@ export default function DoctorLoginPage() {
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
                                 placeholder="Enter password"
+                                autoComplete="current-password"
                                 required
                                 className="w-full pl-9 pr-10 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10"
                             />
@@ -75,7 +94,7 @@ export default function DoctorLoginPage() {
 
                     <button
                         type="submit"
-                        disabled={loading || !password}
+                        disabled={loading || !email.trim() || !password}
                         className="w-full py-2.5 rounded-xl text-sm font-semibold bg-teal-500 hover:bg-teal-600 text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                     >
                         {loading ? (
