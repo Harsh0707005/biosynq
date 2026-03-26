@@ -14,7 +14,7 @@ export interface ResponsesApiOptions {
 }
 
 const RESPONSES_API_URL = 'https://api.openai.com/v1/responses';
-const REQUEST_TIMEOUT_MS = 90000;
+const REQUEST_TIMEOUT_MS = 300_000; // 5 minutes — file-heavy Responses API calls can take a while
 const MAX_RETRIES = 3;
 const RETRYABLE_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504]);
 
@@ -91,15 +91,31 @@ export async function callResponsesApi(opts: ResponsesApiOptions): Promise<strin
 
       const data = await response.json();
 
-      // Response API output shape: data.output[0].content[0].text
-      // Fallback: data.output_text
-      const text =
+      // Response API output shapes (in priority order):
+      // 1. data.output_text (top-level convenience field)
+      // 2. data.output[].content[].text (structured output array)
+      // 3. Walk output array for first message with text content
+      let text: string | null =
+        (typeof data?.output_text === 'string' ? data.output_text : null) ??
         (data?.output?.[0]?.content?.[0]?.text as string | undefined) ??
-        (data?.output_text as string | undefined) ??
         null;
 
+      if (!text && Array.isArray(data?.output)) {
+        for (const item of data.output) {
+          if (item?.type === 'message' && Array.isArray(item.content)) {
+            for (const c of item.content) {
+              if (c?.type === 'output_text' && typeof c.text === 'string') {
+                text = c.text;
+                break;
+              }
+            }
+          }
+          if (text) break;
+        }
+      }
+
       if (typeof text !== 'string') {
-        console.error('[ResponsesAPI] Unexpected response shape:', JSON.stringify(data).slice(0, 300));
+        console.error('[ResponsesAPI] Unexpected response shape:', JSON.stringify(data).slice(0, 800));
         return null;
       }
 
