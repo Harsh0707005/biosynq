@@ -27,6 +27,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
     if (!ipd) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
+    const changeLogs = await prisma.iPDChangeLog.findMany({
+        where: { ipdId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+    });
+
     return NextResponse.json({
         id: ipd.id,
         userId: ipd.userId,
@@ -47,5 +53,6 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         nutrientPlan: ipd.nutrientPlan,
         pricing: ipd.pricing,
         rulebookVersions: ipd.rulebookVersions,
+        changeLogs,
     });
 }

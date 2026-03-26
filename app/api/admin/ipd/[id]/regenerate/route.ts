@@ -157,6 +157,24 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
         },
     });
 
+    // Audit log
+    await prisma.iPDChangeLog.create({
+        data: {
+            ipdId: id,
+            actor: 'admin',
+            action: 'regenerate',
+            summary: `IPD regenerated: ${ipdResult.sections.length} sections, ${ipdResult.metadata.activeModes?.length ?? 0} modes`,
+            diff: JSON.parse(JSON.stringify({
+                sectionCount: ipdResult.sections.length,
+                activeModes: ipdResult.metadata.activeModes,
+                escalationMode: ipdResult.metadata.escalationMode,
+                finalMRP: ipdResult.metadata.finalMRP,
+                bodyScore,
+                deficienciesCount: deficiencies.length,
+            })) as Prisma.InputJsonValue,
+        },
+    });
+
     return NextResponse.json({
         success: true,
         sectionCount: ipdResult.sections.length,

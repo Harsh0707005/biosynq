@@ -5,7 +5,8 @@ import {
     ChevronLeft, ChevronRight, RefreshCw, ClipboardList, ArrowLeft,
     Activity, Beaker, Pill, DollarSign, User, FileText,
     AlertTriangle, RotateCcw, Loader2, ChevronDown, ChevronUp,
-    ExternalLink, MessageCircle, Target, BarChart3,
+    ExternalLink, MessageCircle, Target, BarChart3, History,
+    Edit3, CheckCircle2, MessageSquare,
 } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
@@ -32,6 +33,14 @@ interface IPDRow {
     nutrientPlan: unknown;
     pricing: unknown;
     rulebookVersions?: unknown;
+    changeLogs?: Array<{
+        id: string;
+        actor: string;
+        action: string;
+        summary: string;
+        diff: unknown;
+        createdAt: string;
+    }>;
 }
 
 interface Pagination { total: number; page: number; limit: number; pages: number; }
@@ -382,26 +391,93 @@ function PricingBlock({ pricing }: { pricing: unknown }) {
     if (!p) return <p className="text-sm text-slate-400">No pricing data</p>;
 
     const fields = [
-        ['Base Tier', p.baseTier],
-        ['Final Tier', p.finalTier],
-        ['MRP', p.price != null ? `₹${p.price}` : (p.finalMRP != null ? `₹${p.finalMRP}` : null)],
-        ['COGS / Month', p.cogsMonthly != null ? `₹${p.cogsMonthly}` : null],
+        ['Final MRP', p.finalMRP != null ? `₹${p.finalMRP}` : (p.price != null ? `₹${p.price}` : null)],
+        ['COGS', p.cogs != null ? `₹${p.cogs}` : (p.cogsMonthly != null ? `₹${p.cogsMonthly}` : null)],
+        ['Operational Cost', p.operationalCost != null ? `₹${p.operationalCost}` : null],
         ['CBV', p.cbv != null ? `₹${p.cbv}` : null],
-        ['CM %', p.cmPercent != null ? `${p.cmPercent}%` : null],
-        ['Gross Margin %', p.grossMarginPercent != null ? `${p.grossMarginPercent}%` : null],
-        ['Elevation', p.elevationType],
-        ['Compression', p.compressionApplied != null ? (p.compressionApplied ? 'Yes' : 'No') : null],
-        ['Enrichment', p.enrichmentApplied != null ? (p.enrichmentApplied ? 'Yes' : 'No') : null],
+        ['Min Price (Floor)', p.minPrice != null ? `₹${p.minPrice}` : null],
+        ['Max Price (Ceiling)', p.maxPrice != null ? `₹${p.maxPrice}` : null],
+        ['Internal Price', p.internalPrice != null ? `₹${p.internalPrice}` : null],
+        ['Market Price', p.marketPrice != null ? `₹${p.marketPrice}` : null],
+        ['Candidate Price', p.candidatePrice != null ? `₹${p.candidatePrice}` : null],
+        ['Gross Margin', p.grossMargin != null ? `${p.grossMargin}%` : (p.grossMarginPercent != null ? `${p.grossMarginPercent}%` : null)],
+        ['Pricing Logic', p.pricingLogic],
+        ['Conflict', p.constraintConflict != null ? (p.constraintConflict ? 'Yes' : 'No') : null],
+        ['Savings', p.savingsPercent != null ? `${p.savingsPercent}%` : null],
+        ['Separate Price', p.totalSeparatePrice != null ? `₹${p.totalSeparatePrice}` : null],
     ].filter(([, v]) => v != null);
 
+    const warnings = asArr(p.warnings);
+    const resetAdv = asObj(p.resetAdvantage);
+    const compItems = asArr(p.comparisonItems);
+
     return (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            {fields.map(([label, value]) => (
-                <div key={String(label)} className="bg-slate-50 border border-slate-100 rounded-xl px-4 py-3">
-                    <p className="text-xs text-slate-400 mb-1">{String(label)}</p>
-                    <p className="text-sm font-bold text-slate-800">{String(value)}</p>
+        <div className="space-y-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                {fields.map(([label, value]) => (
+                    <div key={String(label)} className="bg-slate-50 border border-slate-100 rounded-xl px-4 py-3">
+                        <p className="text-xs text-slate-400 mb-1">{String(label)}</p>
+                        <p className="text-sm font-bold text-slate-800">{String(value)}</p>
+                    </div>
+                ))}
+            </div>
+
+            {warnings.length > 0 && (
+                <div className="space-y-1">
+                    {warnings.map((w, i) => (
+                        <div key={i} className="flex items-start gap-2 bg-amber-50 border border-amber-100 rounded-xl px-3 py-2 text-xs text-amber-700">
+                            <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+                            <span>{String(w)}</span>
+                        </div>
+                    ))}
                 </div>
-            ))}
+            )}
+
+            {resetAdv && (
+                <div>
+                    <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Reset Advantage (3-Month)</p>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        {[
+                            ['M1 Total', `₹${resetAdv.month1Total}`],
+                            ['M2 Est.', `₹${resetAdv.month2Estimated}`],
+                            ['M3 Est.', `₹${resetAdv.month3Estimated}`],
+                            ['3M Total', `₹${resetAdv.threeMonthTotal}`],
+                            ['Blended GM', `${resetAdv.blendedGM}%`],
+                            ['Eligible', resetAdv.eligible ? 'Yes' : 'No'],
+                        ].map(([l, v]) => (
+                            <div key={String(l)} className="bg-teal-50/50 border border-teal-100 rounded-xl px-3 py-2">
+                                <p className="text-xs text-teal-500 mb-0.5">{String(l)}</p>
+                                <p className="text-sm font-bold text-teal-800">{String(v)}</p>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {compItems.length > 0 && (
+                <div>
+                    <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Competition Comparison</p>
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-xs">
+                            <thead><tr className="border-b border-slate-100">
+                                <th className="text-left py-2 px-2 text-slate-400 font-semibold uppercase">Item</th>
+                                <th className="text-right py-2 px-2 text-slate-400 font-semibold uppercase">Separate Price</th>
+                            </tr></thead>
+                            <tbody className="divide-y divide-slate-50">
+                                {compItems.map((c, i) => {
+                                    const co = asObj(c);
+                                    return (
+                                        <tr key={i}>
+                                            <td className="py-1.5 px-2 text-slate-700">{str(co?.item)}</td>
+                                            <td className="py-1.5 px-2 text-right font-mono text-slate-600">₹{str(co?.separatePrice)}</td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
@@ -558,13 +634,68 @@ function PreliminaryPackBlock({ pack }: { pack: unknown }) {
 
 // ─── Full IPD Report Viewer ───────────────────────────────────────────────────
 
+// ─── Audit Log ────────────────────────────────────────────────────────────────
+
+function AdminAuditLog({ logs }: { logs: NonNullable<IPDRow['changeLogs']> }) {
+    if (!logs || logs.length === 0) {
+        return <p className="text-sm text-slate-400">No changes recorded yet</p>;
+    }
+
+    const actionIcon = (action: string) => {
+        switch (action) {
+            case 'approve': return <CheckCircle2 size={12} className="text-teal-500" />;
+            case 'stack_edit': return <Edit3 size={12} className="text-blue-500" />;
+            case 'regenerate': return <Activity size={12} className="text-amber-500" />;
+            case 'note': return <MessageSquare size={12} className="text-slate-500" />;
+            default: return <History size={12} className="text-slate-400" />;
+        }
+    };
+
+    const actorBadge = (actor: string) => {
+        switch (actor) {
+            case 'doctor': return 'bg-teal-50 text-teal-700 border-teal-100';
+            case 'admin': return 'bg-blue-50 text-blue-700 border-blue-100';
+            default: return 'bg-slate-50 text-slate-600 border-slate-100';
+        }
+    };
+
+    return (
+        <div className="space-y-1">
+            {logs.map(log => (
+                <div key={log.id} className="flex items-start gap-3 py-3 border-b border-slate-50 last:border-0">
+                    <div className="mt-0.5 shrink-0">{actionIcon(log.action)}</div>
+                    <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <p className="text-sm text-slate-700">{log.summary}</p>
+                            <span className={`text-xs px-1.5 py-0.5 rounded border font-medium capitalize ${actorBadge(log.actor)}`}>{log.actor}</span>
+                        </div>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                            {new Date(log.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                        </p>
+                        {Boolean(log.diff) && (
+                            <details className="mt-1.5">
+                                <summary className="text-xs text-slate-400 cursor-pointer hover:text-slate-600">View details</summary>
+                                <pre className="text-xs text-slate-500 bg-slate-50 border border-slate-100 rounded-lg p-2 mt-1 overflow-auto max-h-40 font-mono">
+                                    {JSON.stringify(log.diff, null, 2)}
+                                </pre>
+                            </details>
+                        )}
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+// ─── IPD Viewer ───────────────────────────────────────────────────────────────
+
 function IPDViewer({ ipdId, onBack }: { ipdId: string; onBack: () => void }) {
     const [ipd, setIpd] = useState<IPDRow | null>(null);
     const [loading, setLoading] = useState(true);
     const [regenerating, setRegenerating] = useState(false);
     const [regenMsg, setRegenMsg] = useState<{ ok: boolean; text: string } | null>(null);
     const [waOpen, setWaOpen] = useState(false);
-    const [activeTab, setActiveTab] = useState<'ipd' | 'clinical' | 'plan' | 'pricing'>('ipd');
+    const [activeTab, setActiveTab] = useState<'ipd' | 'clinical' | 'plan' | 'pricing' | 'audit'>('ipd');
 
     const fetchIPD = useCallback(async () => {
         setLoading(true);
@@ -611,11 +742,14 @@ function IPDViewer({ ipdId, onBack }: { ipdId: string; onBack: () => void }) {
     const bs = asObj(ipd.bodyScores);
     const overallScore = (ce?.bodyScore ?? bs?.overallScore ?? bs?.bodyScore ?? bs?.overall) as number | undefined;
 
+    const changeLogs = (ipd as IPDRow & { changeLogs?: IPDRow['changeLogs'] }).changeLogs ?? [];
+
     const TABS = [
         { id: 'ipd' as const, label: `IPD${ipdSections.length ? ` (${ipdSections.length})` : ''}`, icon: <FileText size={13} /> },
         { id: 'clinical' as const, label: 'Clinical', icon: <Activity size={13} /> },
         { id: 'plan' as const, label: 'Plan', icon: <Pill size={13} /> },
         { id: 'pricing' as const, label: 'Pricing', icon: <DollarSign size={13} /> },
+        { id: 'audit' as const, label: `Log${changeLogs.length ? ` (${changeLogs.length})` : ''}`, icon: <History size={13} /> },
     ];
 
     return (
@@ -787,6 +921,14 @@ function IPDViewer({ ipdId, onBack }: { ipdId: string; onBack: () => void }) {
                 <ReportSection icon={<DollarSign size={14} />} title="Pricing Engine">
                     <div className="pt-3">
                         <PricingBlock pricing={ipd.pricing} />
+                    </div>
+                </ReportSection>
+            )}
+
+            {activeTab === 'audit' && (
+                <ReportSection icon={<History size={14} />} title="Change Log">
+                    <div className="pt-3">
+                        <AdminAuditLog logs={changeLogs} />
                     </div>
                 </ReportSection>
             )}

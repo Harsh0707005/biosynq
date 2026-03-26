@@ -57,6 +57,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const ce = (ipd.clinicalEvaluation ?? {}) as Record<string, unknown>;
 
+    // Fetch change logs
+    const changeLogs = await prisma.iPDChangeLog.findMany({
+        where: { ipdId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+    });
+
     return NextResponse.json({
         id: ipd.id,
         userId: ipd.userId,
@@ -97,5 +104,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
         // Questionnaire (for drug interaction check)
         questionnaire: ipd.questionnaire,
+
+        // Audit logs
+        changeLogs,
     });
 }

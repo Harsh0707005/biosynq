@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
+import { checkReadiness, runAutoGeneratePipeline } from '@/lib/ipd/autoGeneratePipeline';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -106,7 +107,20 @@ export async function PATCH(req: NextRequest) {
     const report = await prisma.bloodReport.update({
         where: { id: reportId },
         data: updateData,
+        select: { id: true, status: true, userId: true },
     });
+
+    // Auto-trigger IPD pipeline when blood report is completed/analyzed
+    if (status === 'completed' || status === 'analyzed') {
+        checkReadiness(report.userId).then(({ ready }) => {
+            if (ready) {
+                console.log(`[BloodTests PATCH] Triggering auto-pipeline for user ${report.userId.slice(-8)}`);
+                runAutoGeneratePipeline(report.userId).then(result => {
+                    console.log(`[BloodTests PATCH] Pipeline result:`, result);
+                }).catch(err => console.error('[BloodTests PATCH] Pipeline error:', err));
+            }
+        }).catch(err => console.error('[BloodTests PATCH] Readiness check error:', err));
+    }
 
     return NextResponse.json({ success: true, status: report.status });
 }

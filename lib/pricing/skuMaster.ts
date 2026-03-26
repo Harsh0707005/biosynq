@@ -292,6 +292,46 @@ export const SKU_MASTER: Record<string, SkuEntry> = {
     costType: 'PER_SACHET',
     defaultDailyUnits: 1,
   },
+  'UV-BIOTIN-5000MCG': {
+    skuCode: 'UV-BIOTIN-5000MCG',
+    internalName: 'Biotin 5000 mcg',
+    displayName: 'Biotin',
+    subText: 'Supports hair strength and nail health',
+    costPerUnit: 0.9,
+    competitionMRPPerUnit: 5,
+    costType: 'PER_TABLET',
+    defaultDailyUnits: 1,
+  },
+  'UV-D3K2-5000IU_100MCG': {
+    skuCode: 'UV-D3K2-5000IU_100MCG',
+    internalName: 'Vitamin D3 5000 IU + K2-7: 100 mcg',
+    displayName: 'Vitamin D3 (High-Dose)',
+    subText: 'High-potency correction for low Vitamin D',
+    costPerUnit: 1.8,
+    competitionMRPPerUnit: 11,
+    costType: 'PER_TABLET',
+    defaultDailyUnits: 1,
+  },
+  'UV-DHA-EPA-ALGAL': {
+    skuCode: 'UV-DHA-EPA-ALGAL',
+    internalName: 'ALGAL - EPA 150 + DHA 250',
+    displayName: 'Omega-3 (Plant-Based)',
+    subText: '100% plant-sourced essential fatty acids',
+    costPerUnit: 1.1,
+    competitionMRPPerUnit: 26,
+    costType: 'PER_TABLET',
+    defaultDailyUnits: 1,
+  },
+  'UV-FOL-400MCG': {
+    skuCode: 'UV-FOL-400MCG',
+    internalName: 'Folate 400 mcg',
+    displayName: 'Folate',
+    subText: 'Active folate for cell repair and renewal',
+    costPerUnit: 1,
+    competitionMRPPerUnit: 7,
+    costType: 'PER_TABLET',
+    defaultDailyUnits: 1,
+  },
 };
 
 /** Compute the monthly cost or MRP for a single SKU. */
@@ -378,6 +418,16 @@ export function findSkuByName(name: string): SkuEntry | null {
     'electrolyte': 'UV-ELECTRO-AMINO',
     'creatine': 'UV-CREATINE-3G',
     'multivitamin': 'UV-MVM-MENS', // default to men's; caller can override
+    'biotin': 'UV-BIOTIN-5000MCG',
+    'hair': 'UV-BIOTIN-5000MCG',
+    'nail': 'UV-BIOTIN-5000MCG',
+    'folate': 'UV-FOL-400MCG',
+    'folic': 'UV-FOL-400MCG',
+    'algal': 'UV-DHA-EPA-ALGAL',
+    'plant omega': 'UV-DHA-EPA-ALGAL',
+    'vegan omega': 'UV-DHA-EPA-ALGAL',
+    'd3 5000': 'UV-D3K2-5000IU_100MCG',
+    'high dose d': 'UV-D3K2-5000IU_100MCG',
   };
 
   for (const [kw, code] of Object.entries(keywords)) {
