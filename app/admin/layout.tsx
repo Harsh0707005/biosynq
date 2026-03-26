@@ -8,6 +8,7 @@ import {
     Users,
     TestTube,
     ClipboardList,
+    Files,
     Clock,
     LogOut,
     Menu,
@@ -21,6 +22,7 @@ const NAV = [
     { href: '/admin/users', label: 'Users', icon: Users, exact: false },
     { href: '/admin/blood-tests', label: 'Blood Tests', icon: TestTube, exact: false },
     { href: '/admin/ipds', label: 'IPDs', icon: ClipboardList, exact: false },
+    { href: '/admin/openai-files', label: 'Files', icon: Files, exact: false },
     { href: '/admin/waitlist', label: 'Waitlist', icon: Clock, exact: false },
 ];
 
@@ -128,7 +130,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                                 <>
                                     <ChevronRight size={13} className="text-slate-300" />
                                     <span className="text-slate-500 capitalize">
-                                        {pathname.split('/').filter(Boolean).slice(1).join(' / ').replace(/-/g, ' ')}
+                                        {pathname.startsWith('/admin/openai-files')
+                                            ? 'Files'
+                                            : pathname.split('/').filter(Boolean).slice(1).join(' / ').replace(/-/g, ' ')}
                                     </span>
                                 </>
                             )}
