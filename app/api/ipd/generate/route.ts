@@ -94,17 +94,21 @@ export async function POST(req: NextRequest) {
     const ipdResult = await generateIPD({
       patientId: userId,
       patientName: user.name || 'User',
+      patientAge: user.age,
       questionnaire,
       labs,
       severityIndices,
       domainScores,
       bodyScore,
       deficiencies,
+      planCategories: (assessment.planCategories ?? []) as string[],
+      preliminaryLlmPack: (assessment.preliminaryLlmPack ?? null) as Record<string, any> | null,
       stack: existingStack,
       pricing,
       dietGuidance,
       clinicalEvaluation: clinicalEval,
       safetyFlags: clinicalEval?.safetyFlags ?? null,
+      recommendedNutrients: (clinicalEval?.recommendedNutrients ?? []) as Array<{ name: string; priority: string; reason: string; dosage?: string }>,
     });
 
     if (!ipdResult) {

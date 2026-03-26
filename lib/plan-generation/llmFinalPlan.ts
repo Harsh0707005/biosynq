@@ -4,22 +4,18 @@ import {
   BloodMarkers,
   PlanEvaluationResult,
 } from '@/lib/plan-generation/evaluatePlan';
+import { callResponsesApi } from '@/lib/openai/responsesApi';
 
-const FINAL_MODEL =
-  process.env.OPENAI_FINAL_MODEL || 'gpt-5-mini-2025-08-07';
+const FINAL_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-4o-mini';
 
-const BODY_SCORE_ENGINE_FILE_ID =
-  process.env.OPENAI_BSE_FILE_ID || '';
-const LAB_RULEBOOK_FILE_ID =
-  process.env.OPENAI_LAB_RULEBOOK_FILE_ID || '';
-const CLINICAL_RULEBOOK_FILE_ID =
-  process.env.OPENAI_CLINICAL_RULEBOOK_FILE_ID || '';
-const QSM_FILE_ID =
-  process.env.OPENAI_QSM_FILE_ID || '';
-const DIETARY_RULEBOOK_FILE_ID =
-  process.env.OPENAI_DIETARY_RULEBOOK_FILE_ID || '';
-const REPORTING_GOVERNANCE_FILE_ID =
-  process.env.OPENAI_REPORTING_GOVERNANCE_FILE_ID || '';
+const PLAN_FILE_IDS = [
+  process.env.OPENAI_QSM_FILE_ID,
+  process.env.OPENAI_BSE_FILE_ID,
+  process.env.OPENAI_LAB_RULEBOOK_FILE_ID,
+  process.env.OPENAI_CLINICAL_RULEBOOK_FILE_ID,
+  process.env.OPENAI_DIETARY_RULEBOOK_FILE_ID,
+  process.env.OPENAI_REPORTING_GOVERNANCE_FILE_ID,
+].filter((id): id is string => Boolean(id));
 
 export interface FinalPlanResult extends PlanEvaluationResult {
   domainScores?: {
@@ -120,43 +116,15 @@ async function callOpenAiForFinalPlan(
       blood_markers: markers ?? {},
     });
 
-    const fileIds = [
-      QSM_FILE_ID,
-      BODY_SCORE_ENGINE_FILE_ID,
-      LAB_RULEBOOK_FILE_ID,
-      CLINICAL_RULEBOOK_FILE_ID,
-      DIETARY_RULEBOOK_FILE_ID,
-      REPORTING_GOVERNANCE_FILE_ID,
-    ].filter(Boolean);
-
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: FINAL_MODEL,
-        temperature: 0.1,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-        extra_body: fileIds.length ? { file_ids: fileIds } : undefined,
-      }),
+    const content = await callResponsesApi({
+      model: FINAL_MODEL,
+      instructions: systemPrompt,
+      userText: userPrompt,
+      fileIds: PLAN_FILE_IDS,
+      temperature: 0.1,
     });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('OpenAI final plan error:', errorText);
-      return null;
-    }
-
-    const data = await response.json();
-    const content = data?.choices?.[0]?.message?.content;
-    if (typeof content !== 'string') {
-      return null;
-    }
+    if (!content) return null;
 
     const parsed = parseJsonSafely<FinalPlanResult>(content);
     return parsed;

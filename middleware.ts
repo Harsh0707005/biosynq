@@ -8,6 +8,8 @@ function allowThrough(pathname: string): boolean {
   if (pathname.startsWith("/api")) return true;
   /** Admin app (same build as main site; auth handled in admin layout). */
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return true;
+  /** Doctor app */
+  if (pathname === "/doctor" || pathname.startsWith("/doctor/")) return true;
   if (pathname.startsWith("/_next")) return true;
   if (pathname.startsWith("/_vercel")) return true;
   if (/\.(ico|png|jpg|jpeg|gif|webp|svg|css|js|woff2?|txt|xml|json|webmanifest)$/i.test(pathname)) {

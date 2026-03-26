@@ -1,0 +1,126 @@
+/**
+ * OpenAI Responses API helper
+ *
+ * Uses /v1/responses (not /v1/chat/completions).
+ * File IDs are passed as input_file content items so the model
+ * can read the uploaded rulebook documents directly.
+ */
+
+export interface ResponsesApiOptions {
+  model: string;
+  instructions: string;       // System-level instructions
+  userText: string;            // The main user message text
+  fileIds?: string[];          // Uploaded file IDs (rulebooks, SKU master, etc.)
+  temperature?: number;
+}
+
+const RESPONSES_API_URL = 'https://api.openai.com/v1/responses';
+const REQUEST_TIMEOUT_MS = 90000;
+const MAX_RETRIES = 3;
+const RETRYABLE_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504]);
+
+const sleep = async (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+function isRetryableFetchError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const maybeErr = err as { name?: string; cause?: { code?: string } };
+  if (maybeErr.name === 'AbortError') return true;
+  const code = maybeErr.cause?.code;
+  return code === 'ECONNRESET' || code === 'ETIMEDOUT' || code === 'ECONNREFUSED';
+}
+
+/**
+ * Call the Responses API and return the raw text output.
+ * Returns null on any error.
+ */
+export async function callResponsesApi(opts: ResponsesApiOptions): Promise<string | null> {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    console.error('[ResponsesAPI] No OPENAI_API_KEY configured');
+    return null;
+  }
+
+  // Build content array for the user message.
+  // Files come first so the model reads them before the question.
+  const userContent: Array<Record<string, string>> = [];
+
+  for (const fid of (opts.fileIds ?? [])) {
+    if (fid) userContent.push({ type: 'input_file', file_id: fid });
+  }
+
+  userContent.push({ type: 'input_text', text: opts.userText });
+
+  const body: Record<string, unknown> = {
+    model: opts.model,
+    instructions: opts.instructions,
+    input: [
+      {
+        role: 'user',
+        content: userContent,
+      },
+    ],
+  };
+
+  if (opts.temperature != null) {
+    body.temperature = opts.temperature;
+  }
+
+  for (let attempt = 1; attempt <= MAX_RETRIES; attempt += 1) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const response = await fetch(RESPONSES_API_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        const shouldRetry = RETRYABLE_STATUS_CODES.has(response.status) && attempt < MAX_RETRIES;
+        console.error(
+          `[ResponsesAPI] Error (attempt ${attempt}/${MAX_RETRIES}, status ${response.status}):`,
+          errText,
+        );
+        if (shouldRetry) {
+          await sleep(500 * 2 ** (attempt - 1));
+          continue;
+        }
+        return null;
+      }
+
+      const data = await response.json();
+
+      // Response API output shape: data.output[0].content[0].text
+      // Fallback: data.output_text
+      const text =
+        (data?.output?.[0]?.content?.[0]?.text as string | undefined) ??
+        (data?.output_text as string | undefined) ??
+        null;
+
+      if (typeof text !== 'string') {
+        console.error('[ResponsesAPI] Unexpected response shape:', JSON.stringify(data).slice(0, 300));
+        return null;
+      }
+
+      return text;
+    } catch (err) {
+      const shouldRetry = isRetryableFetchError(err) && attempt < MAX_RETRIES;
+      console.error(`[ResponsesAPI] Fetch error (attempt ${attempt}/${MAX_RETRIES}):`, err);
+      if (shouldRetry) {
+        await sleep(500 * 2 ** (attempt - 1));
+        continue;
+      }
+      return null;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  return null;
+}
