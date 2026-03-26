@@ -1,26 +1,19 @@
 import { QuizResponses } from '@/lib/types/quiz';
+import { callResponsesApi } from '@/lib/openai/responsesApi';
 
-const STACK_MODEL =
-  process.env.OPENAI_STACK_MODEL || 'gpt-5-mini-2025-08-07';
+const STACK_MODEL = process.env.OPENAI_STACK_MODEL || 'gpt-4o-mini';
 
-const QSM_FILE_ID =
-  process.env.OPENAI_QSM_FILE_ID || '';
-const MASTER_QUESTIONNAIRE_FILE_ID =
-  process.env.OPENAI_MASTER_QUESTIONNAIRE_FILE_ID || '';
-const BODY_SCORE_ENGINE_FILE_ID =
-  process.env.OPENAI_BSE_FILE_ID || '';
-const LAB_RULEBOOK_FILE_ID =
-  process.env.OPENAI_LAB_RULEBOOK_FILE_ID || '';
-const CLINICAL_RULEBOOK_FILE_ID =
-  process.env.OPENAI_CLINICAL_RULEBOOK_FILE_ID || '';
-const PRICING_RULEBOOK_FILE_ID =
-  process.env.OPENAI_PRICING_RULEBOOK_FILE_ID || '';
-const DIETARY_RULEBOOK_FILE_ID =
-  process.env.OPENAI_DIETARY_RULEBOOK_FILE_ID || '';
-const SKU_MASTER_FILE_ID =
-  process.env.OPENAI_SKU_MASTER_FILE_ID || '';
-const REPORTING_GOVERNANCE_FILE_ID =
-  process.env.OPENAI_REPORTING_GOVERNANCE_FILE_ID || '';
+const STACK_FILE_IDS = [
+  process.env.OPENAI_QSM_FILE_ID,
+  process.env.OPENAI_MASTER_QUESTIONNAIRE_FILE_ID,
+  process.env.OPENAI_BSE_FILE_ID,
+  process.env.OPENAI_LAB_RULEBOOK_FILE_ID,
+  process.env.OPENAI_CLINICAL_RULEBOOK_FILE_ID,
+  process.env.OPENAI_PRICING_RULEBOOK_FILE_ID,
+  process.env.OPENAI_DIETARY_RULEBOOK_FILE_ID,
+  process.env.OPENAI_SKU_MASTER_FILE_ID,
+  process.env.OPENAI_REPORTING_GOVERNANCE_FILE_ID,
+].filter((id): id is string => Boolean(id));
 
 export type StackSku = {
   skuCode: string;
@@ -81,18 +74,6 @@ export async function runStackAndPricingEngine(options: {
   if (!hasOpenAiKey()) {
     return null;
   }
-
-  const fileIds = [
-    QSM_FILE_ID,
-    MASTER_QUESTIONNAIRE_FILE_ID,
-    BODY_SCORE_ENGINE_FILE_ID,
-    LAB_RULEBOOK_FILE_ID,
-    CLINICAL_RULEBOOK_FILE_ID,
-    PRICING_RULEBOOK_FILE_ID,
-    DIETARY_RULEBOOK_FILE_ID,
-    SKU_MASTER_FILE_ID,
-    REPORTING_GOVERNANCE_FILE_ID,
-  ].filter(Boolean);
 
   const systemPrompt = [
     'You are the UVERAA STACK & PRICING ENGINE.',
@@ -184,39 +165,15 @@ export async function runStackAndPricingEngine(options: {
     bodyScores: options.bodyScores ?? {},
   });
 
-  const body: any = {
+  const content = await callResponsesApi({
     model: STACK_MODEL,
+    instructions: systemPrompt,
+    userText: userPrompt,
+    fileIds: STACK_FILE_IDS,
     temperature: 0.1,
-    messages: [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: userPrompt },
-    ],
-  };
-
-  if (fileIds.length) {
-    body.extra_body = { file_ids: fileIds };
-  }
-
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-    },
-    body: JSON.stringify(body),
   });
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error('OpenAI stack & pricing error:', errorText);
-    return null;
-  }
-
-  const data = await response.json();
-  const content = data?.choices?.[0]?.message?.content;
-  if (typeof content !== 'string') {
-    return null;
-  }
+  if (!content) return null;
 
   const parsed = parseJsonSafely<StackAndPricingResult>(content);
   return parsed;

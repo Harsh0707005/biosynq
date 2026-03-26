@@ -8,16 +8,18 @@
  * Pulls all values from IPD — never recalculates.
  */
 
-const DOCTOR_REPORT_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-5-mini-2025-08-07';
+import { callResponsesApi } from '@/lib/openai/responsesApi';
 
-const FILE_IDS = {
-  clinicalRulebook: process.env.OPENAI_CLINICAL_RULEBOOK_FILE_ID || '',
-  labRulebook: process.env.OPENAI_LAB_RULEBOOK_FILE_ID || '',
-  bse: process.env.OPENAI_BSE_FILE_ID || '',
-  skuMaster: process.env.OPENAI_SKU_MASTER_FILE_ID || '',
-  doctorReportSkill: process.env.OPENAI_DOCTOR_REPORT_SKILL_FILE_ID || '',
-  reportingGovernance: process.env.OPENAI_REPORTING_GOVERNANCE_FILE_ID || '',
-};
+const DOCTOR_REPORT_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-4o-mini';
+
+const DR_FILE_IDS = [
+  process.env.OPENAI_CLINICAL_RULEBOOK_FILE_ID,
+  process.env.OPENAI_LAB_RULEBOOK_FILE_ID,
+  process.env.OPENAI_BSE_FILE_ID,
+  process.env.OPENAI_SKU_MASTER_FILE_ID,
+  process.env.OPENAI_DOCTOR_REPORT_SKILL_FILE_ID,
+  process.env.OPENAI_REPORTING_GOVERNANCE_FILE_ID,
+].filter((id): id is string => Boolean(id));
 
 export interface DoctorReportInput {
   patientId: string;
@@ -78,8 +80,6 @@ export async function generateDoctorReport(input: DoctorReportInput): Promise<Do
     console.error('No OpenAI API key configured');
     return null;
   }
-
-  const fileIds = Object.values(FILE_IDS).filter(Boolean);
 
   const systemPrompt = `You are the UVERAA DOCTOR REPORT GENERATION ENGINE.
 
@@ -143,36 +143,14 @@ Do NOT include text outside the JSON.`;
   });
 
   try {
-    const body: any = {
+    const content = await callResponsesApi({
       model: DOCTOR_REPORT_MODEL,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-    };
-
-    if (fileIds.length) {
-      body.extra_body = { file_ids: fileIds };
-    }
-
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-      },
-      body: JSON.stringify(body),
+      instructions: systemPrompt,
+      userText: userPrompt,
+      fileIds: DR_FILE_IDS,
     });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('OpenAI Doctor Report error:', errorText);
-      return null;
-    }
-
-    const data = await response.json();
-    const content = data?.choices?.[0]?.message?.content;
-    if (typeof content !== 'string') return null;
+    if (!content) return null;
 
     const parsed = parseJsonSafely<DoctorReportOutput>(content);
     return parsed;

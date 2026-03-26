@@ -1,45 +1,50 @@
 /**
- * IPD (Internal Primary Document) Generation Engine
+ * IPD Generation Engine — Parallel Batch Architecture
  *
- * Generates the full 17-section IPD using LLM with all rulebook files.
- * The IPD is the single source of truth — all downstream reports pull from it.
+ * Instead of one 30K-token request, generates 3 focused parallel batches:
+ *   Batch A (sections 01-04): Clinical assessment — BSE + Lab Rulebook files
+ *   Batch B (sections 05,06,08,09): Supplement & safety — SKU Master + Clinical RB files
+ *   Batch C (sections 07,10-17): Journey, commercial & ESI — IPD Skill file
  *
- * Pipeline: raw_input → QSM v2.1 → Lab RB v1.0 → BSE v1.1 → Clinical RB v1.2 → IPD
+ * Each batch is ~7-9K tokens. All 3 run in parallel via Promise.all.
+ * Results are merged and sorted by section number.
  */
 
-const IPD_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-5-mini-2025-08-07';
+import { callResponsesApi } from '@/lib/openai/responsesApi';
 
-// All rulebook file IDs
-const FILE_IDS = {
-  qsm: process.env.OPENAI_QSM_FILE_ID || '',
-  bse: process.env.OPENAI_BSE_FILE_ID || '',
-  labRulebook: process.env.OPENAI_LAB_RULEBOOK_FILE_ID || '',
-  clinicalRulebook: process.env.OPENAI_CLINICAL_RULEBOOK_FILE_ID || '',
-  pricingRulebook: process.env.OPENAI_PRICING_RULEBOOK_FILE_ID || '',
-  dietaryRulebook: process.env.OPENAI_DIETARY_RULEBOOK_FILE_ID || '',
-  skuMaster: process.env.OPENAI_SKU_MASTER_FILE_ID || '',
-  masterQuestionnaire: process.env.OPENAI_MASTER_QUESTIONNAIRE_FILE_ID || '',
-  reportingGovernance: process.env.OPENAI_REPORTING_GOVERNANCE_FILE_ID || '',
-  ipdSkill: process.env.OPENAI_IPD_SKILL_FILE_ID || '',
-};
+const IPD_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-4o';
+
+// File ID helpers
+const fid = (key: string) => process.env[key] || undefined;
 
 export interface IPDInput {
   patientId: string;
   patientName: string;
+  patientAge?: number | null;
+  patientGender?: string | null;
   questionnaire: Record<string, any>;
   labs: Record<string, any> | null;
+  // Preliminary assessment — deterministic scoring from UserAssessment
   severityIndices: Record<string, number>;
   domainScores: Record<string, number>;
   bodyScore: number;
   deficiencies: Array<{ name: string; severity: string; description: string }>;
-  stack: {
-    mandatory: any[];
-    optional: any[];
-  } | null;
+  planCategories: string[];
+  preliminaryLlmPack?: Record<string, any> | null;
+  // Stack & pricing
+  stack: { mandatory: any[]; optional: any[] } | null;
   pricing: Record<string, any> | null;
   dietGuidance: Record<string, any> | null;
   clinicalEvaluation: Record<string, any> | null;
   safetyFlags: Record<string, any> | null;
+  recommendedNutrients?: Array<{ name: string; priority: string; reason: string; dosage?: string }>;
+}
+
+export interface IPDSection {
+  sectionNumber: number;
+  title: string;
+  content: string;
+  sealedInternalBlock?: string;
 }
 
 export interface IPDOutput {
@@ -57,158 +62,306 @@ export interface IPDOutput {
   rawJson: Record<string, any>;
 }
 
-export interface IPDSection {
-  sectionNumber: number;
-  title: string;
-  content: string; // HTML content
-  sealedInternalBlock?: string; // Hidden internal data (HTML)
-}
-
 const parseJsonSafely = <T>(value: string): T | null => {
-  try {
-    return JSON.parse(value) as T;
-  } catch {
-    const jsonBlock = value.match(/\{[\s\S]*\}/);
-    if (!jsonBlock) return null;
-    try {
-      return JSON.parse(jsonBlock[0]) as T;
-    } catch {
-      return null;
-    }
-  }
+  try { return JSON.parse(value) as T; } catch {}
+  const block = value.match(/\{[\s\S]*\}/);
+  if (!block) return null;
+  try { return JSON.parse(block[0]) as T; } catch { return null; }
 };
 
-export async function generateIPD(input: IPDInput): Promise<IPDOutput | null> {
-  if (!process.env.OPENAI_API_KEY) {
-    console.error('No OpenAI API key configured');
-    return null;
-  }
+// ─── BATCH A: Sections 01-04 — Clinical Assessment ──────────────────────────
+// Files: BSE (domain scoring) + Lab Rulebook (biomarker thresholds) + QSM (severity indices)
+async function batchA(input: IPDInput): Promise<{ sections: IPDSection[]; metadata: IPDOutput['metadata'] } | null> {
+  const fileIds = [fid('OPENAI_BSE_FILE_ID'), fid('OPENAI_LAB_RULEBOOK_FILE_ID'), fid('OPENAI_QSM_FILE_ID')].filter(Boolean) as string[];
 
-  const fileIds = Object.values(FILE_IDS).filter(Boolean);
+  const system = `You are the UVERAA IPD ENGINE — Clinical Assessment module.
+Generate EXACTLY sections 01, 02, 03, 04 of the IPD and a metadata block.
 
-  const systemPrompt = `You are the UVERAA IPD GENERATION ENGINE.
+SECTION 01 — Health Snapshot
+• Patient-facing content: Overall body score X/100 with interpretation band (0-40 Needs Attention / 41-60 Building Foundation / 61-75 Good Progress / 76-100 Thriving). 2-3 sentences of plain-English health narrative.
+• sealedInternalBlock (MANDATORY — must include ALL of):
+  - All domain scores from domain_scores: label, raw value/100, band
+  - All severity indices from severity_indices: name, raw value, band (Band 1 Minimal / Band 2 Mild / Band 3 Moderate / Band 4 Severe)
+  - Suppressor analysis: which domain is lowest and dragging the overall score
+  - plan_categories list
 
-You MUST strictly follow these uploaded rulebooks:
-- UVERAA IPD Report Skill (v2.0) — defines the 17-section IPD format
-- UVERAA Reporting Governance (v1.1) — 14-step engine sequencing, parity rules
-- UVERAA Clinical Rulebook (v1.2) — modes, eligibility, dosage, safety
-- UVERAA Body Score Engine (v1.1) — 6-domain scoring
-- UVERAA Lab Interpretation Rulebook — biomarker thresholds
-- UVERAA Pricing Rulebook (v11) — dynamic pricing engine
-- UVERAA Dietary Rulebook (v1.1) — nutrition guidance
-- UVERAA SKU Master List — SKU codes, COGS, display names
-- UVERAA Questionnaire Scoring Map (v2.1) — severity indices
+SECTION 02 — Blood Work Analysis
+• If lab_results has data: show every biomarker — name, value+unit, Uveraa reference range (from Lab Rulebook), status flag (Normal/Low/High/Critical), 1-sentence plain-language interpretation
+• If lab_results is null/empty: "Blood work not yet available. Your plan is based on your lifestyle and symptom assessment."
 
-You will receive a patient's complete computed data: questionnaire answers, severity indices, domain scores, body score, lab results, supplement stack, pricing, and clinical evaluation.
+SECTION 03 — Priority Deficiencies
+• Use the deficiencies array. Show top 3 with: current status, plain-language health impact, what the plan targets
+• If deficiencies is empty but domain scores exist with values below 70: derive 3 implied priority areas from lowest domain scores with plain-language explanation
+• NEVER write "no deficiencies" if any domain score is below 70
 
-Your job is to generate the COMPLETE 17-section IPD document.
+SECTION 04 — Lifestyle Profile
+• Use questionnaire_answers. Map field IDs to human labels. Summarise: sleep duration, sleep quality, stress level, diet type, exercise frequency, water intake, digestive symptoms, caffeine intake, screen time, sun exposure.
 
-OUTPUT FORMAT — Return STRICT JSON with this shape:
+METADATA: Analyse all input data and compute:
+• activeModes: identify any active clinical modes (Metabolic, PCOS, Liver, Fertility, Escalation, Anticoagulant, Renal) based on severity_indices bands and questionnaire flags
+• escalationMode: true only if any lab value is in Critical band or ESI Band 4
+• stackCount: count from supplement_stack_summary
+• finalMRP: from pricing.price or pricing.finalMRP or null
+
+OUTPUT — strict JSON only, no markdown:
 {
   "sections": [
-    {
-      "sectionNumber": 1,
-      "title": "Section title",
-      "content": "HTML content for this section (patient-facing)",
-      "sealedInternalBlock": "HTML content for sealed internal data (optional)"
-    }
+    {"sectionNumber": 1, "title": "Health Snapshot", "content": "<p>...</p>", "sealedInternalBlock": "<pre>...</pre>"},
+    {"sectionNumber": 2, "title": "Blood Work Analysis", "content": "<p>...</p>"},
+    {"sectionNumber": 3, "title": "Priority Deficiencies", "content": "<p>...</p>"},
+    {"sectionNumber": 4, "title": "Lifestyle Profile", "content": "<p>...</p>"}
   ],
   "metadata": {
     "patientId": "string",
     "ipdVersion": "UV-IPD-v2.0",
     "generatedAt": "ISO date",
-    "rulebookVersions": {
-      "qsm": "v2.1",
-      "bse": "v1.1",
-      "clinicalRB": "v1.2",
-      "labRB": "v1.0",
-      "pricingRB": "v11.0",
-      "dietaryRB": "v1.1",
-      "reportingGov": "v1.1"
-    },
-    "activeModes": ["Metabolic", "PCOS", etc],
+    "rulebookVersions": {"qsm": "v2.1", "bse": "v1.1", "clinicalRB": "v1.2", "labRB": "v1.0", "dietaryRB": "v1.1"},
+    "activeModes": [],
     "escalationMode": false,
-    "stackCount": number,
-    "finalMRP": number or null
+    "stackCount": 0,
+    "finalMRP": null
   }
-}
+}`;
 
-RULES:
-1. Generate ALL 17 sections per IPD Report Skill v2.0
-2. Section 17 (ESI) is internal-only — never flows to Doctor or User reports
-3. Sealed internal blocks contain BSE domain scores, SKU clinical details, pricing engine logs
-4. All values must come from the provided input data — do NOT invent scores or modify them
-5. Pricing must follow Pricing Rulebook v11 dynamic formula
-6. Apply Clinical Rulebook modes: Metabolic, PCOS, Liver L1/L2, Fertility, Escalation, Anticoagulant, Renal Gate
-7. Check MVM cumulative overlap for Iron, Zinc, Folate per BSE v1.1 Section 16
-8. If Escalation Mode triggered: note in metadata, lock stack to corrective-only
-9. All SKU references must use exact codes from SKU Master
-10. Do NOT include explanatory text outside the JSON`;
-
-  const userPrompt = JSON.stringify({
+  const data = {
     patient_id: input.patientId,
     patient_name: input.patientName,
+    patient_age: input.patientAge ?? null,
+    patient_gender: input.patientGender ?? null,
+    body_score_overall: input.bodyScore,
+    domain_scores: input.domainScores,
+    severity_indices: input.severityIndices,
+    deficiencies: input.deficiencies,
+    plan_categories: input.planCategories,
+    preliminary_report: input.preliminaryLlmPack ?? null,
     questionnaire_answers: input.questionnaire,
     lab_results: input.labs,
-    severity_indices: input.severityIndices,
+    supplement_stack_summary: {
+      mandatory_count: input.stack?.mandatory?.length ?? 0,
+      optional_count: input.stack?.optional?.length ?? 0,
+    },
+    pricing: input.pricing ? { price: (input.pricing as any).price ?? (input.pricing as any).finalMRP ?? null } : null,
+  };
+
+  const raw = await callResponsesApi({ model: IPD_MODEL, instructions: system, userText: JSON.stringify(data), fileIds });
+  if (!raw) return null;
+  const parsed = parseJsonSafely<{ sections: IPDSection[]; metadata: IPDOutput['metadata'] }>(raw);
+  if (!parsed?.sections?.length) { console.error('[Batch A] Parse failed'); return null; }
+  return parsed;
+}
+
+// ─── BATCH B: Sections 05, 06, 08, 09 — Supplement & Lifestyle ──────────────
+// Files: Clinical Rulebook (dosage + safety) + SKU Master (display names + COGS)
+async function batchB(input: IPDInput): Promise<IPDSection[] | null> {
+  const fileIds = [fid('OPENAI_CLINICAL_RULEBOOK_FILE_ID'), fid('OPENAI_SKU_MASTER_FILE_ID'), fid('OPENAI_DIETARY_RULEBOOK_FILE_ID')].filter(Boolean) as string[];
+
+  const system = `You are the UVERAA IPD ENGINE — Supplement & Lifestyle module.
+Generate EXACTLY sections 05, 06, 08, 09 of the IPD.
+
+SECTION 05 — Personalized Supplement Stack
+• Patient-facing content: For each supplement in recommended_nutrients or supplement_stack, show:
+  - Display name (User Display Name from SKU Master, not clinical name)
+  - What it does (plain English, no dosages)
+  - When to take it
+  - Why it was chosen for this patient (connect to their specific domain score or deficiency — no mg/IU/mcg values)
+  - Expected improvement timeline
+• sealedInternalBlock: Full clinical detail — skuCode, exact dosage (mg/IU/mcg/CFU), qtyPerMonth, triggerFlag (which index/domain triggered it), triggerClass, clinical rationale per Clinical Rulebook
+
+SECTION 06 — Daily Protocol
+• Morning / lunchtime / evening breakdown of when to take each supplement from the stack
+• Meal pairing requirements (e.g. "with fat-containing meal" for D3, "away from meals" for iron)
+• Simple HTML table or list format
+
+SECTION 08 — Nutrition & Lifestyle Guide
+• Protein target: estimate from patient_age and patient_gender using Mifflin-St Jeor approximation. State as "Your protein target: Xg per day"
+• Prioritise Daily: 5-6 specific food/habit directives tied to the patient's lowest domain scores and diet type from questionnaire
+• Reduce or Avoid: 4-5 specific items tied to the patient's symptom profile from questionnaire
+• Daily Lifestyle Shifts: 4-6 behavioural directives — use active severity indices to drive recommendations (high SSI → sleep consistency, high TSI → stress techniques, low energy domain → morning light/movement)
+• Supplement Timing Notes: 2-3 key food-supplement pairings from the stack
+
+SECTION 09 — Drug & Supplement Interaction Check
+• Check questionnaire_answers for: medications, diagnosed_conditions, takingAnticoagulants, medicalHistory, currentMedications (check all possible field names)
+• For any medication or condition found: cross-reference with the supplement stack per Clinical Rulebook and flag interactions
+• If NO medications reported: "No current medications reported. All supplements in your plan are safe for general use. Please consult your doctor before adding any prescription medications."
+• NEVER leave this section empty — always state what was checked from the questionnaire
+
+OUTPUT — strict JSON only:
+{
+  "sections": [
+    {"sectionNumber": 5, "title": "Personalized Supplement Stack", "content": "<p>...</p>", "sealedInternalBlock": "<pre>...</pre>"},
+    {"sectionNumber": 6, "title": "Daily Protocol", "content": "<p>...</p>"},
+    {"sectionNumber": 8, "title": "Nutrition & Lifestyle Guide", "content": "<p>...</p>"},
+    {"sectionNumber": 9, "title": "Drug & Supplement Interaction Check", "content": "<p>...</p>"}
+  ]
+}`;
+
+  const data = {
+    patient_name: input.patientName,
+    patient_age: input.patientAge ?? null,
+    patient_gender: input.patientGender ?? null,
     domain_scores: input.domainScores,
-    body_score: input.bodyScore,
+    severity_indices: input.severityIndices,
     deficiencies: input.deficiencies,
+    questionnaire_answers: input.questionnaire,
+    recommended_nutrients: input.recommendedNutrients ?? [],
     supplement_stack: input.stack,
-    pricing: input.pricing,
     diet_guidance: input.dietGuidance,
-    clinical_evaluation: input.clinicalEvaluation,
     safety_flags: input.safetyFlags,
-  });
+    clinical_evaluation_notes: input.clinicalEvaluation ? {
+      requiresReview: (input.clinicalEvaluation as any).requiresNutritionistReview ?? null,
+      reviewReason: (input.clinicalEvaluation as any).reviewReason ?? null,
+    } : null,
+  };
 
-  try {
-    const body: any = {
-      model: IPD_MODEL,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-    };
+  const raw = await callResponsesApi({ model: IPD_MODEL, instructions: system, userText: JSON.stringify(data), fileIds });
+  if (!raw) return null;
+  const parsed = parseJsonSafely<{ sections: IPDSection[] }>(raw);
+  if (!parsed?.sections?.length) { console.error('[Batch B] Parse failed'); return null; }
+  return parsed.sections;
+}
 
-    if (fileIds.length) {
-      body.extra_body = { file_ids: fileIds };
-    }
+// ─── BATCH C: Sections 07, 10-17 — Journey, Commercial & ESI ────────────────
+// Files: IPD Skill (format spec) only — no clinical files needed
+async function batchC(input: IPDInput): Promise<IPDSection[] | null> {
+  const fileIds = [fid('OPENAI_IPD_SKILL_FILE_ID')].filter(Boolean) as string[];
 
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-      },
-      body: JSON.stringify(body),
-    });
+  const system = `You are the UVERAA IPD ENGINE — Journey, Commercial & ESI module.
+Generate EXACTLY sections 07, 10, 11, 12, 13, 14, 15, 16, 17.
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('OpenAI IPD generation error:', errorText);
-      return null;
-    }
+SECTION 07 — 90-Day Journey
+• Week-by-week expectations personalised to the patient's lowest domain scores
+• Day 30 milestone: expected changes in the domains scoring below 70
+• Day 60 milestone: measurable improvements based on the supplement categories
+• Day 90 milestone: target Body Score range based on starting score
 
-    const data = await response.json();
-    const content = data?.choices?.[0]?.message?.content;
-    if (typeof content !== 'string') return null;
+SECTION 10 — Results Tracking
+• Personalised to the patient's starting domain scores
+• Feeling-based indicators tied to lowest domains (e.g. if sleep domain < 60 → "you should notice improved morning alertness by week 2-3")
+• Visual indicators (skin/hair if skinHair domain low, weight/energy if metabolic low)
+• Body Score evolution timeline: projected Month 2 and Month 3 scores
 
-    const parsed = parseJsonSafely<IPDOutput>(content);
-    if (!parsed) {
-      console.error('Failed to parse IPD generation response');
-      return null;
-    }
+SECTION 11 — Support System
+• Daily WhatsApp check-in times: 10:30am (morning dose), 3:00pm (afternoon dose), 9:00pm (evening dose) — only for dose timings that apply
+• Monthly review trigger: when 7 sachets remain
+• For concerns: reply to your WhatsApp conversation
 
-    // Attach raw JSON for storage
-    parsed.rawJson = {
-      input,
-      generatedContent: parsed.sections,
-      metadata: parsed.metadata,
-    };
+SECTION 12 — Guarantee & Refund Policy
+• 30-day Uveraa guarantee
+• What the guarantee covers (measurable improvement in lowest-scoring domains)
+• Refund conditions per Uveraa policy
 
-    return parsed;
-  } catch (error) {
-    console.error('IPD generation failed:', error);
+SECTION 13 — Plan Investment
+• Patient-facing: monthly kit cost from pricing (pricing.price or pricing.finalMRP), per-day cost, what's included (number of supplements, sachets, delivery, doctor review, WhatsApp support)
+• Reset Advantage subscription option briefly described
+• sealedInternalBlock: full pricing engine detail — COGS, OC, CBV, Min/Max/Internal/Market/Candidate/Final prices, GM%, all pricing variables used
+
+SECTION 14 — Month 2 & 3 Adaptation Preview
+• Based on current lowest domain scores: which areas are likely to improve and which may need stack adjustment
+• Explain why personalisation continues month-to-month
+
+SECTION 15 — Frequently Asked Questions
+• 7 Q&A pairs personalised to this patient's specific supplements and health priorities
+• Examples: storage questions, timing questions, questions about their specific deficiencies
+
+SECTION 16 — Personalization Model
+• Patient-facing (2-3 paragraphs): plain-language explanation of how Uveraa's engine personalised this plan
+• sealedInternalBlock: QSM v2.1 indices computed, BSE v1.1 domains scored, Clinical RB v1.2 modes checked, plan categories matched, stack generation method
+
+SECTION 17 — ESI — External Supplement Intelligence
+• Hard separator required before this section: "═══ SECTION 17 — INTERNAL APPENDIX · NEVER DISTRIBUTE ═══"
+• Layer A: supplements mentioned in clinical frameworks relevant to this patient's profile but NOT currently in the Uveraa SKU master
+• Layer B: evidence-backed nutraceuticals relevant to this patient's domain scores NOT in any framework — each MUST include a safety/interaction note
+• Minimum 3 signals, maximum 12. Every signal must reference actual patient data values (e.g. "ESI Band 3, energy domain 52/100 → Rhodiola rosea")
+
+OUTPUT — strict JSON only:
+{
+  "sections": [
+    {"sectionNumber": 7, "title": "90-Day Journey", "content": "<p>...</p>"},
+    {"sectionNumber": 10, "title": "Results Tracking", "content": "<p>...</p>"},
+    {"sectionNumber": 11, "title": "Support System", "content": "<p>...</p>"},
+    {"sectionNumber": 12, "title": "Guarantee & Refund Policy", "content": "<p>...</p>"},
+    {"sectionNumber": 13, "title": "Plan Investment", "content": "<p>...</p>", "sealedInternalBlock": "<pre>...</pre>"},
+    {"sectionNumber": 14, "title": "Month 2 & 3 Adaptation Preview", "content": "<p>...</p>"},
+    {"sectionNumber": 15, "title": "Frequently Asked Questions", "content": "<p>...</p>"},
+    {"sectionNumber": 16, "title": "Personalization Model", "content": "<p>...</p>", "sealedInternalBlock": "<pre>...</pre>"},
+    {"sectionNumber": 17, "title": "ESI — External Supplement Intelligence", "content": "", "sealedInternalBlock": "<pre>...</pre>"}
+  ]
+}`;
+
+  const data = {
+    patient_name: input.patientName,
+    patient_age: input.patientAge ?? null,
+    patient_gender: input.patientGender ?? null,
+    body_score_overall: input.bodyScore,
+    domain_scores: input.domainScores,
+    severity_indices: input.severityIndices,
+    deficiencies: input.deficiencies,
+    plan_categories: input.planCategories,
+    supplement_count: (input.stack?.mandatory?.length ?? 0) + (input.stack?.optional?.length ?? 0),
+    supplement_names: [
+      ...(input.stack?.mandatory ?? []).map((s: any) => s.name ?? s.skuCode ?? 'Unknown'),
+      ...(input.stack?.optional ?? []).map((s: any) => s.name ?? s.skuCode ?? 'Unknown'),
+      ...(input.recommendedNutrients ?? []).map((n: any) => n.name),
+    ].filter(Boolean),
+    pricing: input.pricing,
+    questionnaire_highlights: {
+      diet_type: (input.questionnaire as any)?.diet_type ?? (input.questionnaire as any)?.dietPreference ?? null,
+      primary_goal: (input.questionnaire as any)?.primary_goal ?? (input.questionnaire as any)?.goals ?? null,
+      age: input.patientAge,
+      gender: input.patientGender,
+    },
+  };
+
+  const raw = await callResponsesApi({ model: IPD_MODEL, instructions: system, userText: JSON.stringify(data), fileIds });
+  if (!raw) return null;
+  const parsed = parseJsonSafely<{ sections: IPDSection[] }>(raw);
+  if (!parsed?.sections?.length) { console.error('[Batch C] Parse failed'); return null; }
+  return parsed.sections;
+}
+
+// ─── Main orchestrator ───────────────────────────────────────────────────────
+
+export async function generateIPD(input: IPDInput): Promise<IPDOutput | null> {
+  if (!process.env.OPENAI_API_KEY) {
+    console.error('[generateIPD] No OPENAI_API_KEY configured');
     return null;
   }
+
+  console.log('[generateIPD] Starting 3 parallel batches for patient:', input.patientName);
+
+  // Run all 3 batches in parallel
+  const [resultA, resultB, resultC] = await Promise.all([
+    batchA(input),
+    batchB(input),
+    batchC(input),
+  ]);
+
+  if (!resultA) { console.error('[generateIPD] Batch A (clinical) failed'); return null; }
+  if (!resultB) { console.error('[generateIPD] Batch B (supplements) failed'); return null; }
+  if (!resultC) { console.error('[generateIPD] Batch C (journey) failed'); return null; }
+
+  // Merge all sections, sort by section number
+  const allSections: IPDSection[] = [
+    ...resultA.sections,
+    ...resultB,
+    ...resultC,
+  ].sort((a, b) => a.sectionNumber - b.sectionNumber);
+
+  const output: IPDOutput = {
+    sections: allSections,
+    metadata: {
+      ...resultA.metadata,
+      patientId: input.patientId,
+      generatedAt: new Date().toISOString(),
+      stackCount: (input.stack?.mandatory?.length ?? 0) + (input.stack?.optional?.length ?? 0),
+    },
+    rawJson: {
+      input: { patientId: input.patientId, bodyScore: input.bodyScore, deficienciesCount: input.deficiencies.length },
+      sectionCounts: { batchA: resultA.sections.length, batchB: resultB.length, batchC: resultC.length },
+      metadata: resultA.metadata,
+    },
+  };
+
+  console.log('[generateIPD] Complete — total sections:', allSections.length, '| activeModes:', resultA.metadata.activeModes);
+  return output;
 }
