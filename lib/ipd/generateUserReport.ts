@@ -10,16 +10,10 @@
  */
 
 import { callResponsesApi } from '@/lib/openai/responsesApi';
+import { getLatestOpenAiFileIdsOrNull } from '@/lib/openai/latestFile';
+import type { OpenAiFileType } from '@prisma/client';
 
 const USER_REPORT_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-4o-mini';
-
-const UR_FILE_IDS = [
-  process.env.OPENAI_BSE_FILE_ID,
-  process.env.OPENAI_SKU_MASTER_FILE_ID,
-  process.env.OPENAI_REPORTING_GOVERNANCE_FILE_ID,
-  process.env.OPENAI_IPD_SKILL_FILE_ID,
-  process.env.OPENAI_DIETARY_RULEBOOK_FILE_ID,
-].filter((id): id is string => Boolean(id));
 
 export interface UserReportInput {
   patientId: string;
@@ -84,6 +78,19 @@ export async function generateUserReport(input: UserReportInput): Promise<UserRe
 
   if (!process.env.OPENAI_API_KEY) {
     console.error('No OpenAI API key configured');
+    return null;
+  }
+
+  const requiredTypes: OpenAiFileType[] = [
+    'BODY_SCORE_ENGINE',
+    'SKU_MASTER_LIST',
+    'REPORTING_GOVERNANCE',
+    'IPD_REPORT_SKILL',
+    'DIETARY_RULEBOOK',
+  ];
+  const latestFileIds = await getLatestOpenAiFileIdsOrNull(requiredTypes);
+  if (!latestFileIds) {
+    console.error('[generateUserReport] Missing required OpenAI files in DB');
     return null;
   }
 
@@ -158,7 +165,7 @@ Do NOT include text outside the JSON.`;
       model: USER_REPORT_MODEL,
       instructions: systemPrompt,
       userText: userPrompt,
-      fileIds: UR_FILE_IDS,
+      fileIds: latestFileIds,
     });
 
     if (!content) return null;

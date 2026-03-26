@@ -298,3 +298,42 @@ model IPDChangeLog {
 
   @@index([ipdId, createdAt])
 }
+
+/// OpenAI uploaded artifacts (rulebooks, master docs, skills, etc.) tracked in the DB.
+enum OpenAiFileType {
+  QUESTIONNAIRE_SCORING_MAP
+  BODY_SCORE_ENGINE
+  LAB_RULEBOOK
+  CLINICAL_RULEBOOK
+  PRICING_RULEBOOK
+  DIETARY_RULEBOOK
+  SKU_MASTER_LIST
+  MASTER_QUESTIONNAIRE
+  REPORTING_GOVERNANCE
+  IPD_REPORT_SKILL
+  DOCTOR_REPORT_SKILL
+}
+
+model OpenAIFile {
+  id String @id @default(cuid())
+
+  openaiFileId String @unique
+
+  name String
+
+  fileType OpenAiFileType
+
+  purpose String?
+
+  bytes Int?
+
+  openaiCreatedAt DateTime?
+
+  status String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([fileType])
+  @@index([openaiCreatedAt])
+}
