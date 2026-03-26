@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useState, use } from 'react';
+import { useEffect, useState, useRef, use } from 'react';
 import { useRouter } from 'next/navigation';
 import {
     ArrowLeft, CheckCircle2, MessageSquare, AlertCircle, Pill,
     Beaker, Activity, User, Heart, ChevronDown, ChevronUp, Clock,
-    Send, Loader2, FileText, Target, BarChart3,
+    Send, Loader2, FileText, Target, BarChart3, Plus, Trash2, Save,
+    History, Edit3, Search, X,
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -44,6 +45,33 @@ interface CaseDetail {
     doctorNote: string | null;
 
     questionnaire: unknown;
+
+    changeLogs: Array<{
+        id: string;
+        actor: string;
+        action: string;
+        summary: string;
+        diff: unknown;
+        createdAt: string;
+    }>;
+}
+
+interface SkuOption {
+    skuCode: string;
+    displayName: string;
+    internalName: string;
+    subText: string;
+    costType: string;
+    defaultDailyUnits: number;
+}
+
+interface StackItemEditable {
+    skuCode: string;
+    name: string;
+    category: string;
+    dosagePerDay: string;
+    durationWeeks: number;
+    reason: string;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -362,66 +390,394 @@ function LabsPanel({ labs }: { labs: unknown }) {
     );
 }
 
-// ─── Supplement Stack ─────────────────────────────────────────────────────────
-// NOTE: Doctor CAN see exact dosages per Uveraa spec
+// ─── Custom SKU Searchable Dropdown ──────────────────────────────────────────
 
-function StackPanel({ stack, recommendedNutrients, nutrientPlan }: {
+function SkuSearchDropdown({ value, options, onChange }: {
+    value: string;
+    options: SkuOption[];
+    onChange: (sku: SkuOption) => void;
+}) {
+    const [open, setOpen] = useState(false);
+    const [query, setQuery] = useState('');
+    const ref = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        function handleClickOutside(e: MouseEvent) {
+            if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+        }
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
+    const filtered = query
+        ? options.filter(s =>
+            s.displayName.toLowerCase().includes(query.toLowerCase()) ||
+            s.internalName.toLowerCase().includes(query.toLowerCase()) ||
+            s.skuCode.toLowerCase().includes(query.toLowerCase())
+        )
+        : options;
+
+    const selected = options.find(s => s.skuCode === value);
+
+    return (
+        <div ref={ref} className="relative flex-1">
+            <button
+                type="button"
+                onClick={() => { setOpen(!open); setQuery(''); }}
+                className={`w-full flex items-center gap-2 text-left text-xs bg-white border rounded-lg px-3 py-2 transition-colors ${open ? 'border-teal-400 ring-2 ring-teal-400/10' : 'border-slate-200 hover:border-slate-300'}`}
+            >
+                {selected ? (
+                    <span className="flex-1 truncate">
+                        <span className="font-semibold text-slate-800">{selected.displayName}</span>
+                        <span className="text-slate-400 ml-1.5">{selected.subText}</span>
+                    </span>
+                ) : (
+                    <span className="flex-1 text-slate-400">Select supplement...</span>
+                )}
+                <ChevronDown size={12} className={`text-slate-400 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+
+            {open && (
+                <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+                    <div className="p-2 border-b border-slate-100">
+                        <div className="flex items-center gap-2 bg-slate-50 rounded-lg px-2.5 py-1.5">
+                            <Search size={12} className="text-slate-400 shrink-0" />
+                            <input
+                                autoFocus
+                                value={query}
+                                onChange={e => setQuery(e.target.value)}
+                                placeholder="Search supplements..."
+                                className="flex-1 text-xs bg-transparent outline-none text-slate-700 placeholder-slate-400"
+                            />
+                            {query && (
+                                <button onClick={() => setQuery('')} className="text-slate-400 hover:text-slate-600">
+                                    <X size={11} />
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                    <div className="max-h-52 overflow-y-auto">
+                        {filtered.length === 0 && (
+                            <p className="text-xs text-slate-400 px-3 py-4 text-center">No supplements found</p>
+                        )}
+                        {filtered.map(sku => (
+                            <button
+                                key={sku.skuCode}
+                                onClick={() => { onChange(sku); setOpen(false); setQuery(''); }}
+                                className={`w-full text-left px-3 py-2.5 hover:bg-teal-50 transition-colors border-b border-slate-50 last:border-0 ${sku.skuCode === value ? 'bg-teal-50/60' : ''}`}
+                            >
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-semibold text-slate-800">{sku.displayName}</span>
+                                    <span className="text-xs text-slate-400 font-mono shrink-0">{sku.costType === 'PER_TABLET' ? 'Tablet' : sku.costType === 'PER_SACHET' ? 'Sachet' : 'Powder'}</span>
+                                </div>
+                                <p className="text-xs text-slate-400 mt-0.5 truncate">{sku.subText}</p>
+                                <p className="text-xs text-slate-300 font-mono mt-0.5">{sku.skuCode}</p>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+// ─── Editable Supplement Stack ────────────────────────────────────────────────
+
+function EditableStackPanel({ stack, recommendedNutrients, nutrientPlan, caseId, onStackSaved }: {
     stack: unknown;
     recommendedNutrients: unknown[];
     nutrientPlan: unknown;
+    caseId: string;
+    onStackSaved: (newStack: { mandatory: StackItemEditable[]; optional: StackItemEditable[] }) => void;
 }) {
     const stackObj = asObj(stack);
-    const mandatory = asArr(stackObj?.mandatory);
-    const optional = asArr(stackObj?.optional);
-    const np = asObj(nutrientPlan);
-    const npItems = asArr(np?.items ?? np?.nutrients ?? np?.plan);
+    const initMandatory = asArr(stackObj?.mandatory).map(s => {
+        const o = asObj(s) ?? {};
+        return { skuCode: str(o.skuCode), name: str(o.name ?? o.displayName), category: str(o.category ?? ''), dosagePerDay: str(o.dosagePerDay ?? ''), durationWeeks: Number(o.durationWeeks ?? 12), reason: str(o.reason ?? '') } as StackItemEditable;
+    });
+    const initOptional = asArr(stackObj?.optional).map(s => {
+        const o = asObj(s) ?? {};
+        return { skuCode: str(o.skuCode), name: str(o.name ?? o.displayName), category: str(o.category ?? ''), dosagePerDay: str(o.dosagePerDay ?? ''), durationWeeks: Number(o.durationWeeks ?? 12), reason: str(o.reason ?? '') } as StackItemEditable;
+    });
 
-    function SkuCard({ sku, label }: { sku: unknown; label: string }) {
-        const o = asObj(sku);
-        if (!o) return null;
+    const [editing, setEditing] = useState(false);
+    const [mandatory, setMandatory] = useState<StackItemEditable[]>(initMandatory);
+    const [optional, setOptional] = useState<StackItemEditable[]>(initOptional);
+    const [saving, setSaving] = useState(false);
+    const [saveFeedback, setSaveFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+    const [skuOptions, setSkuOptions] = useState<SkuOption[]>([]);
+
+    useEffect(() => {
+        if (editing && skuOptions.length === 0) {
+            fetch('/api/doctor/skus').then(r => r.json()).then(d => setSkuOptions(d.skus ?? [])).catch(() => {});
+        }
+    }, [editing, skuOptions.length]);
+
+    function addSku(list: 'mandatory' | 'optional') {
+        const empty: StackItemEditable = { skuCode: '', name: '', category: '', dosagePerDay: '1 tablet/day', durationWeeks: 12, reason: '' };
+        if (list === 'mandatory') setMandatory(prev => [...prev, empty]);
+        else setOptional(prev => [...prev, empty]);
+    }
+
+    function removeSku(list: 'mandatory' | 'optional', idx: number) {
+        if (list === 'mandatory') setMandatory(prev => prev.filter((_, i) => i !== idx));
+        else setOptional(prev => prev.filter((_, i) => i !== idx));
+    }
+
+    function updateSku(list: 'mandatory' | 'optional', idx: number, field: keyof StackItemEditable, value: string | number) {
+        const setter = list === 'mandatory' ? setMandatory : setOptional;
+        setter(prev => prev.map((s, i) => i === idx ? { ...s, [field]: value } : s));
+    }
+
+    function handleSkuSelect(list: 'mandatory' | 'optional', idx: number, sku: SkuOption) {
+        const setter = list === 'mandatory' ? setMandatory : setOptional;
+        setter(prev => prev.map((s, i) => i === idx ? {
+            ...s,
+            skuCode: sku.skuCode,
+            name: sku.displayName,
+            dosagePerDay: `${sku.defaultDailyUnits} ${sku.costType === 'PER_TABLET' ? 'tablet' : sku.costType === 'PER_SACHET' ? 'sachet' : 'g'}/day`,
+        } : s));
+    }
+
+    async function saveStack() {
+        // Validate
+        const allItems = [...mandatory, ...optional];
+        const empty = allItems.filter(s => !s.skuCode);
+        if (empty.length > 0) {
+            setSaveFeedback({ ok: false, msg: `${empty.length} item(s) have no supplement selected` });
+            return;
+        }
+
+        setSaving(true);
+        setSaveFeedback(null);
+        try {
+            const res = await fetch(`/api/doctor/cases/${caseId}/stack`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mandatory, optional }),
+            });
+            const data = await res.json();
+            if (data.success) {
+                setSaveFeedback({ ok: true, msg: 'Stack saved successfully' });
+                setEditing(false);
+                onStackSaved({ mandatory, optional });
+            } else {
+                setSaveFeedback({ ok: false, msg: data.error || 'Failed to save' });
+            }
+        } catch {
+            setSaveFeedback({ ok: false, msg: 'Network error' });
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    // ─── View mode card ─────────────────────────────────────────────
+    function SkuViewCard({ item, label }: { item: StackItemEditable; label: string }) {
         return (
             <div className="border border-slate-100 rounded-xl p-3.5 space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
-                    <p className="text-sm font-semibold text-slate-800">{str(o.name ?? o.displayName ?? o.skuCode)}</p>
-                    <span className={`text-xs px-1.5 py-0.5 rounded font-medium shrink-0 ${label === 'Mandatory' ? 'bg-blue-50 text-blue-600' : 'bg-amber-50 text-amber-600'}`}>{label}</span>
+                    <p className="text-sm font-semibold text-slate-800">{item.name || item.skuCode || '—'}</p>
+                    <span className={`text-xs px-1.5 py-0.5 rounded font-medium shrink-0 ${label === 'Mandatory' ? 'bg-blue-50 text-blue-600' : 'bg-amber-50 text-amber-600'}`}>
+                        {label}
+                    </span>
                 </div>
-                {Boolean(o.skuCode) && <p className="text-xs font-mono text-slate-400">{str(o.skuCode)}</p>}
-                {/* Dosage visible to doctor */}
-                {Boolean(o.dosagePerDay) && (
-                    <p className="text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-100 px-2 py-1 rounded-md inline-block">
-                        {str(o.dosagePerDay)}
-                    </p>
+                {item.skuCode && item.skuCode !== '—' && <p className="text-xs font-mono text-slate-400">{item.skuCode}</p>}
+                {item.dosagePerDay && item.dosagePerDay !== '—' && (
+                    <p className="text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-100 px-2 py-1 rounded-md inline-block">{item.dosagePerDay}</p>
                 )}
                 <div className="flex flex-wrap gap-1.5">
-                    {Boolean(o.durationWeeks) && <span className="text-xs bg-slate-50 border border-slate-100 px-2 py-0.5 rounded-md text-slate-500">{str(o.durationWeeks)} weeks</span>}
-                    {Boolean(o.category) && <span className="text-xs bg-slate-50 border border-slate-100 px-2 py-0.5 rounded-md text-slate-500">{str(o.category)}</span>}
+                    {item.durationWeeks > 0 && <span className="text-xs bg-slate-50 border border-slate-100 px-2 py-0.5 rounded-md text-slate-500">{item.durationWeeks} weeks</span>}
+                    {item.category && item.category !== '—' && <span className="text-xs bg-slate-50 border border-slate-100 px-2 py-0.5 rounded-md text-slate-500">{item.category}</span>}
                 </div>
-                {Boolean(o.reason) && <p className="text-xs text-slate-400 leading-relaxed">{str(o.reason)}</p>}
+                {item.reason && item.reason !== '—' && <p className="text-xs text-slate-400 leading-relaxed">{item.reason}</p>}
+            </div>
+        );
+    }
+
+    // ─── Edit mode card ─────────────────────────────────────────────
+    function SkuEditCard({ item, list, idx }: { item: StackItemEditable; list: 'mandatory' | 'optional'; idx: number }) {
+        return (
+            <div className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm">
+                {/* Header with supplement selector + remove */}
+                <div className="bg-slate-50 px-3.5 py-2.5 border-b border-slate-100 flex items-center gap-2">
+                    <span className={`text-xs font-semibold px-1.5 py-0.5 rounded shrink-0 ${list === 'mandatory' ? 'bg-blue-100 text-blue-600' : 'bg-amber-100 text-amber-600'}`}>
+                        {list === 'mandatory' ? 'M' : 'O'}{idx + 1}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-600 flex-1 truncate">
+                        {item.name || 'New Supplement'}
+                    </span>
+                    <button
+                        onClick={() => removeSku(list, idx)}
+                        className="flex items-center gap-1 text-xs text-red-400 hover:text-red-600 hover:bg-red-50 px-2 py-1 rounded-lg transition-colors"
+                    >
+                        <Trash2 size={11} />
+                        <span>Remove</span>
+                    </button>
+                </div>
+
+                <div className="p-3.5 space-y-3">
+                    {/* Supplement selector */}
+                    <div>
+                        <label className="block text-xs font-semibold text-slate-500 mb-1.5">Supplement</label>
+                        <SkuSearchDropdown
+                            value={item.skuCode}
+                            options={skuOptions}
+                            onChange={sku => handleSkuSelect(list, idx, sku)}
+                        />
+                    </div>
+
+                    {/* Dosage + Duration row */}
+                    <div className="grid grid-cols-2 gap-3">
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-500 mb-1.5">Dosage</label>
+                            <input
+                                value={item.dosagePerDay === '—' ? '' : item.dosagePerDay}
+                                onChange={e => updateSku(list, idx, 'dosagePerDay', e.target.value)}
+                                placeholder="e.g. 1 tablet/day"
+                                className="w-full text-xs bg-white border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10 transition-colors"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-500 mb-1.5">Duration (weeks)</label>
+                            <input
+                                type="number"
+                                min={1}
+                                max={52}
+                                value={item.durationWeeks}
+                                onChange={e => updateSku(list, idx, 'durationWeeks', Number(e.target.value))}
+                                className="w-full text-xs bg-white border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10 transition-colors"
+                            />
+                        </div>
+                    </div>
+
+                    {/* Category */}
+                    <div>
+                        <label className="block text-xs font-semibold text-slate-500 mb-1.5">Category</label>
+                        <input
+                            value={item.category === '—' ? '' : item.category}
+                            onChange={e => updateSku(list, idx, 'category', e.target.value)}
+                            placeholder="e.g. Hormonal, Gut, Sleep, Immunity"
+                            className="w-full text-xs bg-white border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10 transition-colors"
+                        />
+                    </div>
+
+                    {/* Reason */}
+                    <div>
+                        <label className="block text-xs font-semibold text-slate-500 mb-1.5">Clinical Reason</label>
+                        <textarea
+                            value={item.reason === '—' ? '' : item.reason}
+                            onChange={e => updateSku(list, idx, 'reason', e.target.value)}
+                            rows={2}
+                            placeholder="Why this supplement is included for this patient..."
+                            className="w-full text-xs bg-white border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10 resize-none transition-colors leading-relaxed"
+                        />
+                    </div>
+                </div>
             </div>
         );
     }
 
     const hasStack = mandatory.length > 0 || optional.length > 0;
     const hasNutrients = recommendedNutrients.length > 0;
-    const hasNpItems = npItems.length > 0;
-
-    if (!hasStack && !hasNutrients && !hasNpItems) {
-        return <p className="text-sm text-slate-400">No supplement plan generated yet</p>;
-    }
 
     return (
         <div className="space-y-4">
-            {hasStack && (
-                <div className="space-y-2">
-                    <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                        Supplement Stack · {mandatory.length + optional.length} SKUs
-                    </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        {mandatory.map((s, i) => <SkuCard key={`m${i}`} sku={s} label="Mandatory" />)}
-                        {optional.map((s, i) => <SkuCard key={`o${i}`} sku={s} label="Optional" />)}
+            {/* Edit toggle */}
+            <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                    Supplement Stack · {mandatory.length + optional.length} SKUs
+                </p>
+                <button
+                    onClick={() => {
+                        if (editing) { setMandatory(initMandatory); setOptional(initOptional); setSaveFeedback(null); }
+                        setEditing(!editing);
+                    }}
+                    className={`flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg transition-colors ${editing ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-teal-50 text-teal-600 hover:bg-teal-100 border border-teal-100'}`}
+                >
+                    {editing ? <X size={11} /> : <Edit3 size={11} />}
+                    {editing ? 'Cancel' : 'Edit Stack'}
+                </button>
+            </div>
+
+            {/* Mandatory */}
+            {(mandatory.length > 0 || editing) && (
+                <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                            <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                            <p className="text-xs font-semibold text-slate-600">Mandatory ({mandatory.length})</p>
+                        </div>
+                        {editing && (
+                            <button onClick={() => addSku('mandatory')} className="flex items-center gap-1.5 text-xs text-teal-600 hover:text-teal-700 font-medium bg-teal-50 hover:bg-teal-100 px-2.5 py-1.5 rounded-lg transition-colors">
+                                <Plus size={11} /> Add Supplement
+                            </button>
+                        )}
+                    </div>
+                    <div className={editing ? 'space-y-3' : 'grid grid-cols-1 sm:grid-cols-2 gap-2'}>
+                        {mandatory.map((s, i) =>
+                            editing
+                                ? <SkuEditCard key={`m${i}`} item={s} list="mandatory" idx={i} />
+                                : <SkuViewCard key={`m${i}`} item={s} label="Mandatory" />
+                        )}
                     </div>
                 </div>
             )}
+
+            {/* Optional */}
+            {(optional.length > 0 || editing) && (
+                <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                            <p className="text-xs font-semibold text-slate-600">Optional ({optional.length})</p>
+                        </div>
+                        {editing && (
+                            <button onClick={() => addSku('optional')} className="flex items-center gap-1.5 text-xs text-teal-600 hover:text-teal-700 font-medium bg-teal-50 hover:bg-teal-100 px-2.5 py-1.5 rounded-lg transition-colors">
+                                <Plus size={11} /> Add Supplement
+                            </button>
+                        )}
+                    </div>
+                    <div className={editing ? 'space-y-3' : 'grid grid-cols-1 sm:grid-cols-2 gap-2'}>
+                        {optional.map((s, i) =>
+                            editing
+                                ? <SkuEditCard key={`o${i}`} item={s} list="optional" idx={i} />
+                                : <SkuViewCard key={`o${i}`} item={s} label="Optional" />
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {/* Save bar */}
+            {editing && (
+                <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 flex items-center gap-3 flex-wrap">
+                    <button
+                        onClick={saveStack}
+                        disabled={saving}
+                        className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-teal-500 hover:bg-teal-600 text-white transition-colors disabled:opacity-50 shadow-sm"
+                    >
+                        {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                        Save Stack Changes
+                    </button>
+                    <button
+                        onClick={() => { setMandatory(initMandatory); setOptional(initOptional); setEditing(false); setSaveFeedback(null); }}
+                        className="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-500 hover:bg-slate-100 transition-colors"
+                    >
+                        Discard Changes
+                    </button>
+                    {saveFeedback && (
+                        <p className={`text-xs flex items-center gap-1.5 ${saveFeedback.ok ? 'text-teal-600' : 'text-red-500'}`}>
+                            {saveFeedback.ok ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />}
+                            {saveFeedback.msg}
+                        </p>
+                    )}
+                </div>
+            )}
+
+            {!hasStack && !editing && !hasNutrients && (
+                <p className="text-sm text-slate-400">No supplement plan generated yet</p>
+            )}
+
+            {/* Recommended nutrients (read-only) */}
             {hasNutrients && (
                 <div className="space-y-1.5">
                     <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Recommended Nutrients · {recommendedNutrients.length}</p>
@@ -449,6 +805,59 @@ function StackPanel({ stack, recommendedNutrients, nutrientPlan }: {
                     </div>
                 </div>
             )}
+        </div>
+    );
+}
+
+// ─── Audit Log ────────────────────────────────────────────────────────────────
+
+function AuditLogPanel({ logs }: { logs: CaseDetail['changeLogs'] }) {
+    if (!logs || logs.length === 0) {
+        return <p className="text-sm text-slate-400">No changes recorded yet</p>;
+    }
+
+    const actionIcon = (action: string) => {
+        switch (action) {
+            case 'approve': return <CheckCircle2 size={12} className="text-teal-500" />;
+            case 'stack_edit': return <Edit3 size={12} className="text-blue-500" />;
+            case 'regenerate': return <Activity size={12} className="text-amber-500" />;
+            case 'note': return <MessageSquare size={12} className="text-slate-500" />;
+            default: return <History size={12} className="text-slate-400" />;
+        }
+    };
+
+    const actorBadge = (actor: string) => {
+        switch (actor) {
+            case 'doctor': return 'bg-teal-50 text-teal-700 border-teal-100';
+            case 'admin': return 'bg-blue-50 text-blue-700 border-blue-100';
+            default: return 'bg-slate-50 text-slate-600 border-slate-100';
+        }
+    };
+
+    return (
+        <div className="space-y-1">
+            {logs.map(log => (
+                <div key={log.id} className="flex items-start gap-3 py-3 border-b border-slate-50 last:border-0">
+                    <div className="mt-0.5 shrink-0">{actionIcon(log.action)}</div>
+                    <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <p className="text-sm text-slate-700">{log.summary}</p>
+                            <span className={`text-xs px-1.5 py-0.5 rounded border font-medium capitalize ${actorBadge(log.actor)}`}>{log.actor}</span>
+                        </div>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                            {new Date(log.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                        </p>
+                        {Boolean(log.diff) && (
+                            <details className="mt-1.5">
+                                <summary className="text-xs text-slate-400 cursor-pointer hover:text-slate-600">View details</summary>
+                                <pre className="text-xs text-slate-500 bg-slate-50 border border-slate-100 rounded-lg p-2 mt-1 overflow-auto max-h-40 font-mono">
+                                    {JSON.stringify(log.diff, null, 2)}
+                                </pre>
+                            </details>
+                        )}
+                    </div>
+                </div>
+            ))}
         </div>
     );
 }
@@ -566,7 +975,7 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
     const [note, setNote] = useState('');
     const [submitting, setSubmitting] = useState(false);
     const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
-    const [activeTab, setActiveTab] = useState<'ipd' | 'clinical' | 'plan' | 'review'>('ipd');
+    const [activeTab, setActiveTab] = useState<'ipd' | 'clinical' | 'plan' | 'review' | 'audit'>('ipd');
 
     useEffect(() => {
         fetch(`/api/doctor/cases/${id}`)
@@ -627,6 +1036,7 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
         { id: 'clinical' as const, label: 'Clinical', icon: <Activity size={13} /> },
         { id: 'plan' as const, label: 'Plan', icon: <Pill size={13} /> },
         { id: 'review' as const, label: 'Review', icon: <MessageSquare size={13} /> },
+        { id: 'audit' as const, label: `Log${caseData.changeLogs?.length ? ` (${caseData.changeLogs.length})` : ''}`, icon: <History size={13} /> },
     ];
 
     return (
@@ -744,7 +1154,15 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
             {activeTab === 'plan' && (
                 <Panel icon={<Pill size={14} />} title="Supplement Plan">
                     <div className="pt-3">
-                        <StackPanel stack={caseData.stack} recommendedNutrients={caseData.recommendedNutrients} nutrientPlan={caseData.nutrientPlan} />
+                        <EditableStackPanel
+                            stack={caseData.stack}
+                            recommendedNutrients={caseData.recommendedNutrients}
+                            nutrientPlan={caseData.nutrientPlan}
+                            caseId={caseData.id}
+                            onStackSaved={(newStack) => {
+                                setCaseData(prev => prev ? { ...prev, stack: newStack } : prev);
+                            }}
+                        />
                     </div>
                 </Panel>
             )}
@@ -833,6 +1251,15 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
                         </p>
                     </div>
                 </div>
+            )}
+
+            {/* ── TAB: Audit Log ──────────────────────────────────────────────── */}
+            {activeTab === 'audit' && (
+                <Panel icon={<History size={14} />} title="Change Log">
+                    <div className="pt-3">
+                        <AuditLogPanel logs={caseData.changeLogs} />
+                    </div>
+                </Panel>
             )}
         </div>
     );

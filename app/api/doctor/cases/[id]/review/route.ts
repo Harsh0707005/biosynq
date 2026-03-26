@@ -49,6 +49,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                 },
             },
         });
+
+        await prisma.iPDChangeLog.create({
+            data: {
+                ipdId: id,
+                actor: 'doctor',
+                action: 'approve',
+                summary: `Case approved${note ? ' with note' : ''}`,
+                diff: note ? { note } : undefined,
+            },
+        });
+
         return NextResponse.json({ success: true, newState: 'DOCTOR_APPROVED' });
     }
 
@@ -67,6 +78,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                 doctorNote: note.trim(),
                 doctorNoteAt: new Date().toISOString(),
             },
+        },
+    });
+
+    await prisma.iPDChangeLog.create({
+        data: {
+            ipdId: id,
+            actor: 'doctor',
+            action: 'note',
+            summary: `Clinical note added (${note.trim().length} chars)`,
+            diff: { note: note.trim() },
         },
     });
 
