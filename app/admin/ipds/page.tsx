@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
+import IPDDocumentView from '@/components/admin/IPDDocumentView';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -832,12 +833,16 @@ function IPDViewer({ ipdId, onBack }: { ipdId: string; onBack: () => void }) {
 
             {/* ── Tab: IPD ──────────────────────────────────────────────── */}
             {activeTab === 'ipd' && (
-                <ReportSection icon={<FileText size={14} />} title={ipdSections.length ? `IPD — ${ipdSections.length} sections` : 'IPD Sections'}
-                    badge={ipdSections.length > 0 ? <span className="text-xs bg-teal-50 text-teal-700 border border-teal-100 px-2 py-0.5 rounded-md font-medium mr-1">LLM ✓</span> : undefined}>
-                    <div className="pt-2">
-                        <IpdSectionsBlock sections={ipdSections} />
-                    </div>
-                </ReportSection>
+                ipdSections.length > 0 || ipd.labs != null || ipd.bodyScores != null ? (
+                    <IPDDocumentView ipd={ipd} />
+                ) : (
+                    <ReportSection icon={<FileText size={14} />} title="IPD Sections">
+                        <div className="py-8 text-center text-slate-400 text-sm">
+                            <FileText size={28} className="mx-auto mb-2 opacity-40" />
+                            <p>No IPD data yet. Click &quot;Generate IPD&quot; to run the pipeline.</p>
+                        </div>
+                    </ReportSection>
+                )
             )}
 
             {/* ── Tab: Clinical ─────────────────────────────────────────── */}
