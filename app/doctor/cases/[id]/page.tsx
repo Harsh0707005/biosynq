@@ -8,6 +8,7 @@ import {
     Send, Loader2, FileText, Target, BarChart3, Plus, Trash2, Save,
     History, Edit3, Search, X,
 } from 'lucide-react';
+import DoctorReportView from '@/components/doctor/DoctorReportView';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -975,7 +976,7 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
     const [note, setNote] = useState('');
     const [submitting, setSubmitting] = useState(false);
     const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
-    const [activeTab, setActiveTab] = useState<'ipd' | 'clinical' | 'plan' | 'review' | 'audit'>('ipd');
+    const [activeTab, setActiveTab] = useState<'ipd' | 'clinical' | 'plan' | 'review' | 'audit' | 'doctor-report'>('ipd');
 
     useEffect(() => {
         fetch(`/api/doctor/cases/${id}`)
@@ -1037,6 +1038,7 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
         { id: 'plan' as const, label: 'Plan', icon: <Pill size={13} /> },
         { id: 'review' as const, label: 'Review', icon: <MessageSquare size={13} /> },
         { id: 'audit' as const, label: `Log${caseData.changeLogs?.length ? ` (${caseData.changeLogs.length})` : ''}`, icon: <History size={13} /> },
+        { id: 'doctor-report' as const, label: "Doctor's Report", icon: <FileText size={13} /> },
     ];
 
     return (
@@ -1260,6 +1262,36 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
                         <AuditLogPanel logs={caseData.changeLogs} />
                     </div>
                 </Panel>
+            )}
+
+            {/* ── TAB: Doctor's Report ─────────────────────────────────────────── */}
+            {activeTab === 'doctor-report' && (
+                <DoctorReportView
+                    data={{
+                        id: caseData.id,
+                        userId: caseData.userId,
+                        userName: caseData.userName,
+                        userAge: caseData.userAge,
+                        userGender: caseData.userGender,
+                        version: caseData.version,
+                        state: caseData.state,
+                        createdAt: caseData.createdAt,
+                        bodyScore: caseData.bodyScore,
+                        domainScores: caseData.domainScores,
+                        severityIndices: caseData.severityIndices,
+                        labs: caseData.labs,
+                        questionnaire: caseData.questionnaire,
+                        stack: caseData.stack,
+                        ipdSections: caseData.ipdSections,
+                        ipdMetadata: caseData.ipdMetadata,
+                        deficiencies: caseData.deficiencies,
+                        doctorApproved: caseData.doctorApproved,
+                        doctorApprovedAt: caseData.doctorApprovedAt,
+                        doctorNote: caseData.doctorNote,
+                    }}
+                    onApprove={() => handleAction('approve')}
+                    onHold={() => handleAction('note')}
+                />
             )}
         </div>
     );
