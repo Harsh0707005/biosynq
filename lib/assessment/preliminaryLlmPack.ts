@@ -28,6 +28,38 @@ export type DeficiencyForUI = {
   explanation?: string;
 };
 
+/** Normalize clinical/assessment deficiency JSON into UI rows (same shape as /report/deficiencies). */
+export function normalizeDeficienciesInput(input: unknown): DeficiencyForUI[] {
+  if (!Array.isArray(input)) return [];
+
+  if (input.every((x) => typeof x === 'string')) {
+    return (input as string[])
+      .map((name) => name?.trim())
+      .filter(Boolean)
+      .map((name) => ({
+        name,
+        severity: 'moderate' as const,
+        description: 'Based on your questionnaire patterns, this is a likely deficiency signal.',
+      }));
+  }
+
+  return (input as Array<Record<string, unknown>>)
+    .map((d) => {
+      const name = typeof d?.name === 'string' ? d.name.trim() : '';
+      if (!name) return null;
+      const severityRaw =
+        d?.severity === 'high' || d?.severity === 'moderate' || d?.severity === 'low'
+          ? d.severity
+          : 'moderate';
+      const description =
+        typeof d?.description === 'string' && d.description.trim()
+          ? d.description.trim()
+          : 'Based on your questionnaire patterns, this is a likely deficiency signal.';
+      return { name, severity: severityRaw, description };
+    })
+    .filter(Boolean) as DeficiencyForUI[];
+}
+
 /** True when cached data is enough to render without calling explain APIs again */
 export function preliminaryPackIsComplete(
   pack: unknown,

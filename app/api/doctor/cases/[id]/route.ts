@@ -35,14 +35,31 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         },
     });
 
-    // Fetch latest blood report results
+    // Fetch latest blood report results (for merged labs snapshot)
     const bloodReport = await prisma.bloodReport.findFirst({
         where: { userId: ipd.userId, status: { in: ['completed', 'analyzed'] } },
         orderBy: { createdAt: 'desc' },
         select: { id: true, results: true, reportType: true, completedAt: true },
     });
 
+    const bloodReports = await prisma.bloodReport.findMany({
+        where: { userId: ipd.userId },
+        orderBy: { createdAt: 'desc' },
+        take: 15,
+        select: {
+            id: true,
+            reportType: true,
+            fileUrl: true,
+            status: true,
+            results: true,
+            createdAt: true,
+            updatedAt: true,
+        },
+    });
+
     const ce = (ipd.clinicalEvaluation ?? {}) as Record<string, unknown>;
+
+    const doctorReportOverrides = ce.doctorReportOverrides ?? null;
 
     // Fetch change logs
     const changeLogs = await prisma.iPDChangeLog.findMany({
@@ -91,6 +108,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
         // Questionnaire (for drug interaction check)
         questionnaire: ipd.questionnaire,
+        secondaryQuestionnaire: ipd.secondaryQuestionnaire,
+
+        doctorReportOverrides,
+
+        bloodReports,
 
         // Audit logs
         changeLogs,

@@ -8,39 +8,9 @@ import DeficiencyInsightsPageLoading from '@/components/report/DeficiencyInsight
 import Header from '@/components/Header';
 import {
     type DeficiencyForUI,
+    normalizeDeficienciesInput,
     resolvePreliminaryDeficiencyUi,
 } from '@/lib/assessment/preliminaryLlmPack';
-
-function normalizeDeficiencies(input: unknown): DeficiencyForUI[] {
-    if (!Array.isArray(input)) return [];
-
-    if (input.every((x) => typeof x === 'string')) {
-        return (input as string[])
-            .map((name) => name?.trim())
-            .filter(Boolean)
-            .map((name) => ({
-                name,
-                severity: 'moderate' as const,
-                description: 'Based on your questionnaire patterns, this is a likely deficiency signal.',
-            }));
-    }
-
-    return (input as any[])
-        .map((d) => {
-            const name = typeof d?.name === 'string' ? d.name.trim() : '';
-            if (!name) return null;
-            const severityRaw =
-                d?.severity === 'high' || d?.severity === 'moderate' || d?.severity === 'low'
-                    ? d.severity
-                    : 'moderate';
-            const description =
-                typeof d?.description === 'string' && d.description.trim()
-                    ? d.description.trim()
-                    : 'Based on your questionnaire patterns, this is a likely deficiency signal.';
-            return { name, severity: severityRaw, description };
-        })
-        .filter(Boolean) as DeficiencyForUI[];
-}
 
 async function fetchShortExplanations(normalized: DeficiencyForUI[]): Promise<{
     deficiencies: DeficiencyForUI[];
@@ -123,7 +93,7 @@ export default function ReportDeficienciesPage() {
                     return;
                 }
                 const data = await response.json();
-                const normalized = normalizeDeficiencies(data.deficiencies);
+                const normalized = normalizeDeficienciesInput(data.deficiencies);
                 setBodyScore(data.scores?.overallScore ?? null);
                 setUserName(data.userName || user.name || '');
 

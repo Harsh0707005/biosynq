@@ -1,14 +1,15 @@
 'use client';
 
-import { useEffect, useState, useRef, use } from 'react';
+import { useEffect, useState, useRef, use, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import {
     ArrowLeft, CheckCircle2, MessageSquare, AlertCircle, Pill,
     Beaker, Activity, User, Heart, ChevronDown, ChevronUp, Clock,
     Send, Loader2, FileText, Target, BarChart3, Plus, Trash2, Save,
-    History, Edit3, Search, X,
+    History, Edit3, Search, X, ClipboardList, ExternalLink,
 } from 'lucide-react';
 import DoctorReportView from '@/components/doctor/DoctorReportView';
+import HumanReadableQuestionnaire from '@/components/admin/HumanReadableQuestionnaire';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -46,6 +47,16 @@ interface CaseDetail {
     doctorNote: string | null;
 
     questionnaire: unknown;
+    secondaryQuestionnaire?: unknown;
+    bloodReports?: Array<{
+        id: string;
+        reportType: string;
+        fileUrl: string | null;
+        status: string;
+        results: unknown;
+        createdAt: string;
+        updatedAt: string;
+    }>;
 
     changeLogs: Array<{
         id: string;
@@ -55,7 +66,19 @@ interface CaseDetail {
         diff: unknown;
         createdAt: string;
     }>;
+
+    doctorReportOverrides?: unknown;
 }
+
+type DoctorCaseTabId =
+    | 'ipd'
+    | 'clinical'
+    | 'plan'
+    | 'review'
+    | 'audit'
+    | 'doctor-report'
+    | 'blood'
+    | 'questionnaire';
 
 interface SkuOption {
     skuCode: string;
@@ -91,6 +114,9 @@ function str(v: unknown): string {
 }
 function minutesSince(d: string) {
     return Math.floor((Date.now() - new Date(d).getTime()) / 60000);
+}
+function fmtDateTime(d: string) {
+    return new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 function labColor(s?: string) {
     switch ((s || '').toLowerCase()) {
@@ -976,7 +1002,13 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
     const [note, setNote] = useState('');
     const [submitting, setSubmitting] = useState(false);
     const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
-    const [activeTab, setActiveTab] = useState<'ipd' | 'clinical' | 'plan' | 'review' | 'audit' | 'doctor-report'>('ipd');
+    const [activeTab, setActiveTab] = useState<DoctorCaseTabId>('doctor-report');
+
+    const refetchCase = useCallback(() => {
+        fetch(`/api/doctor/cases/${id}`)
+            .then(r => r.json())
+            .then(d => { setCaseData(d); });
+    }, [id]);
 
     useEffect(() => {
         fetch(`/api/doctor/cases/${id}`)
@@ -985,9 +1017,10 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
             .catch(() => setLoading(false));
     }, [id]);
 
-    async function handleAction(action: 'approve' | 'note') {
+    async function handleAction(action: 'approve' | 'note', noteOverride?: string) {
         if (!caseData) return;
-        if (action === 'note' && note.trim().length < 10) {
+        const noteToSend = noteOverride !== undefined ? noteOverride.trim() : note.trim();
+        if (action === 'note' && noteToSend.length < 10) {
             setFeedback({ type: 'error', msg: 'Note must be at least 10 characters.' });
             return;
         }
@@ -997,13 +1030,13 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
             const res = await fetch(`/api/doctor/cases/${id}/review`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action, note: note.trim() || undefined }),
+                body: JSON.stringify({ action, note: noteToSend || undefined }),
             });
             const data = await res.json();
             if (data.success) {
                 setCaseData(prev => prev ? { ...prev, state: data.newState, doctorApproved: action === 'approve' ? true : prev.doctorApproved } : prev);
                 setFeedback({ type: 'success', msg: action === 'approve' ? 'Case approved.' : 'Note saved.' });
-                if (action === 'approve') { setNote(''); setActiveTab('review'); }
+                if (action === 'approve') { setNote(''); setActiveTab('doctor-report'); }
             } else {
                 setFeedback({ type: 'error', msg: data.error || 'Action failed.' });
             }
@@ -1032,14 +1065,18 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
     const isApproved = caseData.state === 'DOCTOR_APPROVED' || caseData.doctorApproved;
     const ipdSections = asArr(caseData.ipdSections);
 
-    const TABS = [
-        { id: 'ipd' as const, label: `IPD${ipdSections.length ? ` (${ipdSections.length})` : ''}`, icon: <FileText size={13} /> },
-        { id: 'clinical' as const, label: 'Clinical', icon: <Activity size={13} /> },
-        { id: 'plan' as const, label: 'Plan', icon: <Pill size={13} /> },
-        { id: 'review' as const, label: 'Review', icon: <MessageSquare size={13} /> },
-        { id: 'audit' as const, label: `Log${caseData.changeLogs?.length ? ` (${caseData.changeLogs.length})` : ''}`, icon: <History size={13} /> },
-        { id: 'doctor-report' as const, label: "Doctor's Report", icon: <FileText size={13} /> },
+    /** Full tab list — panels below stay mounted by id; `showInDoctorNav` hides bar entries only. */
+    const ALL_CASE_TABS: Array<{ id: DoctorCaseTabId; label: string; icon: React.ReactNode; showInDoctorNav: boolean }> = [
+        { id: 'doctor-report', label: "Doctor's report", icon: <FileText size={13} />, showInDoctorNav: true },
+        { id: 'blood', label: 'Blood report', icon: <Beaker size={13} />, showInDoctorNav: true },
+        { id: 'questionnaire', label: 'Questionnaire', icon: <ClipboardList size={13} />, showInDoctorNav: true },
+        { id: 'ipd', label: `IPD${ipdSections.length ? ` (${ipdSections.length})` : ''}`, icon: <FileText size={13} />, showInDoctorNav: false },
+        { id: 'clinical', label: 'Clinical', icon: <Activity size={13} />, showInDoctorNav: false },
+        { id: 'plan', label: 'Plan', icon: <Pill size={13} />, showInDoctorNav: false },
+        { id: 'review', label: 'Review', icon: <MessageSquare size={13} />, showInDoctorNav: false },
+        { id: 'audit', label: `Log${caseData.changeLogs?.length ? ` (${caseData.changeLogs.length})` : ''}`, icon: <History size={13} />, showInDoctorNav: false },
     ];
+    const doctorNavTabs = ALL_CASE_TABS.filter(t => t.showInDoctorNav);
 
     return (
         <div className="max-w-5xl space-y-4">
@@ -1073,15 +1110,16 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
                 </div>
             </div>
 
-            {/* Tab bar */}
-            <div className="flex rounded-xl border border-slate-200 overflow-hidden bg-white">
-                {TABS.map(tab => (
+            {/* Tab bar — only Doctor's report, Blood report, Questionnaire (other tabs hidden, panels preserved below) */}
+            <div className="flex flex-wrap rounded-xl border border-slate-200 overflow-hidden bg-white">
+                {doctorNavTabs.map(tab => (
                     <button
                         key={tab.id}
+                        type="button"
                         onClick={() => setActiveTab(tab.id)}
-                        className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-sm font-medium transition-colors ${activeTab === tab.id ? 'bg-teal-500 text-white' : 'text-slate-500 hover:bg-slate-50'}`}
+                        className={`min-w-0 flex-1 basis-[120px] flex items-center justify-center gap-1.5 px-1.5 py-2.5 text-xs sm:text-sm font-medium transition-colors ${activeTab === tab.id ? 'bg-teal-500 text-white' : 'text-slate-500 hover:bg-slate-50'}`}
                     >
-                        {tab.icon}{tab.label}
+                        {tab.icon}<span className="text-center leading-tight">{tab.label}</span>
                     </button>
                 ))}
             </div>
@@ -1276,6 +1314,7 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
                         version: caseData.version,
                         state: caseData.state,
                         createdAt: caseData.createdAt,
+                        updatedAt: caseData.updatedAt,
                         bodyScore: caseData.bodyScore,
                         domainScores: caseData.domainScores,
                         severityIndices: caseData.severityIndices,
@@ -1288,10 +1327,89 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
                         doctorApproved: caseData.doctorApproved,
                         doctorApprovedAt: caseData.doctorApprovedAt,
                         doctorNote: caseData.doctorNote,
+                        doctorReportOverrides: caseData.doctorReportOverrides,
                     }}
-                    onApprove={() => handleAction('approve')}
+                    onApprove={clinicalNote => handleAction('approve', clinicalNote)}
                     onHold={() => handleAction('note')}
+                    onDraftSaved={refetchCase}
                 />
+            )}
+
+            {/* ── TAB: Blood report (user uploads) — same idea as admin IPD blood tab ── */}
+            {activeTab === 'blood' && (
+                <div className="space-y-4">
+                    {(() => {
+                        const bloodReports = caseData.bloodReports ?? [];
+                        const hasLabs = caseData.labs != null && Object.keys(asObj(caseData.labs) ?? {}).length > 0;
+                        const anyBloodReportHasResults = bloodReports.some(br => br.results != null);
+                        if (bloodReports.length === 0 && !hasLabs) {
+                            return (
+                                <p className="text-sm text-slate-400 py-6 text-center">
+                                    No blood report or lab snapshot on file for this patient.
+                                </p>
+                            );
+                        }
+                        return (
+                            <>
+                                {bloodReports.map(br => (
+                                    <Panel
+                                        key={br.id}
+                                        icon={<Beaker size={14} />}
+                                        title={`${br.reportType} · ${br.status.replace(/_/g, ' ')}`}
+                                        badge={<span className="text-xs text-slate-400 font-normal">{fmtDateTime(br.createdAt)}</span>}
+                                    >
+                                        <div className="pt-3 space-y-4">
+                                            {br.fileUrl ? (
+                                                <a
+                                                    href={br.fileUrl}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-600 hover:text-teal-700"
+                                                >
+                                                    <ExternalLink size={14} /> View uploaded file
+                                                </a>
+                                            ) : (
+                                                <p className="text-xs text-slate-400">No file URL on this record.</p>
+                                            )}
+                                            {br.results != null && (
+                                                <div>
+                                                    <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Parsed markers</p>
+                                                    <LabsPanel labs={br.results} />
+                                                </div>
+                                            )}
+                                        </div>
+                                    </Panel>
+                                ))}
+                                {hasLabs && !anyBloodReportHasResults && (
+                                    <Panel icon={<Beaker size={14} />} title="Labs on record" defaultOpen>
+                                        <div className="pt-3">
+                                            <p className="text-xs text-slate-400 mb-2">
+                                                Structured lab data (shown when blood report rows have no parsed markers yet).
+                                            </p>
+                                            <LabsPanel labs={caseData.labs} />
+                                        </div>
+                                    </Panel>
+                                )}
+                            </>
+                        );
+                    })()}
+                </div>
+            )}
+
+            {/* ── TAB: Questionnaire — HumanReadableQuestionnaire (same as admin) ── */}
+            {activeTab === 'questionnaire' && (
+                <div className="space-y-4">
+                    <Panel icon={<ClipboardList size={14} />} title="Primary questionnaire (quiz answers)">
+                        <div className="pt-3">
+                            <HumanReadableQuestionnaire questionnaire={caseData.questionnaire} />
+                        </div>
+                    </Panel>
+                    <Panel icon={<ClipboardList size={14} />} title="Secondary questionnaire (post-payment)" defaultOpen={false}>
+                        <div className="pt-3">
+                            <HumanReadableQuestionnaire questionnaire={caseData.secondaryQuestionnaire} />
+                        </div>
+                    </Panel>
+                </div>
             )}
         </div>
     );

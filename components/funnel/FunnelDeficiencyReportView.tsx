@@ -1,0 +1,1336 @@
+'use client';
+
+import { useEffect, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import type { DeficiencyForUI } from '@/lib/assessment/preliminaryLlmPack';
+
+// ── design tokens (match app/funnel/deficiencies/page.tsx) ───────────────────
+
+const FD = '#122E25';
+const FM = '#246050';
+const FL = '#3D8A6A';
+const FXL = '#EAF3EF';
+const GLD = '#C9A84C';
+const CREAM = '#F7F3EC';
+const PARCH = '#EDE6D8';
+const WH = '#FFFFFF';
+const INK_M = '#3D3B38';
+const INK_S = '#78756F';
+const INK_XS = '#AEA89F';
+const ROSE = '#B84040';
+const ROSE_L = '#FAE8E8';
+const AMB = '#C97B30';
+const AMB_L = '#FDF0E0';
+
+function scoreWord(s: number) {
+    if (s >= 75) return 'Thriving';
+    if (s >= 55) return 'Developing';
+    if (s >= 40) return 'Needs Attention';
+    return 'Below Baseline';
+}
+function scoreInterp(s: number) {
+    if (s >= 75) return 'Strong biological foundation';
+    if (s >= 55) return 'Functional — not yet thriving';
+    if (s >= 40) return 'Multiple systems under strain';
+    return 'Significant deficiency signals';
+}
+function scoreCol(s: number) {
+    if (s >= 70) return FL;
+    if (s >= 50) return AMB;
+    return '#E57373';
+}
+function barCol(s: number) {
+    if (s >= 70) return '#66BB6A';
+    if (s >= 50) return '#F4A460';
+    return '#E57373';
+}
+function sevLabel(sev: string) {
+    if (sev === 'high') return 'High';
+    if (sev === 'low') return 'Possible';
+    return 'Moderate';
+}
+function sevBadge(sev: string): React.CSSProperties {
+    if (sev === 'high') return { background: ROSE_L, color: ROSE };
+    if (sev === 'low') return { background: FXL, color: FM };
+    return { background: AMB_L, color: AMB };
+}
+
+export type FunnelDeficiencyReportViewProps = {
+    userName: string;
+    deficiencies: DeficiencyForUI[];
+    overallSummary?: string;
+    bodyScore: number | null;
+    /** Same shape as funnel: display label → score (e.g. Energy → 72) */
+    domainScores: Record<string, number>;
+    /** When false, CTA is shown disabled (admin preview). */
+    showCta?: boolean;
+    /** Optional banner above the report (e.g. admin). */
+    previewBanner?: ReactNode;
+};
+
+/**
+ * Full provisional deficiency report UI — pixel-aligned with app/funnel/deficiencies/page.tsx
+ * (cover through CTA). Used by funnel and admin IPD preview.
+ */
+export default function FunnelDeficiencyReportView({
+    userName,
+    deficiencies,
+    overallSummary,
+    bodyScore,
+    domainScores,
+    showCta = true,
+    previewBanner,
+}: FunnelDeficiencyReportViewProps) {
+    const router = useRouter();
+    const [barsVisible, setBarsVisible] = useState(false);
+
+    useEffect(() => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href =
+            'https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;500;600;700;800&family=Lora:ital,wght@0,400;0,500;1,400&display=swap';
+        document.head.appendChild(link);
+        return () => {
+            document.head.removeChild(link);
+        };
+    }, []);
+
+    useEffect(() => {
+        const t = setTimeout(() => setBarsVisible(true), 500);
+        return () => clearTimeout(t);
+    }, []);
+
+    const parts = userName.trim().split(/\s+/);
+    const firstName = parts.length > 1 ? parts.slice(0, -1).join(' ') : parts[0] ?? '';
+    const lastName = parts.length > 1 ? parts[parts.length - 1] : '';
+    const score = bodyScore ?? 0;
+    const domains = Object.entries(domainScores);
+    const highCount = deficiencies.filter(d => d.severity === 'high').length;
+
+    const panel: React.CSSProperties = {
+        width: '100%',
+        maxWidth: 480,
+        background: CREAM,
+        borderRadius: 14,
+        overflow: 'hidden',
+        boxShadow: '0 20px 60px rgba(0,0,0,0.45)',
+    };
+    const panelDark: React.CSSProperties = {
+        width: '100%',
+        maxWidth: 480,
+        background: FD,
+        borderRadius: 14,
+        overflow: 'hidden',
+        position: 'relative',
+        boxShadow: '0 20px 60px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.07)',
+    };
+    const cp: React.CSSProperties = { padding: '24px 20px' };
+    const eyebrow: React.CSSProperties = {
+        fontFamily: "'Syne', sans-serif",
+        fontSize: 10,
+        fontWeight: 700,
+        letterSpacing: '0.22em',
+        textTransform: 'uppercase',
+        color: FM,
+        display: 'flex',
+        alignItems: 'center',
+        gap: 8,
+        marginBottom: 6,
+    };
+    const secTitle: React.CSSProperties = {
+        fontFamily: "'Playfair Display', serif",
+        fontSize: 22,
+        fontWeight: 400,
+        color: '#1A4A3A',
+        letterSpacing: '-0.01em',
+        marginBottom: 5,
+        lineHeight: 1.25,
+    };
+    const secSub: React.CSSProperties = {
+        fontFamily: "'Lora', serif",
+        fontStyle: 'italic',
+        fontSize: 13,
+        color: INK_S,
+        marginBottom: 18,
+        lineHeight: 1.55,
+    };
+    const rule: React.CSSProperties = { height: 1, background: 'rgba(26,74,58,0.12)', marginBottom: 18 };
+    const darkBg = (
+        <>
+            <div
+                style={{
+                    position: 'absolute',
+                    inset: 0,
+                    background:
+                        'radial-gradient(ellipse 65% 60% at 95% 105%, rgba(61,138,106,0.28) 0%, transparent 55%), radial-gradient(ellipse 45% 50% at -5% -5%, rgba(201,168,76,0.10) 0%, transparent 55%)',
+                    pointerEvents: 'none',
+                }}
+            />
+            <div
+                style={{
+                    position: 'absolute',
+                    inset: 0,
+                    opacity: 0.03,
+                    backgroundImage:
+                        'linear-gradient(rgba(255,255,255,0.6) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.6) 1px,transparent 1px)',
+                    backgroundSize: '40px 40px',
+                    pointerEvents: 'none',
+                }}
+            />
+        </>
+    );
+
+    return (
+        <>
+            <style>{`@keyframes uv-pulse{0%,100%{opacity:1}50%{opacity:.35}}`}</style>
+            <div style={{ minHeight: '100%', background: FD, fontFamily: "'Lora',Georgia,serif" }}>
+                {previewBanner}
+
+                <div
+                    style={{
+                        position: 'sticky',
+                        top: 0,
+                        zIndex: 10,
+                        height: 52,
+                        background: FD,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '0 16px',
+                        borderBottom: '1px solid rgba(255,255,255,0.06)',
+                    }}
+                >
+                    <span
+                        style={{
+                            fontFamily: "'Syne',sans-serif",
+                            fontSize: 13,
+                            fontWeight: 800,
+                            letterSpacing: '0.2em',
+                            textTransform: 'uppercase',
+                            color: 'rgba(255,255,255,0.5)',
+                        }}
+                    >
+                        Uveraa
+                    </span>
+                    <div
+                        style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            background: 'rgba(201,168,76,0.12)',
+                            border: '1px solid rgba(201,168,76,0.28)',
+                            borderRadius: 100,
+                            padding: '4px 10px',
+                        }}
+                    >
+                        <div
+                            style={{
+                                width: 5,
+                                height: 5,
+                                borderRadius: '50%',
+                                background: GLD,
+                                animation: 'uv-pulse 2s infinite',
+                            }}
+                        />
+                        <span
+                            style={{
+                                fontFamily: "'Syne',sans-serif",
+                                fontSize: 9,
+                                fontWeight: 700,
+                                letterSpacing: '0.1em',
+                                textTransform: 'uppercase',
+                                color: GLD,
+                            }}
+                        >
+                            Questionnaire Only
+                        </span>
+                    </div>
+                </div>
+
+                <div
+                    style={{
+                        padding: '16px 16px 48px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: 16,
+                    }}
+                >
+                    {/* ─── 1: COVER ─── */}
+                    <div style={panelDark}>
+                        {darkBg}
+                        <div style={{ position: 'relative', zIndex: 1, ...cp }}>
+                            <div
+                                style={{
+                                    fontFamily: "'Syne',sans-serif",
+                                    fontSize: 10,
+                                    fontWeight: 700,
+                                    letterSpacing: '0.22em',
+                                    textTransform: 'uppercase',
+                                    color: 'rgba(255,255,255,0.3)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: 8,
+                                    marginBottom: 18,
+                                }}
+                            >
+                                Provisional Deficiency Report
+                            </div>
+
+                            <div
+                                style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 7,
+                                    background: 'rgba(201,168,76,0.13)',
+                                    border: '1px solid rgba(201,168,76,0.28)',
+                                    borderRadius: 100,
+                                    padding: '5px 12px',
+                                    marginBottom: 18,
+                                }}
+                            >
+                                <div
+                                    style={{
+                                        width: 5,
+                                        height: 5,
+                                        borderRadius: '50%',
+                                        background: GLD,
+                                        animation: 'uv-pulse 2s infinite',
+                                    }}
+                                />
+                                <span
+                                    style={{
+                                        fontFamily: "'Syne',sans-serif",
+                                        fontSize: 9.5,
+                                        fontWeight: 700,
+                                        letterSpacing: '0.1em',
+                                        textTransform: 'uppercase',
+                                        color: GLD,
+                                    }}
+                                >
+                                    Not a diagnosis · Blood work required
+                                </span>
+                            </div>
+
+                            <div
+                                style={{
+                                    fontFamily: "'Playfair Display',serif",
+                                    fontSize: 42,
+                                    fontWeight: 400,
+                                    color: WH,
+                                    lineHeight: 1.05,
+                                    marginBottom: 8,
+                                }}
+                            >
+                                {firstName}
+                                <br />
+                                <em style={{ color: GLD, fontStyle: 'italic' }}>{lastName}</em>
+                            </div>
+                            <div
+                                style={{
+                                    fontFamily: "'Syne',sans-serif",
+                                    fontSize: 13,
+                                    fontWeight: 600,
+                                    color: 'rgba(255,255,255,0.42)',
+                                    letterSpacing: '0.06em',
+                                    marginBottom: 28,
+                                }}
+                            >
+                                The full picture lives in your blood.
+                            </div>
+
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 28 }}>
+                                {deficiencies.length > 0 && (
+                                    <span
+                                        style={{
+                                            fontFamily: "'Syne',sans-serif",
+                                            fontSize: 10.5,
+                                            fontWeight: 500,
+                                            color: 'rgba(255,255,255,0.46)',
+                                            background: 'rgba(255,255,255,0.06)',
+                                            border: '1px solid rgba(255,255,255,0.1)',
+                                            borderRadius: 100,
+                                            padding: '5px 12px',
+                                        }}
+                                    >
+                                        {deficiencies.length} Deficiency Signals
+                                    </span>
+                                )}
+                                {highCount > 0 && (
+                                    <span
+                                        style={{
+                                            fontFamily: "'Syne',sans-serif",
+                                            fontSize: 10.5,
+                                            fontWeight: 500,
+                                            color: 'rgba(255,255,255,0.46)',
+                                            background: 'rgba(255,255,255,0.06)',
+                                            border: '1px solid rgba(255,255,255,0.1)',
+                                            borderRadius: 100,
+                                            padding: '5px 12px',
+                                        }}
+                                    >
+                                        {highCount} High Priority
+                                    </span>
+                                )}
+                                {bodyScore != null && (
+                                    <span
+                                        style={{
+                                            fontFamily: "'Syne',sans-serif",
+                                            fontSize: 10.5,
+                                            fontWeight: 500,
+                                            color: 'rgba(255,255,255,0.46)',
+                                            background: 'rgba(255,255,255,0.06)',
+                                            border: '1px solid rgba(255,255,255,0.1)',
+                                            borderRadius: 100,
+                                            padding: '5px 12px',
+                                        }}
+                                    >
+                                        Score {bodyScore}/100
+                                    </span>
+                                )}
+                            </div>
+
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                <div
+                                    style={{
+                                        background: 'rgba(255,255,255,0.05)',
+                                        border: '1px solid rgba(255,255,255,0.08)',
+                                        borderRadius: 10,
+                                        padding: '14px 16px',
+                                    }}
+                                >
+                                    <div
+                                        style={{
+                                            fontFamily: "'Syne',sans-serif",
+                                            fontSize: 9,
+                                            fontWeight: 700,
+                                            letterSpacing: '0.14em',
+                                            textTransform: 'uppercase',
+                                            color: 'rgba(255,255,255,0.3)',
+                                            marginBottom: 5,
+                                        }}
+                                    >
+                                        What&apos;s inside
+                                    </div>
+                                    <div
+                                        style={{
+                                            fontFamily: "'Syne',sans-serif",
+                                            fontSize: 12,
+                                            fontWeight: 500,
+                                            color: 'rgba(255,255,255,0.6)',
+                                            lineHeight: 1.6,
+                                        }}
+                                    >
+                                        Provisional score · Deficiency signals · Supplement preview · Estimated plan range
+                                    </div>
+                                </div>
+                                <div
+                                    style={{
+                                        background: 'rgba(255,255,255,0.05)',
+                                        border: '1px solid rgba(255,255,255,0.08)',
+                                        borderRadius: 10,
+                                        padding: '14px 16px',
+                                    }}
+                                >
+                                    <div
+                                        style={{
+                                            fontFamily: "'Syne',sans-serif",
+                                            fontSize: 9,
+                                            fontWeight: 700,
+                                            letterSpacing: '0.14em',
+                                            textTransform: 'uppercase',
+                                            color: 'rgba(255,255,255,0.3)',
+                                            marginBottom: 5,
+                                        }}
+                                    >
+                                        Based on
+                                    </div>
+                                    <div
+                                        style={{
+                                            fontFamily: "'Syne',sans-serif",
+                                            fontSize: 12,
+                                            fontWeight: 500,
+                                            color: 'rgba(255,255,255,0.6)',
+                                            lineHeight: 1.6,
+                                        }}
+                                    >
+                                        Your questionnaire responses, symptom patterns, and dietary profile
+                                    </div>
+                                </div>
+                                <div
+                                    style={{
+                                        background: 'rgba(201,168,76,0.1)',
+                                        border: '1px solid rgba(201,168,76,0.22)',
+                                        borderRadius: 10,
+                                        padding: '14px 16px',
+                                    }}
+                                >
+                                    <div
+                                        style={{
+                                            fontFamily: "'Syne',sans-serif",
+                                            fontSize: 9,
+                                            fontWeight: 700,
+                                            letterSpacing: '0.14em',
+                                            textTransform: 'uppercase',
+                                            color: 'rgba(201,168,76,0.6)',
+                                            marginBottom: 5,
+                                        }}
+                                    >
+                                        Important
+                                    </div>
+                                    <div
+                                        style={{
+                                            fontFamily: "'Syne',sans-serif",
+                                            fontSize: 12,
+                                            fontWeight: 500,
+                                            color: 'rgba(255,255,255,0.5)',
+                                            lineHeight: 1.6,
+                                        }}
+                                    >
+                                        Every signal here is an estimate. Blood work will confirm, refine, or revise all of it.
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* ─── 2: BODY SCORE ─── */}
+                    {bodyScore != null && (
+                        <div style={panel}>
+                            <div
+                                style={{
+                                    background: 'rgba(201,123,48,0.1)',
+                                    borderBottom: '1px solid rgba(201,123,48,0.2)',
+                                    padding: '10px 16px',
+                                    fontFamily: "'Syne',sans-serif",
+                                    fontSize: 10.5,
+                                    color: AMB,
+                                    lineHeight: 1.5,
+                                }}
+                            >
+                                ⚠ Provisional estimate — all scores are questionnaire-based. Blood work recalculates every number with precision.
+                            </div>
+                            <div style={cp}>
+                                <div style={eyebrow}>01</div>
+                                <div style={secTitle}>Your Provisional Body Score</div>
+                                {overallSummary && (
+                                    <div style={{ ...secSub, marginBottom: 10 }}>{overallSummary}</div>
+                                )}
+                                {!overallSummary && (
+                                    <div style={secSub}>
+                                        Built from symptom responses and lifestyle inputs. Shows direction — not diagnostic precision.
+                                    </div>
+                                )}
+                                <div style={rule} />
+
+                                <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start', marginBottom: 16 }}>
+                                    <div style={{ flexShrink: 0, textAlign: 'center' }}>
+                                        <div
+                                            style={{
+                                                width: 110,
+                                                height: 110,
+                                                borderRadius: '50%',
+                                                background: `conic-gradient(${scoreCol(score)} 0% ${score}%, ${PARCH} ${score}% 100%)`,
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                position: 'relative',
+                                                margin: '0 auto 8px',
+                                            }}
+                                        >
+                                            <div
+                                                style={{
+                                                    position: 'absolute',
+                                                    inset: 12,
+                                                    borderRadius: '50%',
+                                                    background: CREAM,
+                                                }}
+                                            />
+                                            <div style={{ position: 'relative', zIndex: 1, textAlign: 'center' }}>
+                                                <div
+                                                    style={{
+                                                        fontFamily: "'Playfair Display',serif",
+                                                        fontSize: 34,
+                                                        fontWeight: 400,
+                                                        color: '#1A4A3A',
+                                                        lineHeight: 1,
+                                                    }}
+                                                >
+                                                    {score}
+                                                </div>
+                                                <div
+                                                    style={{
+                                                        fontFamily: "'Syne',sans-serif",
+                                                        fontSize: 10,
+                                                        color: INK_XS,
+                                                    }}
+                                                >
+                                                    /100
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div
+                                            style={{
+                                                fontFamily: "'Syne',sans-serif",
+                                                fontSize: 9.5,
+                                                fontWeight: 700,
+                                                letterSpacing: '0.12em',
+                                                textTransform: 'uppercase',
+                                                color: scoreCol(score),
+                                                marginBottom: 4,
+                                            }}
+                                        >
+                                            {scoreWord(score)}
+                                        </div>
+                                        <div
+                                            style={{
+                                                fontFamily: "'Lora',serif",
+                                                fontStyle: 'italic',
+                                                fontSize: 11.5,
+                                                color: INK_S,
+                                            }}
+                                        >
+                                            {scoreInterp(score)}
+                                        </div>
+                                        <div
+                                            style={{
+                                                marginTop: 10,
+                                                background: AMB_L,
+                                                border: '1px solid rgba(201,123,48,0.22)',
+                                                borderRadius: 7,
+                                                padding: '8px 10px',
+                                                fontFamily: "'Syne',sans-serif",
+                                                fontSize: 10,
+                                                color: AMB,
+                                                lineHeight: 1.5,
+                                                textAlign: 'center',
+                                            }}
+                                        >
+                                            ⚠ Provisional.
+                                            <br />
+                                            Blood work gives the true score.
+                                        </div>
+                                    </div>
+
+                                    {domains.length > 0 && (
+                                        <div style={{ flex: 1 }}>
+                                            <div
+                                                style={{
+                                                    display: 'grid',
+                                                    gridTemplateColumns: '1fr 32px 64px',
+                                                    gap: 8,
+                                                    paddingBottom: 6,
+                                                    borderBottom: '1px solid rgba(26,74,58,0.1)',
+                                                    marginBottom: 2,
+                                                }}
+                                            >
+                                                {['Domain', 'Est.', 'Signal'].map(h => (
+                                                    <div
+                                                        key={h}
+                                                        style={{
+                                                            fontFamily: "'Syne',sans-serif",
+                                                            fontSize: 9.5,
+                                                            fontWeight: 700,
+                                                            letterSpacing: '0.1em',
+                                                            textTransform: 'uppercase',
+                                                            color: INK_XS,
+                                                            textAlign: h === 'Est.' ? 'right' : 'left',
+                                                        }}
+                                                    >
+                                                        {h}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                            {domains.map(([label, val], i) => (
+                                                <div
+                                                    key={label}
+                                                    style={{
+                                                        display: 'grid',
+                                                        gridTemplateColumns: '1fr 32px 64px',
+                                                        alignItems: 'center',
+                                                        gap: 8,
+                                                        padding: '7px 0',
+                                                        borderBottom:
+                                                            i < domains.length - 1 ? '1px solid rgba(26,74,58,0.07)' : 'none',
+                                                    }}
+                                                >
+                                                    <div
+                                                        style={{
+                                                            fontFamily: "'Syne',sans-serif",
+                                                            fontSize: 11,
+                                                            fontWeight: 500,
+                                                            color: INK_M,
+                                                        }}
+                                                    >
+                                                        {label}
+                                                    </div>
+                                                    <div
+                                                        style={{
+                                                            fontFamily: "'Playfair Display',serif",
+                                                            fontSize: 14,
+                                                            textAlign: 'right',
+                                                            color: barCol(val),
+                                                        }}
+                                                    >
+                                                        ~{val}
+                                                    </div>
+                                                    <div
+                                                        style={{
+                                                            height: 4,
+                                                            background: PARCH,
+                                                            borderRadius: 100,
+                                                            overflow: 'hidden',
+                                                        }}
+                                                    >
+                                                        <div
+                                                            style={{
+                                                                height: '100%',
+                                                                borderRadius: 100,
+                                                                background: barCol(val),
+                                                                width: barsVisible ? `${val}%` : '0%',
+                                                                transition: `width 1.3s cubic-bezier(0.4,0,0.2,1) ${i * 0.12}s`,
+                                                            }}
+                                                        />
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                                <div
+                                    style={{
+                                        fontFamily: "'Syne',sans-serif",
+                                        fontSize: 10,
+                                        color: INK_XS,
+                                        fontStyle: 'italic',
+                                    }}
+                                >
+                                    ~ prefix = estimated. Blood work replaces all estimates with actuals.
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* ─── 3: DEFICIENCY SIGNALS ─── */}
+                    {deficiencies.length > 0 && (
+                        <div style={panel}>
+                            <div style={cp}>
+                                <div style={eyebrow}>02</div>
+                                <div style={secTitle}>What Your Profile Is Missing</div>
+                                <div style={secSub}>
+                                    Nutrient gaps most commonly associated with your symptom pattern. Likelihood reflects signal strength — not a confirmed result.
+                                </div>
+                                <div style={rule} />
+                                <div
+                                    style={{
+                                        borderRadius: 10,
+                                        overflow: 'hidden',
+                                        border: '1px solid rgba(26,74,58,0.12)',
+                                    }}
+                                >
+                                    {deficiencies.map((def, i) => (
+                                        <div
+                                            key={def.name}
+                                            style={{
+                                                padding: '14px 16px',
+                                                borderBottom:
+                                                    i < deficiencies.length - 1 ? '1px solid rgba(26,74,58,0.08)' : 'none',
+                                                background: i % 2 === 1 ? 'rgba(26,74,58,0.018)' : WH,
+                                                display: 'flex',
+                                                flexDirection: 'column',
+                                                gap: 5,
+                                            }}
+                                        >
+                                            <div
+                                                style={{
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'space-between',
+                                                    gap: 8,
+                                                }}
+                                            >
+                                                <div
+                                                    style={{
+                                                        fontFamily: "'Syne',sans-serif",
+                                                        fontSize: 13,
+                                                        fontWeight: 700,
+                                                        color: INK_M,
+                                                    }}
+                                                >
+                                                    {def.name}
+                                                </div>
+                                                <span
+                                                    style={{
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: 4,
+                                                        padding: '3px 10px',
+                                                        borderRadius: 100,
+                                                        fontFamily: "'Syne',sans-serif",
+                                                        fontSize: 9,
+                                                        fontWeight: 700,
+                                                        letterSpacing: '0.08em',
+                                                        textTransform: 'uppercase',
+                                                        whiteSpace: 'nowrap',
+                                                        flexShrink: 0,
+                                                        ...sevBadge(def.severity),
+                                                    }}
+                                                >
+                                                    <span
+                                                        style={{
+                                                            width: 4,
+                                                            height: 4,
+                                                            borderRadius: '50%',
+                                                            background: 'currentColor',
+                                                            display: 'inline-block',
+                                                        }}
+                                                    />
+                                                    {sevLabel(def.severity)}
+                                                </span>
+                                            </div>
+                                            <div
+                                                style={{
+                                                    fontFamily: "'Lora',serif",
+                                                    fontStyle: 'italic',
+                                                    fontSize: 12,
+                                                    color: INK_S,
+                                                    lineHeight: 1.55,
+                                                }}
+                                            >
+                                                {def.explanation || def.description}
+                                            </div>
+                                            <div
+                                                style={{
+                                                    fontFamily: "'Syne',sans-serif",
+                                                    fontSize: 10.5,
+                                                    color: FM,
+                                                    fontWeight: 600,
+                                                }}
+                                            >
+                                                🔬 Blood confirms exact levels and corrective dose
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* ─── 4: SUPPLEMENT PREVIEW ─── */}
+                    {deficiencies.length > 0 && (
+                        <div style={panel}>
+                            <div style={cp}>
+                                <div style={eyebrow}>03</div>
+                                <div style={secTitle}>Your Provisional Supplement Preview</div>
+                                <div style={secSub}>
+                                    Provisionally indicated supplements based on your profile. Dosage is locked — getting it wrong without blood data is worse than not supplementing at all.
+                                </div>
+                                <div style={rule} />
+                                <div
+                                    style={{
+                                        borderRadius: 10,
+                                        overflow: 'hidden',
+                                        border: '1px solid rgba(26,74,58,0.12)',
+                                    }}
+                                >
+                                    <div
+                                        style={{
+                                            background: '#1A4A3A',
+                                            padding: '12px 16px',
+                                            display: 'grid',
+                                            gridTemplateColumns: '1fr auto',
+                                            gap: 12,
+                                        }}
+                                    >
+                                        {['Supplement', 'Dosage'].map(h => (
+                                            <div
+                                                key={h}
+                                                style={{
+                                                    fontFamily: "'Syne',sans-serif",
+                                                    fontSize: 9.5,
+                                                    fontWeight: 700,
+                                                    letterSpacing: '0.12em',
+                                                    textTransform: 'uppercase',
+                                                    color: 'rgba(255,255,255,0.42)',
+                                                    textAlign: h === 'Dosage' ? 'right' : 'left',
+                                                }}
+                                            >
+                                                {h}
+                                            </div>
+                                        ))}
+                                    </div>
+                                    {deficiencies.map((def, i) => (
+                                        <div
+                                            key={def.name}
+                                            style={{
+                                                padding: '14px 16px',
+                                                borderBottom:
+                                                    i < deficiencies.length - 1 ? '1px solid rgba(26,74,58,0.08)' : 'none',
+                                                background: i % 2 === 1 ? 'rgba(26,74,58,0.018)' : WH,
+                                            }}
+                                        >
+                                            <div
+                                                style={{
+                                                    display: 'flex',
+                                                    alignItems: 'flex-start',
+                                                    justifyContent: 'space-between',
+                                                    gap: 10,
+                                                    marginBottom: 6,
+                                                }}
+                                            >
+                                                <div>
+                                                    <div
+                                                        style={{
+                                                            fontFamily: "'Syne',sans-serif",
+                                                            fontSize: 13,
+                                                            fontWeight: 700,
+                                                            color: INK_M,
+                                                        }}
+                                                    >
+                                                        {def.name}
+                                                    </div>
+                                                    <div
+                                                        style={{
+                                                            fontFamily: "'Lora',serif",
+                                                            fontStyle: 'italic',
+                                                            fontSize: 11,
+                                                            color: INK_XS,
+                                                            marginTop: 2,
+                                                        }}
+                                                    >
+                                                        Supports daily nutrient balance
+                                                    </div>
+                                                </div>
+                                                <span
+                                                    style={{
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: 4,
+                                                        padding: '3px 9px',
+                                                        borderRadius: 100,
+                                                        fontFamily: "'Syne',sans-serif",
+                                                        fontSize: 9,
+                                                        fontWeight: 700,
+                                                        letterSpacing: '0.06em',
+                                                        textTransform: 'uppercase',
+                                                        whiteSpace: 'nowrap',
+                                                        flexShrink: 0,
+                                                        ...sevBadge(def.severity),
+                                                    }}
+                                                >
+                                                    {sevLabel(def.severity)}
+                                                </span>
+                                            </div>
+                                            <div
+                                                style={{
+                                                    fontFamily: "'Syne',sans-serif",
+                                                    fontSize: 11.5,
+                                                    color: INK_S,
+                                                    lineHeight: 1.55,
+                                                    marginBottom: 8,
+                                                }}
+                                            >
+                                                {def.description}
+                                            </div>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                                <div
+                                                    style={{
+                                                        fontFamily: "'Syne',sans-serif",
+                                                        fontSize: 10,
+                                                        fontWeight: 600,
+                                                        letterSpacing: '0.08em',
+                                                        textTransform: 'uppercase',
+                                                        color: INK_XS,
+                                                    }}
+                                                >
+                                                    Dosage
+                                                </div>
+                                                <div
+                                                    style={{
+                                                        fontFamily: "'Syne',sans-serif",
+                                                        fontSize: 12,
+                                                        color: INK_XS,
+                                                    }}
+                                                >
+                                                    🔒 ——
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                    <div
+                                        style={{
+                                            background: PARCH,
+                                            borderTop: '1px solid rgba(26,74,58,0.1)',
+                                            padding: '12px 16px',
+                                        }}
+                                    >
+                                        <div
+                                            style={{
+                                                fontFamily: "'Syne',sans-serif",
+                                                fontSize: 12,
+                                                color: INK_M,
+                                                marginBottom: 3,
+                                            }}
+                                        >
+                                            <strong style={{ color: '#1A4A3A' }}>{deficiencies.length} provisional supplements</strong>{' '}
+                                            shown · Final count confirmed by blood work
+                                        </div>
+                                        <div
+                                            style={{
+                                                fontFamily: "'Lora',serif",
+                                                fontStyle: 'italic',
+                                                fontSize: 11,
+                                                color: INK_XS,
+                                            }}
+                                        >
+                                            Dosage, timing &amp; combinations locked until labs are in
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* ─── 5: WHAT BLOOD WORK CHANGES ─── */}
+                    <div style={panel}>
+                        <div style={cp}>
+                            <div style={eyebrow}>04</div>
+                            <div style={secTitle}>What Blood Work Changes</div>
+                            <div style={secSub}>
+                                This questionnaire gives direction. Blood work gives precision. Here&apos;s exactly what unlocks once we have your labs.
+                            </div>
+                            <div style={rule} />
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                {[
+                                    {
+                                        icon: '🎯',
+                                        title: 'Exact Deficiency Depth',
+                                        body: 'Instead of "likely low" — we know the exact ng/mL or pg/mL. That number determines 2,000 IU vs 5,000 IU. Getting this wrong risks over or under-correction.',
+                                    },
+                                    {
+                                        icon: '⚖️',
+                                        title: 'Precise Dosage for Every Supplement',
+                                        body: 'Blood markers tell us exactly how depleted your reserves are — and whether you need corrective or maintenance dosing for each supplement.',
+                                    },
+                                    {
+                                        icon: '🛡️',
+                                        title: 'Safety Mode Activation',
+                                        body: 'Blood work may reveal liver, kidney, thyroid, or lipid signals requiring protocol changes — protecting you from combinations harmful without a baseline.',
+                                    },
+                                    {
+                                        icon: '💰',
+                                        title: 'Accurate Plan Pricing',
+                                        body: 'Final kit price depends on supplements confirmed vs. removed. Blood work may eliminate provisional ones — or reveal additional ones your questionnaire couldn\'t detect.',
+                                    },
+                                    {
+                                        icon: '📈',
+                                        title: 'Your True Body Score',
+                                        body: `The ${score}/100 above is our best estimate. Blood work gives us Vitamin D, B12, CRP, lipids, thyroid — and a score built on biological truth, not inference.`,
+                                    },
+                                    {
+                                        icon: '🔄',
+                                        title: 'Month 2 & 3 Adaptation',
+                                        body: 'Without a blood baseline, there is nothing to track and nothing to adapt your Month 2 and Month 3 plans against. Blood work unlocks the adaptive engine.',
+                                    },
+                                ].map(({ icon, title, body }) => (
+                                    <div
+                                        key={title}
+                                        style={{
+                                            background: WH,
+                                            border: '1px solid rgba(26,74,58,0.1)',
+                                            borderRadius: 10,
+                                            padding: 16,
+                                            display: 'flex',
+                                            gap: 14,
+                                            alignItems: 'flex-start',
+                                        }}
+                                    >
+                                        <div style={{ fontSize: 20, flexShrink: 0, marginTop: 1 }}>{icon}</div>
+                                        <div>
+                                            <div
+                                                style={{
+                                                    fontFamily: "'Syne',sans-serif",
+                                                    fontSize: 12.5,
+                                                    fontWeight: 700,
+                                                    color: '#1A4A3A',
+                                                    marginBottom: 4,
+                                                }}
+                                            >
+                                                {title}
+                                            </div>
+                                            <div
+                                                style={{
+                                                    fontFamily: "'Syne',sans-serif",
+                                                    fontSize: 11.5,
+                                                    color: INK_S,
+                                                    lineHeight: 1.6,
+                                                }}
+                                            >
+                                                {body}
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* ─── 6: ESTIMATED PLAN RANGE ─── */}
+                    <div style={panel}>
+                        <div style={cp}>
+                            <div style={eyebrow}>05</div>
+                            <div style={secTitle}>Estimated Plan Range</div>
+                            <div style={secSub}>
+                                Based on your provisional supplement count. Final price confirmed in your full personalized report — before any payment is required.
+                            </div>
+                            <div style={rule} />
+
+                            <div
+                                style={{
+                                    background: FD,
+                                    borderRadius: 10,
+                                    padding: '22px 20px',
+                                    marginBottom: 14,
+                                    border: '1px solid rgba(255,255,255,0.07)',
+                                }}
+                            >
+                                <div
+                                    style={{
+                                        fontFamily: "'Syne',sans-serif",
+                                        fontSize: 9.5,
+                                        fontWeight: 700,
+                                        letterSpacing: '0.18em',
+                                        textTransform: 'uppercase',
+                                        color: 'rgba(255,255,255,0.35)',
+                                        marginBottom: 8,
+                                    }}
+                                >
+                                    Estimated Monthly Investment
+                                </div>
+                                <div
+                                    style={{
+                                        fontFamily: "'Playfair Display',serif",
+                                        fontSize: 38,
+                                        fontWeight: 400,
+                                        color: WH,
+                                        lineHeight: 1,
+                                        marginBottom: 5,
+                                    }}
+                                >
+                                    <sup style={{ fontSize: 16, verticalAlign: 'super' }}>₹</sup>1,800 – ₹3,800
+                                </div>
+                                <div
+                                    style={{
+                                        fontFamily: "'Syne',sans-serif",
+                                        fontSize: 11,
+                                        color: 'rgba(255,255,255,0.38)',
+                                        marginBottom: 14,
+                                    }}
+                                >
+                                    per month · range based on supplements confirmed by blood work
+                                </div>
+                                <div
+                                    style={{
+                                        fontFamily: "'Syne',sans-serif",
+                                        fontSize: 11.5,
+                                        color: 'rgba(255,255,255,0.38)',
+                                        lineHeight: 1.65,
+                                    }}
+                                >
+                                    Your questionnaire suggests {deficiencies.length > 0 ? `${deficiencies.length}` : '5–8'}{' '}
+                                    supplements may be prescribed. Each one confirmed or removed by your labs directly shifts the final price. You see the exact amount before paying anything.
+                                </div>
+                            </div>
+
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
+                                {[
+                                    ['Lower end · ₹1,800', '4–5 confirmed · fewer active deficiencies'],
+                                    ['Upper end · ₹3,800', '7–8 confirmed · multiple deficiencies'],
+                                    ['Most common for this profile', '₹2,200 – ₹2,900 / month'],
+                                ].map(([label, val]) => (
+                                    <div
+                                        key={label}
+                                        style={{
+                                            background: WH,
+                                            border: '1px solid rgba(26,74,58,0.1)',
+                                            borderRadius: 10,
+                                            padding: '12px 14px',
+                                            display: 'flex',
+                                            justifyContent: 'space-between',
+                                            alignItems: 'center',
+                                            gap: 10,
+                                        }}
+                                    >
+                                        <div
+                                            style={{
+                                                fontFamily: "'Syne',sans-serif",
+                                                fontSize: 10,
+                                                fontWeight: 700,
+                                                letterSpacing: '0.08em',
+                                                textTransform: 'uppercase',
+                                                color: INK_S,
+                                            }}
+                                        >
+                                            {label}
+                                        </div>
+                                        <div
+                                            style={{
+                                                fontFamily: "'Syne',sans-serif",
+                                                fontSize: 11.5,
+                                                fontWeight: 600,
+                                                color: '#1A4A3A',
+                                                textAlign: 'right',
+                                            }}
+                                        >
+                                            {val}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+                                {[
+                                    ['01', 'Blood work confirms supplement count'],
+                                    ['02', 'Exact price shown in full report'],
+                                    ['03', 'You decide before payment'],
+                                ].map(([num, text]) => (
+                                    <div
+                                        key={num}
+                                        style={{
+                                            background: FXL,
+                                            border: '1px solid rgba(26,74,58,0.1)',
+                                            borderRadius: 8,
+                                            padding: '12px 10px',
+                                            textAlign: 'center',
+                                        }}
+                                    >
+                                        <div
+                                            style={{
+                                                fontFamily: "'Playfair Display',serif",
+                                                fontSize: 20,
+                                                color: '#1A4A3A',
+                                                marginBottom: 4,
+                                            }}
+                                        >
+                                            {num}
+                                        </div>
+                                        <div
+                                            style={{
+                                                fontFamily: "'Syne',sans-serif",
+                                                fontSize: 10,
+                                                color: INK_S,
+                                                lineHeight: 1.4,
+                                            }}
+                                        >
+                                            {text}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* ─── 7: CTA ─── */}
+                    <div style={panelDark}>
+                        {darkBg}
+                        <div style={{ position: 'relative', zIndex: 1, padding: '36px 24px', textAlign: 'center' }}>
+                            <div
+                                style={{
+                                    fontFamily: "'Syne',sans-serif",
+                                    fontSize: 9.5,
+                                    fontWeight: 700,
+                                    letterSpacing: '0.2em',
+                                    textTransform: 'uppercase',
+                                    color: 'rgba(255,255,255,0.3)',
+                                    marginBottom: 14,
+                                }}
+                            >
+                                What happens next
+                            </div>
+                            <div
+                                style={{
+                                    fontFamily: "'Playfair Display',serif",
+                                    fontSize: 30,
+                                    fontWeight: 400,
+                                    color: WH,
+                                    lineHeight: 1.2,
+                                    marginBottom: 10,
+                                }}
+                            >
+                                The full picture
+                                <br />
+                                <em style={{ color: GLD, fontStyle: 'italic' }}>lives in your blood.</em>
+                            </div>
+                            <div
+                                style={{
+                                    fontFamily: "'Lora',serif",
+                                    fontStyle: 'italic',
+                                    fontSize: 14,
+                                    color: 'rgba(255,255,255,0.44)',
+                                    marginBottom: 30,
+                                    lineHeight: 1.55,
+                                }}
+                            >
+                                This provisional report shows what your biology is likely signalling. Blood work confirms it with precision — and builds a plan on truth, not estimation.
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => showCta && router.push('/funnel/blood-report')}
+                                disabled={!showCta}
+                                style={{
+                                    display: 'block',
+                                    width: '100%',
+                                    background: showCta ? GLD : 'rgba(201,168,76,0.35)',
+                                    color: FD,
+                                    fontFamily: "'Syne',sans-serif",
+                                    fontSize: 14,
+                                    fontWeight: 800,
+                                    letterSpacing: '0.05em',
+                                    textTransform: 'uppercase',
+                                    padding: '18px 24px',
+                                    borderRadius: 100,
+                                    cursor: showCta ? 'pointer' : 'not-allowed',
+                                    border: 'none',
+                                    outline: 'none',
+                                    boxShadow: showCta ? '0 6px 24px rgba(201,168,76,0.38)' : 'none',
+                                    opacity: showCta ? 1 : 0.85,
+                                }}
+                            >
+                                {showCta ? 'Unlock the Complete Picture →' : 'User funnel CTA (disabled in admin)'}
+                            </button>
+                            <div
+                                style={{
+                                    marginTop: 14,
+                                    fontFamily: "'Syne',sans-serif",
+                                    fontSize: 10.5,
+                                    color: 'rgba(255,255,255,0.25)',
+                                    lineHeight: 1.5,
+                                }}
+                            >
+                                Thyrocare home collection · Results in 7–8 hours
+                                <br />
+                                Full personalized plan generated automatically
+                            </div>
+                            <div
+                                style={{
+                                    marginTop: 20,
+                                    background: 'rgba(255,255,255,0.04)',
+                                    border: '1px solid rgba(255,255,255,0.07)',
+                                    borderRadius: 10,
+                                    padding: '14px 16px',
+                                    fontFamily: "'Syne',sans-serif",
+                                    fontSize: 10.5,
+                                    color: 'rgba(255,255,255,0.26)',
+                                    lineHeight: 1.65,
+                                    textAlign: 'left',
+                                }}
+                            >
+                                <strong style={{ color: 'rgba(255,255,255,0.4)' }}>Important:</strong> This report is generated from your questionnaire responses only. It is not a clinical diagnosis, not a confirmed blood result, and not a treatment recommendation. Every signal shown is an estimate based on symptom patterns — not measured biological values. Do not start supplementation based on this report alone.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </>
+    );
+}
