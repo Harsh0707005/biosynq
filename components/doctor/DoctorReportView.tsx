@@ -1,7 +1,12 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { Download } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Download, Loader2, Save } from 'lucide-react';
+import {
+    buildDoctorReportDraft,
+    labNoteKey,
+    type DoctorReportDraft,
+} from '@/lib/doctor/doctorReportDraft';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export interface DoctorReportData {
@@ -25,6 +30,9 @@ export interface DoctorReportData {
     doctorApproved: boolean;
     doctorApprovedAt: string | null;
     doctorNote: string | null;
+    /** Persisted draft from clinicalEvaluation.doctorReportOverrides */
+    doctorReportOverrides?: unknown;
+    updatedAt?: string;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -221,6 +229,38 @@ function PGCell({ label, value, odd }: { label: string; value: React.ReactNode; 
     );
 }
 
+const inp: React.CSSProperties = {
+    width: '100%',
+    border: `1px solid ${RULE}`,
+    borderRadius: '4px',
+    padding: '6px 8px',
+    fontSize: '12px',
+    color: INK,
+    fontFamily: 'system-ui, sans-serif',
+    background: WHITE,
+    outline: 'none',
+    boxSizing: 'border-box',
+};
+
+function PGCellEditable({ label, value, onChange, odd }: {
+    label: string;
+    value: string;
+    onChange: (v: string) => void;
+    odd?: boolean;
+}) {
+    return (
+        <div style={{ padding: '6px 12px', background: odd ? 'rgba(26,74,58,0.03)' : WHITE, border: `1px solid ${RULE_L}` }}>
+            <div style={{ fontFamily: 'monospace', fontSize: '8.5px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: INK_XS, marginBottom: '4px' }}>{label}</div>
+            <textarea
+                value={value}
+                onChange={e => onChange(e.target.value)}
+                rows={2}
+                style={{ ...inp, resize: 'vertical', minHeight: '40px', lineHeight: 1.45 }}
+            />
+        </div>
+    );
+}
+
 // ─── Lab flag helpers ─────────────────────────────────────────────────────────
 function labFlagVariant(status: string): FlagVariant {
     const l = (status || '').toLowerCase();
@@ -272,13 +312,69 @@ export default function DoctorReportView({
     data,
     onApprove,
     onHold,
+    onDraftSaved,
 }: {
     data: DoctorReportData;
     onApprove?: (note: string) => void;
     onHold?: () => void;
+    onDraftSaved?: () => void;
 }) {
     const docRef = useRef<HTMLDivElement>(null);
-    const [approvalNote, setApprovalNote] = useState(data.doctorNote ?? '');
+    const [draft, setDraft] = useState<DoctorReportDraft>(() =>
+        buildDoctorReportDraft({
+            userName: data.userName,
+            userAge: data.userAge,
+            userGender: data.userGender,
+            bodyScore: data.bodyScore,
+            domainScores: data.domainScores,
+            questionnaire: data.questionnaire,
+            stack: data.stack,
+            ipdMetadata: data.ipdMetadata,
+            labs: data.labs,
+            doctorNote: data.doctorNote,
+            doctorReportOverrides: data.doctorReportOverrides,
+        }),
+    );
+    const [saving, setSaving] = useState(false);
+    const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+    useEffect(() => {
+        setDraft(
+            buildDoctorReportDraft({
+                userName: data.userName,
+                userAge: data.userAge,
+                userGender: data.userGender,
+                bodyScore: data.bodyScore,
+                domainScores: data.domainScores,
+                questionnaire: data.questionnaire,
+                stack: data.stack,
+                ipdMetadata: data.ipdMetadata,
+                labs: data.labs,
+                doctorNote: data.doctorNote,
+                doctorReportOverrides: data.doctorReportOverrides,
+            }),
+        );
+    }, [data.id, data.updatedAt]);
+
+    async function saveDraft() {
+        setSaving(true);
+        setSaveMsg(null);
+        try {
+            const res = await fetch(`/api/doctor/cases/${data.id}/report-draft`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ overrides: draft }),
+            });
+            const j = await res.json();
+            if (!res.ok) throw new Error(j.error || 'Save failed');
+            setSaveMsg({ ok: true, text: 'Draft saved.' });
+            onDraftSaved?.();
+        } catch (e) {
+            setSaveMsg({ ok: false, text: e instanceof Error ? e.message : 'Save failed' });
+        } finally {
+            setSaving(false);
+        }
+    }
 
     // ── Parse data ───────────────────────────────────────────────────────────
     const q = asObj(data.questionnaire);
@@ -287,8 +383,7 @@ export default function DoctorReportView({
     const ipdMeta = asObj(data.ipdMetadata);
     const activeModes = asArr(ipdMeta?.activeModes ?? (data as unknown as Record<string, unknown>)?.activeModes);
     const allModes = asArr(ipdMeta?.allModes ?? (data as unknown as Record<string, unknown>)?.allModes);
-    const domainScores = asObj(data.domainScores);
-    const totalScore = data.bodyScore;
+    const totalScore = draft.bodyScore ?? data.bodyScore;
     const ipdSections = data.ipdSections;
 
     const qv = (...keys: string[]) => qf(q, ...keys);
@@ -312,18 +407,21 @@ export default function DoctorReportView({
         }
     }
 
-    // Domain display order
     const DOMAIN_ORDER = ['Energy', 'Nutrient', 'Inflammation', 'Sleep', 'Metabolic', 'Gut', 'Hormonal', 'Immune'];
-    const domainEntries: Array<[string, number]> = [];
-    if (domainScores) {
+    const domainEntries: Array<[string, number]> = useMemo(() => {
+        const ds = draft.domainScores;
+        const out: Array<[string, number]> = [];
         for (const key of DOMAIN_ORDER) {
-            const val = domainScores[key] ?? domainScores[key.toLowerCase()] ?? domainScores[key.toUpperCase()];
-            if (val != null) domainEntries.push([key, Number(val)]);
+            const val = ds[key];
+            if (val != null && !Number.isNaN(Number(val))) out.push([key, Number(val)]);
         }
-        for (const [k, v] of Object.entries(domainScores)) {
-            if (!DOMAIN_ORDER.find(d => d.toLowerCase() === k.toLowerCase())) domainEntries.push([k, Number(v)]);
+        for (const [k, v] of Object.entries(ds)) {
+            if (!DOMAIN_ORDER.find(d => d.toLowerCase() === k.toLowerCase()) && v != null) {
+                out.push([k, Number(v)]);
+            }
         }
-    }
+        return out;
+    }, [draft.domainScores]);
 
     // LLM section lookup
     function getLlmSec(num: number) { return asObj(ipdSections.find(s => asObj(s)?.sectionNumber === num)); }
@@ -334,13 +432,6 @@ export default function DoctorReportView({
 
     // Boosters
     const boosterData = asArr(ipdMeta?.boosters ?? ipdMeta?.boosterCandidates);
-
-    // Patient meta
-    const bmi = qv('bmi', 'BMI');
-    const waist = qv('waist', 'waistCircumference');
-    const bmiWaist = [bmi !== '—' ? `${bmi} kg/m²` : null, waist !== '—' ? `${waist} cm` : null].filter(Boolean).join(' · ') || '—';
-    const ageGender = [data.userAge ? `${data.userAge} yrs` : qv('age'), data.userGender ? data.userGender.charAt(0).toUpperCase() + data.userGender.slice(1) : qv('gender', 'sex')].filter(v => v !== '—').join(' · ') || '—';
-    const planTier = sv(ipdMeta?.tier ?? ipdMeta?.assignedTier, mandatory.length > 0 ? `Full Plan · ${mandatory.length} SKUs` : '—');
 
     // Safety flags from ipdMeta
     const safetyChecks = asObj(ipdMeta?.safetyFlags ?? ipdMeta?.safety);
@@ -378,15 +469,32 @@ ${docRef.current.innerHTML}
 
     return (
         <div>
-            {/* Download button */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '12px' }}>
-                <button
-                    onClick={handleDownload}
-                    style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 14px', background: FOREST, color: WHITE, border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}
-                >
-                    <Download size={14} />
-                    Download PDF
-                </button>
+            {/* Toolbar */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
+                <div style={{ flex: 1, minWidth: '200px' }}>
+                    {saveMsg && (
+                        <span style={{ fontSize: '12px', color: saveMsg.ok ? GREEN : RED, fontWeight: 500 }}>{saveMsg.text}</span>
+                    )}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <button
+                        type="button"
+                        onClick={saveDraft}
+                        disabled={saving}
+                        style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 14px', background: WHITE, color: FOREST, border: `1px solid ${FOREST}`, borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: saving ? 'wait' : 'pointer', fontFamily: 'inherit', opacity: saving ? 0.7 : 1 }}
+                    >
+                        {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                        Save draft
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleDownload}
+                        style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 14px', background: FOREST, color: WHITE, border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}
+                    >
+                        <Download size={14} />
+                        Download PDF
+                    </button>
+                </div>
             </div>
 
             {/* ── Document ─────────────────────────────────────────────────── */}
@@ -406,20 +514,42 @@ ${docRef.current.innerHTML}
                     </div>
                 </div>
 
-                {/* PATIENT BANNER */}
+                {/* PATIENT BANNER (editable) */}
                 <div style={{ background: FOREST_L, borderBottom: `2px solid ${FOREST}`, padding: '14px 36px', display: 'grid', gridTemplateColumns: 'repeat(5,1fr) auto', gap: 0 }}>
                     {[
-                        ['Patient', data.userName, true],
-                        ['Age / Sex', ageGender],
-                        ['BMI / Waist', bmiWaist],
-                        ['Body Score', totalScore != null ? `${totalScore} / 100` : '—'],
-                        ['Plan Tier', planTier],
-                    ].map(([label, value, large], i) => (
+                        ['Patient', 'patientName', true],
+                        ['Age / Sex', 'ageSex', false],
+                        ['BMI / Waist', 'bmiWaist', false],
+                        ['Body Score', 'bodyScoreDisplay', false],
+                        ['Plan Tier', 'planTier', false],
+                    ].map(([label, key, large], i) => {
+                        const fieldKey = key as keyof DoctorReportDraft['patientBanner'];
+                        return (
                         <div key={i} style={{ paddingRight: '16px', borderRight: `1px solid rgba(26,74,58,0.18)` }}>
-                            <div style={{ fontFamily: 'monospace', fontSize: '8.5px', fontWeight: 600, letterSpacing: '0.14em', textTransform: 'uppercase', color: FOREST_M, marginBottom: '2px' }}>{label as string}</div>
-                            <div style={{ fontFamily: 'Georgia, serif', fontSize: large ? '16px' : '13px', fontWeight: large ? 600 : 500, color: FOREST }}>{value as string}</div>
+                            <div style={{ fontFamily: 'monospace', fontSize: '8.5px', fontWeight: 600, letterSpacing: '0.14em', textTransform: 'uppercase', color: FOREST_M, marginBottom: '4px' }}>{label as string}</div>
+                            <input
+                                type="text"
+                                value={draft.patientBanner[fieldKey]}
+                                onChange={e => setDraft(d => ({
+                                    ...d,
+                                    patientBanner: { ...d.patientBanner, [fieldKey]: e.target.value },
+                                }))}
+                                style={{
+                                    width: '100%',
+                                    border: `1px solid rgba(26,74,58,0.2)`,
+                                    borderRadius: '4px',
+                                    padding: '4px 6px',
+                                    fontFamily: 'Georgia, serif',
+                                    fontSize: large ? '15px' : '12px',
+                                    fontWeight: large ? 600 : 500,
+                                    color: FOREST,
+                                    background: WHITE,
+                                    outline: 'none',
+                                }}
+                            />
                         </div>
-                    ))}
+                    );
+                    })}
                     <div style={{ textAlign: 'right' }}>
                         <div style={{ fontFamily: 'monospace', fontSize: '8.5px', fontWeight: 600, letterSpacing: '0.14em', textTransform: 'uppercase', color: FOREST_M, marginBottom: '2px' }}>Escalation</div>
                         <div style={{ fontFamily: 'Georgia, serif', fontSize: '13px', fontWeight: 500, color: escalationClear ? GREEN : RED }}>
@@ -435,17 +565,17 @@ ${docRef.current.innerHTML}
                     <div style={secStyle}>
                         <SecHead num="01" title="Patient Profile Summary" />
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2px' }}>
-                            {[
-                                ['Height / Weight', `${qv('height', 'heightCm')} cm / ${qv('weight', 'weightKg')} kg`],
-                                ['Diet Type', qv('diet', 'dietType', 'dietaryPreference', 'dietaryType')],
-                                ['Occupation / Activity', qv('occupation', 'activityLevel', 'activity', 'exerciseFrequency')],
-                                ['Sleep / Stress', `${qv('sleep', 'sleepHours', 'sleepDuration')} · Stress: ${qv('stressBand', 'stressLevel', 'stress')}`],
-                                ['Primary Goals', [qv('primaryGoal', 'goal', 'goals'), qv('secondaryGoal', 'secondGoal')].filter(v => v !== '—').join(' · ') || '—'],
-                                ['Compliance Likelihood', `${qv('complianceLikelihood', 'compliance', 'tabletTolerance')} · Tablet tolerance: ≤${qv('tabletCount', 'maxTablets', sv(mandatory.length || '—'))}/day`],
-                                ['Alcohol / Smoking', `Alcohol: ${qv('alcohol', 'alcoholConsumption')} · Smoking: ${qv('smoking', 'smokingStatus')}`],
-                                ['Medications', qv('medications', 'meds', 'currentMedications')],
-                            ].map(([label, value], i) => (
-                                <PGCell key={i} label={label as string} value={value as string} odd={i % 2 !== 0} />
+                            {draft.profileRows.map((row, i) => (
+                                <PGCellEditable
+                                    key={i}
+                                    label={row.label}
+                                    value={row.value}
+                                    odd={i % 2 !== 0}
+                                    onChange={v => setDraft(d => ({
+                                        ...d,
+                                        profileRows: d.profileRows.map((r, j) => (j === i ? { ...r, value: v } : r)),
+                                    }))}
+                                />
                             ))}
                         </div>
                     </div>
@@ -461,7 +591,18 @@ ${docRef.current.innerHTML}
                                         <DR_TD mono bold color={labValueColor(m.status ?? '')}>{m.value}{m.unit ? ` ${m.unit}` : ''}</DR_TD>
                                         <DR_TD mono>{m.threshold || '—'}</DR_TD>
                                         <DR_TD>{m.status ? <Flag v={labFlagVariant(m.status)} text={m.status} /> : <span style={{ color: INK_XS }}>—</span>}</DR_TD>
-                                        <DR_TD><span style={{ fontSize: '10.5px' }}>{m.clinicalNote || '—'}</span></DR_TD>
+                                        <DR_TD>
+                                            <textarea
+                                                value={draft.labClinicalNotes[labNoteKey(i, m.name)] ?? ''}
+                                                onChange={e => setDraft(d => ({
+                                                    ...d,
+                                                    labClinicalNotes: { ...d.labClinicalNotes, [labNoteKey(i, m.name)]: e.target.value },
+                                                }))}
+                                                placeholder="Clinical note…"
+                                                rows={2}
+                                                style={{ ...inp, width: '100%', minWidth: '120px', fontSize: '10.5px', resize: 'vertical' }}
+                                            />
+                                        </DR_TD>
                                     </DR_TR>
                                 ))}
                             </DR_Table>
@@ -507,16 +648,72 @@ ${docRef.current.innerHTML}
                         <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: '2px', border: `1px solid ${RULE_L}`, borderRadius: '4px', overflow: 'hidden' }}>
                             {/* Overall */}
                             <div style={{ background: FOREST, padding: '16px 14px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-                                <div style={{ fontFamily: 'Georgia, serif', fontSize: '40px', fontWeight: 400, color: WHITE, lineHeight: 1 }}>{totalScore ?? '—'}</div>
+                                <input
+                                    type="number"
+                                    min={0}
+                                    max={100}
+                                    value={totalScore ?? ''}
+                                    onChange={e => {
+                                        const raw = e.target.value;
+                                        const n = raw === '' ? null : Math.min(100, Math.max(0, Number(raw)));
+                                        setDraft(d => ({
+                                            ...d,
+                                            bodyScore: n,
+                                            patientBanner: {
+                                                ...d.patientBanner,
+                                                bodyScoreDisplay: n != null ? `${n} / 100` : '—',
+                                            },
+                                        }));
+                                    }}
+                                    placeholder="—"
+                                    style={{
+                                        width: '72px',
+                                        fontFamily: 'Georgia, serif',
+                                        fontSize: '36px',
+                                        fontWeight: 400,
+                                        color: WHITE,
+                                        lineHeight: 1,
+                                        background: 'rgba(255,255,255,0.08)',
+                                        border: '1px solid rgba(255,255,255,0.25)',
+                                        borderRadius: '6px',
+                                        textAlign: 'center',
+                                        padding: '4px',
+                                        outline: 'none',
+                                    }}
+                                />
                                 <div style={{ fontFamily: 'monospace', fontSize: '9px', color: 'rgba(255,255,255,0.4)', letterSpacing: '0.1em' }}>/ 100</div>
                                 {totalScore != null && <div style={{ fontFamily: 'monospace', fontSize: '8px', color: 'rgba(255,255,255,0.4)', letterSpacing: '0.1em', textTransform: 'uppercase', marginTop: '4px' }}>{scoreVerdict(totalScore)}</div>}
                             </div>
                             {/* Domains */}
                             <div style={{ background: WHITE, padding: '8px 0' }}>
                                 {domainEntries.length > 0 ? domainEntries.map(([name, val], i) => (
-                                    <div key={i} style={{ display: 'grid', gridTemplateColumns: '148px 32px 1fr 72px', alignItems: 'center', gap: '8px', padding: '4px 12px', borderBottom: i < domainEntries.length - 1 ? `1px solid ${RULE_L}` : 'none' }}>
+                                    <div key={i} style={{ display: 'grid', gridTemplateColumns: '148px 40px 1fr 72px', alignItems: 'center', gap: '8px', padding: '4px 12px', borderBottom: i < domainEntries.length - 1 ? `1px solid ${RULE_L}` : 'none' }}>
                                         <div style={{ fontFamily: 'system-ui, sans-serif', fontSize: '11px', color: INK_M }}>{name}</div>
-                                        <div style={{ fontFamily: 'monospace', fontSize: '12px', fontWeight: 600, textAlign: 'right', color: domainScoreColor(val) }}>{val}</div>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            max={100}
+                                            value={val}
+                                            onChange={e => {
+                                                const n = Math.min(100, Math.max(0, Number(e.target.value) || 0));
+                                                setDraft(d => ({
+                                                    ...d,
+                                                    domainScores: { ...d.domainScores, [name]: n },
+                                                }));
+                                            }}
+                                            style={{
+                                                width: '100%',
+                                                fontFamily: 'monospace',
+                                                fontSize: '12px',
+                                                fontWeight: 600,
+                                                textAlign: 'right',
+                                                color: domainScoreColor(val),
+                                                border: `1px solid ${RULE}`,
+                                                borderRadius: '4px',
+                                                padding: '2px 4px',
+                                                background: WHITE,
+                                            }}
+                                        />
                                         <div style={{ height: '5px', background: RULE_L, borderRadius: '100px', overflow: 'hidden' }}>
                                             <div style={{ height: '100%', borderRadius: '100px', width: `${val}%`, background: domainBarColor(val) }} />
                                         </div>
@@ -679,27 +876,77 @@ ${docRef.current.innerHTML}
                     <div style={secStyle}>
                         <SecHead num="10" title="Doctor Modification Panel" meta="All changes logged to IPD audit trail" />
                         <DR_Table headers={['SKU', 'Action', 'Modified Value', 'Clinical Reason', 'Doctor Initials & Timestamp']}>
-                            {[1, 2, 3].map(row => (
-                                <DR_TR key={row} even={row % 2 !== 0}>
-                                    <DR_TD><span style={{ color: INK_XS, fontStyle: 'italic', fontSize: '11px' }}>—</span></DR_TD>
+                            {draft.modRows.map((row, ri) => (
+                                <DR_TR key={ri} even={ri % 2 !== 0}>
                                     <DR_TD>
-                                        <select style={{ width: '100%', border: `1px solid ${RULE}`, borderRadius: '3px', padding: '4px 6px', fontFamily: 'monospace', fontSize: '10.5px', color: INK, background: WHITE }}>
+                                        <input
+                                            type="text"
+                                            placeholder="SKU"
+                                            value={row.sku}
+                                            onChange={e => setDraft(d => {
+                                                const modRows = [...d.modRows];
+                                                modRows[ri] = { ...modRows[ri], sku: e.target.value };
+                                                return { ...d, modRows };
+                                            })}
+                                            style={{ width: '100%', border: `1px solid ${RULE}`, borderRadius: '3px', padding: '5px 8px', fontFamily: 'monospace', fontSize: '10.5px', color: INK, background: WHITE }}
+                                        />
+                                    </DR_TD>
+                                    <DR_TD>
+                                        <select
+                                            value={row.action}
+                                            onChange={e => setDraft(d => {
+                                                const modRows = [...d.modRows];
+                                                modRows[ri] = { ...modRows[ri], action: e.target.value };
+                                                return { ...d, modRows };
+                                            })}
+                                            style={{ width: '100%', border: `1px solid ${RULE}`, borderRadius: '3px', padding: '4px 6px', fontFamily: 'monospace', fontSize: '10.5px', color: INK, background: WHITE }}
+                                        >
                                             <option value="">— Select —</option>
-                                            <option>Adjust Dosage</option>
-                                            <option>Remove SKU</option>
-                                            <option>Add SKU</option>
-                                            <option>Modify Duration</option>
-                                            <option>Add Caution Note</option>
+                                            <option value="Adjust Dosage">Adjust Dosage</option>
+                                            <option value="Remove SKU">Remove SKU</option>
+                                            <option value="Add SKU">Add SKU</option>
+                                            <option value="Modify Duration">Modify Duration</option>
+                                            <option value="Add Caution Note">Add Caution Note</option>
                                         </select>
                                     </DR_TD>
                                     <DR_TD>
-                                        <input type="text" placeholder="Modified value..." style={{ width: '100%', border: `1px solid ${RULE}`, borderRadius: '3px', padding: '5px 8px', fontFamily: 'monospace', fontSize: '10.5px', color: INK, background: WHITE, minHeight: '28px' }} />
+                                        <input
+                                            type="text"
+                                            placeholder="Modified value..."
+                                            value={row.modifiedValue}
+                                            onChange={e => setDraft(d => {
+                                                const modRows = [...d.modRows];
+                                                modRows[ri] = { ...modRows[ri], modifiedValue: e.target.value };
+                                                return { ...d, modRows };
+                                            })}
+                                            style={{ width: '100%', border: `1px solid ${RULE}`, borderRadius: '3px', padding: '5px 8px', fontFamily: 'monospace', fontSize: '10.5px', color: INK, background: WHITE, minHeight: '28px' }}
+                                        />
                                     </DR_TD>
                                     <DR_TD>
-                                        <input type="text" placeholder="Clinical reason..." style={{ width: '100%', border: `1px solid ${RULE}`, borderRadius: '3px', padding: '5px 8px', fontFamily: 'monospace', fontSize: '10.5px', color: INK, background: WHITE, minHeight: '28px' }} />
+                                        <input
+                                            type="text"
+                                            placeholder="Clinical reason..."
+                                            value={row.clinicalReason}
+                                            onChange={e => setDraft(d => {
+                                                const modRows = [...d.modRows];
+                                                modRows[ri] = { ...modRows[ri], clinicalReason: e.target.value };
+                                                return { ...d, modRows };
+                                            })}
+                                            style={{ width: '100%', border: `1px solid ${RULE}`, borderRadius: '3px', padding: '5px 8px', fontFamily: 'monospace', fontSize: '10.5px', color: INK, background: WHITE, minHeight: '28px' }}
+                                        />
                                     </DR_TD>
                                     <DR_TD>
-                                        <input type="text" placeholder="Dr. initials · HH:MM DD/MM" style={{ width: '100%', border: `1px solid ${RULE}`, borderRadius: '3px', padding: '5px 8px', fontFamily: 'monospace', fontSize: '10.5px', color: INK, background: WHITE, minHeight: '28px' }} />
+                                        <input
+                                            type="text"
+                                            placeholder="Dr. initials · HH:MM DD/MM"
+                                            value={row.initials}
+                                            onChange={e => setDraft(d => {
+                                                const modRows = [...d.modRows];
+                                                modRows[ri] = { ...modRows[ri], initials: e.target.value };
+                                                return { ...d, modRows };
+                                            })}
+                                            style={{ width: '100%', border: `1px solid ${RULE}`, borderRadius: '3px', padding: '5px 8px', fontFamily: 'monospace', fontSize: '10.5px', color: INK, background: WHITE, minHeight: '28px' }}
+                                        />
                                     </DR_TD>
                                 </DR_TR>
                             ))}
@@ -738,34 +985,58 @@ ${docRef.current.innerHTML}
 
                         {/* Sign-off grid */}
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2px', marginTop: '10px' }}>
-                            {[
-                                ['Reviewed by (Print Name)', 'Dr. ___________________________'],
-                                ['Registration No.', 'MCI / State Council Reg. No.'],
-                                ['Date of Review', 'DD / MM / YYYY'],
-                                ['Signature', '___________________________'],
-                            ].map(([label, placeholder]) => (
+                            {([
+                                ['Reviewed by (Print Name)', 'reviewedBy', 'Dr. ___________________________'],
+                                ['Registration No.', 'registrationNo', 'MCI / State Council Reg. No.'],
+                                ['Date of Review', 'dateOfReview', 'DD / MM / YYYY'],
+                                ['Signature', 'signature', '___________________________'],
+                            ] as const).map(([label, key, placeholder]) => (
                                 <div key={label} style={{ border: `1px solid ${RULE_L}`, padding: '10px 14px' }}>
                                     <div style={{ fontFamily: 'monospace', fontSize: '8.5px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: INK_XS, marginBottom: '6px' }}>{label}</div>
-                                    <input type="text" placeholder={placeholder} style={{ width: '100%', border: 'none', borderBottom: `1px solid ${RULE}`, padding: '4px 0', fontFamily: 'Georgia, serif', fontSize: '12.5px', color: INK, background: 'transparent', outline: 'none' }} />
+                                    <input
+                                        type="text"
+                                        placeholder={placeholder}
+                                        value={draft.signOff[key as keyof typeof draft.signOff]}
+                                        onChange={e => setDraft(d => ({
+                                            ...d,
+                                            signOff: { ...d.signOff, [key]: e.target.value },
+                                        }))}
+                                        style={{ width: '100%', border: 'none', borderBottom: `1px solid ${RULE}`, padding: '4px 0', fontFamily: 'Georgia, serif', fontSize: '12.5px', color: INK, background: 'transparent', outline: 'none' }}
+                                    />
                                 </div>
                             ))}
+                        </div>
+
+                        <div style={{ marginTop: '12px' }}>
+                            <div style={{ fontFamily: 'monospace', fontSize: '8.5px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: INK_XS, marginBottom: '6px' }}>Clinical review note (sent with approval)</div>
+                            <textarea
+                                value={draft.doctorNote}
+                                onChange={e => setDraft(d => ({ ...d, doctorNote: e.target.value }))}
+                                rows={4}
+                                placeholder="Observations, dosage notes, or instructions for the care team…"
+                                style={{ ...inp, width: '100%', resize: 'vertical', lineHeight: 1.5, marginBottom: '10px' }}
+                            />
                         </div>
 
                         {/* Decision row */}
                         <div style={{ display: 'flex', gap: '12px', alignItems: 'center', padding: '12px 14px', background: FOREST_L, border: `1px solid rgba(26,74,58,0.14)`, borderRadius: '4px', marginTop: '10px', flexWrap: 'wrap' }}>
                             <span style={{ fontFamily: 'monospace', fontSize: '9px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: FOREST_M, marginRight: '4px' }}>Final Decision:</span>
                             <button
-                                onClick={() => onApprove?.(approvalNote)}
+                                type="button"
+                                onClick={() => onApprove?.(draft.doctorNote)}
                                 style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 16px', borderRadius: '3px', fontFamily: 'monospace', fontSize: '10px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', cursor: 'pointer', background: FOREST, color: WHITE, border: `1px solid ${FOREST}` }}
                             >
                                 ✓ Approve Plan — Generate User PDF
                             </button>
                             <button
-                                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 16px', borderRadius: '3px', fontFamily: 'monospace', fontSize: '10px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', cursor: 'pointer', background: WHITE, color: AMBER, border: `1px solid ${AMBER}` }}
+                                type="button"
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 16px', borderRadius: '3px', fontFamily: 'monospace', fontSize: '10px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', cursor: 'not-allowed', background: WHITE, color: AMBER, border: `1px solid ${AMBER}`, opacity: 0.65 }}
+                                title="Not wired in this build"
                             >
                                 ↺ Modify & Recalculate IPD
                             </button>
                             <button
+                                type="button"
                                 onClick={() => onHold?.()}
                                 style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 16px', borderRadius: '3px', fontFamily: 'monospace', fontSize: '10px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', cursor: 'pointer', background: WHITE, color: RED, border: `1px solid ${RED}` }}
                             >

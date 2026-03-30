@@ -33,6 +33,21 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         take: 100,
     });
 
+    const bloodReports = await prisma.bloodReport.findMany({
+        where: { userId: ipd.userId },
+        orderBy: { createdAt: 'desc' },
+        take: 15,
+        select: {
+            id: true,
+            reportType: true,
+            fileUrl: true,
+            status: true,
+            results: true,
+            createdAt: true,
+            updatedAt: true,
+        },
+    });
+
     return NextResponse.json({
         id: ipd.id,
         userId: ipd.userId,
@@ -54,5 +69,6 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         pricing: ipd.pricing,
         rulebookVersions: ipd.rulebookVersions,
         changeLogs,
+        bloodReports,
     });
 }

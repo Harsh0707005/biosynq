@@ -1,0 +1,172 @@
+/** Subset of fields needed to build / merge the editable doctor report draft */
+export type DoctorReportSourceData = {
+    userName: string;
+    userAge: number | null;
+    userGender: string | null;
+    bodyScore: number | null;
+    domainScores: unknown;
+    questionnaire: unknown;
+    stack: unknown;
+    ipdMetadata: unknown;
+    labs: unknown;
+    doctorNote: string | null;
+    doctorReportOverrides?: unknown;
+};
+
+function asObj(v: unknown): Record<string, unknown> | null {
+    if (v && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>;
+    return null;
+}
+function asArr(v: unknown): unknown[] {
+    return Array.isArray(v) ? v : [];
+}
+function sv(v: unknown, fallback = '—'): string {
+    if (v == null || v === '') return fallback;
+    if (typeof v === 'object') return JSON.stringify(v);
+    return String(v);
+}
+function qf(q: Record<string, unknown> | null, ...keys: string[]): string {
+    if (!q) return '—';
+    for (const k of keys) {
+        const val = q[k];
+        if (val != null && val !== '') return String(val);
+    }
+    return '—';
+}
+
+/** Persisted under clinicalEvaluation.doctorReportOverrides */
+export type DoctorReportDraft = {
+    patientBanner: {
+        patientName: string;
+        ageSex: string;
+        bmiWaist: string;
+        bodyScoreDisplay: string;
+        planTier: string;
+    };
+    profileRows: Array<{ label: string; value: string }>;
+    bodyScore: number | null;
+    domainScores: Record<string, number>;
+    /** Key: `${index}::${markerName}` */
+    labClinicalNotes: Record<string, string>;
+    signOff: {
+        reviewedBy: string;
+        registrationNo: string;
+        dateOfReview: string;
+        signature: string;
+    };
+    modRows: Array<{
+        sku: string;
+        action: string;
+        modifiedValue: string;
+        clinicalReason: string;
+        initials: string;
+    }>;
+    doctorNote: string;
+};
+
+export function labNoteKey(i: number, name: string): string {
+    return `${i}::${name}`;
+}
+
+export function buildDoctorReportDraft(data: DoctorReportSourceData): DoctorReportDraft {
+    const q = asObj(data.questionnaire);
+    const stackData = asObj(data.stack);
+    const mandatory = asArr(stackData?.mandatory);
+    const ipdMeta = asObj(data.ipdMetadata);
+    const qv = (...keys: string[]) => qf(q, ...keys);
+
+    const bmi = qv('bmi', 'BMI');
+    const waist = qv('waist', 'waistCircumference');
+    const bmiWaist = [bmi !== '—' ? `${bmi} kg/m²` : null, waist !== '—' ? `${waist} cm` : null].filter(Boolean).join(' · ') || '—';
+    const ageGender = [data.userAge ? `${data.userAge} yrs` : qv('age'), data.userGender ? data.userGender.charAt(0).toUpperCase() + data.userGender.slice(1) : qv('gender', 'sex')].filter(v => v !== '—').join(' · ') || '—';
+    const planTier = sv(ipdMeta?.tier ?? ipdMeta?.assignedTier, mandatory.length > 0 ? `Full Plan · ${mandatory.length} SKUs` : '—');
+    const totalScore = data.bodyScore;
+
+    const profileRows: Array<{ label: string; value: string }> = [
+        { label: 'Height / Weight', value: `${qv('height', 'heightCm')} cm / ${qv('weight', 'weightKg')} kg` },
+        { label: 'Diet Type', value: qv('diet', 'dietType', 'dietaryPreference', 'dietaryType') },
+        { label: 'Occupation / Activity', value: qv('occupation', 'activityLevel', 'activity', 'exerciseFrequency') },
+        { label: 'Sleep / Stress', value: `${qv('sleep', 'sleepHours', 'sleepDuration')} · Stress: ${qv('stressBand', 'stressLevel', 'stress')}` },
+        { label: 'Primary Goals', value: [qv('primaryGoal', 'goal', 'goals'), qv('secondaryGoal', 'secondGoal')].filter(v => v !== '—').join(' · ') || '—' },
+        { label: 'Compliance Likelihood', value: `${qv('complianceLikelihood', 'compliance', 'tabletTolerance')} · Tablet tolerance: ≤${qv('tabletCount', 'maxTablets', sv(mandatory.length || '—'))}/day` },
+        { label: 'Alcohol / Smoking', value: `Alcohol: ${qv('alcohol', 'alcoholConsumption')} · Smoking: ${qv('smoking', 'smokingStatus')}` },
+        { label: 'Medications', value: qv('medications', 'meds', 'currentMedications') },
+    ];
+
+    const DOMAIN_ORDER = ['Energy', 'Nutrient', 'Inflammation', 'Sleep', 'Metabolic', 'Gut', 'Hormonal', 'Immune'];
+    const domainScores = asObj(data.domainScores);
+    const domainScoresMap: Record<string, number> = {};
+    if (domainScores) {
+        for (const key of DOMAIN_ORDER) {
+            const val = domainScores[key] ?? domainScores[key.toLowerCase()] ?? domainScores[key.toUpperCase()];
+            if (val != null) domainScoresMap[key] = Number(val);
+        }
+        for (const [k, v] of Object.entries(domainScores)) {
+            if (!DOMAIN_ORDER.find(d => d.toLowerCase() === k.toLowerCase()) && typeof v === 'number') {
+                domainScoresMap[k] = Number(v);
+            }
+        }
+    }
+
+    const labClinicalNotes: Record<string, string> = {};
+    interface LabRow { name: string; clinicalNote?: string }
+    const labRows: LabRow[] = [];
+    if (Array.isArray(data.labs)) {
+        for (const item of data.labs as unknown[]) {
+            const o = asObj(item);
+            if (o) labRows.push({ name: sv(o.name), clinicalNote: (o.clinicalNote ?? o.note) as string | undefined });
+        }
+    } else {
+        const o = asObj(data.labs);
+        if (o) {
+            for (const [key, val] of Object.entries(o)) {
+                const vo = asObj(val);
+                if (vo) labRows.push({ name: key, clinicalNote: (vo.clinicalNote ?? vo.note) as string | undefined });
+                else labRows.push({ name: key });
+            }
+        }
+    }
+    labRows.forEach((row, i) => {
+        labClinicalNotes[labNoteKey(i, row.name)] = row.clinicalNote ?? '';
+    });
+
+    const base: DoctorReportDraft = {
+        patientBanner: {
+            patientName: data.userName,
+            ageSex: ageGender,
+            bmiWaist,
+            bodyScoreDisplay: totalScore != null ? `${totalScore} / 100` : '—',
+            planTier,
+        },
+        profileRows,
+        bodyScore: totalScore,
+        domainScores: domainScoresMap,
+        labClinicalNotes,
+        signOff: {
+            reviewedBy: '',
+            registrationNo: '',
+            dateOfReview: '',
+            signature: '',
+        },
+        modRows: [
+            { sku: '', action: '', modifiedValue: '', clinicalReason: '', initials: '' },
+            { sku: '', action: '', modifiedValue: '', clinicalReason: '', initials: '' },
+            { sku: '', action: '', modifiedValue: '', clinicalReason: '', initials: '' },
+        ],
+        doctorNote: data.doctorNote ?? '',
+    };
+
+    const saved = data.doctorReportOverrides as Partial<DoctorReportDraft> | null | undefined;
+    if (!saved) return base;
+
+    return {
+        patientBanner: { ...base.patientBanner, ...saved.patientBanner },
+        profileRows: saved.profileRows?.length ? saved.profileRows : base.profileRows,
+        bodyScore: saved.bodyScore !== undefined ? saved.bodyScore : base.bodyScore,
+        domainScores: { ...base.domainScores, ...(saved.domainScores ?? {}) },
+        labClinicalNotes: { ...base.labClinicalNotes, ...saved.labClinicalNotes },
+        signOff: { ...base.signOff, ...saved.signOff },
+        modRows: saved.modRows?.length === 3 ? saved.modRows : base.modRows.map((r, i) => ({ ...r, ...(saved.modRows?.[i] ?? {}) })),
+        doctorNote: saved.doctorNote ?? base.doctorNote,
+    };
+}
