@@ -229,20 +229,34 @@ model SupplementLog {
 }
 
 model UserAssessment {
-  id              String   @id @default(cuid())
-  userId          String?
-  answersJson     Json
-  severityIndices Json?
-  domainScores    Json?
-  bodyScore       Int?
-  deficiencies    Json?
-  planCategories  Json?
-  createdAt       DateTime @default(now())
-  attachedAt      DateTime?
+  id                    String   @id @default(cuid())
+  userId                String?
+  answersJson           Json
+  severityIndices       Json?
+  domainScores          Json?
+  bodyScore             Int?
+  deficiencies          Json?
+  planCategories        Json?
+  /// Cached LLM copy for preliminary report (short + detailed); keyed to this assessment row
+  preliminaryLlmPack    Json?
+  createdAt             DateTime @default(now())
+  attachedAt            DateTime?
 
-  user            User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user                  User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([userId])
+}
+
+model WaitlistUser {
+  id          String   @id @default(cuid())
+  name        String
+  gender      String
+  age         Int
+  phoneNumber String   @unique
+  email       String?  @unique
+  createdAt   DateTime @default(now())
+
+  @@index([phoneNumber])
 }
 
 model IPD {
@@ -266,6 +280,70 @@ model IPD {
   updatedAt        DateTime @updatedAt
 
   user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  changeLogs       IPDChangeLog[]
 
   @@index([userId, version])
+}
+
+model IPDChangeLog {
+  id          String   @id @default(cuid())
+  ipdId       String
+  actor       String   // 'admin' | 'doctor' | 'system'
+  action      String   // 'stack_edit' | 'approve' | 'note' | 'regenerate' | 'pricing_update'
+  summary     String   // human-readable description
+  diff        Json?    // { field, oldValue, newValue } or array of changes
+  createdAt   DateTime @default(now())
+
+  ipd         IPD      @relation(fields: [ipdId], references: [id], onDelete: Cascade)
+
+  @@index([ipdId, createdAt])
+}
+
+model Doctor {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+/// OpenAI uploaded artifacts (rulebooks, master docs, skills, etc.) tracked in the DB.
+enum OpenAiFileType {
+  QUESTIONNAIRE_SCORING_MAP
+  BODY_SCORE_ENGINE
+  LAB_RULEBOOK
+  CLINICAL_RULEBOOK
+  PRICING_RULEBOOK
+  DIETARY_RULEBOOK
+  SKU_MASTER_LIST
+  MASTER_QUESTIONNAIRE
+  REPORTING_GOVERNANCE
+  IPD_REPORT_SKILL
+  DOCTOR_REPORT_SKILL
+}
+
+model OpenAIFile {
+  id String @id @default(cuid())
+
+  openaiFileId String @unique
+
+  name String
+
+  fileType OpenAiFileType
+
+  purpose String?
+
+  bytes Int?
+
+  openaiCreatedAt DateTime?
+
+  status String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([fileType])
+  @@index([openaiCreatedAt])
 }

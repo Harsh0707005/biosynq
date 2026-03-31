@@ -3,12 +3,42 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { QUIZ_SCREENS } from '@/lib/data/quizQuestions';
+import {
+    QUIZ_SCREENS,
+    QUIZ_MASTER_GROUP_LABELS,
+    getQuizMasterGroupIndex,
+} from '@/lib/data/quizQuestions';
 import QuizProgress from '@/components/quiz/QuizProgress';
 import QuestionCard from '@/components/quiz/QuestionCard';
 import MicroPrompt from '@/components/quiz/MicroPrompt';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Header from '@/components/Header';
+
+// "None" sentinel values used in multi-select questions
+const NONE_VALUES = ['None of the above', 'None of these'];
+
+/**
+ * Returns true when a conditional with a magic sentinel value is satisfied.
+ *   __any_stress__   → any stress symptom selected (not "None of the above")
+ *   __any_concern__  → any concern selected in a multi-select (not "None of these")
+ *   __any_condition__ → any medical condition selected (not "None of the above" / "Other")
+ */
+function evaluateSpecialConditional(sentinel: string, dependentValue: any): boolean {
+    if (!Array.isArray(dependentValue) || dependentValue.length === 0) return false;
+
+    if (sentinel === '__any_stress__') {
+        return dependentValue.some((v: string) => !NONE_VALUES.includes(v));
+    }
+    if (sentinel === '__any_concern__') {
+        return dependentValue.some((v: string) => !NONE_VALUES.includes(v));
+    }
+    if (sentinel === '__any_condition__') {
+        return dependentValue.some(
+            (v: string) => !NONE_VALUES.includes(v) && v !== 'Other'
+        );
+    }
+    return false;
+}
 
 export default function QuizPage() {
     const router = useRouter();
@@ -16,6 +46,22 @@ export default function QuizPage() {
     const [currentScreenIndex, setCurrentScreenIndex] = useState(0);
     const [responses, setResponses] = useState<Record<string, any>>({});
     const [loading, setLoading] = useState(false);
+
+    const shouldSkipQuestion = (questionId: string): boolean => {
+        if (!user) return false;
+
+        if (questionId === 'name') return !!user.name;
+        if (questionId === 'age') return user.age !== undefined && user.age !== null;
+        if (questionId === 'gender') return !!user.gender;
+
+        // V2 funnel: OTP login already captures mobile, and the UI should not ask WhatsApp.
+        if (questionId === 'whatsapp') return true;
+
+        // V2 funnel: primary goal is captured before the quiz starts.
+        if (questionId === 'goals') return true;
+
+        return false;
+    };
 
     // Load responses from localStorage on mount (for anonymous users)
     useEffect(() => {
@@ -30,10 +76,21 @@ export default function QuizPage() {
         }
     }, []);
 
+    // Prefill known values for logged-in users (supports conditional questions)
+    useEffect(() => {
+        if (!user) return;
+
+        setResponses((prev) => ({
+            ...prev,
+            ...(user.name ? { name: user.name } : {}),
+            ...(user.age !== undefined && user.age !== null ? { age: user.age } : {}),
+            ...(user.gender ? { gender: user.gender } : {}),
+        }));
+    }, [user]);
+
     // Redirect if quiz already completed (only for logged in users)
     useEffect(() => {
         if (user && user.hasCompletedQuiz) {
-            // Check if report exists, if not go to dashboard
             fetch('/api/report/latest')
                 .then(res => {
                     if (res.ok) {
@@ -46,20 +103,41 @@ export default function QuizPage() {
                     router.push('/dashboard');
                 });
         }
-    }, [user]); // router is stable in Next.js App Router, doesn't need to be in deps
+    }, [user]);
 
-    const currentScreen = QUIZ_SCREENS[currentScreenIndex];
-    const progress = ((currentScreenIndex + 1) / QUIZ_SCREENS.length) * 100;
-    const isLastScreen = currentScreenIndex === QUIZ_SCREENS.length - 1;
+    const effectiveScreens = QUIZ_SCREENS.map((screen) => ({
+        ...screen,
+        questions: screen.questions.filter((q) => !shouldSkipQuestion(q.id)),
+    })).filter((screen) => screen.questions.length > 0);
 
-    // Filter questions based on conditional logic
+    const safeScreenIndex =
+        currentScreenIndex >= effectiveScreens.length
+            ? Math.max(0, effectiveScreens.length - 1)
+            : currentScreenIndex;
+
+    const currentScreen = effectiveScreens[safeScreenIndex];
+    const progress = effectiveScreens.length
+        ? ((safeScreenIndex + 1) / effectiveScreens.length) * 100
+        : 100;
+    const isLastScreen = safeScreenIndex === effectiveScreens.length - 1;
+
+    // Filter questions based on conditional logic (supports special sentinels)
     const visibleQuestions = currentScreen.questions.filter(question => {
         if (!question.conditional) return true;
 
         const { dependsOn, value } = question.conditional;
         const dependentValue = responses[dependsOn];
 
+        // Handle special sentinel values for dynamic follow-ups
+        if (typeof value === 'string' && value.startsWith('__')) {
+            return evaluateSpecialConditional(value, dependentValue);
+        }
+
         if (Array.isArray(value)) {
+            if (Array.isArray(dependentValue)) {
+                // multi-select dependent: show if any dependent value matches
+                return dependentValue.some((v: string) => value.includes(v));
+            }
             return value.includes(dependentValue);
         }
         return dependentValue === value;
@@ -68,55 +146,48 @@ export default function QuizPage() {
     // Check if all visible questions are answered
     const allAnswered = visibleQuestions.every(q => {
         const answer = responses[q.id];
-        
-        // Handle multi-select questions
+
         if (q.type === 'multi') {
             return Array.isArray(answer) && answer.length > 0;
         }
-        
-        // Handle height questions - need both value and unit
+
         if (q.type === 'height') {
-            return answer && 
+            return answer &&
                    typeof answer === 'object' &&
-                   answer.value !== undefined && 
-                   answer.value !== null && 
+                   answer.value !== undefined &&
+                   answer.value !== null &&
                    answer.value !== '' &&
                    !isNaN(Number(answer.value)) &&
                    answer.unit !== undefined &&
                    answer.unit !== null &&
                    answer.unit !== '';
         }
-        
-        // Handle number questions
+
         if (q.type === 'number') {
-            return answer !== undefined && 
-                   answer !== null && 
+            return answer !== undefined &&
+                   answer !== null &&
                    answer !== '' &&
                    !isNaN(Number(answer));
         }
-        
-        // Handle text questions
+
         if (q.type === 'text') {
-            return answer !== undefined && 
-                   answer !== null && 
+            return answer !== undefined &&
+                   answer !== null &&
                    answer !== '' &&
                    String(answer).trim().length > 0;
         }
-        
-        // Handle single select questions
+
         if (q.type === 'single') {
             return answer !== undefined && answer !== null && answer !== '';
         }
-        
-        // Handle goals questions - need at least one primary goal
+
         if (q.type === 'goals') {
-            return answer && 
+            return answer &&
                    typeof answer === 'object' &&
                    Array.isArray(answer.primary_goals) &&
                    answer.primary_goals.length > 0;
         }
-        
-        // Default: check if answer exists and is not empty
+
         return answer !== undefined && answer !== null && answer !== '';
     });
 
@@ -127,10 +198,8 @@ export default function QuizPage() {
         };
         setResponses(updatedResponses);
 
-        // Save to localStorage for anonymous users
         localStorage.setItem('quiz_responses', JSON.stringify(updatedResponses));
 
-        // Auto-save to backend if logged in
         if (user) {
         saveResponse(questionId, answer);
         }
@@ -138,7 +207,7 @@ export default function QuizPage() {
 
     const saveResponse = async (questionId: string, answer: any) => {
         if (!user) return;
-        
+
         try {
             await fetch('/api/quiz/save', {
                 method: 'POST',
@@ -155,14 +224,14 @@ export default function QuizPage() {
     };
 
     const handleNext = () => {
-        if (currentScreenIndex < QUIZ_SCREENS.length - 1) {
+        if (safeScreenIndex < effectiveScreens.length - 1) {
             setCurrentScreenIndex(prev => prev + 1);
             window.scrollTo(0, 0);
         }
     };
 
     const handlePrevious = () => {
-        if (currentScreenIndex > 0) {
+        if (safeScreenIndex > 0) {
             setCurrentScreenIndex(prev => prev - 1);
             window.scrollTo(0, 0);
         }
@@ -171,13 +240,43 @@ export default function QuizPage() {
     const handleSubmit = async () => {
         setLoading(true);
         try {
-            // Save all responses to localStorage
             localStorage.setItem('quiz_responses', JSON.stringify(responses));
             localStorage.setItem('quiz_completed', 'true');
 
-            // Always route to the preview screen.
-            // That screen will call the preliminary assessment API,
-            // show a blurred preview, and then sync to the backend after login.
+            if (user) {
+                const savedResponses = localStorage.getItem('quiz_responses');
+                const parsedResponses = savedResponses ? JSON.parse(savedResponses) : responses;
+
+                const scoreResp = await fetch('/api/assessment/score', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ responses: parsedResponses }),
+                });
+                if (!scoreResp.ok) {
+                    throw new Error('Failed to generate preliminary report. Please try again.');
+                }
+                const scoreData = await scoreResp.json();
+                const assessmentId = scoreData?.assessmentId;
+                if (!assessmentId) {
+                    throw new Error('Failed to generate preliminary report. Please try again.');
+                }
+
+                const attachResp = await fetch('/api/assessment/attach', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ assessmentId }),
+                });
+                if (!attachResp.ok) {
+                    throw new Error('Failed to save preliminary report. Please try again.');
+                }
+
+                localStorage.removeItem('quiz_responses');
+                localStorage.removeItem('quiz_completed');
+
+                router.push('/funnel/deficiencies');
+                return;
+            }
+
             router.push('/quiz/complete');
         } catch (error) {
             console.error('Error submitting quiz:', error);
@@ -187,41 +286,32 @@ export default function QuizPage() {
         }
     };
 
+    const activeMasterGroupIndex = currentScreen
+        ? getQuizMasterGroupIndex(currentScreen.id)
+        : 0;
+
     return (
-        <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 pt-20">
+        <div className="min-h-screen pt-20" style={{ background: '#f7f4ee' }}>
             <Header currentPage="home" />
             <div className="container mx-auto px-4 sm:px-6 py-6 md:py-8 max-w-3xl">
                 {/* Progress Bar */}
                 <QuizProgress
-                    currentStep={currentScreenIndex + 1}
-                    totalSteps={QUIZ_SCREENS.length}
+                    currentStep={safeScreenIndex + 1}
+                    totalSteps={effectiveScreens.length || 1}
                     progress={progress}
-                    labels={QUIZ_SCREENS.map(s => {
-                        // Map internal IDs to short display titles
-                        switch (s.id) {
-                            case 'profile': return 'Profile';
-                            case 'goal': return 'Goal';
-                            case 'energy': return 'Energy';
-                            case 'sleep': return 'Sleep';
-                            case 'stress': return 'Stress';
-                            case 'gut': return 'Gut';
-                            case 'skin_hair': return 'Skin';
-                            case 'immunity': return 'Immunity';
-                            case 'hormonal': return 'Hormone';
-                            default: return s.title.split(' ')[0];
-                        }
-                    })}
+                    masterGroupLabels={[...QUIZ_MASTER_GROUP_LABELS]}
+                    activeMasterGroupIndex={activeMasterGroupIndex}
                 />
 
                 {/* Screen Content */}
-                <div className="bg-white rounded-2xl md:rounded-3xl shadow-xl p-4 sm:p-6 md:p-8 mt-6 md:mt-8">
+                <div className="bg-white rounded-2xl md:rounded-3xl shadow-sm border p-4 sm:p-6 md:p-8 mt-6 md:mt-8" style={{ borderColor: '#d8d1c2' }}>
                     {/* Title */}
                     <div className="mb-6 md:mb-8">
-                        <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-2">
+                        <h1 className="text-2xl sm:text-3xl font-bold mb-2" style={{ color: '#1c2b1f', fontFamily: 'Georgia, serif' }}>
                             {currentScreen.title}
                         </h1>
                         {currentScreen.subtitle && (
-                            <p className="text-sm md:text-base text-slate-600">
+                            <p className="text-sm md:text-base" style={{ color: '#6b7f71' }}>
                                 {currentScreen.subtitle}
                             </p>
                         )}
@@ -245,11 +335,12 @@ export default function QuizPage() {
                     )}
 
                     {/* Navigation */}
-                    <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-4 mt-8 md:mt-10 pt-4 md:pt-6 border-t border-slate-200">
+                    <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-4 mt-8 md:mt-10 pt-4 md:pt-6 border-t" style={{ borderColor: '#d8d1c2' }}>
                         <button
                             onClick={handlePrevious}
-                            disabled={currentScreenIndex === 0}
-                            className="flex items-center justify-center gap-2 px-4 py-2 text-sm md:text-base text-slate-600 hover:text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                            disabled={safeScreenIndex === 0}
+                            className="flex items-center justify-center gap-2 px-4 py-2 text-sm md:text-base disabled:opacity-50 disabled:cursor-not-allowed transition"
+                            style={{ color: '#3d5244' }}
                         >
                             <ChevronLeft size={18} />
                             Previous
@@ -265,7 +356,8 @@ export default function QuizPage() {
                             <button
                                 onClick={handleNext}
                                 disabled={!allAnswered}
-                                className="flex items-center justify-center gap-2 px-6 md:px-8 py-2.5 md:py-3 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-semibold shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed transition text-sm md:text-base w-full sm:w-auto"
+                                className="flex items-center justify-center gap-2 px-6 md:px-8 py-2.5 md:py-3 text-white rounded-full font-semibold shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition text-sm md:text-base w-full sm:w-auto"
+                                style={{ background: '#1e4a30' }}
                             >
                                 Next
                                 <ChevronRight size={18} />
@@ -281,7 +373,8 @@ export default function QuizPage() {
                             <button
                                 onClick={handleSubmit}
                                 disabled={!allAnswered || loading}
-                                className="px-6 md:px-8 py-2.5 md:py-3 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-semibold shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed transition text-sm md:text-base w-full sm:w-auto"
+                                className="px-6 md:px-8 py-2.5 md:py-3 text-white rounded-full font-semibold shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition text-sm md:text-base w-full sm:w-auto"
+                                style={{ background: '#1e4a30' }}
                             >
                                 {loading ? 'Generating Report...' : 'Complete Quiz'}
                             </button>
@@ -291,8 +384,8 @@ export default function QuizPage() {
                 </div>
 
                 {/* Help Text */}
-                <p className="text-center text-xs md:text-sm text-slate-500 mt-4 md:mt-6 px-2">
-                    {user 
+                <p className="text-center text-xs md:text-sm mt-4 md:mt-6 px-2" style={{ color: '#6b7f71' }}>
+                    {user
                         ? 'Your responses are automatically saved. You can come back anytime.'
                         : 'Your responses are saved locally. Login after completing to save permanently.'
                     }

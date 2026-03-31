@@ -1,0 +1,329 @@
+/* Split wall + table scene — cream wall top, whitewashed wood bottom */
+.page {
+  position: relative;
+  min-height: 100vh;
+  overflow-x: hidden;
+  isolation: isolate;
+  /* Cormorant Garamond from next/font is applied via className on this node; subtree inherits */
+}
+
+.page :where(button, input, select, textarea) {
+  font-family: inherit;
+}
+
+/* Light cream–yellow wash: sits above scene layers, below copy/UI (z-10) and modals (z-50) */
+.page::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  background: rgba(255, 242, 205, 0.36);
+}
+
+.bgBase {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  /* Warm champagne cream → pale tabletop (pairs with ::after tint) */
+  background: linear-gradient(
+    to bottom,
+    #faf6e8 0%,
+    #f5f0e4 42%,
+    #ebe4d6 48%,
+    #dfdac8 52%,
+    #d4cec0 58%,
+    #c9c2b4 100%
+  );
+}
+
+/* Subtle paper / plaster grain on upper half */
+.grain {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0.45;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+  mask-image: linear-gradient(to bottom, black 0%, black 48%, transparent 55%);
+}
+
+/* Horizontal wood grain on lower half — whitewashed / pale ash */
+.woodGrain {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 52%;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0.55;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(115, 112, 108, 0.06) 0px,
+      transparent 1px,
+      transparent 11px,
+      rgba(150, 147, 142, 0.045) 12px,
+      transparent 13px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(100, 98, 95, 0.06) 0px,
+      transparent 2px,
+      rgba(175, 172, 168, 0.05) 4px,
+      transparent 7px
+    ),
+    linear-gradient(
+      180deg,
+      rgba(210, 208, 204, 0.22) 0%,
+      transparent 25%,
+      transparent 60%,
+      rgba(95, 92, 88, 0.08) 100%
+    );
+  mix-blend-mode: multiply;
+}
+
+/* Soft vignette / depth */
+.vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 120% 80% at 50% 35%,
+    transparent 40%,
+    rgba(42, 42, 44, 0.05) 100%
+  );
+}
+
+.content {
+  position: relative;
+  z-index: 10;
+}
+
+/* Glass status pill — forest green (deeper in the middle via mask + base tint) */
+.statusPill {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  background: rgba(14, 40, 28, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Horizontal fade — opacity peaks at center, smooth blend to edges (no flat “solid” band) */
+.statusPillMask {
+  width: 100%;
+  max-width: 48rem;
+  margin-left: auto;
+  margin-right: auto;
+  -webkit-mask-image: radial-gradient(
+    ellipse 92% 260% at 50% 50%,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.88) 24%,
+    rgba(0, 0, 0, 0.58) 44%,
+    rgba(0, 0, 0, 0.32) 64%,
+    rgba(0, 0, 0, 0.12) 82%,
+    transparent 100%
+  );
+  mask-image: radial-gradient(
+    ellipse 92% 260% at 50% 50%,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.88) 24%,
+    rgba(0, 0, 0, 0.58) 44%,
+    rgba(0, 0, 0, 0.32) 64%,
+    rgba(0, 0, 0, 0.12) 82%,
+    transparent 100%
+  );
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+
+.statusPillMask .statusPill {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+/*
+ * CTA — inner ring: 5px gap from outer edge, then 4px ring rgb(217, 189, 133).
+ * Stacked inset shadows: 5px fill masks outer edge; 9px frame − 5px = 4px visible ring.
+ */
+.ctaGold {
+  font-family: inherit;
+  background: rgb(167, 130, 66);
+  border: none;
+  box-shadow:
+    inset 0 0 0 2px rgb(167, 130, 66),
+    inset 0 0 0 5px rgb(217, 189, 133);
+}
+
+/* Muted pill (waitlist full) — soft depth */
+.waitlistFullPill {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 2px 4px rgba(0, 0, 0, 0.1),
+    0 10px 28px rgba(0, 0, 0, 0.14);
+}
+
+/* Ornamental divider — flex lines must set flex + min-width or they collapse in some layouts */
+.dividerRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 48rem;
+  margin-left: auto;
+  margin-right: auto;
+  margin-top: 1.75rem;
+  margin-bottom: 1.75rem;
+}
+
+.dividerLine {
+  flex: 1 1 0%;
+  min-width: 0;
+  height: 1px;
+  align-self: center;
+  border: none;
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(74, 66, 58, 0.42) 18%,
+    rgba(74, 66, 58, 0.42) 82%,
+    transparent 100%
+  );
+}
+
+.dividerFlourish {
+  flex-shrink: 0;
+  color: #5c5044;
+  opacity: 0.9;
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+.leftCol {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+  padding-top: 1.5rem;
+  padding-bottom: 2.5rem;
+}
+
+@media (min-width: 768px) {
+  .leftCol {
+    position: relative;
+    min-height: min(100vh, 900px);
+    padding-top: 3rem;
+    padding-bottom: 3rem;
+  }
+
+  /* Soft fade toward the image column — behind copy (z-index -1) */
+  .leftCol::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: clamp(1.25rem, 4.5vw, 3.5rem);
+    pointer-events: none;
+    z-index: -1;
+    background: linear-gradient(
+      to right,
+      transparent 0%,
+      rgba(245, 240, 228, 0.35) 45%,
+      rgba(235, 228, 214, 0.18) 100%
+    );
+  }
+}
+
+.rightCol {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: stretch;
+  width: 100%;
+  min-height: 0;
+  position: relative;
+  /* No horizontal padding — image aligns with viewport edge on md+ */
+  /* padding: 1.25rem 0 0.5rem; */
+}
+
+/* Blend image block into copy above (mobile) or into left column (desktop) */
+.rightCol::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: 1;
+}
+
+@media (max-width: 767px) {
+  .rightCol::before {
+    top: 0;
+    left: 0;
+    right: 0;
+    height: clamp(2rem, 6vw, 3rem);
+    background: linear-gradient(
+      to bottom,
+      rgba(250, 246, 232, 0.95) 0%,
+      rgba(245, 240, 228, 0.4) 55%,
+      transparent 100%
+    );
+  }
+}
+
+@media (min-width: 768px) {
+  .rightCol {
+    min-height: min(100vh, 900px);
+    height: 100%;
+    align-self: stretch;
+    padding: 0;
+  }
+
+  .rightCol::before {
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: clamp(2rem, 6vw, 5rem);
+    height: auto;
+    background: linear-gradient(
+      to right,
+      rgba(250, 246, 232, 0.88) 0%,
+      rgba(245, 240, 228, 0.35) 50%,
+      transparent 100%
+    );
+  }
+}
+
+.productWrap {
+  position: relative;
+  z-index: 0;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: min(42vh, 420px);
+  overflow: hidden;
+  /* Matches page base tones so crops read as part of the scene, not a white card */
+  background: linear-gradient(
+    180deg,
+    #faf6e8 0%,
+    #f0ebe0 38%,
+    #e5dfd4 100%
+  );
+}
+
+@media (min-width: 768px) {
+  .productWrap {
+    min-height: 0;
+    height: 100%;
+    flex: 1 1 0;
+  }
+}

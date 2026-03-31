@@ -131,7 +131,7 @@ const FIXED_SERVICES: ComparisonItem[] = [
 function resolveStackItem(
   item: StackItem,
 ): { sku: SkuEntry; monthlyCogs: number; monthlyMRP: number } | null {
-  let sku = SKU_MASTER[item.skuCode] ?? null;
+  let sku: SkuEntry | null = SKU_MASTER[item.skuCode] ?? null;
   if (!sku) sku = findSkuByName(item.name ?? item.skuCode);
   if (!sku) return null;
   return {

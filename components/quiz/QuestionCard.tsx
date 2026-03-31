@@ -233,17 +233,17 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
 
     return (
         <div>
-            <h3 className="text-lg font-semibold text-slate-900 mb-4">
+            <h3 className="text-lg font-semibold mb-4" style={{ color: '#1c2b1f' }}>
                 {question.question}
                 <span className="text-red-500 ml-1">*</span>
             </h3>
 
             {/* Question-level Micro Prompt */}
             {question.microPrompt && (
-                <div className="mb-4 p-4 bg-cyan-50 border-l-4 border-cyan-500 rounded-r-xl">
+                <div className="mb-4 p-4 rounded-r-xl border-l-4" style={{ background: '#f5e9e2', borderColor: '#b85c35' }}>
                     <div className="flex items-start gap-3">
-                        <Info className="w-5 h-5 text-cyan-600 flex-shrink-0 mt-0.5" />
-                        <div className="text-sm text-cyan-900 whitespace-pre-line">
+                        <Info className="w-5 h-5 shrink-0 mt-0.5" style={{ color: '#b85c35' }} />
+                        <div className="text-sm whitespace-pre-line" style={{ color: '#7a3d22' }}>
                             {question.microPrompt.replace(/\\n/g, '\n')}
                         </div>
                     </div>
@@ -260,7 +260,10 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                             onChange={(e) => handleHeightChange(e.target.value, value?.unit || 'cm', e.target)}
                             onKeyDown={handleHeightKeyDown}
                             placeholder={question.placeholder}
-                            className="flex-1 min-w-0 px-3 md:px-4 py-2.5 md:py-3 border-2 border-slate-200 rounded-xl focus:border-teal-500 focus:outline-none transition text-sm md:text-base"
+                            className="flex-1 min-w-0 px-3 md:px-4 py-2.5 md:py-3 border-2 rounded-xl focus:outline-none transition text-sm md:text-base bg-white"
+                            style={{ borderColor: '#d8d1c2' }}
+                            onFocus={e => (e.currentTarget.style.borderColor = '#1e4a30')}
+                            onBlur={e => (e.currentTarget.style.borderColor = '#d8d1c2')}
                         />
                         <CustomDropdown
                             value={value?.unit || 'cm'}
@@ -289,15 +292,15 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                         <button
                             key={option}
                             onClick={() => handleSingleSelect(option)}
-                            className={`p-4 rounded-xl border-2 text-left transition-all ${value === option
-                                    ? 'border-teal-500 bg-teal-50 text-teal-900'
-                                    : 'border-slate-200 hover:border-teal-300 hover:bg-slate-50'
-                                }`}
+                            className="p-4 rounded-xl border-2 text-left transition-all"
+                            style={value === option
+                                ? { borderColor: '#1e4a30', background: '#e4ede7', color: '#1c2b1f' }
+                                : { borderColor: '#d8d1c2', background: '#fff' }}
                         >
                             <div className="flex items-center justify-between">
-                                <span className="font-medium">{option}</span>
+                                <span className="font-medium" style={{ color: value === option ? '#1c2b1f' : '#3d5244' }}>{option}</span>
                                 {value === option && (
-                                    <div className="w-6 h-6 bg-teal-500 rounded-full flex items-center justify-center">
+                                    <div className="w-6 h-6 rounded-full flex items-center justify-center" style={{ background: '#1e4a30' }}>
                                         <Check className="w-4 h-4 text-white" />
                                     </div>
                                 )}
@@ -315,15 +318,15 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                             <button
                                 key={option}
                                 onClick={() => handleMultiSelect(option)}
-                                className={`p-4 rounded-xl border-2 text-left transition-all ${isSelected
-                                        ? 'border-teal-500 bg-teal-50 text-teal-900'
-                                        : 'border-slate-200 hover:border-teal-300 hover:bg-slate-50'
-                                    }`}
+                                className="p-4 rounded-xl border-2 text-left transition-all"
+                                style={isSelected
+                                    ? { borderColor: '#1e4a30', background: '#e4ede7' }
+                                    : { borderColor: '#d8d1c2', background: '#fff' }}
                             >
                                 <div className="flex items-center justify-between">
-                                    <span className="font-medium">{option}</span>
+                                    <span className="font-medium" style={{ color: isSelected ? '#1c2b1f' : '#3d5244' }}>{option}</span>
                                     {isSelected && (
-                                        <div className="w-6 h-6 bg-teal-500 rounded-full flex items-center justify-center">
+                                        <div className="w-6 h-6 rounded-full flex items-center justify-center" style={{ background: '#1e4a30' }}>
                                             <Check className="w-4 h-4 text-white" />
                                         </div>
                                     )}
@@ -336,7 +339,7 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
 
             {question.type === 'text' && question.id === 'whatsapp' && (
                 <div className="flex gap-2">
-                    <div className="flex items-center px-3 md:px-4 py-2.5 md:py-3 border-2 border-slate-200 rounded-xl bg-slate-50 text-slate-700 font-medium text-sm md:text-base shrink-0">
+                    <div className="flex items-center px-3 md:px-4 py-2.5 md:py-3 border-2 rounded-xl font-medium text-sm md:text-base shrink-0" style={{ borderColor: '#d8d1c2', background: '#efebe1', color: '#3d5244' }}>
                         +91
                     </div>
                     <input
@@ -347,7 +350,10 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                         onKeyDown={handlePhoneKeyDown}
                         placeholder="Enter 10-digit phone number"
                         maxLength={10}
-                        className="flex-1 min-w-0 px-3 md:px-4 py-2.5 md:py-3 border-2 border-slate-200 rounded-xl focus:border-teal-500 focus:outline-none transition text-sm md:text-base"
+                        className="flex-1 min-w-0 px-3 md:px-4 py-2.5 md:py-3 border-2 rounded-xl focus:outline-none transition text-sm md:text-base bg-white"
+                        style={{ borderColor: '#d8d1c2' }}
+                        onFocus={e => (e.currentTarget.style.borderColor = '#1e4a30')}
+                        onBlur={e => (e.currentTarget.style.borderColor = '#d8d1c2')}
                     />
                 </div>
             )}
@@ -358,7 +364,10 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                     value={value || ''}
                     onChange={handleTextChange}
                     placeholder={question.placeholder}
-                    className="w-full px-4 py-3 border-2 border-slate-200 rounded-xl focus:border-teal-500 focus:outline-none transition"
+                    className="w-full px-4 py-3 border-2 rounded-xl focus:outline-none transition bg-white"
+                    style={{ borderColor: '#d8d1c2' }}
+                    onFocus={e => (e.currentTarget.style.borderColor = '#1e4a30')}
+                    onBlur={e => (e.currentTarget.style.borderColor = '#d8d1c2')}
                 />
             )}
 
@@ -370,7 +379,10 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                     onChange={handleNumberChange}
                     onKeyDown={handleNumberKeyDown}
                     placeholder={question.placeholder}
-                    className="w-full px-3 md:px-4 py-2.5 md:py-3 border-2 border-slate-200 rounded-xl focus:border-teal-500 focus:outline-none transition text-sm md:text-base"
+                    className="w-full px-3 md:px-4 py-2.5 md:py-3 border-2 rounded-xl focus:outline-none transition text-sm md:text-base bg-white"
+                    style={{ borderColor: '#d8d1c2' }}
+                    onFocus={e => (e.currentTarget.style.borderColor = '#1e4a30')}
+                    onBlur={e => (e.currentTarget.style.borderColor = '#d8d1c2')}
                 />
             )}
 
@@ -378,13 +390,13 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                 <div className="overflow-x-auto">
                     <table className="w-full border-collapse">
                         <thead>
-                            <tr className="border-b-2 border-slate-200">
-                                <th className="text-left py-3 px-4 font-semibold text-slate-700">Goal</th>
-                                <th className="text-center py-3 px-4 font-semibold text-slate-700">
+                            <tr className="border-b-2" style={{ borderColor: '#d8d1c2', background: '#efebe1' }}>
+                                <th className="text-left py-3 px-4 font-semibold" style={{ color: '#3d5244' }}>Goal</th>
+                                <th className="text-center py-3 px-4 font-semibold" style={{ color: '#3d5244' }}>
                                     Primary Goal
-                                    <span className="block text-xs font-normal text-slate-500 mt-1">(Max 2 selection)</span>
+                                    <span className="block text-xs font-normal mt-1" style={{ color: '#6b7f71' }}>(Max 2 selection)</span>
                                 </th>
-                                <th className="text-center py-3 px-4 font-semibold text-slate-700">Secondary Goal</th>
+                                <th className="text-center py-3 px-4 font-semibold" style={{ color: '#3d5244' }}>Secondary Goal</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -398,8 +410,8 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                                 const isSecondaryDisabled = primaryGoals.includes(goal);
 
                                 return (
-                                    <tr key={goal} className="border-b border-slate-100 hover:bg-slate-50 transition">
-                                        <td className="py-4 px-4 font-medium text-slate-900">
+                                    <tr key={goal} className="border-b transition" style={{ borderColor: '#efebe1' }}>
+                                        <td className="py-4 px-4 font-medium" style={{ color: '#1c2b1f' }}>
                                             {index + 1}. {goal}
                                         </td>
                                         <td className="py-4 px-4 text-center">
@@ -407,13 +419,8 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                                                 type="button"
                                                 onClick={() => handlePrimaryGoalToggle(goal)}
                                                 disabled={isPrimaryDisabled}
-                                                className={`w-6 h-6 rounded border-2 flex items-center justify-center transition ${
-                                                    isPrimarySelected
-                                                        ? 'bg-teal-500 border-teal-500'
-                                                        : isPrimaryDisabled
-                                                        ? 'border-slate-200 bg-slate-100 cursor-not-allowed opacity-50'
-                                                        : 'border-slate-300 hover:border-teal-400 bg-white'
-                                                }`}
+                                                className="w-6 h-6 rounded border-2 flex items-center justify-center transition"
+                                                style={isPrimarySelected ? { background: '#1e4a30', borderColor: '#1e4a30' } : isPrimaryDisabled ? { borderColor: '#d8d1c2', background: '#efebe1', cursor: 'not-allowed', opacity: 0.5 } : { borderColor: '#d8d1c2', background: '#fff' }}
                                             >
                                                 {isPrimarySelected && (
                                                     <Check className="w-4 h-4 text-white" />
@@ -425,13 +432,8 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                                                 type="button"
                                                 onClick={() => handleSecondaryGoalToggle(goal)}
                                                 disabled={isSecondaryDisabled}
-                                                className={`w-6 h-6 rounded border-2 flex items-center justify-center transition ${
-                                                    isSecondarySelected
-                                                        ? 'bg-teal-500 border-teal-500'
-                                                        : isSecondaryDisabled
-                                                        ? 'border-slate-200 bg-slate-100 cursor-not-allowed opacity-50'
-                                                        : 'border-slate-300 hover:border-teal-400 bg-white'
-                                                }`}
+                                                className="w-6 h-6 rounded border-2 flex items-center justify-center transition"
+                                                style={isSecondarySelected ? { background: '#2d6644', borderColor: '#2d6644' } : isSecondaryDisabled ? { borderColor: '#d8d1c2', background: '#efebe1', cursor: 'not-allowed', opacity: 0.5 } : { borderColor: '#d8d1c2', background: '#fff' }}
                                             >
                                                 {isSecondarySelected && (
                                                     <Check className="w-4 h-4 text-white" />

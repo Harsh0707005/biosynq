@@ -1,0 +1,326 @@
+'use client';
+
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { ChevronLeft, ChevronRight, RefreshCw, TestTube, Calendar, MessageCircle } from 'lucide-react';
+import Dropdown from '@/components/admin/Dropdown';
+import WhatsAppModal from '@/components/admin/WhatsAppModal';
+
+interface BloodTestReport {
+    id: string;
+    userId: string;
+    userName: string;
+    userPhone: string;
+    reportType: 'uploaded' | 'thyrocare';
+    status: string;
+    appointmentId: string | null;
+    appointmentDate: string | null;
+    sampleCollectedAt: string | null;
+    completedAt: string | null;
+    fileUrl: string | null;
+    createdAt: string;
+}
+
+interface Pagination { total: number; page: number; limit: number; pages: number; }
+
+const STATUS_COLORS: Record<string, string> = {
+    pending: 'bg-orange-100 text-orange-700 border-orange-200',
+    scheduled: 'bg-blue-100 text-blue-700 border-blue-200',
+    sample_collected: 'bg-violet-100 text-violet-700 border-violet-200',
+    processing: 'bg-slate-100 text-slate-700 border-slate-200',
+    completed: 'bg-green-100 text-green-700 border-green-200',
+    analyzed: 'bg-teal-100 text-teal-700 border-teal-200',
+};
+
+const NEXT_STATUSES: Record<string, string[]> = {
+    pending: ['scheduled', 'sample_collected'],
+    scheduled: ['sample_collected'],
+    sample_collected: ['processing'],
+    processing: ['completed'],
+    completed: ['analyzed'],
+    analyzed: [],
+};
+
+const STATUS_OPTIONS = [
+    { value: '', label: 'All statuses' },
+    { value: 'pending', label: 'Pending' },
+    { value: 'scheduled', label: 'Scheduled' },
+    { value: 'sample_collected', label: 'Sample collected' },
+    { value: 'processing', label: 'Processing' },
+    { value: 'completed', label: 'Completed' },
+    { value: 'analyzed', label: 'Analyzed' },
+];
+
+function fmt(date: string | null) {
+    if (!date) return '—';
+    return new Date(date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+// Inline date picker cell
+function AppointmentCell({ report, onSave }: { report: BloodTestReport; onSave: (id: string, date: string) => Promise<void> }) {
+    const [editing, setEditing] = useState(false);
+    const [value, setValue] = useState(
+        report.appointmentDate ? new Date(report.appointmentDate).toISOString().slice(0, 10) : ''
+    );
+    const [saving, setSaving] = useState(false);
+    const inputRef = useRef<HTMLInputElement>(null);
+
+    async function handleSave() {
+        if (!value) return;
+        setSaving(true);
+        await onSave(report.id, value);
+        setSaving(false);
+        setEditing(false);
+    }
+
+    if (editing) {
+        return (
+            <div className="flex items-center gap-1.5">
+                <input
+                    ref={inputRef}
+                    type="date"
+                    value={value}
+                    onChange={(e) => setValue(e.target.value)}
+                    className="text-xs border border-slate-200 rounded-lg px-2 py-1 focus:outline-none focus:border-teal-400 w-32"
+                    autoFocus
+                />
+                <button
+                    onClick={handleSave}
+                    disabled={saving || !value}
+                    className="px-2 py-1 text-xs font-medium text-white bg-teal-500 hover:bg-teal-600 disabled:opacity-50 rounded-lg transition-colors"
+                >
+                    {saving ? '…' : 'Set'}
+                </button>
+                <button onClick={() => setEditing(false)} className="px-2 py-1 text-xs text-slate-400 hover:text-slate-700">✕</button>
+            </div>
+        );
+    }
+
+    return (
+        <button
+            onClick={() => setEditing(true)}
+            className="flex items-center gap-1 text-xs text-slate-500 hover:text-teal-600 group"
+            title="Set appointment date"
+        >
+            {report.appointmentDate ? (
+                <span>{fmt(report.appointmentDate)}</span>
+            ) : (
+                <span className="text-slate-300 group-hover:text-teal-500">+ Set date</span>
+            )}
+            <Calendar size={11} className="opacity-0 group-hover:opacity-100 transition-opacity text-teal-500" />
+        </button>
+    );
+}
+
+export default function AdminBloodTestsPage() {
+    const [reports, setReports] = useState<BloodTestReport[]>([]);
+    const [pagination, setPagination] = useState<Pagination | null>(null);
+    const [page, setPage] = useState(1);
+    const [statusFilter, setStatusFilter] = useState('');
+    const [loading, setLoading] = useState(true);
+    const [updatingId, setUpdatingId] = useState<string | null>(null);
+    const [waModal, setWaModal] = useState<{ name: string; phone: string } | null>(null);
+
+    const fetchReports = useCallback(async () => {
+        setLoading(true);
+        const params = new URLSearchParams({ page: String(page), limit: '20' });
+        if (statusFilter) params.set('status', statusFilter);
+        const res = await fetch(`/api/admin/blood-tests?${params}`);
+        const data = await res.json();
+        setReports(data.reports || []);
+        setPagination(data.pagination || null);
+        setLoading(false);
+    }, [page, statusFilter]);
+
+    useEffect(() => { fetchReports(); }, [fetchReports]);
+
+    async function updateStatus(reportId: string, newStatus: string) {
+        setUpdatingId(reportId);
+        await fetch('/api/admin/blood-tests', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ reportId, status: newStatus }),
+        });
+        await fetchReports();
+        setUpdatingId(null);
+    }
+
+    async function setAppointmentDate(reportId: string, date: string) {
+        await fetch('/api/admin/blood-tests', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ reportId, appointmentDate: date }),
+        });
+        await fetchReports();
+    }
+
+    // Counts across currently loaded page (approximate — for chips)
+    const counts = STATUS_OPTIONS.slice(1).reduce<Record<string, number>>((acc, s) => {
+        acc[s.value] = reports.filter((r) => r.status === s.value).length;
+        return acc;
+    }, {});
+
+    return (
+        <div className="space-y-5 max-w-7xl">
+            {waModal && (
+                <WhatsAppModal
+                    userName={waModal.name}
+                    userPhone={waModal.phone}
+                    onClose={() => setWaModal(null)}
+                />
+            )}
+
+            {/* Header */}
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+                <div>
+                    <h1 className="text-xl font-bold text-slate-900">Blood Tests</h1>
+                    <p className="text-slate-400 text-sm mt-0.5">{pagination ? `${pagination.total} total requests` : ''}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                    <Dropdown
+                        value={statusFilter}
+                        onChange={(v) => { setStatusFilter(v); setPage(1); }}
+                        options={STATUS_OPTIONS}
+                        className="w-44"
+                    />
+                    <button
+                        onClick={fetchReports}
+                        className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors"
+                    >
+                        <RefreshCw size={14} />
+                    </button>
+                </div>
+            </div>
+
+            {/* Status chips */}
+            <div className="flex flex-wrap gap-2">
+                {STATUS_OPTIONS.slice(1).map((s) => (
+                    <button
+                        key={s.value}
+                        onClick={() => { setStatusFilter(statusFilter === s.value ? '' : s.value); setPage(1); }}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
+                            statusFilter === s.value
+                                ? STATUS_COLORS[s.value]
+                                : 'bg-white border-slate-200 text-slate-500 hover:border-slate-300'
+                        }`}
+                    >
+                        {s.label}
+                        <span className="font-bold">{counts[s.value] ?? 0}</span>
+                    </button>
+                ))}
+            </div>
+
+            {/* Table */}
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+                <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                        <thead>
+                            <tr className="border-b border-slate-100 bg-slate-50/60">
+                                <th className="text-left px-5 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">User</th>
+                                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Type</th>
+                                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Status</th>
+                                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Appointment</th>
+                                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Sample</th>
+                                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Completed</th>
+                                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Requested</th>
+                                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-50">
+                            {loading ? (
+                                Array.from({ length: 8 }).map((_, i) => (
+                                    <tr key={i}>
+                                        {Array.from({ length: 8 }).map((_, j) => (
+                                            <td key={j} className="px-5 py-4"><div className="h-4 bg-slate-100 rounded animate-pulse" /></td>
+                                        ))}
+                                    </tr>
+                                ))
+                            ) : reports.length === 0 ? (
+                                <tr>
+                                    <td colSpan={8} className="text-center py-16">
+                                        <div className="flex flex-col items-center gap-2 text-slate-300">
+                                            <TestTube size={28} />
+                                            <p className="text-sm">No blood test requests found.</p>
+                                        </div>
+                                    </td>
+                                </tr>
+                            ) : (
+                                reports.map((r) => (
+                                    <tr key={r.id} className="hover:bg-slate-50/40 transition-colors">
+                                        <td className="px-5 py-3.5">
+                                            <div className="flex items-center gap-2.5">
+                                                <div className="w-7 h-7 rounded-full bg-linear-to-br from-orange-300 to-red-400 flex items-center justify-center text-white text-xs font-bold shrink-0">
+                                                    {r.userName.charAt(0).toUpperCase()}
+                                                </div>
+                                                <div>
+                                                    <p className="font-medium text-slate-800 text-sm">{r.userName}</p>
+                                                    <p className="text-slate-400 text-xs">{r.userPhone}</p>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td className="px-4 py-3.5">
+                                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${
+                                                r.reportType === 'thyrocare' ? 'bg-blue-50 text-blue-600 border-blue-200' : 'bg-slate-50 text-slate-600 border-slate-200'
+                                            }`}>
+                                                {r.reportType === 'thyrocare' ? '🧪 Thyrocare' : '📄 Upload'}
+                                            </span>
+                                            {r.appointmentId && <p className="text-xs text-slate-400 mt-0.5">#{r.appointmentId}</p>}
+                                        </td>
+                                        <td className="px-4 py-3.5">
+                                            <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium border ${STATUS_COLORS[r.status] || 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                                                {r.status.replace(/_/g, ' ')}
+                                            </span>
+                                        </td>
+                                        <td className="px-4 py-3.5">
+                                            <AppointmentCell report={r} onSave={setAppointmentDate} />
+                                        </td>
+                                        <td className="px-4 py-3.5 text-xs text-slate-400 whitespace-nowrap">{fmt(r.sampleCollectedAt)}</td>
+                                        <td className="px-4 py-3.5 text-xs text-slate-400 whitespace-nowrap">{fmt(r.completedAt)}</td>
+                                        <td className="px-4 py-3.5 text-xs text-slate-400 whitespace-nowrap">{fmt(r.createdAt)}</td>
+                                        <td className="px-4 py-3.5">
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                {NEXT_STATUSES[r.status]?.map((next) => (
+                                                    <button
+                                                        key={next}
+                                                        onClick={() => updateStatus(r.id, next)}
+                                                        disabled={updatingId === r.id}
+                                                        className="px-2.5 py-1 text-xs font-medium bg-slate-900 hover:bg-teal-600 disabled:opacity-50 text-white rounded-lg transition-colors whitespace-nowrap"
+                                                    >
+                                                        {updatingId === r.id ? '…' : `→ ${next.replace(/_/g, ' ')}`}
+                                                    </button>
+                                                ))}
+                                                <button
+                                                    onClick={() => setWaModal({ name: r.userName, phone: r.userPhone })}
+                                                    className="p-1.5 text-slate-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors"
+                                                    title="Send WhatsApp message"
+                                                >
+                                                    <MessageCircle size={14} />
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+
+                {pagination && pagination.pages > 1 && (
+                    <div className="px-5 py-3.5 border-t border-slate-100 flex items-center justify-between">
+                        <p className="text-xs text-slate-400">
+                            {(pagination.page - 1) * pagination.limit + 1}–{Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total}
+                        </p>
+                        <div className="flex items-center gap-1.5">
+                            <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1} className="p-1.5 rounded-lg border border-slate-200 text-slate-400 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
+                                <ChevronLeft size={14} />
+                            </button>
+                            <span className="text-xs text-slate-500 font-medium px-1">{page} / {pagination.pages}</span>
+                            <button onClick={() => setPage((p) => Math.min(pagination.pages, p + 1))} disabled={page === pagination.pages} className="p-1.5 rounded-lg border border-slate-200 text-slate-400 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">
+                                <ChevronRight size={14} />
+                            </button>
+                        </div>
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}

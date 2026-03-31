@@ -3,8 +3,9 @@ import "./globals.css";
 import { AuthProvider } from "@/contexts/AuthContext";
 
 export const metadata: Metadata = {
-  title: "Biosynq – AI Powered Health Platform",
-  description: "Biosynq brings modern healthcare, AI-driven insights, and personalized tools into one simple, beautiful, futuristic dashboard.",
+  title: "Uveraa – AI Powered Health Platform",
+  description:
+    "Uveraa brings personalized nutrition, AI-driven insights, and clinically governed tools into one simple, beautiful health experience.",
 };
 
 export const viewport: Viewport = {

@@ -32,6 +32,21 @@ export interface QuizResponse {
     answer: string | string[] | number | { primary_goals: string[]; secondary_goals: string[] };
 }
 
+/** Lifestyle quiz answers keyed by question id (API / evaluation shape). */
+export type QuizResponses = Record<string, any>;
+
+// Severity indices per UVERAA Scoring Map v2.1
+export interface SeverityIndices {
+    ESI: number;  // Energy Severity Index (0–18)
+    SSI: number;  // Sleep Severity Index (0–18)
+    TSI: number;  // Total Stress Index (0–14)
+    GSI: number;  // Gut Severity Index (0–17)
+    MLI: number;  // Metabolic Lifestyle Index (0–24)
+    ILI: number;  // Inflammation Lifestyle Index (0–9)
+    HRI: number;  // Hormonal Risk Index
+    CLS: number;  // Compliance Likelihood Score
+}
+
 export interface BodyScores {
     energyScore: number;
     sleepScore: number;
@@ -39,6 +54,8 @@ export interface BodyScores {
     gutScore: number;
     skinHairScore: number;
     hormonalScore: number;
+    immunityScore: number;
+    metabolicScore: number;
     overallScore: number;
 }
 

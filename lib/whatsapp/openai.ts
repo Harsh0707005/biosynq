@@ -1,7 +1,7 @@
 type AuthIntent = 'signup' | 'login' | 'unknown';
 type PhoneChoice = 'current' | 'different' | 'unknown';
 
-const DEFAULT_OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-4.1-mini';
+const DEFAULT_OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-5-mini-2025-08-07';
 
 const hasOpenAiKey = (): boolean => {
     return Boolean(process.env.OPENAI_API_KEY);
@@ -39,7 +39,6 @@ const callOpenAiJson = async <T>(systemPrompt: string, userPrompt: string): Prom
             },
             body: JSON.stringify({
                 model: DEFAULT_OPENAI_MODEL,
-                temperature: 0.1,
                 messages: [
                     { role: 'system', content: systemPrompt },
                     { role: 'user', content: userPrompt },
@@ -168,12 +167,11 @@ export const generateAssistantReply = async (options: {
         },
         body: JSON.stringify({
             model: DEFAULT_OPENAI_MODEL,
-            temperature: 0.6,
             messages: [
                 {
                     role: 'system',
                     content: [
-                        'You are Biosynq WhatsApp health assistant.',
+                        'You are Uveraa WhatsApp health assistant.',
                         'Keep replies short (max 3-4 lines), practical, and safe.',
                         'Do not provide medical diagnosis. Suggest professional consultation for severe symptoms.',
                     ].join(' '),

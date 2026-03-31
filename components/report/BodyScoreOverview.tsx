@@ -5,6 +5,8 @@ interface BodyScores {
     gutScore: number;
     skinHairScore: number;
     hormonalScore: number;
+    immunityScore?: number;
+    metabolicScore?: number;
     overallScore: number;
 }
 
@@ -13,7 +15,6 @@ interface BodyScoreOverviewProps {
 }
 
 export default function BodyScoreOverview({ scores }: BodyScoreOverviewProps) {
-    // Helper to get color based on score
     const getScoreColor = (score: number) => {
         if (score >= 80) return 'text-green-500';
         if (score >= 60) return 'text-yellow-500';
@@ -52,6 +53,12 @@ export default function BodyScoreOverview({ scores }: BodyScoreOverviewProps) {
                 <ScoreRow label="Stress Score" score={scores.stressScore} getProgressBarColor={getProgressBarColor} getScoreColor={getScoreColor} />
                 <ScoreRow label="Gut Score" score={scores.gutScore} getProgressBarColor={getProgressBarColor} getScoreColor={getScoreColor} />
                 <ScoreRow label="Skin & Hair Score" score={scores.skinHairScore} getProgressBarColor={getProgressBarColor} getScoreColor={getScoreColor} />
+                {scores.immunityScore !== undefined && (
+                    <ScoreRow label="Immunity Score" score={scores.immunityScore} getProgressBarColor={getProgressBarColor} getScoreColor={getScoreColor} />
+                )}
+                {scores.metabolicScore !== undefined && (
+                    <ScoreRow label="Metabolic Score" score={scores.metabolicScore} getProgressBarColor={getProgressBarColor} getScoreColor={getScoreColor} />
+                )}
 
                 <div className="pt-4 border-t border-slate-100">
                     <div className="flex justify-between items-center mb-2">

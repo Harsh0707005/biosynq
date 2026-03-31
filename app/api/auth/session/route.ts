@@ -20,6 +20,8 @@ export async function GET(request: NextRequest) {
                 id: session.user.id,
                 phoneNumber: session.user.phoneNumber,
                 name: session.user.name,
+                age: session.user.age,
+                gender: session.user.gender,
                 hasCompletedOnboarding: session.user.hasCompletedOnboarding,
                 hasCompletedQuiz: session.user.hasCompletedQuiz,
             },
