@@ -52,7 +52,7 @@ export const ONBOARDING_QUESTIONS: OnboardingQuestion[] = [
     },
     {
         id: 'goal',
-        question: 'What is your primary goal with Biosynq?',
+        question: 'What is your primary goal with Uveraa?',
         options: ['Track Health', 'Get AI Insights', 'Upload Reports', 'Consult Doctors', 'All of the above'],
     },
 ];

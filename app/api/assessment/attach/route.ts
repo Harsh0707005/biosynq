@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
+import { checkReadiness, runAutoGeneratePipeline } from '@/lib/ipd/autoGeneratePipeline';
 
 export async function POST(req: NextRequest) {
   try {
@@ -62,7 +64,6 @@ export async function POST(req: NextRequest) {
         hormonalScore: domainScores.hormonal ?? null,
         overallScore: assessment.bodyScore ?? null,
         deficiencies: assessment.deficiencies as any,
-        nutrientPlan: null,
       },
     });
 
@@ -82,9 +83,7 @@ export async function POST(req: NextRequest) {
         version: nextVersion,
         state: 'DATA_CAPTURED',
         reportType: 'preliminary',
-        questionnaire: assessment.answersJson,
-        secondaryQuestionnaire: null,
-        labs: null,
+        questionnaire: assessment.answersJson as Prisma.InputJsonValue,
         bodyScores: {
           energyScore: domainScores.energy ?? null,
           sleepScore: domainScores.sleep ?? null,
@@ -93,10 +92,7 @@ export async function POST(req: NextRequest) {
           skinHairScore: domainScores.skin_hair ?? null,
           hormonalScore: domainScores.hormonal ?? null,
           overallScore: assessment.bodyScore ?? null,
-        },
-        clinicalEvaluation: null,
-        nutrientPlan: null,
-        pricing: null,
+        } as Prisma.InputJsonValue,
         rulebookVersions: {
           bodyScoreEngine: process.env.BODY_SCORE_ENGINE_VERSION ?? '1.0',
           questionnaireScoringMap:
@@ -119,6 +115,16 @@ export async function POST(req: NextRequest) {
       where: { id: session.userId },
       data: { hasCompletedQuiz: true },
     });
+
+    // If user already has a completed blood report, auto-trigger the full pipeline
+    checkReadiness(session.userId).then(({ ready }) => {
+      if (ready) {
+        console.log(`[Assessment Attach] Triggering auto-pipeline for user ${session.userId.slice(-8)}`);
+        runAutoGeneratePipeline(session.userId).then(result => {
+          console.log(`[Assessment Attach] Pipeline result:`, result);
+        }).catch(err => console.error('[Assessment Attach] Pipeline error:', err));
+      }
+    }).catch(err => console.error('[Assessment Attach] Readiness check error:', err));
 
     return NextResponse.json({ success: true, reportId: report.id });
   } catch (error) {

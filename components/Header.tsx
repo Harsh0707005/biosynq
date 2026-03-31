@@ -1,3 +1,5 @@
+'use client';
+
 import { useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
@@ -16,34 +18,26 @@ export default function Header({ currentPage = 'home', showLogin = true, onLogin
 
     const toggleMobileMenu = () => setIsMobileMenuOpen(!isMobileMenuOpen);
 
+    const navLinkClass = (page?: string) =>
+        `transition-colors duration-150 ${currentPage === page ? 'font-semibold' : ''}`;
+
     const NavItems = () => {
         if (!isAuthenticated && showLogin) {
-            // Home page navigation (not logged in)
             return (
                 <>
-                    <a href="#hero" className="hover:text-teal-600 transition" onClick={() => setIsMobileMenuOpen(false)}>Home</a>
-                    <a href="#features" className="hover:text-teal-600 transition" onClick={() => setIsMobileMenuOpen(false)}>Features</a>
-                    <a href="#assistant" className="hover:text-teal-600 transition" onClick={() => setIsMobileMenuOpen(false)}>AI Assistant</a>
-                    <a href="#contact" className="hover:text-teal-600 transition" onClick={() => setIsMobileMenuOpen(false)}>Contact</a>
+                    <a href="#hero"      className={navLinkClass()} style={{ color: currentPage === 'home' ? '#1e4a30' : undefined }} onClick={() => setIsMobileMenuOpen(false)}>Home</a>
+                    <a href="#features"  className={navLinkClass()} onClick={() => setIsMobileMenuOpen(false)}>Features</a>
+                    <a href="#assistant" className={navLinkClass()} onClick={() => setIsMobileMenuOpen(false)}>AI Assistant</a>
+                    <a href="#contact"   className={navLinkClass()} onClick={() => setIsMobileMenuOpen(false)}>Contact</a>
                 </>
             );
         } else {
-            // Logged-in navigation
             return (
                 <>
-                    <Link
-                        href="/"
-                        className={`hover:text-teal-600 transition ${currentPage === 'home' ? 'text-teal-600 font-semibold' : ''}`}
-                        onClick={() => setIsMobileMenuOpen(false)}
-                    >
+                    <Link href="/" className={navLinkClass('home')} style={currentPage === 'home' ? { color: '#1e4a30' } : undefined} onClick={() => setIsMobileMenuOpen(false)}>
                         Home
                     </Link>
-                    {/* Queries link removed */}
-                    <Link
-                        href="/dashboard"
-                        className={`hover:text-teal-600 transition ${currentPage === 'dashboard' ? 'text-teal-600 font-semibold' : ''}`}
-                        onClick={() => setIsMobileMenuOpen(false)}
-                    >
+                    <Link href="/dashboard" className={navLinkClass('dashboard')} style={currentPage === 'dashboard' ? { color: '#1e4a30' } : undefined} onClick={() => setIsMobileMenuOpen(false)}>
                         Dashboard
                     </Link>
                 </>
@@ -52,45 +46,40 @@ export default function Header({ currentPage = 'home', showLogin = true, onLogin
     };
 
     return (
-        <header className="glass-header fixed top-0 left-0 w-full z-50 bg-white/80 backdrop-blur-md border-b border-white/20">
+        <header className="glass-header fixed top-0 left-0 w-full z-50">
             <div className="container mx-auto px-4 sm:px-6 h-16 md:h-20 flex justify-between items-center gap-2 md:gap-4">
                 {/* Brand */}
                 <Link href="/" className="flex items-center space-x-2 md:space-x-3 cursor-pointer z-50 shrink-0">
                     <div className="brand-badge w-8 h-8 md:w-[42px] md:h-[42px]">
                         <span className="brand-dot w-2 h-2 md:w-3 md:h-3"></span>
                     </div>
-                    <h1 className="text-xl md:text-2xl font-extrabold tracking-wide text-teal-700">Biosynq</h1>
+                    <h1 className="text-xl md:text-2xl font-extrabold tracking-wide" style={{ fontFamily: "'Playfair Display', Georgia, serif", color: '#1e4a30' }}>uveraa</h1>
                 </Link>
 
                 {/* Desktop Navigation */}
-                <nav className="hidden md:flex space-x-8 text-slate-600 font-medium flex-1 justify-center min-w-0">
+                <nav className="hidden md:flex space-x-8 font-medium flex-1 justify-center min-w-0" style={{ color: '#3d5244' }}>
                     <NavItems />
                 </nav>
 
-                {/* Desktop Login/User Info - Always visible on desktop */}
+                {/* Desktop Login/User Info */}
                 <div className="hidden md:flex items-center gap-3 md:gap-4 shrink-0">
                     {!isAuthenticated && showLogin ? (
                         <button
                             onClick={onLoginClick || (() => {})}
-                            className="login-btn bg-gradient-to-r from-cyan-500 to-blue-500 text-white px-4 md:px-6 py-2 md:py-2.5 rounded-full font-semibold shadow-lg hover:shadow-cyan-500/30 transition-all whitespace-nowrap text-sm md:text-base"
+                            className="login-btn text-white px-4 md:px-6 py-2 md:py-2.5 rounded-full font-semibold shadow-md transition-all whitespace-nowrap text-sm md:text-base"
+                            style={{ background: '#1e4a30' }}
                         >
                             Login
                         </button>
                     ) : isAuthenticated ? (
                         <div className="flex items-center gap-2 md:gap-4 flex-wrap">
-                            <Link 
-                                href="/dashboard"
-                                className="text-xs md:text-sm text-slate-600 hover:text-teal-600 font-medium transition"
-                            >
+                            <Link href="/dashboard" className="text-xs md:text-sm font-medium transition" style={{ color: '#3d5244' }}>
                                 Dashboard
                             </Link>
-                            <span className="text-xs md:text-sm text-slate-500 font-medium truncate max-w-[120px]">
+                            <span className="text-xs md:text-sm font-medium truncate max-w-[120px]" style={{ color: '#6b7f71' }}>
                                 {user?.name || user?.phoneNumber}
                             </span>
-                            <button
-                                onClick={logout}
-                                className="text-xs md:text-sm text-slate-600 hover:text-red-600 font-medium transition whitespace-nowrap"
-                            >
+                            <button onClick={logout} className="text-xs md:text-sm font-medium transition hover:text-red-600" style={{ color: '#3d5244' }}>
                                 Logout
                             </button>
                         </div>
@@ -98,51 +87,35 @@ export default function Header({ currentPage = 'home', showLogin = true, onLogin
                 </div>
 
                 {/* Mobile Menu Button */}
-                <button
-                    className="md:hidden z-50 text-slate-600 hover:text-teal-600 transition"
-                    onClick={toggleMobileMenu}
-                    aria-label="Toggle menu"
-                >
+                <button className="md:hidden z-50 transition" style={{ color: '#3d5244' }} onClick={toggleMobileMenu} aria-label="Toggle menu">
                     {isMobileMenuOpen ? <X size={28} /> : <Menu size={28} />}
                 </button>
             </div>
 
             {/* Mobile Menu Overlay */}
             <div
-                className={`fixed inset-0 z-[90] w-full min-h-screen bg-white shadow-2xl border-b border-slate-200 flex flex-col items-center pt-28 space-y-8 text-xl font-medium text-slate-800 transition-all duration-300 md:hidden ${isMobileMenuOpen ? 'opacity-100 visible' : 'opacity-0 invisible pointer-events-none'
-                    }`}
+                className={`fixed inset-0 z-[90] w-full min-h-screen flex flex-col items-center pt-28 space-y-8 text-xl font-medium transition-all duration-300 md:hidden ${isMobileMenuOpen ? 'opacity-100 visible' : 'opacity-0 invisible pointer-events-none'}`}
+                style={{ background: '#f7f4ee', color: '#1c2b1f' }}
             >
-                {/* Close Button */}
-                <button
-                    onClick={() => setIsMobileMenuOpen(false)}
-                    className="absolute top-6 right-6 text-slate-600 hover:text-teal-600 transition p-2"
-                    aria-label="Close menu"
-                >
+                <button onClick={() => setIsMobileMenuOpen(false)} className="absolute top-6 right-6 transition p-2" style={{ color: '#3d5244' }} aria-label="Close menu">
                     <X size={28} />
                 </button>
-                
+
                 <NavItems />
-                <div className="pt-8 border-t border-slate-100 w-48 flex flex-col items-center gap-6">
+
+                <div className="pt-8 w-48 flex flex-col items-center gap-6" style={{ borderTop: '1px solid #d8d1c2' }}>
                     {!isAuthenticated && showLogin ? (
                         <button
-                            onClick={() => {
-                                setIsMobileMenuOpen(false);
-                                onLoginClick && onLoginClick();
-                            }}
-                            className="bg-gradient-to-r from-cyan-500 to-blue-500 text-white px-8 py-3 rounded-full font-bold shadow-lg w-full"
+                            onClick={() => { setIsMobileMenuOpen(false); onLoginClick && onLoginClick(); }}
+                            className="text-white px-8 py-3 rounded-full font-bold shadow-lg w-full"
+                            style={{ background: '#1e4a30' }}
                         >
                             Login
                         </button>
                     ) : isAuthenticated ? (
                         <>
-                            <span className="text-base text-slate-500">{user?.phoneNumber}</span>
-                            <button
-                                onClick={() => {
-                                    setIsMobileMenuOpen(false);
-                                    logout();
-                                }}
-                                className="text-red-500 font-semibold hover:text-red-600"
-                            >
+                            <span className="text-base" style={{ color: '#6b7f71' }}>{user?.phoneNumber}</span>
+                            <button onClick={() => { setIsMobileMenuOpen(false); logout(); }} className="font-semibold text-red-500 hover:text-red-600">
                                 Logout
                             </button>
                         </>

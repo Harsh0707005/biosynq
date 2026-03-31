@@ -9,12 +9,18 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        // Fetch the absolute latest report
-        const report = await prisma.healthReport.findFirst({
-            where: { userId: session.userId },
-            orderBy: { createdAt: 'desc' },
-            include: { user: { select: { name: true } } },
-        });
+        const [report, latestAssessment] = await Promise.all([
+            prisma.healthReport.findFirst({
+                where: { userId: session.userId },
+                orderBy: { createdAt: 'desc' },
+                include: { user: { select: { name: true } } },
+            }),
+            prisma.userAssessment.findFirst({
+                where: { userId: session.userId },
+                orderBy: { createdAt: 'desc' },
+                select: { preliminaryLlmPack: true },
+            }),
+        ]);
 
         if (!report) {
             return NextResponse.json({ error: 'Report not found' }, { status: 404 });
@@ -34,6 +40,7 @@ export async function GET(req: NextRequest) {
             },
             deficiencies: report.deficiencies,
             nutrientPlan: report.nutrientPlan,
+            preliminaryLlmPack: latestAssessment?.preliminaryLlmPack ?? null,
         });
     } catch (error) {
         console.error('Error fetching report:', error);

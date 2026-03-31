@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma/db';
 const OTP_DIGITS = 6;
 const OTP_EXPIRY_MINUTES = Number(process.env.WHATSAPP_OTP_EXPIRY_MINUTES || '10');
 const OTP_MAX_ATTEMPTS = Number(process.env.WHATSAPP_OTP_MAX_ATTEMPTS || '5');
-const OTP_HASH_SECRET = process.env.WHATSAPP_OTP_HASH_SECRET || 'biosynq_whatsapp_otp_secret';
+const OTP_HASH_SECRET = process.env.WHATSAPP_OTP_HASH_SECRET || 'uveraa_whatsapp_otp_secret';
 
 const padOtp = (value: number): string => value.toString().padStart(OTP_DIGITS, '0');
 

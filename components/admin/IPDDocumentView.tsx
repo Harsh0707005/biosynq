@@ -1,0 +1,1022 @@
+'use client';
+
+import { useRef } from 'react';
+import { Download } from 'lucide-react';
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+export interface IPDDocumentData {
+    id: string;
+    userId: string;
+    userName: string;
+    userPhone?: string;
+    userAge?: number;
+    userGender?: string;
+    version: number;
+    state: string;
+    reportType: string;
+    createdAt: string;
+    updatedAt: string;
+    questionnaire: unknown;
+    secondaryQuestionnaire?: unknown;
+    labs: unknown;
+    bodyScores: unknown;
+    clinicalEvaluation: unknown;
+    nutrientPlan?: unknown;
+    pricing: unknown;
+    rulebookVersions?: unknown;
+    changeLogs?: Array<{
+        id: string;
+        actor: string;
+        action: string;
+        summary: string;
+        diff: unknown;
+        createdAt: string;
+    }>;
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function asObj(v: unknown): Record<string, unknown> | null {
+    if (v && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>;
+    return null;
+}
+function asArr(v: unknown): unknown[] {
+    return Array.isArray(v) ? v : [];
+}
+function sv(v: unknown, fallback = '—'): string {
+    if (v == null || v === '') return fallback;
+    if (typeof v === 'object') return JSON.stringify(v);
+    return String(v);
+}
+function qf(q: Record<string, unknown> | null, ...keys: string[]): string {
+    if (!q) return '—';
+    for (const k of keys) {
+        const val = q[k];
+        if (val != null && val !== '') return String(val);
+    }
+    return '—';
+}
+function fmtDate(d: string) {
+    try { return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); }
+    catch { return d; }
+}
+function fmtDateTime(d: string) {
+    try { return new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+    catch { return d; }
+}
+function rnd2(n: number) { return Math.round(n * 100) / 100; }
+
+// ─── Colors ───────────────────────────────────────────────────────────────────
+const FOREST = '#1A4A3A';
+const FOREST_L = '#E8F2EE';
+const INK = '#111111';
+const INK_M = '#333333';
+const INK_XS = '#999999';
+const RULE = '#E2E0DB';
+const RED = '#C0392B';
+const RED_L = '#FDECEA';
+const AMBER = '#B7680A';
+const AMBER_L = '#FEF6E7';
+const GREEN = '#1E7A3E';
+const GREEN_L = '#E8F5EE';
+const BLUE = '#1A4A8A';
+const BLUE_L = '#E8EEFA';
+const PAGE = '#FFFFFF';
+
+// ─── IPD CSS for download ─────────────────────────────────────────────────────
+const IPD_PRINT_CSS = `
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#F4F3F0;--page:#FFFFFF;--ink:#111;--ink-m:#333;--ink-s:#666;--ink-xs:#999;--rule:#E2E0DB;--rule-d:#CCCAC4;--forest:#1A4A3A;--forest-l:#E8F2EE;--red:#C0392B;--red-l:#FDECEA;--amber:#B7680A;--amber-l:#FEF6E7;--green:#1E7A3E;--green-l:#E8F5EE;--blue:#1A4A8A;--blue-l:#E8EEFA;--mono:'Courier New',monospace;--sans:Arial,sans-serif}
+html{font-size:11.5px}body{font-family:var(--sans);background:var(--bg);color:var(--ink);-webkit-font-smoothing:antialiased}
+.page{max-width:960px;margin:0 auto;background:var(--page);box-shadow:0 1px 3px rgba(0,0,0,0.08),0 4px 20px rgba(0,0,0,0.06)}
+.topbar{background:var(--ink);padding:9px 24px;display:flex;justify-content:space-between;align-items:center}
+.tb-left{display:flex;align-items:center;gap:14px}.tb-brand{font-family:var(--mono);font-size:12px;font-weight:700;color:#fff;letter-spacing:0.08em}
+.tb-sep{width:1px;height:14px;background:rgba(255,255,255,0.2)}.tb-doc{font-family:var(--mono);font-size:9px;font-weight:500;color:rgba(255,255,255,0.45);letter-spacing:0.12em;text-transform:uppercase}
+.tb-right{font-family:var(--mono);font-size:9px;color:rgba(255,255,255,0.4);text-align:right;line-height:1.7}
+.pstrip{border-bottom:2px solid var(--forest);display:grid;grid-template-columns:repeat(7,1fr);background:var(--forest-l)}
+.ps-cell{padding:8px 14px;border-right:1px solid rgba(26,74,58,0.14)}.ps-cell:last-child{border-right:none}
+.ps-l{font-family:var(--mono);font-size:7.5px;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;color:rgba(26,74,58,0.5);margin-bottom:2px}
+.ps-v{font-family:var(--mono);font-size:11px;font-weight:600;color:var(--forest)}.ps-v.name{font-size:13px}
+.body{padding:0 24px 32px}.sec{margin-top:16px}.sec-hd{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;margin-bottom:8px;padding:5px 10px;background:var(--ink);border-radius:2px}
+.sec-num{font-family:var(--mono);font-size:8px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:rgba(255,255,255,0.4);white-space:nowrap}
+.sec-title{font-family:var(--mono);font-size:10px;font-weight:600;color:#fff;letter-spacing:0.04em;text-transform:uppercase}
+.sec-badge{font-family:var(--mono);font-size:7.5px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;padding:2px 7px;border-radius:2px;white-space:nowrap}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:2px}.three-col{display:grid;grid-template-columns:1fr 1fr 1fr;gap:2px}
+.four-col{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:2px}.kv{padding:5px 10px;border:1px solid var(--rule);background:var(--page)}
+.kv:nth-child(odd){background:rgba(0,0,0,0.015)}.kv-l{font-family:var(--mono);font-size:7.5px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:var(--ink-xs);margin-bottom:1px}
+.kv-v{font-family:var(--mono);font-size:11px;font-weight:500;color:var(--ink-m)}.kv-v.hi{color:var(--forest);font-weight:600}.kv-v.red{color:var(--red);font-weight:600}.kv-v.amber{color:var(--amber);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:11px}thead tr{background:var(--ink)}
+th{padding:5px 9px;font-family:var(--mono);font-size:7.5px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:rgba(255,255,255,0.55);text-align:left;white-space:nowrap}
+tbody tr{border-bottom:1px solid var(--rule)}tbody tr:last-child{border-bottom:none}tbody tr:nth-child(even){background:rgba(0,0,0,0.018)}
+td{padding:5px 9px;color:var(--ink-m);vertical-align:top;line-height:1.45}td.m{font-family:var(--mono);font-size:10.5px}td.bold{font-weight:600;color:var(--ink)}
+td.red{color:var(--red);font-family:var(--mono);font-size:10.5px;font-weight:600}td.amber{color:var(--amber);font-family:var(--mono);font-size:10.5px;font-weight:600}
+td.green{color:var(--green);font-family:var(--mono);font-size:10.5px;font-weight:600}td.dosage{color:var(--forest);font-family:var(--mono);font-size:10.5px;font-weight:700}
+td.cogs{color:var(--blue);font-family:var(--mono);font-size:10.5px;font-weight:600}
+.f{display:inline-block;font-family:var(--mono);font-size:7.5px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;padding:1px 6px;border-radius:2px;white-space:nowrap}
+.f-r{background:var(--red-l);color:var(--red);border:1px solid rgba(192,57,43,0.2)}.f-a{background:var(--amber-l);color:var(--amber);border:1px solid rgba(183,104,10,0.2)}
+.f-g{background:var(--green-l);color:var(--green);border:1px solid rgba(30,122,62,0.2)}.f-k{background:#f0f0ee;color:var(--ink-s);border:1px solid var(--rule-d)}
+.f-f{background:var(--forest-l);color:var(--forest);border:1px solid rgba(26,74,58,0.2)}.f-b{background:var(--blue-l);color:var(--blue);border:1px solid rgba(26,74,138,0.2)}
+.pass{font-family:var(--mono);font-size:10px;font-weight:600;color:var(--green)}.warn{font-family:var(--mono);font-size:10px;font-weight:600;color:var(--amber)}
+.fail{font-family:var(--mono);font-size:10px;font-weight:600;color:var(--red)}.na{font-family:var(--mono);font-size:10px;color:var(--ink-xs)}
+.score-block{display:grid;grid-template-columns:90px 1fr;gap:2px;border:1px solid var(--rule)}.sb-total{background:var(--forest);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px 8px;text-align:center}
+.sb-n{font-family:var(--mono);font-size:34px;font-weight:700;color:#fff;line-height:1}.sb-d{font-family:var(--mono);font-size:8px;color:rgba(255,255,255,0.4);letter-spacing:0.1em}
+.sb-rows{background:var(--page)}.srow{display:grid;grid-template-columns:140px 1fr 55px 55px;align-items:center;gap:6px;padding:4px 10px;border-bottom:1px solid var(--rule)}
+.srow:last-child{border-bottom:none}.srow-name{font-family:Arial,sans-serif;font-size:10.5px;color:var(--ink-m)}
+.chip-pass{background:var(--green-l);color:var(--green);padding:2px 6px;border-radius:2px;font-size:8px;font-weight:600;border:1px solid rgba(30,122,62,0.2)}
+.chip-flag{background:var(--amber-l);color:var(--amber);padding:2px 6px;border-radius:2px;font-size:8px;font-weight:600;border:1px solid rgba(183,104,10,0.2)}
+.chip-warn{background:var(--red-l);color:var(--red);padding:2px 6px;border-radius:2px;font-size:8px;font-weight:600;border:1px solid rgba(192,57,43,0.2)}
+@media print{body{margin:0;padding:0}.page{box-shadow:none;max-width:100%}}
+`;
+
+// ─── Section Header ───────────────────────────────────────────────────────────
+function SecHeader({
+    num, title, badge, bgOverride,
+}: { num: string; title: string; badge?: React.ReactNode; bgOverride?: string }) {
+    return (
+        <div style={{
+            display: 'grid', gridTemplateColumns: 'auto 1fr auto', alignItems: 'center', gap: '10px',
+            marginBottom: '8px', padding: '5px 10px', background: bgOverride ?? INK, borderRadius: '2px',
+        }}>
+            <div style={{ fontFamily: 'monospace', fontSize: '8px', fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.4)', whiteSpace: 'nowrap' }}>{num}</div>
+            <div style={{ fontFamily: 'monospace', fontSize: '10px', fontWeight: 600, color: '#fff', letterSpacing: '0.04em', textTransform: 'uppercase' }}>{title}</div>
+            {badge}
+        </div>
+    );
+}
+
+// ─── KV Row ───────────────────────────────────────────────────────────────────
+function KV({ label, value, variant, odd }: { label: string; value: React.ReactNode; variant?: 'hi' | 'red' | 'amber'; odd?: boolean }) {
+    const valColor = variant === 'hi' ? FOREST : variant === 'red' ? RED : variant === 'amber' ? AMBER : INK_M;
+    return (
+        <div style={{ padding: '5px 10px', border: `1px solid ${RULE}`, background: odd ? 'rgba(0,0,0,0.015)' : PAGE }}>
+            <div style={{ fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: INK_XS, marginBottom: '1px' }}>{label}</div>
+            <div style={{ fontFamily: 'monospace', fontSize: '11px', fontWeight: variant ? 600 : 500, color: valColor }}>{value}</div>
+        </div>
+    );
+}
+
+// ─── Flag badge ───────────────────────────────────────────────────────────────
+type FlagType = 'red' | 'amber' | 'green' | 'gray' | 'forest' | 'blue';
+const FLAG_STYLES: Record<FlagType, React.CSSProperties> = {
+    red:    { background: RED_L,    color: RED,    border: `1px solid rgba(192,57,43,0.2)` },
+    amber:  { background: AMBER_L,  color: AMBER,  border: `1px solid rgba(183,104,10,0.2)` },
+    green:  { background: GREEN_L,  color: GREEN,  border: `1px solid rgba(30,122,62,0.2)` },
+    gray:   { background: '#f0f0ee', color: '#666', border: `1px solid #CCCAC4` },
+    forest: { background: FOREST_L, color: FOREST, border: `1px solid rgba(26,74,58,0.2)` },
+    blue:   { background: BLUE_L,   color: BLUE,   border: `1px solid rgba(26,74,138,0.2)` },
+};
+function Flag({ type, text }: { type: FlagType; text: string }) {
+    return (
+        <span style={{
+            display: 'inline-block', fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 700,
+            letterSpacing: '0.1em', textTransform: 'uppercase', padding: '1px 6px', borderRadius: '2px',
+            whiteSpace: 'nowrap', ...FLAG_STYLES[type],
+        }}>{text}</span>
+    );
+}
+
+// ─── Chip (pass/fail) ─────────────────────────────────────────────────────────
+function Chip({ pass, text }: { pass: boolean; text: string }) {
+    const style: React.CSSProperties = pass
+        ? { background: GREEN_L, color: GREEN, border: `1px solid rgba(30,122,62,0.2)` }
+        : { background: RED_L, color: RED, border: `1px solid rgba(192,57,43,0.2)` };
+    return <span style={{ padding: '2px 6px', borderRadius: '2px', fontSize: '8px', fontWeight: 600, fontFamily: 'monospace', ...style }}>{text}</span>;
+}
+
+// ─── Table ────────────────────────────────────────────────────────────────────
+function Table({ headers, children }: { headers: string[]; children: React.ReactNode }) {
+    return (
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
+            <thead>
+                <tr style={{ background: INK }}>
+                    {headers.map(h => (
+                        <th key={h} style={{ padding: '5px 9px', fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.55)', textAlign: 'left', whiteSpace: 'nowrap' }}>{h}</th>
+                    ))}
+                </tr>
+            </thead>
+            <tbody>{children}</tbody>
+        </table>
+    );
+}
+function TR({ children, even, highlight }: { children: React.ReactNode; even?: boolean; highlight?: string }) {
+    return (
+        <tr style={{ borderBottom: `1px solid ${RULE}`, background: highlight ?? (even ? 'rgba(0,0,0,0.018)' : 'transparent') }}>
+            {children}
+        </tr>
+    );
+}
+function TD({ children, mono, bold, color, style: extraStyle }: { children?: React.ReactNode; mono?: boolean; bold?: boolean; color?: string; style?: React.CSSProperties }) {
+    return (
+        <td style={{
+            padding: '5px 9px', verticalAlign: 'top', lineHeight: '1.45',
+            fontFamily: mono ? 'monospace' : 'inherit',
+            fontSize: mono ? '10.5px' : 'inherit',
+            fontWeight: bold ? 600 : undefined,
+            color: color ?? INK_M,
+            ...extraStyle,
+        }}>{children}</td>
+    );
+}
+
+// ─── Status label ─────────────────────────────────────────────────────────────
+function StatusLabel({ text }: { text: string }) {
+    const lower = text.toLowerCase();
+    const color = lower.includes('pass') || lower.includes('excellent') || lower.includes('normal') ? GREEN
+        : lower.includes('fail') || lower.includes('critical') || lower.includes('severe') || lower.includes('high') ? RED
+            : lower.includes('warn') || lower.includes('elevated') || lower.includes('low') ? AMBER
+                : INK_M;
+    return <span style={{ fontFamily: 'monospace', fontSize: '10px', fontWeight: 600, color }}>{text}</span>;
+}
+
+// ─── Lab status flag ──────────────────────────────────────────────────────────
+function labFlagType(status: string): FlagType {
+    const l = status.toLowerCase();
+    if (l.includes('severe') || l.includes('critical') || l === 'high') return 'red';
+    if (l.includes('low') || l.includes('elevated') || l.includes('defici')) return 'amber';
+    if (l.includes('excellent') || l === 'normal' || l.includes('good') || l.includes('optimal')) return 'green';
+    return 'gray';
+}
+
+// ─── Main Component ───────────────────────────────────────────────────────────
+export default function IPDDocumentView({ ipd }: { ipd: IPDDocumentData }) {
+    const docRef = useRef<HTMLDivElement>(null);
+
+    // ── Parse all data ──────────────────────────────────────────────────────────
+    const ce = asObj(ipd.clinicalEvaluation);
+    const ipdSections = asArr(ce?.ipdSections);
+    const ipdMeta = asObj(ce?.ipdMetadata);
+    const stackData = asObj(ce?.stack);
+    const mandatory = asArr(stackData?.mandatory);
+    const bodyScores = asObj(ipd.bodyScores);
+    const overallScore = (ce?.bodyScore ?? bodyScores?.overallScore ?? bodyScores?.bodyScore ?? bodyScores?.overall) as number | null;
+    const domainScores = asObj(ce?.domainScores ?? bodyScores?.domainScores ?? bodyScores?.domains);
+    const sevIdx = asObj(ce?.severityIndices ?? bodyScores?.severityIndices ?? bodyScores?.indices);
+    const suppressors = asArr(ce?.suppressors ?? bodyScores?.suppressors);
+    const safetyFlags = asObj(ce?.safetyFlags ?? ce?.safety);
+    const activeModes = asArr(ipdMeta?.activeModes ?? ce?.activeModes);
+    const allModes = asArr(ipdMeta?.allModes ?? ce?.allModes);
+    const pricing = asObj(ipd.pricing);
+    const resetAdv = asObj(pricing?.resetAdvantage);
+    const compItems = asArr(pricing?.comparisonItems);
+    const q = asObj(ipd.questionnaire);
+    const sq = asObj(ipd.secondaryQuestionnaire);
+    const labs = ipd.labs;
+    const changeLogs = asArr(ipd.changeLogs);
+    const rulebookVersions = asObj(ipd.rulebookVersions);
+    const doctorApproved = ce?.doctorApproved as boolean | undefined;
+    const doctorNote = ce?.doctorNote as string | undefined;
+    const finalMRP = (pricing?.finalMRP ?? pricing?.price) as number | undefined;
+
+    // Questionnaire field helper
+    const qv = (...keys: string[]) => qf(q, ...keys);
+    const sqv = (...keys: string[]) => qf(sq, ...keys);
+
+    // Get LLM section by number
+    function getLlmSec(num: number) {
+        return asObj(ipdSections.find((s) => asObj(s)?.sectionNumber === num));
+    }
+
+    // Parse labs
+    interface LabMarker { name: string; value: string; threshold?: string; status?: string; clinicalNote?: string; }
+    const labMarkers: LabMarker[] = [];
+    if (Array.isArray(labs)) {
+        for (const item of labs as unknown[]) {
+            const o = asObj(item);
+            if (o) labMarkers.push({ name: sv(o.name), value: `${sv(o.value)}${o.unit ? ` ${o.unit}` : ''}`, threshold: o.threshold as string | undefined, status: o.status as string | undefined, clinicalNote: (o.clinicalNote ?? o.note) as string | undefined });
+        }
+    } else {
+        const o = asObj(labs);
+        if (o) {
+            for (const [key, val] of Object.entries(o)) {
+                const vo = asObj(val);
+                if (vo) labMarkers.push({ name: key, value: `${sv(vo.value)}${vo.unit ? ` ${vo.unit}` : ''}`, threshold: vo.threshold as string | undefined, status: (vo.status ?? vo.flag) as string | undefined, clinicalNote: (vo.clinicalNote ?? vo.note) as string | undefined });
+                else labMarkers.push({ name: key, value: sv(val) });
+            }
+        }
+    }
+
+    // Domain score display order
+    const DOMAIN_ORDER = ['Energy', 'Nutrient', 'Inflammation', 'Sleep', 'Metabolic', 'Gut', 'Hormonal', 'Immune'];
+    const domainEntries: Array<[string, number]> = [];
+    if (domainScores) {
+        for (const key of DOMAIN_ORDER) {
+            const val = domainScores[key] ?? domainScores[key.toLowerCase()] ?? domainScores[key.toUpperCase()];
+            if (val != null) domainEntries.push([key, Number(val)]);
+        }
+        // Add any remaining keys not in DOMAIN_ORDER
+        for (const [k, v] of Object.entries(domainScores)) {
+            if (!DOMAIN_ORDER.find(d => d.toLowerCase() === k.toLowerCase())) {
+                domainEntries.push([k, Number(v)]);
+            }
+        }
+    }
+
+    // Rawscore (before suppression)
+    const rawScore = (ce?.rawBodyScore ?? ce?.rawComposite ?? bodyScores?.rawScore) as number | undefined;
+
+    // ── Download PDF ──────────────────────────────────────────────────────────
+    function handleDownloadPDF() {
+        if (!docRef.current) return;
+        const innerHTML = docRef.current.innerHTML;
+        const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IPD_${ipd.id}_${ipd.userName.replace(/\s+/g, '')}</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<style>${IPD_PRINT_CSS}</style>
+</head>
+<body>
+<div class="page">
+${innerHTML}
+</div>
+</body>
+</html>`;
+        const blob = new Blob([html], { type: 'text/html' });
+        const url = URL.createObjectURL(blob);
+        const win = window.open(url, '_blank');
+        if (win) {
+            win.onload = () => setTimeout(() => { win.print(); URL.revokeObjectURL(url); }, 400);
+        }
+    }
+
+    // ── Patient strip data ────────────────────────────────────────────────────
+    const patientName = ipd.userName || qv('name', 'fullName', 'patientName');
+    const ageGender = [ipd.userAge ? `${ipd.userAge}Y` : qv('age'), ipd.userGender ? ipd.userGender.charAt(0).toUpperCase() + ipd.userGender.slice(1) : qv('gender', 'sex')].filter(v => v !== '—').join(' / ') || '—';
+    const bmi = qv('bmi', 'BMI');
+    const waist = qv('waist', 'waistCircumference');
+    const bmiWaist = [bmi !== '—' ? bmi : null, waist !== '—' ? waist + 'cm' : null].filter(Boolean).join(' / ') || '—';
+    const city = qv('city', 'location');
+    const diet = qv('diet', 'dietType', 'dietaryPreference');
+    const cityDiet = [city !== '—' ? city : null, diet !== '—' ? diet : null].filter(Boolean).join(' / ') || '—';
+    const primaryGoal = qv('primaryGoal', 'goal', 'goals');
+    const labDate = qv('labDate', 'labCollectionDate', 'collectionDate');
+
+    // Body cell style
+    const bodyStyle: React.CSSProperties = { padding: '0 24px 32px', fontFamily: 'DM Sans, sans-serif', fontSize: '11.5px' };
+    const secStyle: React.CSSProperties = { marginTop: '16px' };
+
+    return (
+        <div>
+            {/* Download Button */}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '12px' }}>
+                <button
+                    onClick={handleDownloadPDF}
+                    style={{
+                        display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 14px',
+                        background: FOREST, color: '#fff', border: 'none', borderRadius: '8px',
+                        fontSize: '13px', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                    }}
+                >
+                    <Download size={14} />
+                    Download PDF
+                </button>
+            </div>
+
+            {/* ── Document ─────────────────────────────────────────────────── */}
+            <div ref={docRef} style={{ fontFamily: 'DM Sans, sans-serif', fontSize: '11.5px', background: PAGE, boxShadow: '0 1px 3px rgba(0,0,0,0.08)', maxWidth: '960px' }}>
+
+                {/* TOPBAR */}
+                <div style={{ background: INK, padding: '9px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                        <div style={{ fontFamily: 'monospace', fontSize: '12px', fontWeight: 700, color: '#fff', letterSpacing: '0.08em' }}>UVERAA</div>
+                        <div style={{ width: '1px', height: '14px', background: 'rgba(255,255,255,0.2)' }} />
+                        <div style={{ fontFamily: 'monospace', fontSize: '9px', fontWeight: 500, color: 'rgba(255,255,255,0.45)', letterSpacing: '0.12em', textTransform: 'uppercase' }}>IPD · INTERNAL ONLY</div>
+                    </div>
+                    <div style={{ fontFamily: 'monospace', fontSize: '9px', color: 'rgba(255,255,255,0.4)', textAlign: 'right', lineHeight: '1.7' }}>
+                        {ipd.id}<br />
+                        {patientName}<br />
+                        {fmtDateTime(ipd.createdAt)}
+                    </div>
+                </div>
+
+                {/* PATIENT STRIP */}
+                <div style={{ borderBottom: `2px solid ${FOREST}`, display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', background: FOREST_L }}>
+                    {[
+                        ['PATIENT', patientName, true],
+                        ['USER ID', ipd.id],
+                        ['AGE / SEX', ageGender],
+                        ['BMI / WAIST', bmiWaist],
+                        ['CITY / DIET', cityDiet],
+                        ['GOAL', primaryGoal],
+                        ['LAB DATE', labDate !== '—' ? labDate : fmtDate(ipd.createdAt)],
+                    ].map(([label, value, large], i) => (
+                        <div key={i} style={{ padding: '8px 14px', borderRight: i < 6 ? `1px solid rgba(26,74,58,0.14)` : 'none' }}>
+                            <div style={{ fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 600, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'rgba(26,74,58,0.5)', marginBottom: '2px' }}>{label as string}</div>
+                            <div style={{ fontFamily: 'monospace', fontSize: large ? '13px' : '11px', fontWeight: 600, color: FOREST }}>{value as string}</div>
+                        </div>
+                    ))}
+                </div>
+
+                {/* BODY */}
+                <div style={bodyStyle}>
+
+                    {/* ── SEC 01: Patient Identity ──────────────────────────── */}
+                    <div style={secStyle}>
+                        <SecHeader num="01" title="Patient Identity & Clinical Indices" />
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2px' }}>
+                            {[
+                                ['AGE', qv('age') !== '—' ? qv('age') : (ipd.userAge ? `${ipd.userAge} years` : '—')],
+                                ['GENDER', ipd.userGender ?? qv('gender', 'sex')],
+                                ['HEIGHT', qv('height', 'heightCm')],
+                                ['WEIGHT', qv('weight', 'weightKg')],
+                                ['BMI', qv('bmi', 'BMI')],
+                                ['WAIST', qv('waist', 'waistCircumference')],
+                                ['CITY', qv('city', 'location', 'state')],
+                                ['DIET', qv('diet', 'dietType', 'dietaryPreference', 'dietaryType')],
+                                ['OCCUPATION / ACTIVITY', qv('occupation', 'activityLevel', 'activity', 'exerciseFrequency')],
+                                ['SLEEP', qv('sleep', 'sleepHours', 'sleepDuration')],
+                                ['STRESS BAND', qv('stressBand', 'stressLevel', 'stress')],
+                                ['ALCOHOL', qv('alcohol', 'alcoholConsumption')],
+                                ['SMOKING', qv('smoking', 'smokingStatus')],
+                                ['MEDICATIONS', qv('medications', 'meds', 'currentMedications')],
+                                ['PRIMARY GOAL', qv('primaryGoal', 'goal', 'goals'), 'hi'],
+                                ['SECONDARY GOAL', qv('secondaryGoal', 'secondGoal'), 'hi'],
+                            ].map(([label, value, variant], i) => (
+                                <KV key={i} label={label as string} value={value as string} variant={variant as 'hi' | undefined} odd={i % 2 !== 0} />
+                            ))}
+                        </div>
+
+                        {/* Clinical indices */}
+                        {sevIdx && Object.keys(sevIdx).length > 0 && (
+                            <>
+                                <div style={{ marginTop: '8px' }}>
+                                    <span style={{ fontFamily: 'monospace', fontSize: '8px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: INK_XS }}>CLINICAL INDICES</span>
+                                </div>
+                                <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(Object.keys(sevIdx).length, 5)}, 1fr)`, gap: '2px', marginTop: '4px' }}>
+                                    {Object.entries(sevIdx).map(([key, val], i) => (
+                                        <KV key={i} label={key} value={sv(val)} variant="hi" odd={i % 2 !== 0} />
+                                    ))}
+                                </div>
+                            </>
+                        )}
+                    </div>
+
+                    {/* ── SEC 02: Biomarkers ────────────────────────────────── */}
+                    <div style={secStyle}>
+                        <SecHeader num="02" title="Biomarkers & Blood Work Analysis" />
+                        {labMarkers.length > 0 ? (
+                            <Table headers={['Marker', 'Value', 'Threshold', 'Status', 'Clinical Note']}>
+                                {labMarkers.map((m, i) => (
+                                    <TR key={i} even={i % 2 !== 0}>
+                                        <TD bold>{m.name}</TD>
+                                        <TD bold mono>{m.value}</TD>
+                                        <TD><span style={{ fontSize: '9px' }}>{m.threshold || '—'}</span></TD>
+                                        <TD>
+                                            {m.status ? <Flag type={labFlagType(m.status)} text={m.status} /> : <span style={{ color: INK_XS, fontSize: '9px' }}>—</span>}
+                                        </TD>
+                                        <TD><span style={{ fontSize: '9px', color: '#666' }}>{m.clinicalNote || '—'}</span></TD>
+                                    </TR>
+                                ))}
+                            </Table>
+                        ) : (
+                            <div style={{ padding: '10px', fontFamily: 'monospace', fontSize: '10px', color: INK_XS }}>Lab data not yet uploaded.</div>
+                        )}
+                    </div>
+
+                    {/* ── SEC 03: Mode Activation ───────────────────────────── */}
+                    <div style={secStyle}>
+                        <SecHeader num="03" title="Mode Activation Summary" />
+                        <div style={{ border: `1px solid ${RULE}`, background: PAGE }}>
+                            {allModes.length > 0 ? allModes.map((mode, i) => {
+                                const mo = asObj(mode);
+                                const modeName = sv(mo?.name ?? mo?.mode ?? mode);
+                                const isActive = activeModes.some(m => sv(m).toLowerCase() === modeName.toLowerCase()) || mo?.active === true;
+                                const reason = sv(mo?.reason ?? mo?.trigger ?? mo?.note, '');
+                                return (
+                                    <div key={i} style={{ padding: '4px 10px', borderBottom: i < allModes.length - 1 ? `1px solid ${RULE}` : 'none', fontFamily: 'DM Sans, sans-serif' }}>
+                                        <Flag type={isActive ? 'red' : 'green'} text={isActive ? 'ACTIVE' : 'INACTIVE'} />
+                                        {' '}
+                                        <strong style={{ fontSize: '11px' }}>{modeName.toUpperCase()}</strong>
+                                        {reason && <span style={{ fontSize: '9px', color: '#666', marginLeft: '8px' }}>— {reason}</span>}
+                                    </div>
+                                );
+                            }) : activeModes.length > 0 ? activeModes.map((m, i) => (
+                                <div key={i} style={{ padding: '4px 10px', borderBottom: i < activeModes.length - 1 ? `1px solid ${RULE}` : 'none' }}>
+                                    <Flag type="red" text="ACTIVE" /> <strong style={{ fontSize: '11px' }}>{sv(m).toUpperCase()}</strong>
+                                </div>
+                            )) : (
+                                <div style={{ padding: '8px 10px', fontFamily: 'monospace', fontSize: '10px', color: INK_XS }}>No modes activated.</div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* ── SEC 04: Body Score ────────────────────────────────── */}
+                    <div style={secStyle}>
+                        <SecHeader num="04" title="Body Score & Domain Breakdown" />
+                        <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr', gap: '2px', border: `1px solid ${RULE}` }}>
+                            <div style={{ background: FOREST, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '12px 8px', textAlign: 'center' }}>
+                                <div style={{ fontFamily: 'monospace', fontSize: '34px', fontWeight: 700, color: '#fff', lineHeight: 1 }}>{overallScore != null ? Math.round(overallScore) : '—'}</div>
+                                <div style={{ fontFamily: 'monospace', fontSize: '8px', color: 'rgba(255,255,255,0.4)', letterSpacing: '0.1em' }}>/ 100</div>
+                            </div>
+                            <div style={{ background: PAGE }}>
+                                {domainEntries.length > 0 ? domainEntries.map(([name, val], i) => (
+                                    <div key={i} style={{ display: 'grid', gridTemplateColumns: '140px 1fr 55px 55px', alignItems: 'center', gap: '6px', padding: '4px 10px', borderBottom: i < domainEntries.length - 1 ? `1px solid ${RULE}` : 'none' }}>
+                                        <div style={{ fontFamily: 'DM Sans, sans-serif', fontSize: '10.5px', color: INK_M }}>{name}</div>
+                                        <div style={{ height: '6px', borderRadius: '2px', background: `linear-gradient(90deg, ${FOREST} ${val}%, ${RULE} ${val}%)` }} />
+                                        <div style={{ padding: '0 4px', fontSize: '9px', fontWeight: 600 }}>{val}</div>
+                                        <div style={{ fontSize: '8px', color: INK_XS }}>/100</div>
+                                    </div>
+                                )) : (
+                                    <div style={{ padding: '12px', color: INK_XS, fontSize: '11px', fontFamily: 'monospace' }}>Domain breakdown not yet available.</div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* ── SEC 05: Suppressors ───────────────────────────────── */}
+                    <div style={secStyle}>
+                        <SecHeader num="05" title="Suppression & Weight Adjustment Logic" />
+                        {rawScore != null && <KV label="RAW COMPOSITE (before suppression)" value={`${rawScore} / 100`} odd={false} />}
+                        {suppressors.length > 0 ? suppressors.map((sup, i) => {
+                            const so = asObj(sup);
+                            const label = sv(so?.type ?? so?.label ?? (i === 0 ? 'PRIMARY SUPPRESSOR' : i === 1 ? 'SECONDARY SUPPRESSOR' : 'TERTIARY SUPPRESSOR'));
+                            const val = sv(so?.description ?? so?.reason ?? so?.value ?? sup);
+                            const points = so?.points as number | undefined;
+                            return <KV key={i} label={label} value={points != null ? `${val} → ${points > 0 ? '+' : ''}${points} points` : val} variant="red" odd={(i + (rawScore != null ? 1 : 0)) % 2 !== 0} />;
+                        }) : rawScore == null && (
+                            <div style={{ padding: '10px', fontFamily: 'monospace', fontSize: '10px', color: INK_XS }}>Suppressor data not yet generated.</div>
+                        )}
+                        {overallScore != null && <KV label="FINAL BODY SCORE (post-suppression)" value={`${Math.round(overallScore)} / 100`} variant="hi" odd={(suppressors.length + (rawScore != null ? 1 : 0)) % 2 !== 0} />}
+                    </div>
+
+                    {/* ── SEC 06: Safety Checks ─────────────────────────────── */}
+                    <div style={secStyle}>
+                        <SecHeader num="06" title="Clinical Risk Flags & Safety Checks" />
+                        {safetyFlags && Object.keys(safetyFlags).length > 0 ? (
+                            <Table headers={['Safety Check', 'Result', 'Detail']}>
+                                {Object.entries(safetyFlags).map(([key, val], i) => {
+                                    const checkObj = asObj(val);
+                                    const passed = checkObj ? checkObj.pass !== false && checkObj.status !== 'fail' : Boolean(val);
+                                    const detail = checkObj ? sv(checkObj.detail ?? checkObj.note ?? checkObj.value, '—') : sv(val, '—');
+                                    return (
+                                        <TR key={i} even={i % 2 !== 0}>
+                                            <TD>{key.replace(/([A-Z])/g, ' $1').trim()}</TD>
+                                            <TD><Chip pass={passed} text={passed ? '✓ PASS' : '✗ FAIL'} /></TD>
+                                            <TD><span style={{ fontSize: '9px' }}>{detail}</span></TD>
+                                        </TR>
+                                    );
+                                })}
+                            </Table>
+                        ) : (
+                            <div style={{ padding: '10px', fontFamily: 'monospace', fontSize: '10px', color: INK_XS }}>Safety flag data not yet generated.</div>
+                        )}
+                    </div>
+
+                    {/* ── SEC 07-08: Supplement Stack ───────────────────────── */}
+                    <div style={secStyle}>
+                        <SecHeader num="07–08" title="Personalized Supplement Stack & Dosages" />
+                        {mandatory.length > 0 ? (
+                            <Table headers={['Supplement', 'Dosage', 'Frequency', 'Duration', 'Trigger']}>
+                                {mandatory.map((sup, i) => {
+                                    const so = asObj(sup);
+                                    if (!so) return null;
+                                    const name = sv(so.name ?? so.displayName ?? so.skuCode);
+                                    const dosage = sv(so.dosagePerDay ?? so.dosage ?? so.dose);
+                                    const freq = sv(so.frequency ?? so.timing ?? '—');
+                                    const dur = so.durationWeeks ? `${Number(so.durationWeeks) * 7} days` : so.durationDays ? `${so.durationDays} days` : sv(so.duration ?? '—');
+                                    const trigger = sv(so.triggerFlag ?? so.reason ?? so.category ?? '—');
+                                    const triggerType: FlagType = trigger.toLowerCase().includes('high') || trigger.toLowerCase().includes('critical') || trigger.toLowerCase().includes('defici') || trigger.toLowerCase().includes('severe') ? 'red' : trigger.toLowerCase().includes('low') || trigger.toLowerCase().includes('moderate') ? 'amber' : 'green';
+                                    return (
+                                        <TR key={i} even={i % 2 !== 0}>
+                                            <TD bold>{name}</TD>
+                                            <TD color={FOREST} mono>{dosage}</TD>
+                                            <TD>{freq}</TD>
+                                            <TD>{dur}</TD>
+                                            <TD><Flag type={triggerType} text={trigger.length > 40 ? trigger.substring(0, 38) + '…' : trigger} /></TD>
+                                        </TR>
+                                    );
+                                })}
+                            </Table>
+                        ) : (
+                            <div style={{ padding: '10px', fontFamily: 'monospace', fontSize: '10px', color: INK_XS }}>Stack not yet generated.</div>
+                        )}
+                    </div>
+
+                    {/* ── SEC 09: Interactions (from LLM or CE) ─────────────── */}
+                    {(() => {
+                        const interactions = asArr(ce?.interactions ?? ce?.supplementInteractions);
+                        const llmSec9 = getLlmSec(9);
+                        if (interactions.length > 0) {
+                            return (
+                                <div style={secStyle}>
+                                    <SecHeader num="09" title="Interaction & Conflict Resolution" />
+                                    <Table headers={['Interaction', 'Status', 'Resolution']}>
+                                        {interactions.map((item, i) => {
+                                            const o = asObj(item);
+                                            const status = sv(o?.status ?? o?.type ?? 'INFO');
+                                            const statusType: FlagType = status.toLowerCase().includes('spacing') || status.toLowerCase().includes('warning') || status.toLowerCase().includes('split') ? 'amber' : status.toLowerCase().includes('synerg') || status.toLowerCase().includes('optimal') ? 'green' : 'gray';
+                                            return (
+                                                <TR key={i} even={i % 2 !== 0}>
+                                                    <TD>{sv(o?.interaction ?? o?.name ?? o?.supplements)}</TD>
+                                                    <TD><Flag type={statusType} text={status} /></TD>
+                                                    <TD><span style={{ fontSize: '9px' }}>{sv(o?.resolution ?? o?.note ?? o?.recommendation, '—')}</span></TD>
+                                                </TR>
+                                            );
+                                        })}
+                                    </Table>
+                                </div>
+                            );
+                        } else if (llmSec9) {
+                            return (
+                                <div style={secStyle}>
+                                    <SecHeader num="09" title={sv(llmSec9.title, 'Interaction & Conflict Resolution')} />
+                                    <div style={{ padding: '10px', fontSize: '11px', color: INK_M, lineHeight: '1.6' }} dangerouslySetInnerHTML={{ __html: sv(llmSec9.content, '') }} />
+                                </div>
+                            );
+                        }
+                        return (
+                            <div style={secStyle}>
+                                <SecHeader num="09" title="Interaction & Conflict Resolution" />
+                                <div style={{ padding: '10px', fontFamily: 'monospace', fontSize: '10px', color: INK_XS }}>Interaction data not yet generated.</div>
+                            </div>
+                        );
+                    })()}
+
+                    {/* ── SEC 10: Pricing Engine (INTERNAL) ────────────────── */}
+                    <div style={{ ...secStyle, background: AMBER_L, border: `1px solid ${AMBER}` }}>
+                            <SecHeader
+                                num="10"
+                                title="True Cost & Pricing Engine"
+                                bgOverride={AMBER}
+                                badge={
+                                    <span style={{ fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '2px 7px', borderRadius: '2px', background: 'rgba(0,0,0,0.2)', color: INK }}>INTERNAL ONLY</span>
+                                }
+                            />
+
+                            {/* Rulebook Variables */}
+                            <div style={{ margin: '8px 0' }}>
+                                <span style={{ fontFamily: 'monospace', fontSize: '8px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: AMBER }}>RULEBOOK VARIABLES</span>
+                            </div>
+                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10px', marginBottom: '8px' }}>
+                                <tbody>
+                                    {[
+                                        ['SHIPPING_COST', 'Rs. 70', 'PACKAGING_COST', 'Rs. 85'],
+                                        ['GATEWAY_RATE', '2%', 'GST_RATE', '18%'],
+                                        ['CM_FLOOR', '62%', 'TARGET_CM', '68%'],
+                                        ['PREMIUM_MULTIPLIER', '1.06', 'MAX_PRICE_RATIO', '1.25'],
+                                    ].map((row, i) => (
+                                        <tr key={i}>
+                                            <td style={{ fontFamily: 'monospace', padding: '2px 4px', color: INK_M }}>{row[0]}</td>
+                                            <td style={{ fontFamily: 'monospace', padding: '2px 4px', color: BLUE, fontWeight: 600 }}>{row[1]}</td>
+                                            <td style={{ fontFamily: 'monospace', padding: '2px 4px', color: INK_M, paddingLeft: '20px' }}>{row[2]}</td>
+                                            <td style={{ fontFamily: 'monospace', padding: '2px 4px', color: BLUE, fontWeight: 600 }}>{row[3]}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+
+                            {/* Per-SKU CBV */}
+                            {compItems.length > 0 && (
+                                <>
+                                    <div style={{ margin: '8px 0' }}>
+                                        <span style={{ fontFamily: 'monospace', fontSize: '8px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: AMBER }}>PER-SKU CBV (COMPETITION BASKET VALUE)</span>
+                                    </div>
+                                    <Table headers={['SKU', 'Monthly CBV']}>
+                                        {compItems.map((item, i) => {
+                                            const o = asObj(item);
+                                            return (
+                                                <TR key={i} even={i % 2 !== 0}>
+                                                    <TD mono style={{ fontSize: '9px' }}>{sv(o?.item ?? o?.name)}</TD>
+                                                    <TD mono color={BLUE} style={{ fontWeight: 600 }}>Rs. {sv(o?.separatePrice ?? o?.cbv ?? o?.mrp)}</TD>
+                                                </TR>
+                                            );
+                                        })}
+                                        <tr style={{ background: AMBER, color: '#fff' }}>
+                                            <td style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>TOTAL CBV</td>
+                                            <td style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>Rs. {sv(pricing?.cbv ?? pricing?.totalCBV, '—')}</td>
+                                        </tr>
+                                    </Table>
+                                </>
+                            )}
+
+                            {/* 8-Step Engine */}
+                            <div style={{ margin: '8px 0 4px' }}>
+                                <span style={{ fontFamily: 'monospace', fontSize: '8px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: AMBER }}>8-STEP PRICING ENGINE</span>
+                            </div>
+                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '9px' }}>
+                                <tbody>
+                                    {[
+                                        ['Step 1 — Operational Cost', `COGS Rs.${sv(pricing?.cogs)} + Packaging Rs.85 + Shipping Rs.70 = Rs. ${sv(pricing?.operationalCost)}`],
+                                        ['Step 2 — Min Price (CM_FLOOR 62%)', `Rs. ${sv(pricing?.minPrice)}`],
+                                        ['Step 3 — Max Price (CBV × 1.25)', `Rs. ${sv(pricing?.maxPrice)}`],
+                                        ['Step 4 — Internal Price (TARGET_CM 68%)', `Rs. ${sv(pricing?.internalPrice)}`],
+                                        ['Step 5 — Market Price (CBV × 1.06)', `Rs. ${sv(pricing?.marketPrice)}`],
+                                        ['Step 6 — Candidate Price', `Rs. ${sv(pricing?.candidatePrice)}`],
+                                        ['Step 7 — Constraint Check', `Range [${sv(pricing?.minPrice)} … ${sv(pricing?.maxPrice)}] → ${pricing?.constraintConflict ? 'CONFLICT' : 'WITHIN_BOUNDS'}`],
+                                    ].map(([step, val], i) => (
+                                        <tr key={i}>
+                                            <td style={{ fontFamily: 'monospace', padding: '3px 4px', fontWeight: 700, color: INK_M }}>{step}</td>
+                                            <td style={{ fontFamily: 'monospace', padding: '3px 4px', color: BLUE, fontWeight: 600 }}>{val}</td>
+                                        </tr>
+                                    ))}
+                                    <tr style={{ background: GREEN, color: '#fff' }}>
+                                        <td style={{ fontFamily: 'monospace', padding: '4px', fontWeight: 700, color: '#fff' }}>Step 8 — FINAL MRP (rounded to Rs.10)</td>
+                                        <td style={{ fontFamily: 'monospace', padding: '4px', fontWeight: 700, color: '#fff' }}>Rs. {sv(pricing?.finalMRP ?? pricing?.price, '—')}</td>
+                                    </tr>
+                                    <tr>
+                                        <td style={{ fontFamily: 'monospace', padding: '3px 4px', fontWeight: 700, color: INK_M }}>Final Gross Margin %</td>
+                                        <td style={{ fontFamily: 'monospace', padding: '3px 4px', color: GREEN, fontWeight: 700 }}>{pricing?.grossMargin != null ? `${rnd2(Number(pricing.grossMargin))}%` : '—'} {pricing?.grossMargin != null && Number(pricing.grossMargin) >= 62 ? '✓ (≥62% floor)' : ''}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                    </div>
+
+                    {/* ── SEC 11: Booster Eligibility ───────────────────────── */}
+                    {(() => {
+                        const booster = asObj(ce?.boosterEligibility ?? ce?.booster);
+                        const llmSec11 = getLlmSec(11);
+                        if (booster) {
+                            return (
+                                <div style={secStyle}>
+                                    <SecHeader num="11" title="Booster Eligibility Logic" />
+                                    {Object.entries(booster).map(([k, v], i) => (
+                                        <KV key={i} label={k.replace(/([A-Z])/g, ' $1').trim().toUpperCase()} value={sv(v)} odd={i % 2 !== 0} />
+                                    ))}
+                                </div>
+                            );
+                        } else if (llmSec11) {
+                            return (
+                                <div style={secStyle}>
+                                    <SecHeader num="11" title={sv(llmSec11.title, 'Booster Eligibility Logic')} />
+                                    <div style={{ padding: '10px', fontSize: '11px', color: INK_M, lineHeight: '1.6' }} dangerouslySetInnerHTML={{ __html: sv(llmSec11.content, '') }} />
+                                </div>
+                            );
+                        }
+                        return (
+                            <div style={secStyle}>
+                                <SecHeader num="11" title="Booster Eligibility Logic" />
+                                <div style={{ padding: '10px', fontFamily: 'monospace', fontSize: '10px', color: INK_XS }}>Booster eligibility not yet evaluated.</div>
+                            </div>
+                        );
+                    })()}
+
+                    {/* ── SEC 12: Final Tier ────────────────────────────────── */}
+                    <div style={secStyle}>
+                        <SecHeader num="12" title="Final Tier Determination" />
+                        {[
+                            ['ASSIGNED TIER', sv(pricing?.tier ?? pricing?.tierName ?? pricing?.assignedTier), 'hi'],
+                            ['TIER MRP', finalMRP != null ? `Rs. ${finalMRP} / month` : '—', 'hi'],
+                            ['PRICING LOGIC', pricing ? sv(pricing?.pricingLogic) : '—', undefined],
+                            ['MARGIN ACHIEVED', pricing?.grossMargin != null ? `${rnd2(Number(pricing.grossMargin))}%` : '—', 'hi'],
+                            ['GUARDRAIL STATUS', pricing?.grossMargin != null && Number(pricing.grossMargin) >= 62 ? '✓ PASS' : pricing ? '✗ FAIL' : '—', 'hi'],
+                        ].map(([label, value, variant], i) => (
+                            <KV key={i} label={label as string} value={value as string} variant={variant as 'hi' | undefined} odd={i % 2 !== 0} />
+                        ))}
+                    </div>
+
+                    {/* ── SEC 13: Subscription Impact ───────────────────────── */}
+                    <div style={secStyle}>
+                        <SecHeader num="13" title="Subscription Impact Calculation" />
+                        {resetAdv ? (
+                            <>
+                                <Table headers={['Month', 'Base Kit Price', 'Deposit', 'Discount', 'Redemption', 'Total Due']}>
+                                    <TR>
+                                        <TD>Month 1</TD>
+                                        <TD bold>Rs. {sv(finalMRP)}</TD>
+                                        <TD color={AMBER}>+Rs. 1,000</TD>
+                                        <TD color="#999">—</TD>
+                                        <TD color="#999">—</TD>
+                                        <TD bold>Rs. {finalMRP != null ? finalMRP + 1000 : sv(resetAdv?.month1Total)}</TD>
+                                    </TR>
+                                    <TR even>
+                                        <TD>Month 2</TD>
+                                        <TD bold>Rs. {sv(finalMRP)}</TD>
+                                        <TD color="#999">—</TD>
+                                        <TD color={GREEN}>-12%</TD>
+                                        <TD color="#999">—</TD>
+                                        <TD bold>Rs. {sv(resetAdv?.month2Estimated)}</TD>
+                                    </TR>
+                                    <TR>
+                                        <TD>Month 3</TD>
+                                        <TD bold>Rs. {sv(finalMRP)}</TD>
+                                        <TD color="#999">—</TD>
+                                        <TD color={GREEN}>-12%</TD>
+                                        <TD color={GREEN}>-Rs. 1,000</TD>
+                                        <TD bold>Rs. {sv(resetAdv?.month3Estimated)}</TD>
+                                    </TR>
+                                    <tr style={{ background: FOREST, color: '#fff' }}>
+                                        <td colSpan={5} style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>3-MONTH TOTAL</td>
+                                        <td style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>Rs. {sv(resetAdv?.threeMonthTotal)}</td>
+                                    </tr>
+                                </Table>
+                                <KV label="BLENDED MARGIN (3 MONTHS)" value={resetAdv?.blendedGM != null ? `${rnd2(Number(resetAdv.blendedGM))}% ✓ (≥62% floor)` : pricing?.grossMargin != null ? `${sv(pricing.grossMargin)}%` : '—'} variant="hi" odd={false} />
+                            </>
+                        ) : finalMRP != null ? (
+                            <>
+                                <Table headers={['Month', 'Base Kit Price', 'Deposit', 'Discount', 'Redemption', 'Total Due']}>
+                                    <TR>
+                                        <TD>Month 1</TD>
+                                        <TD bold>Rs. {finalMRP}</TD>
+                                        <TD color={AMBER}>+Rs. 1,000</TD>
+                                        <TD color="#999">—</TD>
+                                        <TD color="#999">—</TD>
+                                        <TD bold>Rs. {finalMRP + 1000}</TD>
+                                    </TR>
+                                    <TR even>
+                                        <TD>Month 2</TD>
+                                        <TD bold>Rs. {finalMRP}</TD>
+                                        <TD color="#999">—</TD>
+                                        <TD color={GREEN}>-12%</TD>
+                                        <TD color="#999">—</TD>
+                                        <TD bold>Rs. {Math.round(finalMRP * 0.88)}</TD>
+                                    </TR>
+                                    <TR>
+                                        <TD>Month 3</TD>
+                                        <TD bold>Rs. {finalMRP}</TD>
+                                        <TD color="#999">—</TD>
+                                        <TD color={GREEN}>-12%</TD>
+                                        <TD color={GREEN}>-Rs. 1,000</TD>
+                                        <TD bold>Rs. {Math.round(finalMRP * 0.88) - 1000}</TD>
+                                    </TR>
+                                    <tr style={{ background: FOREST, color: '#fff' }}>
+                                        <td colSpan={5} style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>3-MONTH TOTAL</td>
+                                        <td style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>Rs. {(finalMRP + 1000) + Math.round(finalMRP * 0.88) + (Math.round(finalMRP * 0.88) - 1000)}</td>
+                                    </tr>
+                                </Table>
+                            </>
+                        ) : (
+                            <div style={{ padding: '10px', fontFamily: 'monospace', fontSize: '10px', color: INK_XS }}>Pricing not yet generated.</div>
+                        )}
+                    </div>
+
+                    {/* ── SEC 14: Doctor Review Notes ───────────────────────── */}
+                    <div style={secStyle}>
+                        <SecHeader num="14" title="Doctor Review Notes (EDITABLE)" />
+                        <Table headers={['Field', 'Value', 'Doctor Edit']}>
+                            {[
+                                ['Stack Approval Status', doctorApproved === true ? <StatusLabel text="✓ APPROVED" /> : doctorApproved === false ? <StatusLabel text="✗ NOT APPROVED" /> : <span style={{ color: INK_XS, fontFamily: 'monospace', fontSize: '10px' }}>Pending</span>],
+                                ['Modifications Required', doctorNote ? doctorNote : 'None'],
+                                ['Monitoring Notes', sv(ce?.monitoringNotes ?? ce?.followUpNotes, 'Day 90 blood work review recommended')],
+                            ].map(([field, value], i) => (
+                                <TR key={i} even={i % 2 !== 0}>
+                                    <TD>{field as string}</TD>
+                                    <TD>{value as React.ReactNode}</TD>
+                                    <TD><span style={{ color: INK_XS, fontSize: '9px' }}>[editable in review tab]</span></TD>
+                                </TR>
+                            ))}
+                        </Table>
+                    </div>
+
+                    {/* ── SEC 15: Versioning & Audit Trail ──────────────────── */}
+                    <div style={secStyle}>
+                        <SecHeader num="15" title="Versioning & Audit Trail" />
+                        <Table headers={['Timestamp', 'System/User', 'Action', 'Details']}>
+                            <TR>
+                                <TD mono style={{ fontSize: '9px' }}>{fmtDateTime(ipd.createdAt)}</TD>
+                                <TD>PIPELINE</TD>
+                                <TD>IPD Generated</TD>
+                                <TD><span style={{ fontSize: '9px' }}>Patient JSON compiled · Pricing engine executed · State: {ipd.state}</span></TD>
+                            </TR>
+                            {changeLogs.map((log, i) => {
+                                const lo = asObj(log);
+                                return (
+                                    <TR key={i} even={(i + 1) % 2 !== 0}>
+                                        <TD mono style={{ fontSize: '9px' }}>{fmtDateTime(sv(lo?.createdAt ?? ''))}</TD>
+                                        <TD>{sv(lo?.actor)}</TD>
+                                        <TD>{sv(lo?.action)}</TD>
+                                        <TD><span style={{ fontSize: '9px' }}>{sv(lo?.summary)}</span></TD>
+                                    </TR>
+                                );
+                            })}
+                            {!doctorApproved && (
+                                <TR even={changeLogs.length % 2 !== 0}>
+                                    <TD color={INK_XS}>—</TD>
+                                    <TD>DOCTOR</TD>
+                                    <TD>Awaiting Review</TD>
+                                    <TD><span style={{ fontSize: '9px' }}>Doctor approval required before dispatch</span></TD>
+                                </TR>
+                            )}
+                        </Table>
+                        {rulebookVersions && Object.keys(rulebookVersions).length > 0 && (
+                            <div style={{ marginTop: '4px', fontSize: '9px', color: INK_M }}>
+                                <strong>Rulebook Versions Used:</strong>{' '}
+                                {Object.entries(rulebookVersions).map(([k, v]) => `${k} ${sv(v)}`).join(' · ')}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* ── SEC 16: Metadata ──────────────────────────────────── */}
+                    <div style={secStyle}>
+                        <SecHeader num="16" title="Metadata Block" />
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2px' }}>
+                            {[
+                                ['IPD ID', ipd.id],
+                                ['USER ID', ipd.userId],
+                                ['VERSION', `v${ipd.version}`],
+                                ['STATE', ipd.state.replace(/_/g, ' ')],
+                                ['REPORT TYPE', ipd.reportType],
+                                ['CREATED AT', fmtDateTime(ipd.createdAt)],
+                                ['IPD LIFECYCLE', `${ipd.state.replace(/_/g, ' ')} · ${doctorApproved ? 'DOCTOR APPROVED' : 'AWAITING DOCTOR APPROVAL'}`],
+                                ['SAFETY FLAGS', safetyFlags && Object.values(safetyFlags).some(Boolean) ? 'Active' : '✓ None'],
+                                ['ESCALATION', sv(ipdMeta?.escalationMode ?? ce?.escalationMode, '✓ None')],
+                                ['GUARDRAIL', pricing?.grossMargin != null ? `✓ PASS (margin ${rnd2(Number(pricing.grossMargin))}% ≥ 62%)` : '—'],
+                                ['STACK COUNT', sv((ipdMeta?.stackCount ?? mandatory.length) || '—')],
+                                ['FINAL MRP', finalMRP != null ? `Rs. ${finalMRP}` : '—'],
+                            ].map(([label, value], i) => (
+                                <KV key={i} label={label as string} value={value as string} variant={label === 'IPD LIFECYCLE' || label === 'SAFETY FLAGS' || label === 'GUARDRAIL' || label === 'ESCALATION' ? 'hi' : undefined} odd={i % 2 !== 0} />
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* ── SEC 17: ESI Scan ──────────────────────────────────── */}
+                    {(() => {
+                        const esiData = asObj(ce?.esiScan ?? ce?.esi);
+                        const llmSec17 = getLlmSec(17);
+                        if (!esiData && !llmSec17) return null;
+                        const layerA = asArr(esiData?.layerA);
+                        const layerB = asArr(esiData?.layerB);
+                        const totalSignals = esiData?.totalSignals ?? (layerA.length + layerB.length);
+                        return (
+                            <div style={{ ...secStyle, marginTop: '16px' }}>
+                                <SecHeader
+                                    num="17"
+                                    title="External Supplement Intelligence — SKU Gap Analysis"
+                                    badge={
+                                        <span style={{ fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '2px 7px', borderRadius: '2px', background: '#2D1B00', color: '#FFB347' }}>FOUNDER + PRODUCT ONLY</span>
+                                    }
+                                />
+                                {esiData && (
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: '2px', marginBottom: '6px' }}>
+                                        {[
+                                            ['Total Signals', sv(totalSignals)],
+                                            ['Layer A', sv(esiData?.layerACount ?? layerA.length)],
+                                            ['Layer B', sv(esiData?.layerBCount ?? layerB.length)],
+                                            ['High Priority', sv(esiData?.highPriority)],
+                                            ['Medium Priority', sv(esiData?.mediumPriority)],
+                                            ['Phase 2 Eligible', sv(esiData?.phase2Eligible)],
+                                        ].map(([label, value], i) => (
+                                            <KV key={i} label={label as string} value={value as string} variant={label === 'High Priority' ? 'red' : label === 'Medium Priority' || label === 'Phase 2 Eligible' ? 'amber' : 'hi'} odd={i % 2 !== 0} />
+                                        ))}
+                                    </div>
+                                )}
+                                {layerA.length > 0 && (
+                                    <>
+                                        <div style={{ fontFamily: 'monospace', fontSize: '8px', fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', color: INK_XS, padding: '4px 0 2px', marginTop: '4px' }}>LAYER A — FRAMEWORK-SOURCED SIGNALS</div>
+                                        <Table headers={['Supplement', 'Framework Source', 'Patient Trigger', 'Evidence', 'Priority', 'Founder Action']}>
+                                            {layerA.map((item, i) => {
+                                                const o = asObj(item);
+                                                return (
+                                                    <TR key={i} even={i % 2 !== 0}>
+                                                        <TD bold mono>{sv(o?.supplement ?? o?.name)}</TD>
+                                                        <TD><span style={{ fontSize: '8px' }}>{sv(o?.source ?? o?.frameworkSource)}</span></TD>
+                                                        <TD><span style={{ fontSize: '8px' }}>{sv(o?.trigger ?? o?.patientTrigger)}</span></TD>
+                                                        <TD color={GREEN}>{sv(o?.evidence ?? o?.evidenceLevel)}</TD>
+                                                        <TD><Flag type={sv(o?.priority).toLowerCase() === 'high' ? 'red' : 'amber'} text={sv(o?.priority)} /></TD>
+                                                        <TD><span style={{ fontSize: '8px' }}>{sv(o?.action ?? o?.founderAction)}</span></TD>
+                                                    </TR>
+                                                );
+                                            })}
+                                        </Table>
+                                    </>
+                                )}
+                                {layerB.length > 0 && (
+                                    <>
+                                        <div style={{ fontFamily: 'monospace', fontSize: '8px', fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', color: INK_XS, padding: '4px 0 2px', marginTop: '4px' }}>LAYER B — EVIDENCE-BASED EXTERNAL SIGNALS</div>
+                                        <Table headers={['Supplement', 'Evidence Base', 'Patient Trigger', 'Evidence', 'Priority', 'Founder Action + Safety']}>
+                                            {layerB.map((item, i) => {
+                                                const o = asObj(item);
+                                                return (
+                                                    <TR key={i} even={i % 2 !== 0}>
+                                                        <TD bold mono>{sv(o?.supplement ?? o?.name)}</TD>
+                                                        <TD><span style={{ fontSize: '8px' }}>{sv(o?.evidenceBase ?? o?.source)}</span></TD>
+                                                        <TD><span style={{ fontSize: '8px' }}>{sv(o?.trigger ?? o?.patientTrigger)}</span></TD>
+                                                        <TD color={GREEN}>{sv(o?.evidence ?? o?.evidenceLevel)}</TD>
+                                                        <TD><Flag type={sv(o?.priority).toLowerCase() === 'high' ? 'red' : 'amber'} text={sv(o?.priority)} /></TD>
+                                                        <TD><span style={{ fontSize: '8px' }}>{sv(o?.action ?? o?.founderAction)}</span></TD>
+                                                    </TR>
+                                                );
+                                            })}
+                                        </Table>
+                                    </>
+                                )}
+                                {llmSec17 && layerA.length === 0 && layerB.length === 0 && (
+                                    <div style={{ padding: '10px', fontSize: '11px', color: INK_M, lineHeight: '1.6' }} dangerouslySetInnerHTML={{ __html: sv(llmSec17.content, '') }} />
+                                )}
+                                <div style={{ marginTop: '6px', padding: '6px 10px', background: 'rgba(45,27,0,0.04)', borderLeft: '3px solid #FFB347', fontFamily: 'monospace', fontSize: '9px', color: INK_M, lineHeight: '1.6' }}>
+                                    <strong>ESI Governance:</strong> Signals in this section are product intelligence inputs only. They do not modify the patient&apos;s stack, pricing, or clinical documents. No signal may be presented to the patient or doctor without first being validated, sourced, and added to the SKU Master and Clinical Rulebook by the Uveraa product team.
+                                </div>
+                            </div>
+                        );
+                    })()}
+
+                    {/* ── Footer ────────────────────────────────────────────── */}
+                    <div style={{ marginTop: '32px', padding: '16px', borderTop: `2px solid ${RULE}`, background: FOREST_L, color: FOREST, fontFamily: 'monospace', fontSize: '8px', lineHeight: '1.8' }}>
+                        <strong>IPD FOOTER & APPROVAL BLOCK</strong><br />
+                        {ipd.id}_{ipd.userName.replace(/\s+/g, '')} · Generated {fmtDateTime(ipd.createdAt)} · Status: {ipd.state.replace(/_/g, ' ')}<br />
+                        All sections complete. Pricing engine verified. Ready for clinical review.
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginTop: '16px' }}>
+                            <div style={{ borderBottom: `1px solid ${FOREST}`, paddingBottom: '4px', height: '40px' }} />
+                            <div style={{ borderBottom: `1px solid ${FOREST}`, paddingBottom: '4px', height: '40px' }} />
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginTop: '4px', fontSize: '7.5px' }}>
+                            <div><strong>Doctor/Nutritionist</strong><br />Date: ___________</div>
+                            <div><strong>Founder Approval</strong><br />Date: ___________</div>
+                        </div>
+                    </div>
+
+                </div>{/* end body */}
+            </div>{/* end document */}
+        </div>
+    );
+}

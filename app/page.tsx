@@ -17,7 +17,7 @@ export default function Home() {
   const router = useRouter();
 
   return (
-    <div className="bg-gradient-to-br from-teal-50 via-white to-cyan-50 text-slate-800">
+    <div style={{ background: '#f7f4ee' }} className="text-slate-800">
       <Header
         currentPage="home"
         onLoginClick={() => {
@@ -34,15 +34,15 @@ export default function Home() {
       {/* Hero Section - Screen 1: Landing Page */}
       <section id="hero" className="pt-32 md:pt-40 pb-16 md:pb-24 relative overflow-hidden">
         {/* Background Waves */}
-        <div className="absolute inset-0 opacity-30">
-          <div className="absolute w-64 md:w-96 h-64 md:h-96 bg-cyan-200 rounded-full blur-3xl -top-20 -left-20 animate-pulse"></div>
-          <div className="absolute w-64 md:w-96 h-64 md:h-96 bg-teal-200 rounded-full blur-3xl -bottom-20 -right-20 animate-pulse"></div>
+        <div className="absolute inset-0 opacity-40">
+          <div className="absolute w-64 md:w-96 h-64 md:h-96 rounded-full blur-3xl -top-20 -left-20 animate-pulse" style={{ background: '#e4ede7' }}></div>
+          <div className="absolute w-64 md:w-96 h-64 md:h-96 rounded-full blur-3xl -bottom-20 -right-20 animate-pulse" style={{ background: '#efebe1' }}></div>
         </div>
 
         <div className="container mx-auto px-4 md:px-6 text-center relative z-10">
           <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold leading-tight mb-4 md:mb-6">
             Your Personalized<br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-teal-500 to-cyan-500">
+            <span className="text-transparent bg-clip-text bg-gradient-to-r from-green-900 to-green-700">
               Health Journey Starts Here
             </span>
           </h1>
@@ -62,7 +62,7 @@ export default function Home() {
                 { title: 'Blood Test Integration', desc: 'Clinical accuracy guaranteed' },
               ].map((promo, idx) => (
                 <div key={idx} className="min-w-[260px] sm:min-w-[280px] md:min-w-[300px] bg-white/80 backdrop-blur-md rounded-2xl p-4 md:p-6 shadow-lg border border-slate-200">
-                  <div className="w-12 h-12 md:w-16 md:h-16 bg-gradient-to-br from-teal-400 to-cyan-400 rounded-full mx-auto mb-3 md:mb-4 flex items-center justify-center text-xl md:text-2xl">
+                  <div className="w-12 h-12 md:w-16 md:h-16 rounded-full mx-auto mb-3 md:mb-4 flex items-center justify-center text-xl md:text-2xl font-bold text-white" style={{ background: '#1e4a30' }}>
                     {idx + 1}
                   </div>
                   <h3 className="font-bold text-base md:text-lg text-slate-900 mb-1 md:mb-2">{promo.title}</h3>
@@ -78,10 +78,12 @@ export default function Home() {
                 if (user) {
                   router.push('/dashboard');
                 } else {
-                  router.push('/quiz');
+                  // router.push('/quiz');
+                  router.push('/start');
                 }
               }}
-              className="btn-primary px-6 md:px-8 py-3 md:py-4 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-full font-semibold shadow-lg hover:shadow-cyan-500/30 transition-all transform hover:-translate-y-1 text-base md:text-lg w-full sm:w-auto"
+              className="btn-primary px-6 md:px-8 py-3 md:py-4 text-white rounded-full font-semibold shadow-lg transition-all transform hover:-translate-y-1 text-base md:text-lg w-full sm:w-auto"
+              style={{ background: '#1e4a30' }}
             >
               {user ? 'Go to Dashboard' : 'Start Free Biology Quiz'}
             </button>
@@ -91,32 +93,32 @@ export default function Home() {
 
       {/* Stats Bar */}
       <section className="flex justify-center mb-12 md:mb-20 px-4">
-        <div className="flex flex-wrap justify-center gap-4 md:gap-6 bg-white/35 backdrop-blur-md p-4 md:p-6 rounded-2xl md:rounded-3xl shadow-lg w-full max-w-4xl">
+        <div className="flex flex-wrap justify-center gap-4 md:gap-6 p-4 md:p-6 rounded-2xl md:rounded-3xl shadow-sm w-full max-w-4xl border" style={{ background: 'rgba(255,255,255,0.7)', borderColor: '#d8d1c2' }}>
           <div className="text-center px-3 md:px-6 flex-1 min-w-[140px] sm:min-w-0">
-            <Sparkles className="w-6 h-6 md:w-8 md:h-8 text-cyan-500 mx-auto mb-2" />
-            <h3 className="text-xl md:text-2xl font-bold">120+</h3>
-            <p className="text-xs md:text-sm text-slate-600">AI Insights Generated</p>
+            <Sparkles className="w-6 h-6 md:w-8 md:h-8 mx-auto mb-2" style={{ color: '#1e4a30' }} />
+            <h3 className="text-xl md:text-2xl font-bold" style={{ color: '#1c2b1f' }}>120+</h3>
+            <p className="text-xs md:text-sm" style={{ color: '#6b7f71' }}>AI Insights Generated</p>
           </div>
           <div className="text-center px-3 md:px-6 flex-1 min-w-[140px] sm:min-w-0">
-            <FileText className="w-6 h-6 md:w-8 md:h-8 text-cyan-500 mx-auto mb-2" />
-            <h3 className="text-xl md:text-2xl font-bold">80+</h3>
-            <p className="text-xs md:text-sm text-slate-600">Reports Uploaded</p>
+            <FileText className="w-6 h-6 md:w-8 md:h-8 mx-auto mb-2" style={{ color: '#1e4a30' }} />
+            <h3 className="text-xl md:text-2xl font-bold" style={{ color: '#1c2b1f' }}>80+</h3>
+            <p className="text-xs md:text-sm" style={{ color: '#6b7f71' }}>Reports Uploaded</p>
           </div>
           <div className="text-center px-3 md:px-6 flex-1 min-w-[140px] sm:min-w-0">
-            <HeartPulse className="w-6 h-6 md:w-8 md:h-8 text-cyan-500 mx-auto mb-2" />
-            <h3 className="text-xl md:text-2xl font-bold">92%</h3>
-            <p className="text-xs md:text-sm text-slate-600">Avg Health Score</p>
+            <HeartPulse className="w-6 h-6 md:w-8 md:h-8 mx-auto mb-2" style={{ color: '#b85c35' }} />
+            <h3 className="text-xl md:text-2xl font-bold" style={{ color: '#1c2b1f' }}>92%</h3>
+            <p className="text-xs md:text-sm" style={{ color: '#6b7f71' }}>Avg Health Score</p>
           </div>
           <div className="text-center px-3 md:px-6 flex-1 min-w-[140px] sm:min-w-0">
-            <Stethoscope className="w-6 h-6 md:w-8 md:h-8 text-cyan-500 mx-auto mb-2" />
-            <h3 className="text-xl md:text-2xl font-bold">300+</h3>
-            <p className="text-xs md:text-sm text-slate-600">Symptoms Checked</p>
+            <Stethoscope className="w-6 h-6 md:w-8 md:h-8 mx-auto mb-2" style={{ color: '#1e4a30' }} />
+            <h3 className="text-xl md:text-2xl font-bold" style={{ color: '#1c2b1f' }}>300+</h3>
+            <p className="text-xs md:text-sm" style={{ color: '#6b7f71' }}>Symptoms Checked</p>
           </div>
         </div>
       </section>
 
       {/* Screen 2: Know the Process Section */}
-      <section id="process" className="py-12 md:py-20 bg-slate-50">
+      <section id="process" className="py-12 md:py-20" style={{ background: '#efebe1' }}>
         <div className="container mx-auto px-4 md:px-6">
           <div className="text-center mb-10 md:mb-16">
             <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-slate-900 mb-3 md:mb-4">
@@ -129,11 +131,11 @@ export default function Home() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-6 md:gap-4 relative">
             {/* Connecting Line (Desktop) */}
-            <div className="hidden md:block absolute top-12 left-0 w-full h-1 bg-gradient-to-r from-teal-200 to-blue-200 z-0 transform -translate-y-1/2"></div>
+            <div className="hidden md:block absolute top-12 left-0 w-full h-0.5 z-0 transform -translate-y-1/2" style={{ background: '#d8d1c2' }}></div>
 
             {/* Step 1 */}
             <div className="relative z-10 flex flex-col items-center text-center group">
-              <div className="w-12 h-12 rounded-full bg-white border-4 border-teal-500 flex items-center justify-center text-teal-700 font-bold text-xl mb-3 md:mb-4 shadow-md group-hover:scale-110 transition-transform">
+              <div className="w-12 h-12 rounded-full bg-white border-4 flex items-center justify-center font-bold text-xl mb-3 md:mb-4 shadow-md group-hover:scale-110 transition-transform" style={{ borderColor: '#1e4a30', color: '#1e4a30' }}>
                 1
               </div>
               <h3 className="font-bold text-base md:text-lg mb-2">Lifestyle & Health Questions</h3>
@@ -144,7 +146,7 @@ export default function Home() {
 
             {/* Step 2 */}
             <div className="relative z-10 flex flex-col items-center text-center group">
-              <div className="w-12 h-12 rounded-full bg-white border-4 border-teal-500 flex items-center justify-center text-teal-700 font-bold text-xl mb-3 md:mb-4 shadow-md group-hover:scale-110 transition-transform">
+              <div className="w-12 h-12 rounded-full bg-white border-4 flex items-center justify-center font-bold text-xl mb-3 md:mb-4 shadow-md group-hover:scale-110 transition-transform" style={{ borderColor: '#1e4a30', color: '#1e4a30' }}>
                 2
               </div>
               <h3 className="font-bold text-base md:text-lg mb-2">Free Deficiency Report</h3>
@@ -155,7 +157,7 @@ export default function Home() {
 
             {/* Step 3 */}
             <div className="relative z-10 flex flex-col items-center text-center group">
-              <div className="w-12 h-12 rounded-full bg-white border-4 border-blue-500 flex items-center justify-center text-blue-700 font-bold text-xl mb-3 md:mb-4 shadow-md group-hover:scale-110 transition-transform">
+              <div className="w-12 h-12 rounded-full bg-white border-4 flex items-center justify-center font-bold text-xl mb-3 md:mb-4 shadow-md group-hover:scale-110 transition-transform" style={{ borderColor: '#b85c35', color: '#b85c35' }}>
                 3
               </div>
               <h3 className="font-bold text-base md:text-lg mb-2">Unlock Full Plan</h3>
@@ -166,7 +168,7 @@ export default function Home() {
 
             {/* Step 4 */}
             <div className="relative z-10 flex flex-col items-center text-center group">
-              <div className="w-12 h-12 rounded-full bg-white border-4 border-blue-500 flex items-center justify-center text-blue-700 font-bold text-xl mb-3 md:mb-4 shadow-md group-hover:scale-110 transition-transform">
+              <div className="w-12 h-12 rounded-full bg-white border-4 flex items-center justify-center font-bold text-xl mb-3 md:mb-4 shadow-md group-hover:scale-110 transition-transform" style={{ borderColor: '#b85c35', color: '#b85c35' }}>
                 4
               </div>
               <h3 className="font-bold text-base md:text-lg mb-2">Blood Test & Final Inputs</h3>
@@ -177,7 +179,7 @@ export default function Home() {
 
             {/* Step 5 */}
             <div className="relative z-10 flex flex-col items-center text-center group sm:col-span-2 md:col-span-1">
-              <div className="w-12 h-12 rounded-full bg-white border-4 border-cyan-500 flex items-center justify-center text-cyan-700 font-bold text-xl mb-3 md:mb-4 shadow-md group-hover:scale-110 transition-transform">
+              <div className="w-12 h-12 rounded-full text-white font-bold text-xl mb-3 md:mb-4 shadow-md group-hover:scale-110 transition-transform flex items-center justify-center" style={{ background: '#1e4a30' }}>
                 5
               </div>
               <h3 className="font-bold text-base md:text-lg mb-2">Delivery of Your Kit</h3>
@@ -189,8 +191,10 @@ export default function Home() {
 
           <div className="text-center mt-8 md:mt-12">
             <Link
-              href="/quiz"
-              className="inline-flex items-center gap-2 text-teal-600 font-semibold hover:text-teal-700 transition"
+              // href="/quiz"
+              href="/start"
+              className="inline-flex items-center gap-2 font-semibold transition"
+              style={{ color: '#1e4a30' }}
             >
               Start Your Journey Now <ChevronRight size={20} />
             </Link>
@@ -199,9 +203,9 @@ export default function Home() {
       </section>
 
       {/* Features Section */}
-      <section id="features" className="py-12 md:py-24 bg-white relative">
+      <section id="features" className="py-12 md:py-24 relative" style={{ background: '#f7f4ee' }}>
         <div className="container mx-auto px-4 md:px-6 text-center">
-          <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-slate-900 mb-8 md:mb-12">Why Biosynq?</h2>
+          <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-slate-900 mb-8 md:mb-12">Why Uveraa?</h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 md:gap-10">
             <div className="feature-card glass-upgrade p-6 md:p-8 rounded-2xl md:rounded-3xl">
@@ -244,7 +248,7 @@ export default function Home() {
       </section>
 
       {/* AI Scan Panel */}
-      <section id="scan-panel" className="py-12 md:py-24 bg-white">
+      <section id="scan-panel" className="py-12 md:py-24" style={{ background: '#fff' }}>
         <div className="container mx-auto px-4 md:px-6">
           <div className="flex flex-col lg:flex-row items-center gap-8 md:gap-16">
             <div className="lg:w-1/2 w-full text-center lg:text-left">
@@ -277,7 +281,7 @@ export default function Home() {
       </section>
 
       {/* AI Assistant */}
-      <section id="assistant" className="py-12 md:py-24 bg-gradient-to-r from-teal-50 to-cyan-50">
+      <section id="assistant" className="py-12 md:py-24" style={{ background: '#efebe1' }}>
         <div className="container mx-auto px-4 md:px-6 flex flex-col lg:flex-row items-center gap-8 md:gap-12">
           <div className="lg:w-1/2 w-full text-center lg:text-left">
             <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold mb-4 md:mb-6">AI Health Assistant</h2>
@@ -285,10 +289,10 @@ export default function Home() {
               Ask health questions, check symptoms and get instant AI responses.
             </p>
             <ul className="space-y-3 md:space-y-4 text-slate-700 flex flex-col items-center lg:items-start">
-              <li className="assistant-line bg-cyan-100/80 px-4 py-2 md:py-3 rounded-xl w-full sm:w-fit">✔ Symptom Checker</li>
-              <li className="assistant-line bg-cyan-100/80 px-4 py-2 md:py-3 rounded-xl w-full sm:w-fit">✔ Diet Suggestions</li>
-              <li className="assistant-line bg-cyan-100/80 px-4 py-2 md:py-3 rounded-xl w-full sm:w-fit">✔ Fitness Guidance</li>
-              <li className="assistant-line bg-cyan-100/80 px-4 py-2 md:py-3 rounded-xl w-full sm:w-fit">✔ Report Summaries</li>
+              <li className="assistant-line px-4 py-2 md:py-3 rounded-xl w-full sm:w-fit" style={{ background: '#e4ede7' }}>✔ Symptom Checker</li>
+              <li className="assistant-line px-4 py-2 md:py-3 rounded-xl w-full sm:w-fit" style={{ background: '#e4ede7' }}>✔ Diet Suggestions</li>
+              <li className="assistant-line px-4 py-2 md:py-3 rounded-xl w-full sm:w-fit" style={{ background: '#e4ede7' }}>✔ Fitness Guidance</li>
+              <li className="assistant-line px-4 py-2 md:py-3 rounded-xl w-full sm:w-fit" style={{ background: '#e4ede7' }}>✔ Report Summaries</li>
             </ul>
           </div>
 
@@ -309,34 +313,34 @@ export default function Home() {
         <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold mb-8 md:mb-12">Trusted Healthcare Experience</h2>
 
         <div className="flex flex-wrap justify-center gap-4 md:gap-6">
-          <div className="trust-card w-full sm:w-64 bg-white/35 backdrop-blur-md p-6 md:p-8 rounded-2xl md:rounded-3xl shadow-lg">
-            <ShieldCheck className="w-6 h-6 md:w-8 md:h-8 text-cyan-500 mx-auto mb-2 md:mb-3" />
+          <div className="trust-card w-full sm:w-64 p-6 md:p-8 rounded-2xl md:rounded-3xl shadow-sm border" style={{ background: 'rgba(255,255,255,0.75)', borderColor: '#d8d1c2' }}>
+            <ShieldCheck className="w-6 h-6 md:w-8 md:h-8 mx-auto mb-2 md:mb-3" style={{ color: '#1e4a30' }} />
             <h3 className="text-lg md:text-xl font-bold mb-1 md:mb-2">Secure Encryption</h3>
             <p className="text-sm md:text-base text-slate-600">Your medical data stays fully protected.</p>
           </div>
 
-          <div className="trust-card w-full sm:w-64 bg-white/35 backdrop-blur-md p-6 md:p-8 rounded-2xl md:rounded-3xl shadow-lg">
-            <ThumbsUp className="w-6 h-6 md:w-8 md:h-8 text-cyan-500 mx-auto mb-2 md:mb-3" />
+          <div className="trust-card w-full sm:w-64 p-6 md:p-8 rounded-2xl md:rounded-3xl shadow-sm border" style={{ background: 'rgba(255,255,255,0.75)', borderColor: '#d8d1c2' }}>
+            <ThumbsUp className="w-6 h-6 md:w-8 md:h-8 mx-auto mb-2 md:mb-3" style={{ color: '#1e4a30' }} />
             <h3 className="text-lg md:text-xl font-bold mb-1 md:mb-2">Fast Responses</h3>
             <p className="text-sm md:text-base text-slate-600">AI health suggestions in under 3 seconds.</p>
           </div>
 
-          <div className="trust-card w-full sm:w-64 bg-white/35 backdrop-blur-md p-6 md:p-8 rounded-2xl md:rounded-3xl shadow-lg">
-            <Users className="w-6 h-6 md:w-8 md:h-8 text-cyan-500 mx-auto mb-2 md:mb-3" />
+          <div className="trust-card w-full sm:w-64 p-6 md:p-8 rounded-2xl md:rounded-3xl shadow-sm border" style={{ background: 'rgba(255,255,255,0.75)', borderColor: '#d8d1c2' }}>
+            <Users className="w-6 h-6 md:w-8 md:h-8 mx-auto mb-2 md:mb-3" style={{ color: '#1e4a30' }} />
             <h3 className="text-lg md:text-xl font-bold mb-1 md:mb-2">1,200+ Patients</h3>
-            <p className="text-sm md:text-base text-slate-600">People who rely on Biosynq daily.</p>
+            <p className="text-sm md:text-base text-slate-600">People who rely on Uveraa daily.</p>
           </div>
         </div>
       </section>
 
       {/* Contact Section */}
-      <section id="contact" className="py-12 md:py-24 bg-white">
+      <section id="contact" className="py-12 md:py-24" style={{ background: '#f7f4ee' }}>
         <div className="container mx-auto px-4 md:px-6 text-center">
           <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold mb-4 md:mb-6">Get in Touch</h2>
           <p className="text-base md:text-lg text-slate-600 max-w-lg mx-auto mb-6 md:mb-10">
             Have questions? Want to collaborate? We're here to help.
           </p>
-          <button className="btn-primary px-8 md:px-10 py-3 md:py-4 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-full font-semibold shadow-lg text-base md:text-lg">
+          <button className="btn-primary px-8 md:px-10 py-3 md:py-4 text-white rounded-full font-semibold shadow-lg text-base md:text-lg" style={{ background: '#1e4a30' }}>
             Contact Us
           </button>
         </div>

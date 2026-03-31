@@ -12,6 +12,9 @@ export async function GET(req: NextRequest) {
         const user = await prisma.user.findUnique({
             where: { id: session.userId },
             include: {
+                questionnaireResponse: {
+                    select: { responses: true },
+                },
                 bloodReports: {
                     orderBy: { createdAt: 'desc' },
                     take: 1,
@@ -95,6 +98,22 @@ export async function GET(req: NextRequest) {
         user.quizResponses.forEach((r: any) => {
             quizResponsesMap[r.questionId] = r.answer;
         });
+
+        // Goals may exist only on QuestionnaireResponse (older signups); merge if missing from QuizResponse
+        const qnr = user.questionnaireResponse?.responses;
+        if (qnr && typeof qnr === 'object' && qnr !== null) {
+            const raw = qnr as Record<string, unknown>;
+            if (quizResponsesMap.goals === undefined && raw.goals && typeof raw.goals === 'object') {
+                quizResponsesMap.goals = raw.goals;
+            }
+            if (
+                quizResponsesMap.primary_goal === undefined &&
+                typeof raw.primaryGoal === 'string' &&
+                raw.primaryGoal.trim().length > 0
+            ) {
+                quizResponsesMap.primary_goal = raw.primaryGoal;
+            }
+        }
 
         // 6. Get Secondary Quiz Responses
         const secondaryResponses: Record<string, any> = {};

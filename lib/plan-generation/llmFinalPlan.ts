@@ -4,16 +4,11 @@ import {
   BloodMarkers,
   PlanEvaluationResult,
 } from '@/lib/plan-generation/evaluatePlan';
+import { callResponsesApi } from '@/lib/openai/responsesApi';
+import { getLatestOpenAiFileIdsOrNull } from '@/lib/openai/latestFile';
+import type { OpenAiFileType } from '@prisma/client';
 
-const FINAL_MODEL =
-  process.env.OPENAI_FINAL_MODEL || 'gpt-5-mini-2025-08-07';
-
-const BODY_SCORE_ENGINE_FILE_ID =
-  process.env.OPENAI_BODY_SCORE_FILE_ID || 'file-5dQD6hc4rqfj5ML31HYJ11';
-const LAB_RULEBOOK_FILE_ID =
-  process.env.OPENAI_LAB_RULEBOOK_FILE_ID || '';
-const CLINICAL_RULEBOOK_FILE_ID =
-  process.env.OPENAI_CLINICAL_RULEBOOK_FILE_ID || '';
+const FINAL_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-5-mini-2025-08-07';
 
 export interface FinalPlanResult extends PlanEvaluationResult {
   domainScores?: {
@@ -53,6 +48,20 @@ async function callOpenAiForFinalPlan(
   }
 
   try {
+    const requiredTypes: OpenAiFileType[] = [
+      'QUESTIONNAIRE_SCORING_MAP',
+      'BODY_SCORE_ENGINE',
+      'LAB_RULEBOOK',
+      'CLINICAL_RULEBOOK',
+      'DIETARY_RULEBOOK',
+      'REPORTING_GOVERNANCE',
+    ];
+    const latestFileIds = await getLatestOpenAiFileIdsOrNull(requiredTypes);
+    if (!latestFileIds) {
+      console.error('[runFinalPlanEngine] Missing required OpenAI files in DB');
+      return null;
+    }
+
     const systemPrompt = [
       'You are the UVERAA FINAL PLAN ENGINE.',
       'Use ONLY these uploaded rulebooks:',
@@ -114,40 +123,14 @@ async function callOpenAiForFinalPlan(
       blood_markers: markers ?? {},
     });
 
-    const fileIds = [
-      BODY_SCORE_ENGINE_FILE_ID,
-      LAB_RULEBOOK_FILE_ID,
-      CLINICAL_RULEBOOK_FILE_ID,
-    ].filter(Boolean);
-
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: FINAL_MODEL,
-        temperature: 0.1,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-        extra_body: fileIds.length ? { file_ids: fileIds } : undefined,
-      }),
+    const content = await callResponsesApi({
+      model: FINAL_MODEL,
+      instructions: systemPrompt,
+      userText: userPrompt,
+      fileIds: latestFileIds,
     });
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('OpenAI final plan error:', errorText);
-      return null;
-    }
-
-    const data = await response.json();
-    const content = data?.choices?.[0]?.message?.content;
-    if (typeof content !== 'string') {
-      return null;
-    }
+    if (!content) return null;
 
     const parsed = parseJsonSafely<FinalPlanResult>(content);
     return parsed;

@@ -9,7 +9,7 @@ export default function Footer() {
                     {/* Brand */}
                     <div className="sm:col-span-2 md:col-span-1">
                         <h2 className="text-xl md:text-2xl font-extrabold bg-gradient-to-r from-cyan-500 to-blue-500 bg-clip-text text-transparent">
-                            Biosynq
+                            Uveraa
                         </h2>
                         <p className="mt-2 text-xs md:text-sm text-slate-600">
                             Your AI-powered health companion.
@@ -85,7 +85,7 @@ export default function Footer() {
 
                 {/* Bottom */}
                 <div className="mt-6 md:mt-10 text-center text-xs md:text-sm text-slate-500">
-                    © 2025 Biosynq — All rights reserved.
+                    © 2026 Uveraa — All rights reserved.
                 </div>
             </div>
         </footer>

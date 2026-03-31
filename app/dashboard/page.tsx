@@ -46,8 +46,33 @@ export default function DashboardPage() {
             return;
         }
 
+        // Gate: if blood report submitted but doctor hasn't finished, redirect to waiting page
+        const checkWaitingGate = async () => {
+            try {
+                const resp = await fetch('/api/ipd/status');
+                if (!resp.ok) return false;
+                const status = await resp.json();
+                // If there's an IPD but report isn't ready yet, halt user here
+                if (
+                    status.state &&
+                    status.state !== 'NO_IPD' &&
+                    status.state !== 'ACTIVE_CYCLE' &&
+                    !status.userReportReady
+                ) {
+                    router.replace('/funnel/48h');
+                    return true;
+                }
+                return false;
+            } catch {
+                return false;
+            }
+        };
+
         const fetchDashboardData = async () => {
             try {
+                const gated = await checkWaitingGate();
+                if (gated) return;
+
                 const res = await fetch('/api/dashboard');
                 if (res.ok) {
                     const json = await res.json();

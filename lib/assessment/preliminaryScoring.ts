@@ -1,12 +1,24 @@
+/**
+ * Preliminary Assessment — Deterministic Scoring Engine
+ *
+ * Per UVERAA_QUESTIONNAIRE_SCORING_MAP_V2_1:
+ *   "All questionnaire inputs must be mapped using this document
+ *    prior to Body Score execution. No natural-language interpretation is allowed."
+ *
+ * This module computes severity indices, domain scores, body score, and
+ * deficiencies using ONLY the deterministic rules from the scoring map.
+ * No LLM is involved in scoring.
+ */
+
 import { NextRequest } from 'next/server';
-import { calculateAllScores } from '@/lib/scoring/calculateScores';
+import { calculateAllScores, calculateAllIndices } from '@/lib/scoring/calculateScores';
 import { detectDeficiencies } from '@/lib/deficiency/detectDeficiencies';
 
-const PRELIM_MODEL =
-  process.env.OPENAI_PRELIM_MODEL || 'gpt-5-mini-2025-08-07';
-
-const QUESTIONNAIRE_FILE_ID = process.env.OPENAI_QUESTIONNAIRE_FILE_ID || 'file-PESZrNL2FGtFf4X8dsgLos';
-const BODY_SCORE_ENGINE_FILE_ID = process.env.OPENAI_BODY_SCORE_FILE_ID || 'file-5dQD6hc4rqfj5ML31HYJ11';
+type DeficiencyResult = {
+  name: string;
+  severity: 'low' | 'moderate' | 'high';
+  description: string;
+};
 
 type PreliminaryAssessmentResult = {
   severity_indices: Record<string, number>;
@@ -17,118 +29,51 @@ type PreliminaryAssessmentResult = {
     gut: number;
     skin_hair: number;
     hormonal: number;
+    immunity: number;
+    metabolic: number;
   };
   body_score: number;
-  deficiencies: string[];
+  deficiencies: DeficiencyResult[];
   plan_categories: string[];
 };
 
-const hasOpenAiKey = (): boolean => !!process.env.OPENAI_API_KEY;
-
-const parseJsonSafely = <T>(value: string): T | null => {
-  try {
-    return JSON.parse(value) as T;
-  } catch {
-    const jsonBlock = value.match(/\{[\s\S]*\}/);
-    if (!jsonBlock) return null;
-    try {
-      return JSON.parse(jsonBlock[0]) as T;
-    } catch {
-      return null;
-    }
-  }
-};
-
-async function callOpenAiForPreliminaryAssessment(
-  responses: Record<string, any>,
-): Promise<PreliminaryAssessmentResult | null> {
-  if (!hasOpenAiKey()) {
-    return null;
-  }
-
-  try {
-    const systemPrompt = [
-      'You are the UVERAA preliminary scoring engine.',
-      'Use ONLY the uploaded rulebooks:',
-      '- UVERAA QUESTIONNAIRE SCORING MAP',
-      '- UVERAA BODY SCORE ENGINE',
-      'Steps:',
-      '1) Convert questionnaire answers to severity indices (ESI, SSI, TSI, GSI etc. as defined).',
-      '2) Calculate domain scores for: energy, sleep, stress, gut, skin_hair, hormonal.',
-      '3) Calculate overall body score from these domains.',
-      '4) Predict likely deficiencies.',
-      '5) Suggest high-level plan categories (e.g. Energy Support, Stress & Sleep Balance, Gut Health, Skin & Hair, Hormonal Support).',
-      'Return STRICT JSON ONLY with shape:',
-      '{',
-      ' "severity_indices": { "ESI": number, ... },',
-      ' "domain_scores": {',
-      '   "energy": number,',
-      '   "sleep": number,',
-      '   "stress": number,',
-      '   "gut": number,',
-      '   "skin_hair": number,',
-      '   "hormonal": number',
-      ' },',
-      ' "body_score": number,',
-      ' "deficiencies": string[],',
-      ' "plan_categories": string[]',
-      '}',
-      'Do not include any explanation or markdown, only JSON.',
-    ].join(' ');
-
-    const userPrompt = JSON.stringify({
-      questionnaire_answers: responses,
-    });
-
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: PRELIM_MODEL,
-        temperature: 0.1,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-        // Hint to OpenAI which uploaded files to use for context
-        extra_body: {
-          file_ids: [QUESTIONNAIRE_FILE_ID, BODY_SCORE_ENGINE_FILE_ID],
-        },
-      }),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('OpenAI preliminary assessment error:', errorText);
-      return null;
-    }
-
-    const data = await response.json();
-    const content = data?.choices?.[0]?.message?.content;
-    if (typeof content !== 'string') {
-      return null;
-    }
-
-    const parsed = parseJsonSafely<PreliminaryAssessmentResult>(content);
-    return parsed;
-  } catch (error) {
-    console.error('OpenAI preliminary assessment request failed:', error);
-    return null;
-  }
-}
-
-// Fallback to local deterministic scoring if OpenAI is unavailable
-function fallbackPreliminaryAssessment(
+/**
+ * Deterministic preliminary assessment — no LLM.
+ * Computes all severity indices and domain scores per the scoring map.
+ */
+function runDeterministicAssessment(
   responses: Record<string, any>,
 ): PreliminaryAssessmentResult {
+  const indices = calculateAllIndices(responses);
   const scores = calculateAllScores(responses);
   const deficiencies = detectDeficiencies(responses, scores);
 
+  // Derive plan categories from detected deficiencies and scores
+  const planCategories: string[] = [];
+
+  if (scores.energyScore < 70) planCategories.push('Energy Support');
+  if (scores.sleepScore < 70 || scores.stressScore < 70)
+    planCategories.push('Stress & Sleep Balance');
+  if (scores.gutScore < 70) planCategories.push('Gut Health Support');
+  if (scores.skinHairScore < 70) planCategories.push('Skin & Hair Nutrition');
+  if (scores.hormonalScore < 70) planCategories.push('Hormonal Support');
+  if (scores.immunityScore < 70) planCategories.push('Immunity Support');
+  if (scores.metabolicScore < 50) planCategories.push('Metabolic Health');
+
+  // Ensure at least one plan category
+  if (planCategories.length === 0) planCategories.push('General Wellness');
+
   return {
-    severity_indices: {},
+    severity_indices: {
+      ESI: indices.ESI,
+      SSI: indices.SSI,
+      TSI: indices.TSI,
+      GSI: indices.GSI,
+      MLI: indices.MLI,
+      ILI: indices.ILI,
+      HRI: indices.HRI,
+      CLS: indices.CLS,
+    },
     domain_scores: {
       energy: scores.energyScore,
       sleep: scores.sleepScore,
@@ -136,16 +81,16 @@ function fallbackPreliminaryAssessment(
       gut: scores.gutScore,
       skin_hair: scores.skinHairScore,
       hormonal: scores.hormonalScore,
+      immunity: scores.immunityScore,
+      metabolic: scores.metabolicScore,
     },
-    body_score: scores.overallScore ?? 0,
-    deficiencies: deficiencies.map((d) => d.name),
-    plan_categories: [
-      'Energy Support',
-      'Stress & Sleep Balance',
-      'Gut Health Support',
-      'Skin & Hair Nutrition',
-      'Hormonal Support',
-    ],
+    body_score: scores.overallScore,
+    deficiencies: deficiencies.map((d) => ({
+      name: d.name,
+      severity: d.severity,
+      description: d.description,
+    })),
+    plan_categories: planCategories,
   };
 }
 
@@ -163,7 +108,7 @@ export async function runPreliminaryAssessmentFromRequest(
 
   const formattedResponses: Record<string, any> = { ...responses };
 
-  // Minimal normalization – gender & goal fallbacks
+  // Minimal normalization — gender & goal fallbacks
   if (!formattedResponses['gender']) {
     formattedResponses['gender'] = 'Other';
   }
@@ -182,13 +127,9 @@ export async function runPreliminaryAssessmentFromRequest(
   }
   formattedResponses['primary_goal'] = goal;
 
-  const llmResult = await callOpenAiForPreliminaryAssessment(formattedResponses);
-  const assessment =
-    llmResult ??
-    fallbackPreliminaryAssessment(formattedResponses);
+  const assessment = runDeterministicAssessment(formattedResponses);
 
   return { responses: formattedResponses, assessment };
 }
 
 export type { PreliminaryAssessmentResult };
-

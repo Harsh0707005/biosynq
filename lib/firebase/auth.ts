@@ -102,6 +102,7 @@ export const verifyOTP = async (
 
 // Sign out user
 export const signOut = async (): Promise<void> => {
+    if (!auth) return;
     try {
         await firebaseSignOut(auth);
     } catch (error: any) {
@@ -112,5 +113,5 @@ export const signOut = async (): Promise<void> => {
 
 // Get current user
 export const getCurrentUser = () => {
-    return auth.currentUser;
+    return auth?.currentUser ?? null;
 };

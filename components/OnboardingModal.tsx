@@ -60,7 +60,7 @@ export default function OnboardingModal({ isOpen, onComplete }: OnboardingModalP
                         Complete Your Health Profile
                     </h2>
                     <p className="text-sm text-slate-600">
-                        Help us personalize your Biosynq experience
+                        Help us personalize your Uveraa experience
                     </p>
                 </div>
 
