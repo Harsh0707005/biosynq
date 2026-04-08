@@ -51,7 +51,15 @@ function qf(q: Record<string, unknown> | null, ...keys: string[]): string {
     if (!q) return '—';
     for (const k of keys) {
         const val = q[k];
-        if (val != null && val !== '') return String(val);
+        if (val == null || val === '') continue;
+        // Handle height object: { value, unit, heightInCm }
+        if (typeof val === 'object' && !Array.isArray(val)) {
+            const vo = val as Record<string, unknown>;
+            const cm = vo.heightInCm ?? vo.value;
+            if (cm != null) return String(Math.round(Number(cm)));
+            continue;
+        }
+        return String(val);
     }
     return '—';
 }

@@ -116,13 +116,17 @@ export async function POST(req: NextRequest) {
       data: { hasCompletedQuiz: true },
     });
 
-    // If user already has a completed blood report, auto-trigger the full pipeline
-    checkReadiness(session.userId).then(({ ready }) => {
+    // Trigger IPD generation immediately — questionnaire completion is sufficient.
+    // Blood report is not required; pipeline generates a preliminary IPD now and
+    // can be regenerated with lab data when it arrives.
+    checkReadiness(session.userId).then(({ ready, reason }) => {
       if (ready) {
         console.log(`[Assessment Attach] Triggering auto-pipeline for user ${session.userId.slice(-8)}`);
         runAutoGeneratePipeline(session.userId).then(result => {
           console.log(`[Assessment Attach] Pipeline result:`, result);
         }).catch(err => console.error('[Assessment Attach] Pipeline error:', err));
+      } else {
+        console.log(`[Assessment Attach] Pipeline skipped for user ${session.userId.slice(-8)}: ${reason}`);
       }
     }).catch(err => console.error('[Assessment Attach] Readiness check error:', err));
 

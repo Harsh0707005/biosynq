@@ -52,7 +52,15 @@ function qf(q: Record<string, unknown> | null, ...keys: string[]): string {
     if (!q) return '—';
     for (const k of keys) {
         const val = q[k];
-        if (val != null && val !== '') return String(val);
+        if (val == null || val === '') continue;
+        // Handle height object: { value, unit, heightInCm }
+        if (typeof val === 'object' && !Array.isArray(val)) {
+            const vo = val as Record<string, unknown>;
+            const cm = vo.heightInCm ?? vo.value;
+            if (cm != null) return String(Math.round(Number(cm)));
+            continue;
+        }
+        return String(val);
     }
     return '—';
 }
@@ -514,7 +522,7 @@ ${docRef.current.innerHTML}
                     </div>
                 </div>
 
-                {/* PATIENT BANNER (editable) */}
+                {/* PATIENT BANNER (read-only) */}
                 <div style={{ background: FOREST_L, borderBottom: `2px solid ${FOREST}`, padding: '14px 36px', display: 'grid', gridTemplateColumns: 'repeat(5,1fr) auto', gap: 0 }}>
                     {[
                         ['Patient', 'patientName', true],
@@ -527,26 +535,9 @@ ${docRef.current.innerHTML}
                         return (
                         <div key={i} style={{ paddingRight: '16px', borderRight: `1px solid rgba(26,74,58,0.18)` }}>
                             <div style={{ fontFamily: 'monospace', fontSize: '8.5px', fontWeight: 600, letterSpacing: '0.14em', textTransform: 'uppercase', color: FOREST_M, marginBottom: '4px' }}>{label as string}</div>
-                            <input
-                                type="text"
-                                value={draft.patientBanner[fieldKey]}
-                                onChange={e => setDraft(d => ({
-                                    ...d,
-                                    patientBanner: { ...d.patientBanner, [fieldKey]: e.target.value },
-                                }))}
-                                style={{
-                                    width: '100%',
-                                    border: `1px solid rgba(26,74,58,0.2)`,
-                                    borderRadius: '4px',
-                                    padding: '4px 6px',
-                                    fontFamily: 'Georgia, serif',
-                                    fontSize: large ? '15px' : '12px',
-                                    fontWeight: large ? 600 : 500,
-                                    color: FOREST,
-                                    background: WHITE,
-                                    outline: 'none',
-                                }}
-                            />
+                            <div style={{ fontFamily: 'Georgia, serif', fontSize: large ? '15px' : '12px', fontWeight: large ? 600 : 500, color: FOREST, lineHeight: 1.4 }}>
+                                {draft.patientBanner[fieldKey] || '—'}
+                            </div>
                         </div>
                     );
                     })}
@@ -566,16 +557,10 @@ ${docRef.current.innerHTML}
                         <SecHead num="01" title="Patient Profile Summary" />
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2px' }}>
                             {draft.profileRows.map((row, i) => (
-                                <PGCellEditable
-                                    key={i}
-                                    label={row.label}
-                                    value={row.value}
-                                    odd={i % 2 !== 0}
-                                    onChange={v => setDraft(d => ({
-                                        ...d,
-                                        profileRows: d.profileRows.map((r, j) => (j === i ? { ...r, value: v } : r)),
-                                    }))}
-                                />
+                                <div key={i} style={{ padding: '6px 12px', background: i % 2 !== 0 ? 'rgba(26,74,58,0.03)' : WHITE, border: `1px solid ${RULE_L}` }}>
+                                    <div style={{ fontFamily: 'monospace', fontSize: '8.5px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: INK_XS, marginBottom: '4px' }}>{row.label}</div>
+                                    <div style={{ fontSize: '12px', color: INK, fontWeight: 500, lineHeight: 1.45 }}>{row.value || '—'}</div>
+                                </div>
                             ))}
                         </div>
                     </div>
@@ -592,16 +577,9 @@ ${docRef.current.innerHTML}
                                         <DR_TD mono>{m.threshold || '—'}</DR_TD>
                                         <DR_TD>{m.status ? <Flag v={labFlagVariant(m.status)} text={m.status} /> : <span style={{ color: INK_XS }}>—</span>}</DR_TD>
                                         <DR_TD>
-                                            <textarea
-                                                value={draft.labClinicalNotes[labNoteKey(i, m.name)] ?? ''}
-                                                onChange={e => setDraft(d => ({
-                                                    ...d,
-                                                    labClinicalNotes: { ...d.labClinicalNotes, [labNoteKey(i, m.name)]: e.target.value },
-                                                }))}
-                                                placeholder="Clinical note…"
-                                                rows={2}
-                                                style={{ ...inp, width: '100%', minWidth: '120px', fontSize: '10.5px', resize: 'vertical' }}
-                                            />
+                                            <div style={{ fontSize: '10.5px', color: INK_M, lineHeight: 1.5, minWidth: '120px' }}>
+                                                {draft.labClinicalNotes[labNoteKey(i, m.name)] || <span style={{ color: INK_XS }}>—</span>}
+                                            </div>
                                         </DR_TD>
                                     </DR_TR>
                                 ))}
@@ -648,39 +626,9 @@ ${docRef.current.innerHTML}
                         <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: '2px', border: `1px solid ${RULE_L}`, borderRadius: '4px', overflow: 'hidden' }}>
                             {/* Overall */}
                             <div style={{ background: FOREST, padding: '16px 14px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-                                <input
-                                    type="number"
-                                    min={0}
-                                    max={100}
-                                    value={totalScore ?? ''}
-                                    onChange={e => {
-                                        const raw = e.target.value;
-                                        const n = raw === '' ? null : Math.min(100, Math.max(0, Number(raw)));
-                                        setDraft(d => ({
-                                            ...d,
-                                            bodyScore: n,
-                                            patientBanner: {
-                                                ...d.patientBanner,
-                                                bodyScoreDisplay: n != null ? `${n} / 100` : '—',
-                                            },
-                                        }));
-                                    }}
-                                    placeholder="—"
-                                    style={{
-                                        width: '72px',
-                                        fontFamily: 'Georgia, serif',
-                                        fontSize: '36px',
-                                        fontWeight: 400,
-                                        color: WHITE,
-                                        lineHeight: 1,
-                                        background: 'rgba(255,255,255,0.08)',
-                                        border: '1px solid rgba(255,255,255,0.25)',
-                                        borderRadius: '6px',
-                                        textAlign: 'center',
-                                        padding: '4px',
-                                        outline: 'none',
-                                    }}
-                                />
+                                <div style={{ fontFamily: 'Georgia, serif', fontSize: '36px', fontWeight: 400, color: WHITE, lineHeight: 1 }}>
+                                    {totalScore ?? '—'}
+                                </div>
                                 <div style={{ fontFamily: 'monospace', fontSize: '9px', color: 'rgba(255,255,255,0.4)', letterSpacing: '0.1em' }}>/ 100</div>
                                 {totalScore != null && <div style={{ fontFamily: 'monospace', fontSize: '8px', color: 'rgba(255,255,255,0.4)', letterSpacing: '0.1em', textTransform: 'uppercase', marginTop: '4px' }}>{scoreVerdict(totalScore)}</div>}
                             </div>
@@ -689,31 +637,7 @@ ${docRef.current.innerHTML}
                                 {domainEntries.length > 0 ? domainEntries.map(([name, val], i) => (
                                     <div key={i} style={{ display: 'grid', gridTemplateColumns: '148px 40px 1fr 72px', alignItems: 'center', gap: '8px', padding: '4px 12px', borderBottom: i < domainEntries.length - 1 ? `1px solid ${RULE_L}` : 'none' }}>
                                         <div style={{ fontFamily: 'system-ui, sans-serif', fontSize: '11px', color: INK_M }}>{name}</div>
-                                        <input
-                                            type="number"
-                                            min={0}
-                                            max={100}
-                                            value={val}
-                                            onChange={e => {
-                                                const n = Math.min(100, Math.max(0, Number(e.target.value) || 0));
-                                                setDraft(d => ({
-                                                    ...d,
-                                                    domainScores: { ...d.domainScores, [name]: n },
-                                                }));
-                                            }}
-                                            style={{
-                                                width: '100%',
-                                                fontFamily: 'monospace',
-                                                fontSize: '12px',
-                                                fontWeight: 600,
-                                                textAlign: 'right',
-                                                color: domainScoreColor(val),
-                                                border: `1px solid ${RULE}`,
-                                                borderRadius: '4px',
-                                                padding: '2px 4px',
-                                                background: WHITE,
-                                            }}
-                                        />
+                                        <div style={{ fontFamily: 'monospace', fontSize: '12px', fontWeight: 600, textAlign: 'right', color: domainScoreColor(val) }}>{val}</div>
                                         <div style={{ height: '5px', background: RULE_L, borderRadius: '100px', overflow: 'hidden' }}>
                                             <div style={{ height: '100%', borderRadius: '100px', width: `${val}%`, background: domainBarColor(val) }} />
                                         </div>

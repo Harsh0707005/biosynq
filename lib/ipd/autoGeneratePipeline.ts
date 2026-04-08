@@ -2,11 +2,12 @@
  * Auto-Generation Pipeline
  *
  * Orchestrates the full IPD pipeline for a user:
- *   1. Final Plan (LLM) — quiz + blood → recommended nutrients
- *   2. Stack & Pricing (LLM) — nutrients → SKUs + pricing
+ *   1. Final Plan (LLM) — quiz + blood (optional) → recommended nutrients
+ *   2. Stack & Pricing (LLM) — nutrients → SKUs + pricing (via OpenAI file IDs)
  *   3. IPD Generation (LLM) — 17-section clinical document
  *
- * Called automatically when all user data is ready (quiz complete + blood report analyzed).
+ * Triggered automatically as soon as questionnaire is complete (no blood report required).
+ * Blood markers are included when available, skipped for preliminary generation.
  * Runs entirely server-side — no HTTP auth required.
  */
 
@@ -15,7 +16,6 @@ import { prisma } from '@/lib/prisma/db';
 import { runFinalPlanEngine } from '@/lib/plan-generation/llmFinalPlan';
 import { runStackAndPricingEngine } from '@/lib/stack-generation/llmStackAndPricing';
 import { generateIPD } from '@/lib/ipd/generateIPD';
-import { calculateDynamicPricing, type DynamicStackItem } from '@/lib/pricing/dynamicPricing';
 import { generateNutrientPlan } from '@/lib/nutrients/generatePlan';
 import type { BloodMarkers } from '@/lib/plan-generation/evaluatePlan';
 
@@ -30,26 +30,21 @@ export interface PipelineResult {
 /**
  * Check if a user is ready for auto-generation:
  * - Must have completed quiz (UserAssessment exists)
- * - Must have a completed/analyzed blood report
  * - Must NOT already have an IPD in STACK_GENERATED or later state
+ *
+ * Blood report is NOT required — pipeline generates preliminary IPD immediately
+ * after questionnaire completion and upgrades to final when labs arrive.
  */
 export async function checkReadiness(userId: string): Promise<{
     ready: boolean;
     reason?: string;
     assessmentId?: string;
-    bloodReportId?: string;
 }> {
     const assessment = await prisma.userAssessment.findFirst({
         where: { userId },
         orderBy: { createdAt: 'desc' },
     });
     if (!assessment) return { ready: false, reason: 'No assessment found' };
-
-    const bloodReport = await prisma.bloodReport.findFirst({
-        where: { userId, status: { in: ['completed', 'analyzed'] } },
-        orderBy: { createdAt: 'desc' },
-    });
-    if (!bloodReport) return { ready: false, reason: 'No completed blood report' };
 
     // Check if there's already a generated IPD (avoid re-running)
     const existingIPD = await prisma.iPD.findFirst({
@@ -61,7 +56,7 @@ export async function checkReadiness(userId: string): Promise<{
     });
     if (existingIPD) return { ready: false, reason: `IPD already exists in state ${existingIPD.state}` };
 
-    return { ready: true, assessmentId: assessment.id, bloodReportId: bloodReport.id };
+    return { ready: true, assessmentId: assessment.id };
 }
 
 /**
@@ -95,7 +90,7 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
 
         const bloodReport = user.bloodReports[0] ?? null;
 
-        console.log(tag, 'Starting pipeline. Blood report:', bloodReport?.id ?? 'none');
+        console.log(tag, 'Starting pipeline. Mode:', bloodReport ? `final (labs: ${bloodReport.id})` : 'preliminary (no labs)');
 
         // ── STEP 1: Final Plan Generation (LLM) ────────────────────────
         console.log(tag, 'Step 1: Final plan generation...');
@@ -225,14 +220,14 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
                 stack: stackResult.stack,
             };
 
-            // Calculate pricing with v11 dynamic engine
-            const allSkus = [
-                ...(stackResult.stack.mandatory || []),
-                ...(stackResult.stack.optional || []),
-            ] as DynamicStackItem[];
-
-            if (allSkus.length > 0) {
-                pricing = calculateDynamicPricing(allSkus) as unknown as Record<string, unknown>;
+            // Use OpenAI-generated pricing directly — the LLM has the PRICING_RULEBOOK and
+            // SKU_MASTER_LIST files and applies them inline. No local formula override.
+            if (stackResult.pricing) {
+                pricing = {
+                    ...stackResult.pricing,
+                    // Normalize the field name so downstream IPD sections use `finalMRP`
+                    finalMRP: stackResult.pricing.price,
+                };
             }
 
             const updatedNutrientPlan = {
