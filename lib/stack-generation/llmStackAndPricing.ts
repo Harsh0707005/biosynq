@@ -62,8 +62,13 @@ export async function runStackAndPricingEngine(options: {
   bodyScores: Record<string, any> | null;
 }): Promise<StackAndPricingResult | null> {
   if (!hasOpenAiKey()) {
+    console.warn('[StackPricing] No OPENAI_API_KEY — skipping stack & pricing engine');
     return null;
   }
+
+  console.log('[StackPricing] ▶ Starting stack & pricing generation');
+  console.log(`[StackPricing]   Labs: ${options.labs ? 'provided' : 'none'} | BodyScores: ${options.bodyScores ? 'provided' : 'none'}`);
+  const t0 = Date.now();
 
   const requiredTypes: OpenAiFileType[] = [
     'QUESTIONNAIRE_SCORING_MAP',
@@ -79,9 +84,10 @@ export async function runStackAndPricingEngine(options: {
 
   const latestFileIds = await getLatestOpenAiFileIdsOrNull(requiredTypes);
   if (!latestFileIds) {
-    console.error('[runStackAndPricingEngine] Missing required OpenAI files in DB');
+    console.error('[StackPricing] ✗ Missing required OpenAI files in DB — aborting');
     return null;
   }
+  console.log('[StackPricing]   File IDs resolved. Calling OpenAI...');
 
   const systemPrompt = [
     'You are the UVERAA STACK & PRICING ENGINE.',
@@ -180,9 +186,17 @@ export async function runStackAndPricingEngine(options: {
     fileIds: latestFileIds,
   });
 
-  if (!content) return null;
+  if (!content) {
+    console.error(`[StackPricing] ✗ OpenAI returned null (${Date.now() - t0}ms)`);
+    return null;
+  }
 
   const parsed = parseJsonSafely<StackAndPricingResult>(content);
+  if (!parsed) {
+    console.error(`[StackPricing] ✗ JSON parse failed (${Date.now() - t0}ms)`);
+    return null;
+  }
+  console.log(`[StackPricing] ✓ Done — mandatory=${parsed.stack?.mandatory?.length ?? 0} SKUs, optional=${parsed.stack?.optional?.length ?? 0} SKUs, price=₹${parsed.pricing?.price ?? 'N/A'}, tier=${parsed.pricing?.finalTier ?? 'N/A'} (${Date.now() - t0}ms)`);
   return parsed;
 }
 
