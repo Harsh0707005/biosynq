@@ -212,6 +212,10 @@ SECTION 08 — Nutrition & Lifestyle Guide
 SECTION 09 — Drug & Supplement Interaction Check
 • Check questionnaire_answers for: medications, diagnosed_conditions, takingAnticoagulants, medicalHistory, currentMedications (check all possible field names)
 • For any medication or condition found: cross-reference with the supplement stack per Clinical Rulebook and flag interactions
+• Keep interaction output short and human-readable:
+  - 1 concise advisory line per interaction
+  - Mention only the key risk + action
+  - Avoid long mechanism/pathway explanations unless safety-critical
 • If NO medications reported: "No current medications reported. All supplements in your plan are safe for general use. Please consult your doctor before adding any prescription medications."
 • NEVER leave this section empty — always state what was checked from the questionnaire
 

@@ -112,6 +112,11 @@ RULES:
 - If Escalation Mode active: render escalation banner at top
 - Use professional clinical language appropriate for a physician reviewer
 - Include actual lab values with reference ranges where available
+- For Section 3 (Medication Interaction Analysis), keep the output concise and clinician-friendly:
+  - Max 1 short line per interaction row
+  - Use plain, direct action language
+  - Prefer summary advisories like "Separate by 2 hours" / "Monitor weekly" / "No concern"
+  - Skip long explanations unless there is a critical safety concern
 
 OUTPUT FORMAT — Return STRICT JSON:
 {
