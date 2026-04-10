@@ -43,7 +43,7 @@ export default function IPDPreviewPage() {
 
     return (
         <div className="min-h-screen bg-[#F4F3F0] py-6">
-            <div className="max-w-[980px] mx-auto px-4">
+            <div className="max-w-[980px] mx-auto px-2 sm:px-4">
                 <IPDDocumentView ipd={ipd as any} />
             </div>
         </div>
