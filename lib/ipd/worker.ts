@@ -85,6 +85,7 @@ async function _processIPDJob(jobId: string, userId: string, ipdId: string | und
                 data: {
                     status: result.success ? 'DONE' : 'FAILED',
                     completedAt: new Date(),
+                    ipdId: result.ipdId ?? ipdId,
                     error: result.error ?? null,
                 },
             });

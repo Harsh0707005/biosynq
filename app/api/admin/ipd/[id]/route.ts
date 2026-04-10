@@ -29,7 +29,11 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
     const [changeLogs, bloodReports, activeJob, allVersions] = await Promise.all([
         prisma.iPDChangeLog.findMany({
-            where: { ipdId: id },
+            where: {
+                ipd: {
+                    userId: ipd.userId,
+                },
+            },
             orderBy: { createdAt: 'desc' },
             take: 100,
         }),

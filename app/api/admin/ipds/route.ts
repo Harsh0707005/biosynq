@@ -27,38 +27,70 @@ export async function GET(req: NextRequest) {
     const stateFilter = searchParams.get('state') || '';
     const search = searchParams.get('search') || '';
 
-    const skip = (page - 1) * limit;
-
     const userWhere = search
         ? { OR: [{ name: { contains: search, mode: 'insensitive' as const } }, { phoneNumber: { contains: search } }] }
         : {};
+    const skip = (page - 1) * limit;
 
-    const where: Record<string, unknown> = {};
-    if (stateFilter) where.state = stateFilter;
-    if (search) where.user = { is: userWhere };
+    const matchedUsers = search
+        ? await prisma.user.findMany({
+            where: userWhere,
+            select: { id: true },
+        })
+        : null;
+    const matchedUserIds = matchedUsers?.map(u => u.id) ?? [];
+    if (search && matchedUserIds.length === 0) {
+        return NextResponse.json({
+            ipds: [],
+            pagination: { total: 0, page, limit, pages: 0 },
+        });
+    }
 
-    const [ipds, total, activeJobs] = await Promise.all([
+    const latestPerUser = await prisma.iPD.groupBy({
+        by: ['userId'],
+        ...(search ? { where: { userId: { in: matchedUserIds } } } : {}),
+        _max: { version: true },
+    });
+
+    if (latestPerUser.length === 0) {
+        return NextResponse.json({
+            ipds: [],
+            pagination: { total: 0, page, limit, pages: 0 },
+        });
+    }
+
+    const latestIpdWhere = {
+        OR: latestPerUser
+            .filter(row => row._max.version != null)
+            .map(row => ({
+                userId: row.userId,
+                version: row._max.version!,
+            })),
+    };
+
+    const [latestIpds, activeJobs] = await Promise.all([
         prisma.iPD.findMany({
-            where,
-            skip,
-            take: limit,
+            where: latestIpdWhere,
             orderBy: { createdAt: 'desc' },
             include: {
                 user: { select: { id: true, name: true, phoneNumber: true } },
             },
         }),
-        prisma.iPD.count({ where }),
         prisma.iPDGenerationJob.findMany({
             where: { status: { in: ['PENDING', 'PROCESSING'] } },
             select: { userId: true, ipdId: true, status: true, triggeredBy: true, startedAt: true },
         }),
     ]);
 
+    const filteredIpds = stateFilter ? latestIpds.filter(ipd => ipd.state === stateFilter) : latestIpds;
+    const total = filteredIpds.length;
+    const pagedIpds = filteredIpds.slice(skip, skip + limit);
+
     const activeJobsByUserId = new Map(activeJobs.map(j => [j.userId, j]));
     const activeJobsByIpdId = new Map(activeJobs.filter(j => j.ipdId).map(j => [j.ipdId!, j]));
 
     return NextResponse.json({
-        ipds: ipds.map((ipd) => {
+        ipds: pagedIpds.map((ipd) => {
             const jobByIpd = activeJobsByIpdId.get(ipd.id);
             const jobByUser = activeJobsByUserId.get(ipd.userId);
             const job = jobByIpd ?? jobByUser ?? null;
