@@ -6,6 +6,8 @@ import { Prisma } from '@prisma/client';
 export interface AdminRegenerateResult {
     success: boolean;
     error?: string;
+    ipdId?: string;
+    version?: number;
     sectionCount?: number;
     activeModes?: string[];
     escalationMode?: string;
@@ -118,10 +120,21 @@ export async function runAdminIPDRegenerate(ipdId: string): Promise<AdminRegener
         bodyScore,
     }));
 
-    await prisma.iPD.update({
-        where: { id: ipdId },
+    const latestVersionRow = await prisma.iPD.findFirst({
+        where: { userId: ipd.userId },
+        orderBy: { version: 'desc' },
+        select: { version: true },
+    });
+    const nextVersion = (latestVersionRow?.version ?? 0) + 1;
+
+    const createdIpd = await prisma.iPD.create({
         data: {
+            userId: ipd.userId,
+            version: nextVersion,
             state: 'STACK_GENERATED',
+            reportType: labs ? 'final' : ipd.reportType,
+            questionnaire: (ipd.questionnaire ?? {}) as Prisma.InputJsonValue,
+            secondaryQuestionnaire: (ipd.secondaryQuestionnaire ?? {}) as Prisma.InputJsonValue,
             clinicalEvaluation: updatedClinical,
             bodyScores: JSON.parse(JSON.stringify({
                 ...bodyScores,
@@ -129,18 +142,24 @@ export async function runAdminIPDRegenerate(ipdId: string): Promise<AdminRegener
                 severityIndices,
                 ...domainScores,
             })) as Prisma.InputJsonValue,
+            nutrientPlan: (ipd.nutrientPlan ?? null) as Prisma.InputJsonValue,
             ...(labs != null ? { labs: JSON.parse(JSON.stringify(labs)) as Prisma.InputJsonValue } : {}),
             ...(pricing != null ? { pricing: JSON.parse(JSON.stringify(pricing)) as Prisma.InputJsonValue } : {}),
+            ...(ipd.rulebookVersions != null ? { rulebookVersions: ipd.rulebookVersions as Prisma.InputJsonValue } : {}),
         },
     });
 
     await prisma.iPDChangeLog.create({
         data: {
-            ipdId,
+            ipdId: createdIpd.id,
             actor: 'admin',
             action: 'regenerate',
             summary: `IPD regenerated: ${ipdResult.sections.length} sections, ${ipdResult.metadata.activeModes?.length ?? 0} modes`,
             diff: JSON.parse(JSON.stringify({
+                sourceIpdId: ipdId,
+                sourceVersion: ipd.version,
+                createdIpdId: createdIpd.id,
+                createdVersion: createdIpd.version,
                 sectionCount: ipdResult.sections.length,
                 activeModes: ipdResult.metadata.activeModes,
                 escalationMode: ipdResult.metadata.escalationMode,
@@ -153,6 +172,8 @@ export async function runAdminIPDRegenerate(ipdId: string): Promise<AdminRegener
 
     return {
         success: true,
+        ipdId: createdIpd.id,
+        version: createdIpd.version,
         sectionCount: ipdResult.sections.length,
         activeModes: ipdResult.metadata.activeModes,
         escalationMode: ipdResult.metadata.escalationMode,
