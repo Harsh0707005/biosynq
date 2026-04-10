@@ -519,6 +519,29 @@ export default function DoctorReportView({
 
     const qv = (...keys: string[]) => qf(q, ...keys);
 
+    const stackChangeRows = useMemo(() => {
+        const removed = mandatory
+            .map((sup, idx) => ({ sup: asObj(sup), idx }))
+            .filter(({ sup, idx }) => sup && draft.removedMandatoryRows.includes(idx))
+            .map(({ sup }) => ({
+                sku: sv(sup?.skuCode ?? sup?.sku ?? ''),
+                action: 'Removed SKU',
+                modifiedValue: 'Removed from doctor report stack',
+                clinicalReason: sv(sup?.clinicalRationale ?? sup?.rationale ?? sup?.reason, '—'),
+            }));
+
+        const added = draft.customStackRows
+            .filter(r => r.sku || r.name || r.dosage || r.frequency || r.duration || r.trigger || r.rationale)
+            .map(r => ({
+                sku: r.sku || '—',
+                action: 'Added SKU',
+                modifiedValue: [r.name, r.dosage, r.frequency, r.duration].filter(Boolean).join(' · ') || 'Custom row added',
+                clinicalReason: r.rationale || r.trigger || '—',
+            }));
+
+        return [...removed, ...added];
+    }, [mandatory, draft.removedMandatoryRows, draft.customStackRows]);
+
     // Labs
     interface LabRow { name: string; value: string; unit?: string; threshold?: string; status?: string; clinicalNote?: string; }
     const labRows: LabRow[] = [];
@@ -1016,85 +1039,24 @@ ${docRef.current.innerHTML}
                     {/* ── SEC 10: Doctor Modification Panel ────────────────────── */}
                     <div style={secStyle}>
                         <SecHead num="10" title="Doctor Modification Panel" meta="All changes logged to IPD audit trail" />
-                        <DR_Table headers={['SKU', 'Action', 'Modified Value', 'Clinical Reason', 'Doctor Initials & Timestamp']}>
-                            {draft.modRows.map((row, ri) => (
+                        <DR_Table headers={['SKU', 'Action', 'Modified Value', 'Clinical Reason']}>
+                            {stackChangeRows.length > 0 ? stackChangeRows.map((row, ri) => (
                                 <DR_TR key={ri} even={ri % 2 !== 0}>
-                                    <DR_TD>
-                                        <input
-                                            type="text"
-                                            placeholder="SKU"
-                                            value={row.sku}
-                                            onChange={e => setDraft(d => {
-                                                const modRows = [...d.modRows];
-                                                modRows[ri] = { ...modRows[ri], sku: e.target.value };
-                                                return { ...d, modRows };
-                                            })}
-                                            style={{ width: '100%', border: `1px solid ${RULE}`, borderRadius: '3px', padding: '5px 8px', fontFamily: 'monospace', fontSize: '10.5px', color: INK, background: WHITE }}
-                                        />
-                                    </DR_TD>
-                                    <DR_TD>
-                                        <select
-                                            value={row.action}
-                                            onChange={e => setDraft(d => {
-                                                const modRows = [...d.modRows];
-                                                modRows[ri] = { ...modRows[ri], action: e.target.value };
-                                                return { ...d, modRows };
-                                            })}
-                                            style={{ width: '100%', border: `1px solid ${RULE}`, borderRadius: '3px', padding: '4px 6px', fontFamily: 'monospace', fontSize: '10.5px', color: INK, background: WHITE }}
-                                        >
-                                            <option value="">— Select —</option>
-                                            <option value="Adjust Dosage">Adjust Dosage</option>
-                                            <option value="Remove SKU">Remove SKU</option>
-                                            <option value="Add SKU">Add SKU</option>
-                                            <option value="Modify Duration">Modify Duration</option>
-                                            <option value="Add Caution Note">Add Caution Note</option>
-                                        </select>
-                                    </DR_TD>
-                                    <DR_TD>
-                                        <input
-                                            type="text"
-                                            placeholder="Modified value..."
-                                            value={row.modifiedValue}
-                                            onChange={e => setDraft(d => {
-                                                const modRows = [...d.modRows];
-                                                modRows[ri] = { ...modRows[ri], modifiedValue: e.target.value };
-                                                return { ...d, modRows };
-                                            })}
-                                            style={{ width: '100%', border: `1px solid ${RULE}`, borderRadius: '3px', padding: '5px 8px', fontFamily: 'monospace', fontSize: '10.5px', color: INK, background: WHITE, minHeight: '28px' }}
-                                        />
-                                    </DR_TD>
-                                    <DR_TD>
-                                        <input
-                                            type="text"
-                                            placeholder="Clinical reason..."
-                                            value={row.clinicalReason}
-                                            onChange={e => setDraft(d => {
-                                                const modRows = [...d.modRows];
-                                                modRows[ri] = { ...modRows[ri], clinicalReason: e.target.value };
-                                                return { ...d, modRows };
-                                            })}
-                                            style={{ width: '100%', border: `1px solid ${RULE}`, borderRadius: '3px', padding: '5px 8px', fontFamily: 'monospace', fontSize: '10.5px', color: INK, background: WHITE, minHeight: '28px' }}
-                                        />
-                                    </DR_TD>
-                                    <DR_TD>
-                                        <input
-                                            type="text"
-                                            placeholder="Dr. initials · HH:MM DD/MM"
-                                            value={row.initials}
-                                            onChange={e => setDraft(d => {
-                                                const modRows = [...d.modRows];
-                                                modRows[ri] = { ...modRows[ri], initials: e.target.value };
-                                                return { ...d, modRows };
-                                            })}
-                                            style={{ width: '100%', border: `1px solid ${RULE}`, borderRadius: '3px', padding: '5px 8px', fontFamily: 'monospace', fontSize: '10.5px', color: INK, background: WHITE, minHeight: '28px' }}
-                                        />
+                                    <DR_TD mono>{row.sku}</DR_TD>
+                                    <DR_TD><Chip variant={row.action === 'Removed SKU' ? 'fail' : 'pass'} text={row.action === 'Removed SKU' ? '✗ Removed' : '✓ Added'} /></DR_TD>
+                                    <DR_TD><span style={{ fontSize: '10.5px' }}>{row.modifiedValue}</span></DR_TD>
+                                    <DR_TD><span style={{ fontSize: '10.5px' }}>{row.clinicalReason}</span></DR_TD>
+                                </DR_TR>
+                            )) : (
+                                <DR_TR>
+                                    <DR_TD colSpan={4}>
+                                        <span style={{ fontSize: '11px', color: INK_XS, fontFamily: 'monospace' }}>
+                                            No doctor changes detected in Recommended Nutrient Stack & Dosage Detail.
+                                        </span>
                                     </DR_TD>
                                 </DR_TR>
-                            ))}
+                            )}
                         </DR_Table>
-                        <p style={{ fontSize: '10.5px', color: INK_S, fontStyle: 'italic', marginTop: '6px', lineHeight: '1.5' }}>
-                            Every modification must include timestamp, doctor ID, and clinical reason. Incomplete entries will be rejected by IPD version control.
-                        </p>
                     </div>
 
                     {/* PAGE BREAK */}
