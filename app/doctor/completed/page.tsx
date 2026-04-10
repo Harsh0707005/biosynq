@@ -71,7 +71,6 @@ export default function DoctorCompletedPage() {
                                         <p className="font-semibold text-slate-800 text-sm">{c.userName}</p>
                                         {c.userAge && <span className="text-xs text-slate-400">{c.userAge}y</span>}
                                         {c.userGender && <span className="text-xs text-slate-400 capitalize">{c.userGender}</span>}
-                                        <span className="text-xs bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-md">Month {c.version}</span>
                                         <span className="text-xs bg-teal-50 text-teal-700 border border-teal-100 flex items-center gap-1 px-1.5 py-0.5 rounded-md font-medium">
                                             <CheckCircle2 size={10} />
                                             {c.state.replace(/_/g, ' ')}
