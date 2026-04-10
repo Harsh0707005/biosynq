@@ -48,6 +48,13 @@ function sv(v: unknown, fallback = '—'): string {
     if (typeof v === 'object') return JSON.stringify(v);
     return String(v);
 }
+function conciseSummary(text: unknown, fallback = '—'): string {
+    const raw = sv(text, '').replace(/\s+/g, ' ').trim();
+    if (!raw) return fallback;
+    const firstSentence = raw.match(/^.*?[.!?](\s|$)/)?.[0]?.trim() ?? raw;
+    if (firstSentence.length <= 120) return firstSentence;
+    return `${firstSentence.slice(0, 117).trimEnd()}...`;
+}
 function qf(q: Record<string, unknown> | null, ...keys: string[]): string {
     if (!q) return '—';
     for (const k of keys) {
@@ -755,7 +762,7 @@ ${docRef.current.innerHTML}
                                         <DR_TR key={i} even={i % 2 !== 0}>
                                             <DR_TD label>{sv(o?.interaction ?? o?.name ?? o?.supplements)}</DR_TD>
                                             <DR_TD><Chip variant={chipVariant} text={isSpacing ? `⚠ ${status}` : isSynergy ? `✓ ${status}` : status} /></DR_TD>
-                                            <DR_TD><span style={{ fontSize: '11px' }}>{sv(o?.resolution ?? o?.note ?? o?.recommendation, '—')}</span></DR_TD>
+                                            <DR_TD><span style={{ fontSize: '11px' }}>{conciseSummary(o?.resolution ?? o?.note ?? o?.recommendation, '—')}</span></DR_TD>
                                         </DR_TR>
                                     );
                                 })}
