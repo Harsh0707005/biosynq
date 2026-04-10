@@ -22,6 +22,13 @@ import {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
+interface GenerationJob {
+    jobId?: string;
+    status: string;
+    triggeredBy: string;
+    startedAt: string;
+}
+
 interface IPDRow {
     id: string;
     userId: string;
@@ -42,6 +49,7 @@ interface IPDRow {
     nutrientPlan: unknown;
     pricing: unknown;
     rulebookVersions?: unknown;
+    generationJob?: GenerationJob | null;
     changeLogs?: Array<{
         id: string;
         actor: string;
@@ -270,7 +278,6 @@ function AdminAuditLog({ logs }: { logs: NonNullable<IPDRow['changeLogs']> }) {
 function IPDViewer({ ipdId, onBack }: { ipdId: string; onBack: () => void }) {
     const [ipd, setIpd] = useState<IPDRow | null>(null);
     const [loading, setLoading] = useState(true);
-    const [regenerating, setRegenerating] = useState(false);
     const [regenMsg, setRegenMsg] = useState<{ ok: boolean; text: string } | null>(null);
     const [waOpen, setWaOpen] = useState(false);
     const [activeTab, setActiveTab] = useState<
@@ -287,18 +294,35 @@ function IPDViewer({ ipdId, onBack }: { ipdId: string; onBack: () => void }) {
 
     useEffect(() => { fetchIPD(); }, [fetchIPD]);
 
+    const isGenerating = !!(ipd?.generationJob && ['PENDING', 'PROCESSING'].includes(ipd.generationJob.status));
+
+    useEffect(() => {
+        if (!isGenerating) return;
+        const interval = setInterval(async () => {
+            const res = await fetch(`/api/admin/ipd/${ipdId}`);
+            const data = await res.json();
+            setIpd(data);
+            const job = data.generationJob;
+            if (!job || !['PENDING', 'PROCESSING'].includes(job.status)) {
+                clearInterval(interval);
+            }
+        }, 4000);
+        return () => clearInterval(interval);
+    }, [isGenerating, ipdId]);
+
     async function handleRegenerate() {
-        setRegenerating(true);
         setRegenMsg(null);
         const res = await fetch(`/api/admin/ipd/${ipdId}/regenerate`, { method: 'POST' });
         const data = await res.json();
-        if (data.success) {
-            setRegenMsg({ ok: true, text: `${data.sectionCount} sections · MRP ₹${data.finalMRP ?? '—'} · Modes: ${(data.activeModes as string[]).join(', ') || 'none'}` });
-            fetchIPD();
-        } else {
-            setRegenMsg({ ok: false, text: data.error || 'Generation failed' });
+        if (res.status === 409) {
+            setRegenMsg({ ok: false, text: 'Generation already in progress for this user.' });
+            return;
         }
-        setRegenerating(false);
+        if (data.jobId) {
+            setIpd(prev => prev ? { ...prev, generationJob: { jobId: data.jobId, status: 'PROCESSING', triggeredBy: 'admin', startedAt: new Date().toISOString() } } : prev);
+        } else {
+            setRegenMsg({ ok: false, text: data.error || 'Failed to start generation' });
+        }
     }
 
     if (loading) {
@@ -372,15 +396,22 @@ function IPDViewer({ ipdId, onBack }: { ipdId: string; onBack: () => void }) {
                     <button onClick={() => setWaOpen(true)} className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-green-600 hover:bg-green-50 transition-colors">
                         <MessageCircle size={14} />
                     </button>
-                    <button onClick={handleRegenerate} disabled={regenerating}
-                        className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-50">
-                        {regenerating ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}
+                    <button onClick={handleRegenerate} disabled={isGenerating}
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                        {isGenerating ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}
                         {ipdSections.length > 0 ? 'Regenerate' : 'Generate IPD'}
                     </button>
                 </div>
             </div>
 
-            {regenMsg && (
+            {isGenerating && (
+                <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm border bg-amber-50 border-amber-200 text-amber-700">
+                    <Loader2 size={13} className="animate-spin" />
+                    IPD generation in progress — auto-refreshing every 4 seconds
+                </div>
+            )}
+
+            {!isGenerating && regenMsg && (
                 <div className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm border ${regenMsg.ok ? 'bg-teal-50 border-teal-100 text-teal-700' : 'bg-red-50 border-red-100 text-red-600'}`}>
                     {regenMsg.ok ? <Pill size={13} /> : <AlertTriangle size={13} />}
                     {regenMsg.text}
@@ -625,6 +656,7 @@ export default function AdminIPDsPage() {
                                 const hasPricing = ipd.pricing != null;
                                 const bs = asObj(ipd.bodyScores);
                                 const overall = bs?.overallScore ?? bs?.bodyScore ?? bs?.overall;
+                                const rowGenerating = !!(ipd.generationJob && ['PENDING', 'PROCESSING'].includes(ipd.generationJob.status));
 
                                 return (
                                     <tr key={ipd.id} className="hover:bg-slate-50/40 transition-colors">
@@ -641,9 +673,16 @@ export default function AdminIPDsPage() {
                                         </td>
                                         <td className="px-4 py-3.5 text-xs text-slate-500">v{ipd.version}</td>
                                         <td className="px-4 py-3.5">
-                                            <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium border ${STATE_COLORS[ipd.state] ?? 'bg-slate-100 text-slate-600 border-slate-200'}`}>
-                                                {ipd.state.replace(/_/g, ' ')}
-                                            </span>
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium border ${STATE_COLORS[ipd.state] ?? 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                                                    {ipd.state.replace(/_/g, ' ')}
+                                                </span>
+                                                {rowGenerating && (
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border bg-amber-50 text-amber-700 border-amber-200">
+                                                        <Loader2 size={9} className="animate-spin" />Generating
+                                                    </span>
+                                                )}
+                                            </div>
                                         </td>
                                         <td className="px-4 py-3.5">
                                             <div className="flex items-center gap-1.5 flex-wrap">

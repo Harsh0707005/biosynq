@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
     if (stateFilter) where.state = stateFilter;
     if (search) where.user = { is: userWhere };
 
-    const [ipds, total] = await Promise.all([
+    const [ipds, total, activeJobs] = await Promise.all([
         prisma.iPD.findMany({
             where,
             skip,
@@ -48,28 +48,42 @@ export async function GET(req: NextRequest) {
             },
         }),
         prisma.iPD.count({ where }),
+        prisma.iPDGenerationJob.findMany({
+            where: { status: { in: ['PENDING', 'PROCESSING'] } },
+            select: { userId: true, ipdId: true, status: true, triggeredBy: true, startedAt: true },
+        }),
     ]);
 
+    const activeJobsByUserId = new Map(activeJobs.map(j => [j.userId, j]));
+    const activeJobsByIpdId = new Map(activeJobs.filter(j => j.ipdId).map(j => [j.ipdId!, j]));
+
     return NextResponse.json({
-        ipds: ipds.map((ipd) => ({
-            id: ipd.id,
-            userId: ipd.userId,
-            userName: ipd.user.name,
-            userPhone: ipd.user.phoneNumber,
-            version: ipd.version,
-            state: ipd.state,
-            reportType: ipd.reportType,
-            createdAt: ipd.createdAt,
-            updatedAt: ipd.updatedAt,
-            // Data layers
-            questionnaire: ipd.questionnaire,
-            secondaryQuestionnaire: ipd.secondaryQuestionnaire,
-            labs: ipd.labs,
-            bodyScores: ipd.bodyScores,
-            clinicalEvaluation: ipd.clinicalEvaluation,
-            nutrientPlan: ipd.nutrientPlan,
-            pricing: ipd.pricing,
-        })),
+        ipds: ipds.map((ipd) => {
+            const jobByIpd = activeJobsByIpdId.get(ipd.id);
+            const jobByUser = activeJobsByUserId.get(ipd.userId);
+            const job = jobByIpd ?? jobByUser ?? null;
+            return {
+                id: ipd.id,
+                userId: ipd.userId,
+                userName: ipd.user.name,
+                userPhone: ipd.user.phoneNumber,
+                version: ipd.version,
+                state: ipd.state,
+                reportType: ipd.reportType,
+                createdAt: ipd.createdAt,
+                updatedAt: ipd.updatedAt,
+                questionnaire: ipd.questionnaire,
+                secondaryQuestionnaire: ipd.secondaryQuestionnaire,
+                labs: ipd.labs,
+                bodyScores: ipd.bodyScores,
+                clinicalEvaluation: ipd.clinicalEvaluation,
+                nutrientPlan: ipd.nutrientPlan,
+                pricing: ipd.pricing,
+                generationJob: job
+                    ? { status: job.status, triggeredBy: job.triggeredBy, startedAt: job.startedAt }
+                    : null,
+            };
+        }),
         pagination: { total, page, limit, pages: Math.ceil(total / limit) },
     });
 }
