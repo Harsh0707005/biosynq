@@ -10,8 +10,8 @@ export interface AdminRegenerateResult {
     version?: number;
     sectionCount?: number;
     activeModes?: string[];
-    escalationMode?: string;
-    finalMRP?: number;
+    escalationMode?: boolean;
+    finalMRP?: number | null;
     dataUsed?: {
         bodyScore: number;
         deficienciesCount: number;
