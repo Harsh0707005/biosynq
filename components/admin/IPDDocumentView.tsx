@@ -132,7 +132,38 @@ td.cogs{color:var(--blue);font-family:var(--mono);font-size:10.5px;font-weight:6
 .chip-pass{background:var(--green-l);color:var(--green);padding:2px 6px;border-radius:2px;font-size:8px;font-weight:600;border:1px solid rgba(30,122,62,0.2)}
 .chip-flag{background:var(--amber-l);color:var(--amber);padding:2px 6px;border-radius:2px;font-size:8px;font-weight:600;border:1px solid rgba(183,104,10,0.2)}
 .chip-warn{background:var(--red-l);color:var(--red);padding:2px 6px;border-radius:2px;font-size:8px;font-weight:600;border:1px solid rgba(192,57,43,0.2)}
+.ipd-patient-strip{display:grid;grid-template-columns:repeat(7,1fr);border-bottom:2px solid var(--forest);background:var(--forest-l)}
+.ipd-kv-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+.ipd-kv-grid-auto{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:2px}
+.ipd-kv-grid-6{display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
+.ipd-score-outer{display:grid;grid-template-columns:90px 1fr;gap:2px;border:1px solid var(--rule)}
+.ipd-domain-row{display:grid;grid-template-columns:140px 1fr 55px 55px;align-items:center;gap:6px;padding:4px 10px}
+.ipd-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.ipd-footer-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:16px}
+.ipd-body{padding:0 24px 32px;font-family:DM Sans,sans-serif;font-size:11.5px}
 @media print{body{margin:0;padding:0}.page{box-shadow:none;max-width:100%}}
+`;
+
+// ─── Responsive CSS (screen only, not captured in PDF innerHTML) ──────────────
+const RESPONSIVE_CSS = `
+.ipd-patient-strip{display:grid;grid-template-columns:repeat(7,1fr);border-bottom:2px solid #1A4A3A;background:#E8F2EE}
+.ipd-kv-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+.ipd-kv-grid-auto{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:2px}
+.ipd-kv-grid-6{display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
+.ipd-score-outer{display:grid;grid-template-columns:90px 1fr;gap:2px;border:1px solid #E2E0DB}
+.ipd-domain-row{display:grid;grid-template-columns:140px 1fr 55px 55px;align-items:center;gap:6px;padding:4px 10px}
+.ipd-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.ipd-footer-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:16px}
+.ipd-body{padding:0 24px 32px;font-family:"DM Sans",sans-serif;font-size:11.5px}
+@media(max-width:640px){
+  .ipd-patient-strip{grid-template-columns:repeat(2,1fr)}
+  .ipd-kv-grid-2{grid-template-columns:1fr}
+  .ipd-kv-grid-6{grid-template-columns:repeat(2,1fr)}
+  .ipd-score-outer{grid-template-columns:70px 1fr}
+  .ipd-domain-row{grid-template-columns:1fr 1fr 40px}
+  .ipd-footer-grid{grid-template-columns:1fr}
+  .ipd-body{padding:0 12px 20px}
+}
 `;
 
 // ─── Section Header ───────────────────────────────────────────────────────────
@@ -193,16 +224,18 @@ function Chip({ pass, text }: { pass: boolean; text: string }) {
 // ─── Table ────────────────────────────────────────────────────────────────────
 function Table({ headers, children }: { headers: string[]; children: React.ReactNode }) {
     return (
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
-            <thead>
-                <tr style={{ background: INK }}>
-                    {headers.map(h => (
-                        <th key={h} style={{ padding: '5px 9px', fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.55)', textAlign: 'left', whiteSpace: 'nowrap' }}>{h}</th>
-                    ))}
-                </tr>
-            </thead>
-            <tbody>{children}</tbody>
-        </table>
+        <div className="ipd-table-wrap">
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
+                <thead>
+                    <tr style={{ background: INK }}>
+                        {headers.map(h => (
+                            <th key={h} style={{ padding: '5px 9px', fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.55)', textAlign: 'left', whiteSpace: 'nowrap' }}>{h}</th>
+                        ))}
+                    </tr>
+                </thead>
+                <tbody>{children}</tbody>
+            </table>
+        </div>
     );
 }
 function TR({ children, even, highlight }: { children: React.ReactNode; even?: boolean; highlight?: string }) {
@@ -360,12 +393,11 @@ ${innerHTML}
     const primaryGoal = qv('primaryGoal', 'goal', 'goals');
     const labDate = qv('labDate', 'labCollectionDate', 'collectionDate');
 
-    // Body cell style
-    const bodyStyle: React.CSSProperties = { padding: '0 24px 32px', fontFamily: 'DM Sans, sans-serif', fontSize: '11.5px' };
     const secStyle: React.CSSProperties = { marginTop: '16px' };
 
     return (
         <div>
+            <style>{RESPONSIVE_CSS}</style>
             {/* Download Button */}
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '12px' }}>
                 <button
@@ -382,7 +414,7 @@ ${innerHTML}
             </div>
 
             {/* ── Document ─────────────────────────────────────────────────── */}
-            <div ref={docRef} style={{ fontFamily: 'DM Sans, sans-serif', fontSize: '11.5px', background: PAGE, boxShadow: '0 1px 3px rgba(0,0,0,0.08)', maxWidth: '960px' }}>
+            <div ref={docRef} style={{ fontFamily: 'DM Sans, sans-serif', fontSize: '11.5px', background: PAGE, boxShadow: '0 1px 3px rgba(0,0,0,0.08)', maxWidth: '960px', width: '100%', overflowX: 'hidden' }}>
 
                 {/* TOPBAR */}
                 <div style={{ background: INK, padding: '9px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -399,7 +431,7 @@ ${innerHTML}
                 </div>
 
                 {/* PATIENT STRIP */}
-                <div style={{ borderBottom: `2px solid ${FOREST}`, display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', background: FOREST_L }}>
+                <div className="ipd-patient-strip">
                     {[
                         ['PATIENT', patientName, true],
                         ['USER ID', ipd.id],
@@ -417,12 +449,12 @@ ${innerHTML}
                 </div>
 
                 {/* BODY */}
-                <div style={bodyStyle}>
+                <div className="ipd-body">
 
                     {/* ── SEC 01: Patient Identity ──────────────────────────── */}
                     <div style={secStyle}>
                         <SecHeader num="01" title="Patient Identity & Clinical Indices" />
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2px' }}>
+                        <div className="ipd-kv-grid-2">
                             {[
                                 ['AGE', qv('age') !== '—' ? qv('age') : (ipd.userAge ? `${ipd.userAge} years` : '—')],
                                 ['GENDER', ipd.userGender ?? qv('gender', 'sex')],
@@ -451,7 +483,7 @@ ${innerHTML}
                                 <div style={{ marginTop: '8px' }}>
                                     <span style={{ fontFamily: 'monospace', fontSize: '8px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: INK_XS }}>CLINICAL INDICES</span>
                                 </div>
-                                <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(Object.keys(sevIdx).length, 5)}, 1fr)`, gap: '2px', marginTop: '4px' }}>
+                                <div className="ipd-kv-grid-auto" style={{ marginTop: '4px' }}>
                                     {Object.entries(sevIdx).map(([key, val], i) => (
                                         <KV key={i} label={key} value={sv(val)} variant="hi" odd={i % 2 !== 0} />
                                     ))}
@@ -512,14 +544,14 @@ ${innerHTML}
                     {/* ── SEC 04: Body Score ────────────────────────────────── */}
                     <div style={secStyle}>
                         <SecHeader num="04" title="Body Score & Domain Breakdown" />
-                        <div style={{ display: 'grid', gridTemplateColumns: '90px 1fr', gap: '2px', border: `1px solid ${RULE}` }}>
+                        <div className="ipd-score-outer">
                             <div style={{ background: FOREST, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '12px 8px', textAlign: 'center' }}>
                                 <div style={{ fontFamily: 'monospace', fontSize: '34px', fontWeight: 700, color: '#fff', lineHeight: 1 }}>{overallScore != null ? Math.round(overallScore) : '—'}</div>
                                 <div style={{ fontFamily: 'monospace', fontSize: '8px', color: 'rgba(255,255,255,0.4)', letterSpacing: '0.1em' }}>/ 100</div>
                             </div>
                             <div style={{ background: PAGE }}>
                                 {domainEntries.length > 0 ? domainEntries.map(([name, val], i) => (
-                                    <div key={i} style={{ display: 'grid', gridTemplateColumns: '140px 1fr 55px 55px', alignItems: 'center', gap: '6px', padding: '4px 10px', borderBottom: i < domainEntries.length - 1 ? `1px solid ${RULE}` : 'none' }}>
+                                    <div key={i} className="ipd-domain-row" style={{ borderBottom: i < domainEntries.length - 1 ? `1px solid ${RULE}` : 'none' }}>
                                         <div style={{ fontFamily: 'DM Sans, sans-serif', fontSize: '10.5px', color: INK_M }}>{name}</div>
                                         <div style={{ height: '6px', borderRadius: '2px', background: `linear-gradient(90deg, ${FOREST} ${val}%, ${RULE} ${val}%)` }} />
                                         <div style={{ padding: '0 4px', fontSize: '9px', fontWeight: 600 }}>{val}</div>
@@ -907,7 +939,7 @@ ${innerHTML}
                     {/* ── SEC 16: Metadata ──────────────────────────────────── */}
                     <div style={secStyle}>
                         <SecHeader num="16" title="Metadata Block" />
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2px' }}>
+                        <div className="ipd-kv-grid-2">
                             {[
                                 ['IPD ID', ipd.id],
                                 ['USER ID', ipd.userId],
@@ -945,7 +977,7 @@ ${innerHTML}
                                     }
                                 />
                                 {esiData && (
-                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6,1fr)', gap: '2px', marginBottom: '6px' }}>
+                                    <div className="ipd-kv-grid-6" style={{ marginBottom: '6px' }}>
                                         {[
                                             ['Total Signals', sv(totalSignals)],
                                             ['Layer A', sv(esiData?.layerACount ?? layerA.length)],
@@ -1013,11 +1045,11 @@ ${innerHTML}
                         <strong>IPD FOOTER & APPROVAL BLOCK</strong><br />
                         {ipd.id}_{ipd.userName.replace(/\s+/g, '')} · Generated {fmtDateTime(ipd.createdAt)} · Status: {ipd.state.replace(/_/g, ' ')}<br />
                         All sections complete. Pricing engine verified. Ready for clinical review.
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginTop: '16px' }}>
+                        <div className="ipd-footer-grid">
                             <div style={{ borderBottom: `1px solid ${FOREST}`, paddingBottom: '4px', height: '40px' }} />
                             <div style={{ borderBottom: `1px solid ${FOREST}`, paddingBottom: '4px', height: '40px' }} />
                         </div>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginTop: '4px', fontSize: '7.5px' }}>
+                        <div className="ipd-footer-grid" style={{ marginTop: '4px', fontSize: '7.5px' }}>
                             <div><strong>Doctor/Nutritionist</strong><br />Date: ___________</div>
                             <div><strong>Founder Approval</strong><br />Date: ___________</div>
                         </div>
