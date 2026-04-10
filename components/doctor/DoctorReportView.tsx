@@ -190,16 +190,18 @@ function Chip({ variant, text }: { variant: 'pass' | 'warn' | 'fail' | 'na'; tex
 
 function DR_Table({ headers, children }: { headers: string[]; children: React.ReactNode }) {
     return (
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11.5px' }}>
-            <thead>
-                <tr style={{ background: FOREST }}>
-                    {headers.map(h => (
-                        <th key={h} style={{ padding: '7px 10px', fontFamily: 'monospace', fontSize: '8.5px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.7)', textAlign: 'left' }}>{h}</th>
-                    ))}
-                </tr>
-            </thead>
-            <tbody>{children}</tbody>
-        </table>
+        <div style={{ width: '100%', overflowX: 'auto' }}>
+            <table style={{ width: '100%', minWidth: '620px', borderCollapse: 'collapse', fontSize: '11.5px' }}>
+                <thead>
+                    <tr style={{ background: FOREST }}>
+                        {headers.map(h => (
+                            <th key={h} style={{ padding: '7px 10px', fontFamily: 'monospace', fontSize: '8.5px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.7)', textAlign: 'left' }}>{h}</th>
+                        ))}
+                    </tr>
+                </thead>
+                <tbody>{children}</tbody>
+            </table>
+        </div>
     );
 }
 
@@ -222,7 +224,7 @@ function DR_TD({ children, mono, bold, dosage, label, color, colSpan, style: ext
             fontSize: mono || dosage ? '11px' : 'inherit',
             fontWeight: bold || label ? 600 : undefined,
             color: dosage ? FOREST : color ?? INK_M,
-            whiteSpace: label ? 'nowrap' : undefined,
+            whiteSpace: label ? 'normal' : undefined,
             ...extra,
         }}>{children}</td>
     );
@@ -327,6 +329,7 @@ export default function DoctorReportView({
     onHold?: () => void;
     onDraftSaved?: () => void;
 }) {
+    const [isMobile, setIsMobile] = useState(false);
     const docRef = useRef<HTMLDivElement>(null);
     const [draft, setDraft] = useState<DoctorReportDraft>(() =>
         buildDoctorReportDraft({
@@ -345,6 +348,13 @@ export default function DoctorReportView({
     );
     const [saving, setSaving] = useState(false);
     const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+    useEffect(() => {
+        const apply = () => setIsMobile(window.innerWidth < 768);
+        apply();
+        window.addEventListener('resize', apply);
+        return () => window.removeEventListener('resize', apply);
+    }, []);
 
     useEffect(() => {
         setDraft(
@@ -472,8 +482,8 @@ ${docRef.current.innerHTML}
         }
     }
 
-    const secStyle: React.CSSProperties = { marginTop: '22px' };
-    const contentPad: React.CSSProperties = { padding: '0 36px' };
+    const secStyle: React.CSSProperties = { marginTop: isMobile ? '16px' : '22px' };
+    const contentPad: React.CSSProperties = { padding: isMobile ? '0 12px' : '0 36px' };
 
     return (
         <div>
@@ -506,24 +516,24 @@ ${docRef.current.innerHTML}
             </div>
 
             {/* ── Document ─────────────────────────────────────────────────── */}
-            <div ref={docRef} style={{ fontFamily: 'IBM Plex Sans, system-ui, sans-serif', fontSize: '13px', background: WHITE, boxShadow: '0 0 0 1px rgba(0,0,0,0.06), 0 4px 24px rgba(0,0,0,0.08)', maxWidth: '860px', paddingBottom: '48px' }}>
+            <div ref={docRef} style={{ width: '100%', overflow: 'hidden', fontFamily: 'IBM Plex Sans, system-ui, sans-serif', fontSize: '13px', background: WHITE, boxShadow: '0 0 0 1px rgba(0,0,0,0.06), 0 4px 24px rgba(0,0,0,0.08)', maxWidth: '860px', paddingBottom: '48px' }}>
 
                 {/* HEADER */}
-                <div style={{ background: FOREST, padding: '18px 36px', display: 'grid', gridTemplateColumns: '1fr auto', alignItems: 'center', gap: '24px' }}>
-                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '16px' }}>
+                <div style={{ background: FOREST, padding: isMobile ? '14px 12px' : '18px 36px', display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr auto', alignItems: 'center', gap: isMobile ? '10px' : '24px' }}>
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: isMobile ? '8px' : '16px', flexWrap: 'wrap' }}>
                         <div style={{ fontFamily: 'Georgia, serif', fontSize: '16px', fontWeight: 600, color: WHITE, letterSpacing: '0.02em' }}>UVERAA</div>
-                        <div style={{ fontFamily: 'monospace', fontSize: '9.5px', fontWeight: 500, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.45)', borderLeft: '1px solid rgba(255,255,255,0.2)', paddingLeft: '14px' }}>
+                        <div style={{ fontFamily: 'monospace', fontSize: '9.5px', fontWeight: 500, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.45)', borderLeft: '1px solid rgba(255,255,255,0.2)', paddingLeft: isMobile ? '8px' : '14px' }}>
                             Physician Clinical Review Document — Confidential
                         </div>
                     </div>
-                    <div style={{ textAlign: 'right', fontFamily: 'monospace', fontSize: '10px', color: 'rgba(255,255,255,0.45)', lineHeight: '1.6' }}>
+                    <div style={{ textAlign: isMobile ? 'left' : 'right', fontFamily: 'monospace', fontSize: '10px', color: 'rgba(255,255,255,0.45)', lineHeight: '1.6', wordBreak: 'break-all' }}>
                         IPD v{data.version}.0 · {data.id}<br />
                         Generated: {fmtDate(data.createdAt)} · For doctor use only
                     </div>
                 </div>
 
                 {/* PATIENT BANNER (read-only) */}
-                <div style={{ background: FOREST_L, borderBottom: `2px solid ${FOREST}`, padding: '14px 36px', display: 'grid', gridTemplateColumns: 'repeat(5,1fr) auto', gap: 0 }}>
+                <div style={{ background: FOREST_L, borderBottom: `2px solid ${FOREST}`, padding: isMobile ? '10px 12px' : '14px 36px', display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(5,1fr) auto', gap: isMobile ? '8px' : 0 }}>
                     {[
                         ['Patient', 'patientName', true],
                         ['Age / Sex', 'ageSex', false],
@@ -533,7 +543,7 @@ ${docRef.current.innerHTML}
                     ].map(([label, key, large], i) => {
                         const fieldKey = key as keyof DoctorReportDraft['patientBanner'];
                         return (
-                        <div key={i} style={{ paddingRight: '16px', borderRight: `1px solid rgba(26,74,58,0.18)` }}>
+                        <div key={i} style={{ paddingRight: isMobile ? '0' : '16px', borderRight: isMobile ? 'none' : `1px solid rgba(26,74,58,0.18)` }}>
                             <div style={{ fontFamily: 'monospace', fontSize: '8.5px', fontWeight: 600, letterSpacing: '0.14em', textTransform: 'uppercase', color: FOREST_M, marginBottom: '4px' }}>{label as string}</div>
                             <div style={{ fontFamily: 'Georgia, serif', fontSize: large ? '15px' : '12px', fontWeight: large ? 600 : 500, color: FOREST, lineHeight: 1.4 }}>
                                 {draft.patientBanner[fieldKey] || '—'}
@@ -541,7 +551,7 @@ ${docRef.current.innerHTML}
                         </div>
                     );
                     })}
-                    <div style={{ textAlign: 'right' }}>
+                    <div style={{ textAlign: isMobile ? 'left' : 'right', gridColumn: isMobile ? '1 / -1' : undefined }}>
                         <div style={{ fontFamily: 'monospace', fontSize: '8.5px', fontWeight: 600, letterSpacing: '0.14em', textTransform: 'uppercase', color: FOREST_M, marginBottom: '2px' }}>Escalation</div>
                         <div style={{ fontFamily: 'Georgia, serif', fontSize: '13px', fontWeight: 500, color: escalationClear ? GREEN : RED }}>
                             {escalationClear ? '✓ Clear' : '⚠ Active'}
@@ -555,7 +565,7 @@ ${docRef.current.innerHTML}
                     {/* ── SEC 01: Patient Profile ──────────────────────────────── */}
                     <div style={secStyle}>
                         <SecHead num="01" title="Patient Profile Summary" />
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2px' }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '2px' }}>
                             {draft.profileRows.map((row, i) => (
                                 <div key={i} style={{ padding: '6px 12px', background: i % 2 !== 0 ? 'rgba(26,74,58,0.03)' : WHITE, border: `1px solid ${RULE_L}` }}>
                                     <div style={{ fontFamily: 'monospace', fontSize: '8.5px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: INK_XS, marginBottom: '4px' }}>{row.label}</div>
@@ -623,7 +633,7 @@ ${docRef.current.innerHTML}
                     {/* ── SEC 04: Body Score ───────────────────────────────────── */}
                     <div style={secStyle}>
                         <SecHead num="04" title="Body Score Summary" />
-                        <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: '2px', border: `1px solid ${RULE_L}`, borderRadius: '4px', overflow: 'hidden' }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '120px 1fr', gap: '2px', border: `1px solid ${RULE_L}`, borderRadius: '4px', overflow: 'hidden' }}>
                             {/* Overall */}
                             <div style={{ background: FOREST, padding: '16px 14px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
                                 <div style={{ fontFamily: 'Georgia, serif', fontSize: '36px', fontWeight: 400, color: WHITE, lineHeight: 1 }}>
@@ -635,13 +645,13 @@ ${docRef.current.innerHTML}
                             {/* Domains */}
                             <div style={{ background: WHITE, padding: '8px 0' }}>
                                 {domainEntries.length > 0 ? domainEntries.map(([name, val], i) => (
-                                    <div key={i} style={{ display: 'grid', gridTemplateColumns: '148px 40px 1fr 72px', alignItems: 'center', gap: '8px', padding: '4px 12px', borderBottom: i < domainEntries.length - 1 ? `1px solid ${RULE_L}` : 'none' }}>
+                                    <div key={i} style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr auto' : '148px 40px 1fr 72px', alignItems: 'center', gap: '8px', padding: '4px 12px', borderBottom: i < domainEntries.length - 1 ? `1px solid ${RULE_L}` : 'none' }}>
                                         <div style={{ fontFamily: 'system-ui, sans-serif', fontSize: '11px', color: INK_M }}>{name}</div>
                                         <div style={{ fontFamily: 'monospace', fontSize: '12px', fontWeight: 600, textAlign: 'right', color: domainScoreColor(val) }}>{val}</div>
-                                        <div style={{ height: '5px', background: RULE_L, borderRadius: '100px', overflow: 'hidden' }}>
+                                        <div style={{ gridColumn: isMobile ? '1 / -1' : undefined, height: '5px', background: RULE_L, borderRadius: '100px', overflow: 'hidden' }}>
                                             <div style={{ height: '100%', borderRadius: '100px', width: `${val}%`, background: domainBarColor(val) }} />
                                         </div>
-                                        <div><Flag v={domainFlagVariant(val)} text={domainFlagText(val)} /></div>
+                                        <div style={{ gridColumn: isMobile ? '1 / -1' : undefined }}><Flag v={domainFlagVariant(val)} text={domainFlagText(val)} /></div>
                                     </div>
                                 )) : (
                                     <div style={{ padding: '12px', color: INK_XS, fontSize: '11px', fontFamily: 'monospace' }}>Domain breakdown not yet available.</div>
@@ -908,7 +918,7 @@ ${docRef.current.innerHTML}
                         </DR_Table>
 
                         {/* Sign-off grid */}
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2px', marginTop: '10px' }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: '2px', marginTop: '10px' }}>
                             {([
                                 ['Reviewed by (Print Name)', 'reviewedBy', 'Dr. ___________________________'],
                                 ['Registration No.', 'registrationNo', 'MCI / State Council Reg. No.'],
@@ -972,12 +982,12 @@ ${docRef.current.innerHTML}
                 </div>{/* end content */}
 
                 {/* FOOTER */}
-                <div style={{ marginTop: '24px', padding: '10px 36px', borderTop: `1px solid ${RULE_L}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div style={{ fontFamily: 'monospace', fontSize: '9px', color: INK_XS, letterSpacing: '0.06em', lineHeight: '1.6' }}>
+                <div style={{ marginTop: '24px', padding: isMobile ? '10px 12px' : '10px 36px', borderTop: `1px solid ${RULE_L}`, display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'flex-start' : 'center', gap: isMobile ? '8px' : 0 }}>
+                    <div style={{ fontFamily: 'monospace', fontSize: '9px', color: INK_XS, letterSpacing: '0.06em', lineHeight: '1.6', wordBreak: 'break-word' }}>
                         Uveraa Clinical Review · {data.id} · {data.userName} · IPD v{data.version}.0<br />
                         <span style={{ color: RED, fontWeight: 600 }}>CONFIDENTIAL — PHYSICIAN USE ONLY — NOT FOR PATIENT DISTRIBUTION</span>
                     </div>
-                    <div style={{ fontFamily: 'monospace', fontSize: '9px', color: INK_XS, textAlign: 'right', lineHeight: '1.6' }}>
+                    <div style={{ fontFamily: 'monospace', fontSize: '9px', color: INK_XS, textAlign: isMobile ? 'left' : 'right', lineHeight: '1.6' }}>
                         Generated: {fmtDateTime(data.createdAt)}<br />
                         Uveraa Clinical Engine v1.1
                     </div>
