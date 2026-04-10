@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Loader2, Save } from 'lucide-react';
+import { ChevronDown, Download, Loader2, Save, Search, X } from 'lucide-react';
 import {
     buildDoctorReportDraft,
     labNoteKey,
@@ -33,6 +33,12 @@ export interface DoctorReportData {
     /** Persisted draft from clinicalEvaluation.doctorReportOverrides */
     doctorReportOverrides?: unknown;
     updatedAt?: string;
+}
+interface SkuOption {
+    skuCode: string;
+    displayName: string;
+    internalName?: string;
+    subText?: string;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -78,6 +84,91 @@ function fmtDate(d: string) {
 function fmtDateTime(d: string) {
     try { return new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
     catch { return d; }
+}
+
+function SkuSearchDropdown({
+    value,
+    options,
+    onChange,
+}: {
+    value: string;
+    options: SkuOption[];
+    onChange: (sku: SkuOption) => void;
+}) {
+    const [open, setOpen] = useState(false);
+    const [query, setQuery] = useState('');
+    const ref = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        function handleClickOutside(e: MouseEvent) {
+            if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+        }
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
+    const filtered = query
+        ? options.filter(s =>
+            s.displayName.toLowerCase().includes(query.toLowerCase()) ||
+            (s.internalName ?? '').toLowerCase().includes(query.toLowerCase()) ||
+            s.skuCode.toLowerCase().includes(query.toLowerCase()),
+        )
+        : options;
+
+    const selected = options.find(s => s.skuCode === value);
+
+    return (
+        <div ref={ref} style={{ position: 'relative', width: '100%' }}>
+            <button
+                type="button"
+                onClick={() => { setOpen(v => !v); setQuery(''); }}
+                style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '6px', textAlign: 'left', fontSize: '10.5px', background: WHITE, border: `1px solid ${RULE}`, borderRadius: '6px', padding: '6px 8px', cursor: 'pointer' }}
+            >
+                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: selected ? INK : INK_XS }}>
+                    {selected ? selected.displayName : 'Select supplement...'}
+                </span>
+                <ChevronDown size={12} style={{ color: INK_XS, transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 120ms' }} />
+            </button>
+
+            {open && (
+                <div style={{ position: 'absolute', zIndex: 9999, top: 'calc(100% + 4px)', left: 0, right: 0, background: WHITE, border: `1px solid ${RULE}`, borderRadius: '8px', boxShadow: '0 6px 20px rgba(0,0,0,0.12)', overflow: 'hidden' }}>
+                    <div style={{ padding: '6px', borderBottom: `1px solid ${RULE_L}` }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: RULE_L, borderRadius: '6px', padding: '4px 6px' }}>
+                            <Search size={11} color={INK_XS} />
+                            <input
+                                autoFocus
+                                value={query}
+                                onChange={e => setQuery(e.target.value)}
+                                placeholder="Search supplement..."
+                                style={{ width: '100%', border: 'none', outline: 'none', background: 'transparent', fontSize: '10.5px', color: INK }}
+                            />
+                            {query && (
+                                <button type="button" onClick={() => setQuery('')} style={{ border: 'none', background: 'transparent', color: INK_XS, cursor: 'pointer', padding: 0 }}>
+                                    <X size={11} />
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                    <div style={{ maxHeight: '220px', overflowY: 'auto' }}>
+                        {filtered.length === 0 && (
+                            <div style={{ padding: '10px', fontSize: '10.5px', color: INK_XS, textAlign: 'center' }}>No supplements found</div>
+                        )}
+                        {filtered.map(sku => (
+                            <button
+                                key={sku.skuCode}
+                                type="button"
+                                onClick={() => { onChange(sku); setOpen(false); setQuery(''); }}
+                                style={{ width: '100%', textAlign: 'left', padding: '7px 8px', border: 'none', background: sku.skuCode === value ? FOREST_L : WHITE, borderBottom: `1px solid ${RULE_L}`, cursor: 'pointer' }}
+                            >
+                                <div style={{ fontSize: '10.5px', fontWeight: 600, color: INK }}>{sku.displayName}</div>
+                                <div style={{ fontSize: '10px', color: INK_XS, fontFamily: 'monospace', marginTop: '1px' }}>{sku.skuCode}</div>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
 }
 
 // ─── Colors ───────────────────────────────────────────────────────────────────
@@ -195,10 +286,10 @@ function Chip({ variant, text }: { variant: 'pass' | 'warn' | 'fail' | 'na'; tex
     return <span style={{ color, fontFamily: 'monospace', fontSize: '10px', fontWeight: 600 }}>{text}</span>;
 }
 
-function DR_Table({ headers, children }: { headers: string[]; children: React.ReactNode }) {
+function DR_Table({ headers, children, scrollable = true }: { headers: string[]; children: React.ReactNode; scrollable?: boolean }) {
     return (
-        <div style={{ width: '100%', overflowX: 'auto' }}>
-            <table style={{ width: '100%', minWidth: '620px', borderCollapse: 'collapse', fontSize: '11.5px' }}>
+        <div style={{ width: '100%', overflowX: scrollable ? 'auto' : 'visible', overflowY: 'visible', position: 'relative', zIndex: 1 }}>
+            <table style={{ width: '100%', minWidth: scrollable ? '620px' : undefined, borderCollapse: 'collapse', fontSize: '11.5px' }}>
                 <thead>
                     <tr style={{ background: FOREST }}>
                         {headers.map(h => (
@@ -355,6 +446,7 @@ export default function DoctorReportView({
     );
     const [saving, setSaving] = useState(false);
     const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
+    const [skuOptions, setSkuOptions] = useState<SkuOption[]>([]);
 
     useEffect(() => {
         const apply = () => setIsMobile(window.innerWidth < 768);
@@ -380,6 +472,20 @@ export default function DoctorReportView({
             }),
         );
     }, [data.id, data.updatedAt]);
+
+    useEffect(() => {
+        let mounted = true;
+        fetch('/api/doctor/skus')
+            .then(r => r.json())
+            .then(d => {
+                if (!mounted) return;
+                setSkuOptions(Array.isArray(d?.skus) ? d.skus : []);
+            })
+            .catch(() => {
+                if (mounted) setSkuOptions([]);
+            });
+        return () => { mounted = false; };
+    }, []);
 
     async function saveDraft() {
         setSaving(true);
@@ -523,7 +629,7 @@ ${docRef.current.innerHTML}
             </div>
 
             {/* ── Document ─────────────────────────────────────────────────── */}
-            <div ref={docRef} style={{ width: '100%', overflow: 'hidden', fontFamily: 'IBM Plex Sans, system-ui, sans-serif', fontSize: '13px', background: WHITE, boxShadow: '0 0 0 1px rgba(0,0,0,0.06), 0 4px 24px rgba(0,0,0,0.08)', maxWidth: '860px', paddingBottom: '48px' }}>
+            <div ref={docRef} style={{ width: '100%', overflow: 'visible', fontFamily: 'IBM Plex Sans, system-ui, sans-serif', fontSize: '13px', background: WHITE, boxShadow: '0 0 0 1px rgba(0,0,0,0.06), 0 4px 24px rgba(0,0,0,0.08)', maxWidth: '860px', paddingBottom: '48px' }}>
 
                 {/* HEADER */}
                 <div style={{ background: FOREST, padding: isMobile ? '14px 12px' : '18px 36px', display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr auto', alignItems: 'center', gap: isMobile ? '10px' : '24px' }}>
@@ -696,52 +802,146 @@ ${docRef.current.innerHTML}
                     {/* ── SEC 06–07: Stack & Dosage ────────────────────────────── */}
                     <div style={secStyle}>
                         <SecHead num="06 – 07" title="Recommended Nutrient Stack & Dosage Detail" meta="CONFIDENTIAL — Dosage not shown to user" />
-                        {mandatory.length > 0 ? (
-                            <>
-                                <DR_Table headers={['SKU / Name', 'Exact Dosage', 'Frequency', 'Duration', 'Trigger', 'Clinical Rationale']}>
-                                    {mandatory.map((sup, i) => {
-                                        const so = asObj(sup);
-                                        if (!so) return null;
-                                        const skuCode = sv(so.skuCode ?? so.sku ?? '').toUpperCase();
-                                        const name = sv(so.name ?? so.displayName ?? so.skuCode);
-                                        const form = sv(so.form ?? so.subText ?? so.chemicalForm ?? '');
-                                        const dosage = sv(so.dosagePerDay ?? so.dosage ?? so.dose);
-                                        const freq = sv(so.frequency ?? so.timing ?? '—');
-                                        const dur = so.durationWeeks ? `${Number(so.durationWeeks) * 7 / 30 <= 1 ? 30 * Number(so.durationWeeks) / 4 : Number(so.durationWeeks) * 7} days` : so.durationDays ? `${so.durationDays} days` : sv(so.duration ?? '—');
-                                        const trigger = sv(so.triggerFlag ?? so.reason ?? so.category ?? '—');
-                                        const rationale = sv(so.clinicalRationale ?? so.rationale ?? so.reason ?? '—');
-                                        const durWeeks = Number(so.durationWeeks ?? 0);
-                                        const durDays = so.durationWeeks ? durWeeks * 7 : Number(so.durationDays ?? 0);
-                                        const durLabel = durDays > 0 ? `${durDays} days` : dur;
-                                        const trigType: FlagVariant =
-                                            trigger.toLowerCase().includes('severe') || trigger.toLowerCase().includes('critical') || trigger.toLowerCase().includes('defici') || trigger.toLowerCase().includes('pcos') || trigger.toLowerCase().includes('high') ? 'red'
-                                                : trigger.toLowerCase().includes('low') || trigger.toLowerCase().includes('moderate') || trigger.toLowerCase().includes('elevated') ? 'amber'
-                                                    : 'green';
-                                        return (
-                                            <DR_TR key={i} even={i % 2 !== 0}>
-                                                <DR_TD label>
-                                                    {skuCode && <>{skuCode}<br /></>}
-                                                    <span style={{ fontWeight: 400, fontSize: '10.5px', color: INK_S }}>{name}</span>
-                                                </DR_TD>
-                                                <DR_TD dosage>
-                                                    {dosage}
-                                                    {form && <><br /><span style={{ fontSize: '10px', fontWeight: 400, color: INK_S }}>{form}</span></>}
-                                                </DR_TD>
-                                                <DR_TD mono>{freq}</DR_TD>
-                                                <DR_TD mono>{durLabel}</DR_TD>
-                                                <DR_TD><Flag v={trigType} text={trigger.length > 35 ? trigger.substring(0, 33) + '…' : trigger} /></DR_TD>
-                                                <DR_TD><span style={{ fontSize: '10.5px' }}>{rationale}</span></DR_TD>
-                                            </DR_TR>
-                                        );
-                                    })}
-                                </DR_Table>
-                                <p style={{ fontSize: '10.5px', color: INK_S, fontStyle: 'italic', marginTop: '6px', lineHeight: '1.5' }}>
-                                    All {mandatory.length} supplements from IPD verified. Parity check: {mandatory.length > 0 ? 'PASS' : 'PENDING'}
-                                </p>
-                            </>
-                        ) : (
-                            <div style={{ padding: '10px', fontFamily: 'monospace', fontSize: '11px', color: INK_XS }}>Stack not yet generated.</div>
-                        )}
+                        <div style={{ marginBottom: '8px' }}>
+                            <span style={{ fontSize: '10.5px', color: INK_S, fontStyle: 'italic' }}>
+                                {mandatory.length > 0 ? `All ${mandatory.length} supplements from IPD verified. Parity check: PASS` : 'Stack not yet generated from IPD.'}
+                            </span>
+                        </div>
+                        <DR_Table headers={['SKU / Name', 'Exact Dosage', 'Frequency', 'Duration', 'Trigger', 'Clinical Rationale']} scrollable={false}>
+                            {mandatory.map((sup, i) => {
+                                if (draft.removedMandatoryRows.includes(i)) return null;
+                                const so = asObj(sup);
+                                if (!so) return null;
+                                const skuCode = sv(so.skuCode ?? so.sku ?? '').toUpperCase();
+                                const name = sv(so.name ?? so.displayName ?? so.skuCode);
+                                const form = sv(so.form ?? so.subText ?? so.chemicalForm ?? '');
+                                const dosage = sv(so.dosagePerDay ?? so.dosage ?? so.dose);
+                                const freq = sv(so.frequency ?? so.timing ?? '—');
+                                const dur = so.durationWeeks ? `${Number(so.durationWeeks) * 7 / 30 <= 1 ? 30 * Number(so.durationWeeks) / 4 : Number(so.durationWeeks) * 7} days` : so.durationDays ? `${so.durationDays} days` : sv(so.duration ?? '—');
+                                const trigger = sv(so.triggerFlag ?? so.reason ?? so.category ?? '—');
+                                const rationale = sv(so.clinicalRationale ?? so.rationale ?? so.reason ?? '—');
+                                const durWeeks = Number(so.durationWeeks ?? 0);
+                                const durDays = so.durationWeeks ? durWeeks * 7 : Number(so.durationDays ?? 0);
+                                const durLabel = durDays > 0 ? `${durDays} days` : dur;
+                                const trigType: FlagVariant =
+                                    trigger.toLowerCase().includes('severe') || trigger.toLowerCase().includes('critical') || trigger.toLowerCase().includes('defici') || trigger.toLowerCase().includes('pcos') || trigger.toLowerCase().includes('high') ? 'red'
+                                        : trigger.toLowerCase().includes('low') || trigger.toLowerCase().includes('moderate') || trigger.toLowerCase().includes('elevated') ? 'amber'
+                                            : 'green';
+                                return (
+                                    <DR_TR key={`fixed-${i}`} even={i % 2 !== 0}>
+                                        <DR_TD label>
+                                            {skuCode && <>{skuCode}<br /></>}
+                                            <span style={{ fontWeight: 400, fontSize: '10.5px', color: INK_S }}>{name}</span>
+                                        </DR_TD>
+                                        <DR_TD dosage>
+                                            {dosage}
+                                            {form && <><br /><span style={{ fontSize: '10px', fontWeight: 400, color: INK_S }}>{form}</span></>}
+                                        </DR_TD>
+                                        <DR_TD mono>{freq}</DR_TD>
+                                        <DR_TD mono>{durLabel}</DR_TD>
+                                        <DR_TD><Flag v={trigType} text={trigger.length > 35 ? trigger.substring(0, 33) + '…' : trigger} /></DR_TD>
+                                        <DR_TD>
+                                            <div style={{ display: 'grid', gap: '4px' }}>
+                                                <span style={{ fontSize: '10.5px' }}>{rationale}</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDraft(d => ({
+                                                        ...d,
+                                                        removedMandatoryRows: d.removedMandatoryRows.includes(i)
+                                                            ? d.removedMandatoryRows
+                                                            : [...d.removedMandatoryRows, i],
+                                                    }))}
+                                                    style={{ justifySelf: 'flex-start', padding: '3px 8px', borderRadius: '4px', border: `1px solid ${RED}`, color: RED, background: WHITE, fontSize: '10px', cursor: 'pointer' }}
+                                                >
+                                                    Remove
+                                                </button>
+                                            </div>
+                                        </DR_TD>
+                                    </DR_TR>
+                                );
+                            })}
+                            {draft.customStackRows.map((row, ri) => (
+                                <DR_TR key={`custom-${ri}`} even={(mandatory.length + ri) % 2 !== 0}>
+                                    <DR_TD>
+                                        <div style={{ display: 'grid', gap: '4px' }}>
+                                            <SkuSearchDropdown
+                                                value={row.sku}
+                                                options={skuOptions}
+                                                onChange={(sku) => setDraft(d => {
+                                                    const customStackRows = [...d.customStackRows];
+                                                    customStackRows[ri] = {
+                                                        ...customStackRows[ri],
+                                                        sku: sku.skuCode,
+                                                        name: sku.displayName,
+                                                    };
+                                                    return { ...d, customStackRows };
+                                                })}
+                                            />
+                                            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '4px' }}>
+                                                <input
+                                                    type="text"
+                                                    value={row.sku}
+                                                    readOnly
+                                                    placeholder="SKU code (auto)"
+                                                    style={{ ...inp, fontFamily: 'monospace', fontSize: '10.5px', padding: '5px 7px', color: INK_S, background: RULE_L }}
+                                                />
+                                                <input
+                                                    type="text"
+                                                    value={row.name}
+                                                    readOnly
+                                                    placeholder="Supplement name (auto)"
+                                                    style={{ ...inp, fontSize: '10.5px', padding: '5px 7px', color: INK_S, background: RULE_L }}
+                                                />
+                                            </div>
+                                        </div>
+                                    </DR_TD>
+                                    <DR_TD><input type="text" placeholder="e.g. 1 tab after breakfast" value={row.dosage} onChange={e => setDraft(d => { const customStackRows = [...d.customStackRows]; customStackRows[ri] = { ...customStackRows[ri], dosage: e.target.value }; return { ...d, customStackRows }; })} style={{ ...inp, fontFamily: 'monospace', fontSize: '10.5px', padding: '5px 7px' }} /></DR_TD>
+                                    <DR_TD><input type="text" placeholder="Frequency" value={row.frequency} onChange={e => setDraft(d => { const customStackRows = [...d.customStackRows]; customStackRows[ri] = { ...customStackRows[ri], frequency: e.target.value }; return { ...d, customStackRows }; })} style={{ ...inp, fontFamily: 'monospace', fontSize: '10.5px', padding: '5px 7px' }} /></DR_TD>
+                                    <DR_TD><input type="text" placeholder="Duration" value={row.duration} onChange={e => setDraft(d => { const customStackRows = [...d.customStackRows]; customStackRows[ri] = { ...customStackRows[ri], duration: e.target.value }; return { ...d, customStackRows }; })} style={{ ...inp, fontFamily: 'monospace', fontSize: '10.5px', padding: '5px 7px' }} /></DR_TD>
+                                    <DR_TD><input type="text" placeholder="Trigger" value={row.trigger} onChange={e => setDraft(d => { const customStackRows = [...d.customStackRows]; customStackRows[ri] = { ...customStackRows[ri], trigger: e.target.value }; return { ...d, customStackRows }; })} style={{ ...inp, fontFamily: 'monospace', fontSize: '10.5px', padding: '5px 7px' }} /></DR_TD>
+                                    <DR_TD>
+                                        <div style={{ display: 'grid', gap: '4px' }}>
+                                            <input
+                                                type="text"
+                                                placeholder="Clinical rationale"
+                                                value={row.rationale}
+                                                onChange={e => setDraft(d => {
+                                                    const customStackRows = [...d.customStackRows];
+                                                    customStackRows[ri] = { ...customStackRows[ri], rationale: e.target.value };
+                                                    return { ...d, customStackRows };
+                                                })}
+                                                style={{ ...inp, fontSize: '10.5px', padding: '5px 7px' }}
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => setDraft(d => ({
+                                                    ...d,
+                                                    customStackRows: d.customStackRows.filter((_, idx) => idx !== ri),
+                                                }))}
+                                                style={{ justifySelf: 'flex-start', padding: '3px 8px', borderRadius: '4px', border: `1px solid ${RED}`, color: RED, background: WHITE, fontSize: '10px', cursor: 'pointer' }}
+                                            >
+                                                Remove
+                                            </button>
+                                        </div>
+                                    </DR_TD>
+                                </DR_TR>
+                            ))}
+                        </DR_Table>
+                        <div style={{ marginTop: '8px' }}>
+                            <button
+                                type="button"
+                                onClick={() => setDraft(d => ({
+                                    ...d,
+                                    customStackRows: [
+                                        ...d.customStackRows,
+                                        { sku: '', name: '', dosage: '', frequency: '', duration: '', trigger: '', rationale: '' },
+                                    ],
+                                }))}
+                                style={{ padding: '6px 10px', borderRadius: '6px', border: `1px solid ${FOREST}`, background: WHITE, color: FOREST, fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}
+                            >
+                                + Add SKU row
+                            </button>
+                        </div>
                     </div>
 
                     {/* PAGE BREAK */}
