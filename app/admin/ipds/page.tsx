@@ -6,7 +6,7 @@ import {
     Activity, Beaker, Pill, FileText,
     AlertTriangle, RotateCcw, Loader2, ChevronDown, ChevronUp,
     ExternalLink, MessageCircle, BarChart3, History,
-    Edit3, CheckCircle2, MessageSquare,
+    Edit3, CheckCircle2, MessageSquare, GitBranch, Eye,
 } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
@@ -27,6 +27,15 @@ interface GenerationJob {
     status: string;
     triggeredBy: string;
     startedAt: string;
+}
+
+interface IPDVersionSummary {
+    id: string;
+    version: number;
+    state: string;
+    reportType: string;
+    createdAt: string;
+    sectionCount: number;
 }
 
 interface IPDRow {
@@ -50,6 +59,7 @@ interface IPDRow {
     pricing: unknown;
     rulebookVersions?: unknown;
     generationJob?: GenerationJob | null;
+    versions?: IPDVersionSummary[];
     changeLogs?: Array<{
         id: string;
         actor: string;
@@ -357,12 +367,14 @@ function IPDViewer({ ipdId, onBack }: { ipdId: string; onBack: () => void }) {
                 detailPack: { overall: undefined as string | undefined, byName: {} as Record<string, string> },
             };
 
+    const versions = ipd.versions ?? [];
+
     const TABS = [
         { id: 'ipd' as const, label: `IPD${ipdSections.length ? ` (${ipdSections.length})` : ''}`, icon: <FileText size={13} /> },
         { id: 'questionnaire' as const, label: 'Raw questionnaire', icon: <ClipboardList size={13} /> },
         { id: 'blood' as const, label: 'Blood report', icon: <Beaker size={13} /> },
         { id: 'preliminary' as const, label: 'Preliminary report', icon: <BarChart3 size={13} /> },
-        { id: 'audit' as const, label: `Log${changeLogs.length ? ` (${changeLogs.length})` : ''}`, icon: <History size={13} /> },
+        { id: 'audit' as const, label: `History${versions.length > 1 ? ` (${versions.length}v)` : changeLogs.length ? ` (${changeLogs.length})` : ''}`, icon: <History size={13} /> },
     ];
 
     return (
@@ -549,11 +561,53 @@ function IPDViewer({ ipdId, onBack }: { ipdId: string; onBack: () => void }) {
             )}
 
             {activeTab === 'audit' && (
-                <ReportSection icon={<History size={14} />} title="Change Log">
-                    <div className="pt-3">
-                        <AdminAuditLog logs={changeLogs} />
-                    </div>
-                </ReportSection>
+                <div className="space-y-4">
+                    {versions.length > 0 && (
+                        <ReportSection icon={<GitBranch size={14} />} title={`Version History (${versions.length})`}>
+                            <div className="pt-2 space-y-1">
+                                {versions.map((v, idx) => {
+                                    const isCurrentInPanel = v.id === ipdId;
+                                    const isNewest = idx === 0;
+                                    return (
+                                        <div
+                                            key={v.id}
+                                            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border ${isCurrentInPanel ? 'bg-teal-50 border-teal-200' : 'bg-white border-slate-100'}`}
+                                        >
+                                            <span className={`text-xs font-mono font-semibold w-6 shrink-0 ${isCurrentInPanel ? 'text-teal-700' : 'text-slate-400'}`}>v{v.version}</span>
+                                            <span className={`text-xs px-1.5 py-0.5 rounded border font-medium ${STATE_COLORS[v.state] ?? 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                                                {v.state.replace(/_/g, ' ')}
+                                            </span>
+                                            <span className="text-xs text-slate-400 capitalize">{v.reportType}</span>
+                                            {v.sectionCount > 0
+                                                ? <span className="text-xs bg-teal-50 text-teal-700 border border-teal-100 px-1.5 py-0.5 rounded flex items-center gap-1"><Pill size={9} />{v.sectionCount} sections</span>
+                                                : <span className="text-xs text-slate-300">no sections</span>
+                                            }
+                                            <span className="text-xs text-slate-400 ml-auto shrink-0">{fmtDate(v.createdAt)}</span>
+                                            {isNewest && (
+                                                <span className="text-xs text-slate-400 shrink-0">latest</span>
+                                            )}
+                                            {v.sectionCount > 0 && (
+                                                <a
+                                                    href={`/admin/ipd-preview/${v.id}`}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-teal-50 hover:border-teal-200 hover:text-teal-700 transition-colors shrink-0"
+                                                >
+                                                    <Eye size={10} />View
+                                                </a>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </ReportSection>
+                    )}
+                    <ReportSection icon={<History size={14} />} title="Change Log">
+                        <div className="pt-3">
+                            <AdminAuditLog logs={changeLogs} />
+                        </div>
+                    </ReportSection>
+                </div>
             )}
         </div>
     );
