@@ -114,9 +114,6 @@ export default function DoctorQueuePage() {
                                             <p className="font-semibold text-slate-800 text-sm">{c.userName}</p>
                                             {c.userAge && <span className="text-xs text-slate-400">{c.userAge}y</span>}
                                             {c.userGender && <span className="text-xs text-slate-400 capitalize">{c.userGender}</span>}
-                                            <span className="text-xs bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-md">
-                                                Month {c.version}
-                                            </span>
                                             <span className="text-xs bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded-md capitalize">
                                                 {c.reportType}
                                             </span>
