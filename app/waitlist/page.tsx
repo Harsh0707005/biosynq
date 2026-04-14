@@ -75,15 +75,100 @@ const FAQ_ITEMS: { q: string; a: string }[] = [
 type FormData = {
   name: string;
   gender: string;
+  resonance: string;
   age: string;
   phoneNumber: string;
   email: string;
 };
 
+type SelectOption = { value: string; label: string };
+
+const GENDER_OPTIONS: SelectOption[] = [
+  { value: "male", label: "Male" },
+  { value: "female", label: "Female" },
+  { value: "other", label: "Other" },
+];
+
+const RESONANCE_OPTIONS: SelectOption[] = [
+  { value: "I take random supplements based on generic recommendations", label: "1. I take random supplements based on generic recommendations" },
+  {
+    value: "Supplements should be based on blood work and lifestyle — I fully agree",
+    label: "2. Supplements should be based on blood work and lifestyle — I fully agree",
+  },
+  {
+    value: "Managing so many bottles through the day is tough — I can't stay consistent",
+    label: "3. Managing so many bottles through the day is tough — I can't stay consistent",
+  },
+  { value: "I don't know if my supplements are even working", label: "4. I don't know if my supplements are even working" },
+  { value: "All of the above", label: "5. All of the above" },
+  { value: "Just here out of curiosity", label: "6. Just here out of curiosity" },
+];
+
 type RvKey = "problem" | "video" | "how" | "benefits" | "cohort" | "faq" | "final";
 
 function pad2(n: number) {
   return String(n).padStart(2, "0");
+}
+
+function CustomSelect({
+  value,
+  onChange,
+  options,
+  placeholder,
+  ariaLabel,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  options: SelectOption[];
+  placeholder: string;
+  ariaLabel: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const selectedLabel = options.find((o) => o.value === value)?.label ?? "";
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, []);
+
+  return (
+    <div ref={rootRef} className={styles.customSelect}>
+      <button
+        type="button"
+        className={`${styles.customSelectTrigger} ${value ? "" : styles.customSelectPlaceholder}`}
+        onClick={() => setOpen((s) => !s)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+      >
+        <span>{selectedLabel || placeholder}</span>
+        <span className={`${styles.customSelectChevron} ${open ? styles.customSelectChevronOpen : ""}`}>▾</span>
+      </button>
+      {open ? (
+        <div className={styles.customSelectMenu} role="listbox" aria-label={ariaLabel}>
+          {options.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              role="option"
+              aria-selected={value === opt.value}
+              className={`${styles.customSelectOption} ${value === opt.value ? styles.customSelectOptionActive : ""}`}
+              onClick={() => {
+                onChange(opt.value);
+                setOpen(false);
+              }}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 export default function WaitlistPage() {
@@ -92,7 +177,7 @@ export default function WaitlistPage() {
 
   const [showForm, setShowForm] = useState(false);
   const [isFull, setIsFull] = useState(false);
-  const [form, setForm] = useState<FormData>({ name: "", gender: "", age: "", phoneNumber: "", email: "" });
+  const [form, setForm] = useState<FormData>({ name: "", gender: "", resonance: "", age: "", phoneNumber: "", email: "" });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const recaptchaRef = useRef<ReCAPTCHA>(null);
@@ -652,20 +737,27 @@ export default function WaitlistPage() {
                 <label className={styles.modalLabel} htmlFor="wl-gender">
                   Gender
                 </label>
-                <select
-                  id="wl-gender"
-                  className={styles.modalSelect}
-                  required
+                <input id="wl-gender" type="hidden" value={form.gender} required readOnly />
+                <CustomSelect
                   value={form.gender}
-                  onChange={(e) => setForm({ ...form, gender: e.target.value })}
-                >
-                  <option value="" disabled>
-                    Select gender
-                  </option>
-                  <option value="male">Male</option>
-                  <option value="female">Female</option>
-                  <option value="other">Other</option>
-                </select>
+                  onChange={(value) => setForm({ ...form, gender: value })}
+                  options={GENDER_OPTIONS}
+                  placeholder="Select gender"
+                  ariaLabel="Select gender"
+                />
+              </div>
+              <div className={styles.modalField}>
+                <label className={styles.modalLabel} htmlFor="wl-resonance">
+                  What resonates with you most? 👇
+                </label>
+                <input id="wl-resonance" type="hidden" value={form.resonance} required readOnly />
+                <CustomSelect
+                  value={form.resonance}
+                  onChange={(value) => setForm({ ...form, resonance: value })}
+                  options={RESONANCE_OPTIONS}
+                  placeholder="Choose one option"
+                  ariaLabel="What resonates with you most"
+                />
               </div>
               <div className={styles.modalField}>
                 <label className={styles.modalLabel} htmlFor="wl-age">
