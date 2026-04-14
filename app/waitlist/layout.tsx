@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from "next";
 
 export const metadata: Metadata = {
-  title: "Uveraa – Join the Founding Cohort",
-  description: "Personalized daily nutrition packs, precisely built for you. Join the founding cohort of 200 early members.",
+  title: "Uveraa — Nutrition That Knows You",
+  description:
+    "Personalized daily nutrition packs built from your blood data, not guesswork. Join the Founding Cohort — April 19.",
 };
 
 export const viewport: Viewport = {
