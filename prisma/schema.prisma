@@ -252,6 +252,7 @@ model WaitlistUser {
   id          String   @id @default(cuid())
   name        String
   gender      String
+  resonance   String
   age         Int
   phoneNumber String   @unique
   email       String?  @unique

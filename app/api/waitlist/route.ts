@@ -10,9 +10,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
-  const { name, gender, age, phoneNumber, email, captchaToken } = body;
+  const { name, gender, resonance, age, phoneNumber, email, captchaToken } = body;
 
-  if (!name || !gender || !age || !phoneNumber || !email) {
+  if (!name || !gender || !resonance || !age || !phoneNumber || !email) {
     return NextResponse.json({ error: "All fields are required" }, { status: 400 });
   }
 
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
   }
 
   const user = await prisma.waitlistUser.create({
-    data: { name, gender, age: parseInt(age), phoneNumber: phone, email: email.toLowerCase() },
+    data: { name, gender, resonance, age: parseInt(age), phoneNumber: phone, email: email.toLowerCase() },
   });
 
   return NextResponse.json({ success: true, user: { id: user.id, name: user.name } });
