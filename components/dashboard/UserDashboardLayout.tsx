@@ -3,9 +3,11 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import TrackerCard from '@/components/dashboard/TrackerCard';
+import KitPaymentButton from '@/components/dashboard/KitPaymentButton';
 
 export interface UserDashboardData {
     userName: string;
+    phoneNumber?: string;
     bloodTest: {
         status: string;
         date: string | null;
@@ -32,6 +34,11 @@ export interface UserDashboardData {
     secondaryResponses: Record<string, any>;
     orders: any[];
     enrolledFrom: string;
+    kitPayment?: {
+        amount: number | null;
+        tier: string | null;
+        currency: string;
+    };
 }
 
 type TabId = 'home' | 'kit' | 'health' | 'account';
@@ -63,9 +70,11 @@ function SecTitle({ children }: { children: React.ReactNode }) {
 export default function UserDashboardLayout({
     data,
     onLogout,
+    onPaymentSuccess,
 }: {
     data: UserDashboardData;
     onLogout: () => void;
+    onPaymentSuccess?: () => void;
 }) {
     const [tab, setTab] = useState<TabId>('home');
     const [streak, setStreak] = useState(0);
@@ -81,6 +90,8 @@ export default function UserDashboardLayout({
     const report = data.report;
     const bt = data.bloodTest?.status || 'pending';
     const bloodLab = data.bloodLab;
+    const kitAmount = data.kitPayment?.amount ?? null;
+    const kitTier = data.kitPayment?.tier ?? null;
 
     useEffect(() => {
         const startDate = new Date(enrolledFrom);
@@ -186,6 +197,43 @@ export default function UserDashboardLayout({
 
         return { steps, activeIdx };
     }, [data.secondaryQuiz.isCompleted, data.quizResponses, bt, report, orders, bloodLab?.locked]);
+
+    const kitPaid = useMemo(
+        () =>
+            orders.some((o: any) =>
+                ['completed', 'processing', 'dispatched', 'delivered'].includes(o.status),
+            ),
+        [orders],
+    );
+
+    const showKitPayment = useMemo(() => {
+        const questionnaireDone =
+            data.secondaryQuiz.isCompleted || Object.keys(data.quizResponses || {}).length > 0;
+        const planConfirmed = !!report;
+        const labDone =
+            !!bloodLab?.locked ||
+            ['analyzed', 'uploaded', 'completed', 'scheduled', 'pending', 'sample_collected', 'processing'].includes(
+                bt,
+            );
+        return (
+            !kitPaid &&
+            typeof kitAmount === 'number' &&
+            kitAmount > 0 &&
+            questionnaireDone &&
+            labDone &&
+            planConfirmed &&
+            typeof onPaymentSuccess === 'function'
+        );
+    }, [
+        data.secondaryQuiz.isCompleted,
+        data.quizResponses,
+        report,
+        bloodLab?.locked,
+        bt,
+        kitAmount,
+        onPaymentSuccess,
+        kitPaid,
+    ]);
 
     const overallScore = report?.scores?.overallScore ?? null;
     const arcLen = 201;
@@ -374,6 +422,26 @@ export default function UserDashboardLayout({
                                         })}
                                     </div>
                         </section>
+
+                        {showKitPayment && kitAmount != null ? (
+                            <section
+                                className="rounded-2xl border p-4 md:p-6 shadow-sm"
+                                style={{ borderColor: RULE, background: '#fff' }}
+                            >
+                                <SecLabel>Kit payment</SecLabel>
+                                <p className="text-sm text-ink-mid mt-1 mb-3 leading-relaxed">
+                                    Pay for your personalized 30-day kit. Amount matches your IPD plan
+                                    {kitTier ? ` (${kitTier} tier)` : ''}.
+                                </p>
+                                <KitPaymentButton
+                                    amountInr={kitAmount}
+                                    userName={data.userName}
+                                    phoneNumber={data.phoneNumber ?? ''}
+                                    tierLabel={kitTier}
+                                    onSuccess={() => onPaymentSuccess?.()}
+                                />
+                            </section>
+                        ) : null}
 
                         <div className="lg:grid lg:grid-cols-5 lg:gap-8 xl:gap-10 lg:items-start">
                             <div className="lg:col-span-3 space-y-5 md:space-y-6">
@@ -927,6 +995,40 @@ export default function UserDashboardLayout({
                                     </div>
                                 ))}
                             </div>
+
+                            {showKitPayment && kitAmount != null ? (
+                                <div>
+                                    <SecLabel>Kit payment</SecLabel>
+                                    <div
+                                        className="rounded-xl border p-4 mt-1 bg-white"
+                                        style={{ borderColor: RULE }}
+                                    >
+                                        <p className="text-xs text-ink-mid mb-3 leading-relaxed">
+                                            Secure checkout via Razorpay. Price matches your personalized plan (IPD).
+                                        </p>
+                                        <KitPaymentButton
+                                            amountInr={kitAmount}
+                                            userName={data.userName}
+                                            phoneNumber={data.phoneNumber ?? ''}
+                                            tierLabel={kitTier}
+                                            onSuccess={() => onPaymentSuccess?.()}
+                                        />
+                                    </div>
+                                </div>
+                            ) : kitPaid ? (
+                                <div>
+                                    <SecLabel>Kit payment</SecLabel>
+                                    <div
+                                        className="rounded-xl p-4 border mt-1"
+                                        style={{ background: GREEN_LIGHT, borderColor: '#c5e0d4' }}
+                                    >
+                                        <div className="text-sm font-semibold text-forest">Payment received</div>
+                                        <p className="text-xs text-ink-mid mt-1">
+                                            Your kit order is active. Track dispatch under Kit &amp; orders.
+                                        </p>
+                                    </div>
+                                </div>
+                            ) : null}
 
                             <div>
                                 <SecLabel>Lab report</SecLabel>

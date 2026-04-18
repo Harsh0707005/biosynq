@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
+import { getCurrentKitPricing } from '@/lib/pricing/getCurrentKitPricing';
 
 export async function GET(req: NextRequest) {
     try {
@@ -200,8 +201,27 @@ export async function GET(req: NextRequest) {
             deliveryDate: order.deliveryDate,
         }));
 
+        let kitPayment: {
+            amount: number | null;
+            tier: string | null;
+            currency: 'INR';
+        } = { amount: null, tier: null, currency: 'INR' };
+        try {
+            const kp = await getCurrentKitPricing(session.userId);
+            if (kp.price > 0) {
+                kitPayment = {
+                    amount: Math.round(kp.price * 100) / 100,
+                    tier: kp.tier,
+                    currency: 'INR',
+                };
+            }
+        } catch (e) {
+            console.error('[dashboard] kit pricing:', e);
+        }
+
         return NextResponse.json({
             userName: user.name,
+            phoneNumber: user.phoneNumber,
             bloodTest: {
                 status: bloodTestStatus,
                 date: bloodTestDate,
@@ -227,6 +247,7 @@ export async function GET(req: NextRequest) {
             orders,
             hasPrimaryReport: user.healthReports.length > 0,
             enrolledFrom: user.createdAt,
+            kitPayment,
         });
 
     } catch (error) {
