@@ -292,8 +292,8 @@ function DR_Table({ headers, children, scrollable = true }: { headers: string[];
             <table style={{ width: '100%', minWidth: scrollable ? '620px' : undefined, borderCollapse: 'collapse', fontSize: '11.5px' }}>
                 <thead>
                     <tr style={{ background: FOREST }}>
-                        {headers.map(h => (
-                            <th key={h} style={{ padding: '7px 10px', fontFamily: 'monospace', fontSize: '8.5px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.7)', textAlign: 'left' }}>{h}</th>
+                        {headers.map((h, i) => (
+                            <th key={`dr-th-${i}`} style={{ padding: '7px 10px', fontFamily: 'monospace', fontSize: '8.5px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.7)', textAlign: 'left' }}>{h}</th>
                         ))}
                     </tr>
                 </thead>
