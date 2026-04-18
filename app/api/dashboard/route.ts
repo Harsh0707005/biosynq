@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
                 },
                 bloodReports: {
                     orderBy: { createdAt: 'desc' },
-                    take: 1,
+                    take: 25,
                 },
                 secondaryQuizResponses: true,
                 consultations: {
@@ -44,16 +44,80 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ error: 'User not found' }, { status: 404 });
         }
 
-        // 1. Analyze Blood Report Status
-        let bloodTestStatus = 'pending';
-        let bloodTestDate = null;
+        // 1. Blood reports — latest row + lab submission lock (upload or Thyrocare request)
+        const bloodRows = user.bloodReports;
+        const uploadedReport = bloodRows.find((r) => r.reportType === 'uploaded');
+        const thyrocareLatest = bloodRows.find((r) => r.reportType === 'thyrocare');
+        const latest = bloodRows[0] ?? null;
 
-        if (user.bloodReports.length > 0) {
-            const report = user.bloodReports[0];
-            bloodTestStatus = report.status;
-            if (report.reportType === 'thyrocare' && report.appointmentDate) {
-                bloodTestDate = report.appointmentDate;
+        let bloodTestStatus = 'pending';
+        let bloodTestDate: string | null = null;
+
+        if (latest) {
+            bloodTestStatus = latest.status;
+            if (latest.reportType === 'thyrocare' && latest.appointmentDate) {
+                bloodTestDate = latest.appointmentDate.toISOString();
             }
+        }
+
+        const labSubmissionLocked = Boolean(uploadedReport || thyrocareLatest);
+
+        let bloodLab: {
+            locked: boolean;
+            variant: 'uploaded' | 'thyrocare' | null;
+            headline: string;
+            detail: string;
+            updatedAt: string | null;
+        } = {
+            locked: false,
+            variant: null,
+            headline: '',
+            detail: '',
+            updatedAt: null,
+        };
+
+        if (uploadedReport) {
+            bloodLab = {
+                locked: true,
+                variant: 'uploaded',
+                headline: 'Blood report uploaded',
+                detail: 'Your file is saved. We will use it to refine your plan.',
+                updatedAt: uploadedReport.updatedAt.toISOString(),
+            };
+        } else if (thyrocareLatest) {
+            const st = thyrocareLatest.status;
+            const appt = thyrocareLatest.appointmentDate;
+            const apptLine = appt
+                ? `Preferred slot: ${appt.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`
+                : '';
+            let detail = '';
+            if (st === 'scheduled') {
+                detail = apptLine || 'Home collection has been scheduled.';
+            } else if (st === 'pending') {
+                detail = 'Request received. We will confirm your collection slot via WhatsApp.';
+            } else if (st === 'sample_collected' || st === 'processing') {
+                detail = 'Your sample is being processed at the lab.';
+            } else if (st === 'completed' || st === 'analyzed') {
+                detail = 'Lab results are in and linked to your profile.';
+            } else {
+                detail = 'Your blood test request is on file.';
+            }
+            bloodLab = {
+                locked: true,
+                variant: 'thyrocare',
+                headline:
+                    st === 'scheduled'
+                        ? 'Home collection scheduled'
+                        : st === 'pending'
+                          ? 'Blood test requested'
+                          : st === 'sample_collected' || st === 'processing'
+                            ? 'Sample at the lab'
+                            : st === 'completed' || st === 'analyzed'
+                              ? 'Lab complete'
+                              : 'Blood test',
+                detail,
+                updatedAt: thyrocareLatest.updatedAt.toISOString(),
+            };
         }
 
         // 2. Analyze Secondary Quiz Progress
@@ -141,8 +205,13 @@ export async function GET(req: NextRequest) {
             bloodTest: {
                 status: bloodTestStatus,
                 date: bloodTestDate,
-                isCompleted: bloodTestStatus === 'uploaded' || bloodTestStatus === 'analyzed' || bloodTestStatus === 'completed',
+                isCompleted:
+                    labSubmissionLocked ||
+                    bloodTestStatus === 'uploaded' ||
+                    bloodTestStatus === 'analyzed' ||
+                    bloodTestStatus === 'completed',
             },
+            bloodLab: bloodLab,
             secondaryQuiz: {
                 progress: secondaryCompletionPercentage,
                 isCompleted: secondaryCompletionPercentage === 100,
