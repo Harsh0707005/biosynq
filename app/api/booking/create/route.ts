@@ -9,6 +9,19 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
+        const duplicate = await prisma.bloodReport.findFirst({
+            where: {
+                userId: session.userId,
+                OR: [{ reportType: 'uploaded' }, { reportType: 'thyrocare' }],
+            },
+        });
+        if (duplicate) {
+            return NextResponse.json(
+                { error: 'You already have a blood test upload or booking on file.' },
+                { status: 409 },
+            );
+        }
+
         const body = await req.json();
         const { date, time, address } = body;
 

@@ -11,6 +11,13 @@ export interface UserDashboardData {
         date: string | null;
         isCompleted: boolean;
     };
+    bloodLab?: {
+        locked: boolean;
+        variant: 'uploaded' | 'thyrocare' | null;
+        headline: string;
+        detail: string;
+        updatedAt: string | null;
+    };
     secondaryQuiz: {
         progress: number;
         isCompleted: boolean;
@@ -73,6 +80,7 @@ export default function UserDashboardLayout({
     const orders = data.orders || [];
     const report = data.report;
     const bt = data.bloodTest?.status || 'pending';
+    const bloodLab = data.bloodLab;
 
     useEffect(() => {
         const startDate = new Date(enrolledFrom);
@@ -148,7 +156,11 @@ export default function UserDashboardLayout({
     const pipeline = useMemo(() => {
         const questionnaireDone =
             data.secondaryQuiz.isCompleted || Object.keys(data.quizResponses || {}).length > 0;
-        const labDone = ['analyzed', 'uploaded', 'completed'].includes(bt);
+        const labDone =
+            !!bloodLab?.locked ||
+            ['analyzed', 'uploaded', 'completed', 'scheduled', 'pending', 'sample_collected', 'processing'].includes(
+                bt,
+            );
         const planConfirmed = !!report;
         const paymentDone = orders.some((o: any) =>
             ['completed', 'processing', 'dispatched', 'delivered'].includes(o.status)
@@ -173,7 +185,7 @@ export default function UserDashboardLayout({
         if (activeIdx < 0) activeIdx = steps.length - 1;
 
         return { steps, activeIdx };
-    }, [data.secondaryQuiz.isCompleted, data.quizResponses, bt, report, orders]);
+    }, [data.secondaryQuiz.isCompleted, data.quizResponses, bt, report, orders, bloodLab?.locked]);
 
     const overallScore = report?.scores?.overallScore ?? null;
     const arcLen = 201;
@@ -498,9 +510,16 @@ export default function UserDashboardLayout({
                                             style={{ borderColor: RULE, background: '#fff' }}
                                         >
                                             Your Body Score will appear here once your personalized health report is ready.
-                                            <Link href="/post-payment/blood-test" className="block mt-3 text-forest font-semibold underline">
-                                                Complete lab steps →
-                                            </Link>
+                                            {bloodLab?.locked ? (
+                                                <p className="mt-3 text-xs text-[#8a8a84]">
+                                                    <span className="font-semibold text-forest">{bloodLab.headline}</span>
+                                                    {bloodLab.detail ? ` · ${bloodLab.detail}` : ''}
+                                                </p>
+                                            ) : (
+                                                <Link href="/funnel/blood-report" className="block mt-3 text-forest font-semibold underline">
+                                                    Complete lab steps →
+                                                </Link>
+                                            )}
                                         </div>
                                     )}
                                 </section>
@@ -913,19 +932,46 @@ export default function UserDashboardLayout({
                                 <SecLabel>Lab report</SecLabel>
                                 <div
                                     className="rounded-xl p-4 border mt-1"
-                                    style={{ background: AMBER_LIGHT, borderColor: '#f0c87a' }}
+                                    style={
+                                        bloodLab?.locked
+                                            ? { background: GREEN_LIGHT, borderColor: '#c5e0d4' }
+                                            : { background: AMBER_LIGHT, borderColor: '#f0c87a' }
+                                    }
                                 >
-                                    <div className="text-sm font-semibold text-amber-900">Upload or schedule</div>
-                                    <p className="text-xs text-amber-900/80 mt-1 leading-relaxed">
-                                        Keep your blood work up to date so your plan stays accurate.
-                                    </p>
-                                    <Link
-                                        href="/post-payment/blood-test"
-                                        className="mt-3 block text-center rounded-lg py-2.5 text-sm font-semibold text-white"
-                                        style={{ background: AMBER }}
-                                    >
-                                        Blood test →
-                                    </Link>
+                                    {bloodLab?.locked ? (
+                                        <>
+                                            <div className="text-sm font-semibold text-forest">{bloodLab.headline}</div>
+                                            <p className="text-xs text-ink-mid mt-1 leading-relaxed">{bloodLab.detail}</p>
+                                            {bloodLab.updatedAt ? (
+                                                <p className="text-[10px] text-[#8a8a84] mt-2">
+                                                    Updated{' '}
+                                                    {new Date(bloodLab.updatedAt).toLocaleString(undefined, {
+                                                        month: 'short',
+                                                        day: 'numeric',
+                                                        hour: '2-digit',
+                                                        minute: '2-digit',
+                                                    })}
+                                                </p>
+                                            ) : null}
+                                            <p className="text-[11px] text-[#8a8a84] mt-3">
+                                                Need help? Contact support — you already have an active lab submission.
+                                            </p>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <div className="text-sm font-semibold text-amber-900">Upload or schedule</div>
+                                            <p className="text-xs text-amber-900/80 mt-1 leading-relaxed">
+                                                Keep your blood work up to date so your plan stays accurate.
+                                            </p>
+                                            <Link
+                                                href="/funnel/blood-report"
+                                                className="mt-3 block text-center rounded-lg py-2.5 text-sm font-semibold text-white"
+                                                style={{ background: AMBER }}
+                                            >
+                                                Blood test →
+                                            </Link>
+                                        </>
+                                    )}
                                 </div>
                             </div>
                         </div>

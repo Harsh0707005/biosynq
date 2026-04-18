@@ -9,21 +9,17 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        // Check if user already has a scheduled blood test
-        const existingReport = await prisma.bloodReport.findFirst({
+        const existingAny = await prisma.bloodReport.findFirst({
             where: {
                 userId: session.userId,
-                reportType: 'thyrocare',
-                status: { in: ['pending', 'scheduled'] },
+                OR: [{ reportType: 'uploaded' }, { reportType: 'thyrocare' }],
             },
         });
-
-        if (existingReport) {
-            return NextResponse.json({ 
-                success: true, 
-                message: 'Blood test already scheduled',
-                appointmentId: existingReport.appointmentId 
-            });
+        if (existingAny) {
+            return NextResponse.json(
+                { error: 'You already have a blood test upload or booking on file.' },
+                { status: 409 },
+            );
         }
 
         // Create a blood report entry with 'pending' status
