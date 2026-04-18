@@ -37,6 +37,12 @@ export default function FunnelBloodReportPage() {
   const [mode, setMode] = useState<Mode>('choose');
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [dashLoading, setDashLoading] = useState(true);
+  const [existingLab, setExistingLab] = useState<{
+    headline: string;
+    detail: string;
+    updatedAt: string | null;
+  } | null>(null);
 
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
@@ -56,6 +62,36 @@ export default function FunnelBloodReportPage() {
 
   useEffect(() => {
     if (!user) router.push('/');
+  }, [user, router]);
+
+  useEffect(() => {
+    if (!user) {
+      setDashLoading(false);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/dashboard');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelled) return;
+        if (data.bloodLab?.locked) {
+          setExistingLab({
+            headline: data.bloodLab.headline,
+            detail: data.bloodLab.detail,
+            updatedAt: data.bloodLab.updatedAt ?? null,
+          });
+        }
+      } catch {
+        /* ignore */
+      } finally {
+        if (!cancelled) setDashLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [user]);
 
   const handleUpload = async (file: File) => {
@@ -105,6 +141,52 @@ export default function FunnelBloodReportPage() {
       setLoading(false);
     }
   };
+
+  if (user && dashLoading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 flex flex-col">
+        <Header currentPage="dashboard" showLogin={false} />
+        <div className="flex-1 flex items-center justify-center pt-24">
+          <div className="w-10 h-10 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+        </div>
+      </div>
+    );
+  }
+
+  if (existingLab) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50">
+        <Header currentPage="dashboard" showLogin={false} />
+        <div className="container mx-auto px-4 sm:px-6 pt-24 md:pt-28 pb-10 min-h-[calc(100vh-80px)] flex items-center justify-center">
+          <div className="bg-white rounded-2xl md:rounded-3xl shadow-xl p-6 md:p-10 w-full max-w-lg text-center">
+            <h1 className="text-xl md:text-2xl font-bold text-slate-900">{existingLab.headline}</h1>
+            <p className="text-slate-600 mt-3 text-sm leading-relaxed">{existingLab.detail}</p>
+            {existingLab.updatedAt ? (
+              <p className="text-xs text-slate-400 mt-2">
+                Last updated{' '}
+                {new Date(existingLab.updatedAt).toLocaleString(undefined, {
+                  month: 'short',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </p>
+            ) : null}
+            <p className="text-xs text-slate-500 mt-4">
+              You already have a blood test upload or booking. You cannot submit again from here.
+            </p>
+            <button
+              type="button"
+              onClick={() => router.push('/dashboard')}
+              className="mt-6 w-full py-3 rounded-xl bg-teal-600 text-white font-semibold hover:bg-teal-700 transition"
+            >
+              Back to dashboard
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50">

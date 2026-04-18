@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import UserDashboardLayout, { type UserDashboardData } from '@/components/dashboard/UserDashboardLayout';
+import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 
 export default function DashboardPage() {
     const { user, logout } = useAuth();
@@ -12,33 +13,49 @@ export default function DashboardPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
+    const fetchDashboardData = useCallback(async () => {
+        if (!user) return;
+        try {
+            const statusRes = await fetch('/api/ipd/status');
+            if (statusRes.status === 401) {
+                router.push('/');
+                return;
+            }
+            if (!statusRes.ok) {
+                setError('Could not verify access. Please try again.');
+                return;
+            }
+            const statusJson = await statusRes.json();
+            if (!ipdStateAllowsDashboard(statusJson.state)) {
+                router.replace('/funnel/48h');
+                return;
+            }
+
+            const res = await fetch('/api/dashboard');
+            if (res.ok) {
+                const json = await res.json();
+                setData(json);
+                setError(null);
+            } else if (res.status === 401) {
+                router.push('/');
+            } else {
+                setError('Could not load your dashboard. Please try again.');
+            }
+        } catch {
+            setError('Could not load your dashboard. Please try again.');
+        } finally {
+            setLoading(false);
+        }
+    }, [user, router]);
+
     useEffect(() => {
         if (!user) {
             router.push('/');
             return;
         }
-
-        const fetchDashboardData = async () => {
-            try {
-                const res = await fetch('/api/dashboard');
-                if (res.ok) {
-                    const json = await res.json();
-                    setData(json);
-                    setError(null);
-                } else if (res.status === 401) {
-                    router.push('/');
-                } else {
-                    setError('Could not load your dashboard. Please try again.');
-                }
-            } catch {
-                setError('Could not load your dashboard. Please try again.');
-            } finally {
-                setLoading(false);
-            }
-        };
-
+        setLoading(true);
         fetchDashboardData();
-    }, [user, router]);
+    }, [user, router, fetchDashboardData]);
 
     if (loading) {
         return (
@@ -57,14 +74,7 @@ export default function DashboardPage() {
                     onClick={() => {
                         setLoading(true);
                         setError(null);
-                        fetch('/api/dashboard')
-                            .then((r) => (r.ok ? r.json() : Promise.reject()))
-                            .then((json) => {
-                                setData(json);
-                                setError(null);
-                            })
-                            .catch(() => setError('Could not load your dashboard. Please try again.'))
-                            .finally(() => setLoading(false));
+                        fetchDashboardData();
                     }}
                     className="rounded-xl bg-forest text-white px-5 py-2.5 text-sm font-semibold"
                 >
@@ -74,5 +84,14 @@ export default function DashboardPage() {
         );
     }
 
-    return <UserDashboardLayout data={data} onLogout={() => logout()} />;
+    return (
+        <UserDashboardLayout
+            data={data}
+            onLogout={() => logout()}
+            onPaymentSuccess={() => {
+                setLoading(true);
+                fetchDashboardData();
+            }}
+        />
+    );
 }

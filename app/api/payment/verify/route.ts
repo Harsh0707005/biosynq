@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import crypto from 'crypto';
+import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
 
 export async function POST(req: NextRequest) {
     try {
@@ -44,10 +45,17 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ success: true });
         }
 
-        // Real verification
+        const creds = getRazorpayCredentials();
+        if (!creds) {
+            return NextResponse.json(
+                { error: 'Payment verification is not configured for the current Razorpay mode.' },
+                { status: 503 },
+            );
+        }
+
         const text = orderId + '|' + paymentId;
         const generated_signature = crypto
-            .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET!)
+            .createHmac('sha256', creds.keySecret)
             .update(text)
             .digest('hex');
 
