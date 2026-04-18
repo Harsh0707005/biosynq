@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
-import { checkReadiness, runAutoGeneratePipeline } from '@/lib/ipd/autoGeneratePipeline';
+import { enqueueAndDispatch } from '@/lib/ipd/worker';
 
 /**
  * Admin API for updating blood report status
@@ -44,16 +44,10 @@ export async function POST(req: NextRequest) {
             data: updateData,
         });
 
-        // If blood report is completed, trigger auto-generation pipeline
         if (status === 'completed' || status === 'analyzed') {
-            checkReadiness(report.userId).then(({ ready }) => {
-                if (ready) {
-                    console.log(`[BloodReport Update] Triggering auto-pipeline for user ${report.userId.slice(-8)}`);
-                    runAutoGeneratePipeline(report.userId).then(result => {
-                        console.log(`[BloodReport Update] Pipeline result:`, result);
-                    }).catch(err => console.error('[BloodReport Update] Pipeline error:', err));
-                }
-            }).catch(err => console.error('[BloodReport Update] Readiness check error:', err));
+            enqueueAndDispatch({ userId: report.userId, triggeredBy: 'auto' }).catch(err =>
+                console.error('[BloodReport Update] Worker error:', err),
+            );
         }
 
         return NextResponse.json({

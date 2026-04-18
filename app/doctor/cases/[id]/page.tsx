@@ -1093,7 +1093,6 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
                         <h1 className="text-lg font-bold text-slate-900">{caseData.userName}</h1>
                         {caseData.userAge && <span className="text-sm text-slate-400">{caseData.userAge}y</span>}
                         {caseData.userGender && <span className="text-sm text-slate-400 capitalize">{caseData.userGender}</span>}
-                        <span className="text-xs bg-slate-100 text-slate-500 border border-slate-200 px-2 py-0.5 rounded-md">Month {caseData.version}</span>
                         <span className={`text-xs px-2 py-0.5 rounded-md border font-medium ${isApproved ? 'bg-teal-50 text-teal-700 border-teal-100' : 'bg-amber-50 text-amber-700 border-amber-100'}`}>
                             {isApproved ? 'Approved' : 'Pending Review'}
                         </span>

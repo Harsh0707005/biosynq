@@ -36,6 +36,7 @@ model User {
   whatsappConversations   WhatsAppConversation[]
   assessments             UserAssessment[]
   ipds                    IPD[]
+  generationJobs          IPDGenerationJob[]
 }
 
 model Consultation {
@@ -251,6 +252,7 @@ model WaitlistUser {
   id          String   @id @default(cuid())
   name        String
   gender      String
+  resonance   String
   age         Int
   phoneNumber String   @unique
   email       String?  @unique
@@ -283,6 +285,22 @@ model IPD {
   changeLogs       IPDChangeLog[]
 
   @@index([userId, version])
+}
+
+model IPDGenerationJob {
+  id           String    @id @default(cuid())
+  userId       String
+  ipdId        String?
+  status       String    // PENDING | PROCESSING | DONE | FAILED
+  triggeredBy  String    // 'auto' | 'admin'
+  error        String?
+  startedAt    DateTime  @default(now())
+  completedAt  DateTime?
+
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([status])
 }
 
 model IPDChangeLog {

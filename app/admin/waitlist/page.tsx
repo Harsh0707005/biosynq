@@ -7,6 +7,7 @@ interface WaitlistUser {
     id: string;
     name: string;
     gender: string;
+    resonance: string;
     age: number;
     phoneNumber: string;
     email: string | null;
@@ -57,10 +58,11 @@ export default function AdminWaitlistPage() {
     }
 
     function handleExportCSV() {
-        const headers = ['Name', 'Gender', 'Age', 'Phone', 'Email', 'Joined'];
+        const headers = ['Name', 'Gender', 'Resonance', 'Age', 'Phone', 'Email', 'Joined'];
         const rows = users.map((u) => [
             u.name,
             u.gender,
+            u.resonance,
             String(u.age),
             u.phoneNumber,
             u.email || '',
@@ -167,6 +169,7 @@ export default function AdminWaitlistPage() {
                                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Email</th>
                                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Age</th>
                                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Gender</th>
+                                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Resonates With</th>
                                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Joined</th>
                             </tr>
                         </thead>
@@ -174,7 +177,7 @@ export default function AdminWaitlistPage() {
                             {loading ? (
                                 Array.from({ length: 10 }).map((_, i) => (
                                     <tr key={i}>
-                                        {Array.from({ length: 6 }).map((_, j) => (
+                                        {Array.from({ length: 7 }).map((_, j) => (
                                             <td key={j} className="px-5 py-4">
                                                 <div className="h-4 bg-slate-100 rounded animate-pulse" />
                                             </td>
@@ -183,7 +186,7 @@ export default function AdminWaitlistPage() {
                                 ))
                             ) : users.length === 0 ? (
                                 <tr>
-                                    <td colSpan={6} className="text-center py-16">
+                                    <td colSpan={7} className="text-center py-16">
                                         <div className="flex flex-col items-center gap-2 text-slate-300">
                                             <Users size={28} />
                                             <p className="text-sm">No waitlist signups found.</p>
@@ -212,6 +215,9 @@ export default function AdminWaitlistPage() {
                                             }`}>
                                                 {u.gender}
                                             </span>
+                                        </td>
+                                        <td className="px-4 py-3.5 text-sm text-slate-600 max-w-xs">
+                                            <span className="line-clamp-2">{u.resonance}</span>
                                         </td>
                                         <td className="px-4 py-3.5 text-xs text-slate-400 whitespace-nowrap">
                                             {new Date(u.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
