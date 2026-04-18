@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;1,400&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600;9..40,700&family=Poppins:wght@300;400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Serif+Display:ital@0;1&family=Playfair+Display:ital,wght@0,400;0,500;1,400&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600;9..40,700&family=Poppins:wght@300;400;500;600;700;800;900&display=swap');
 
 @import "tailwindcss";
 
@@ -32,6 +32,14 @@ body {
   font-family: 'DM Sans', 'Poppins', sans-serif;
   background: #f7f4ee;
   overflow-x: hidden;
+}
+
+/* User dashboard (reference layout typography) */
+.font-dash-serif {
+  font-family: 'DM Serif Display', Georgia, serif;
+}
+.font-dash-mono {
+  font-family: 'DM Mono', ui-monospace, monospace;
 }
 
 /* Prevent horizontal overflow on mobile */

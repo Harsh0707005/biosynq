@@ -12,7 +12,6 @@
 
 import { callResponsesApi } from '@/lib/openai/responsesApi';
 import { getLatestOpenAiFileIdsOrNull } from '@/lib/openai/latestFile';
-import type { OpenAiFileType } from '@prisma/client';
 
 const IPD_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-5-mini-2025-08-07';
 
@@ -71,12 +70,19 @@ const parseJsonSafely = <T>(value: string): T | null => {
 // ─── BATCH A: Sections 01-04 — Clinical Assessment ──────────────────────────
 // Files: BSE (domain scoring) + Lab Rulebook (biomarker thresholds) + QSM (severity indices)
 async function batchA(input: IPDInput): Promise<{ sections: IPDSection[]; metadata: IPDOutput['metadata'] } | null> {
+  console.log('[IPD Batch A] ▶ Starting — Sections 01-04 (Clinical Assessment)');
+  console.log('[IPD Batch A]   Files needed: BODY_SCORE_ENGINE, LAB_RULEBOOK, QUESTIONNAIRE_SCORING_MAP');
+  const t0 = Date.now();
   const fileIds = await getLatestOpenAiFileIdsOrNull([
     'BODY_SCORE_ENGINE',
     'LAB_RULEBOOK',
     'QUESTIONNAIRE_SCORING_MAP',
   ]);
-  if (!fileIds) return null;
+  if (!fileIds) {
+    console.error('[IPD Batch A] ✗ Missing OpenAI file IDs — aborting');
+    return null;
+  }
+  console.log('[IPD Batch A]   File IDs resolved. Calling OpenAI...');
 
   const system = `You are the UVERAA IPD ENGINE — Clinical Assessment module.
 Generate EXACTLY sections 01, 02, 03, 04 of the IPD and a metadata block.
@@ -148,21 +154,36 @@ OUTPUT — strict JSON only, no markdown:
   };
 
   const raw = await callResponsesApi({ model: IPD_MODEL, instructions: system, userText: JSON.stringify(data), fileIds });
-  if (!raw) return null;
+  if (!raw) {
+    console.error(`[IPD Batch A] ✗ OpenAI returned null (${Date.now() - t0}ms)`);
+    return null;
+  }
   const parsed = parseJsonSafely<{ sections: IPDSection[]; metadata: IPDOutput['metadata'] }>(raw);
-  if (!parsed?.sections?.length) { console.error('[Batch A] Parse failed'); return null; }
+  if (!parsed?.sections?.length) {
+    console.error(`[IPD Batch A] ✗ JSON parse failed (${Date.now() - t0}ms)`);
+    return null;
+  }
+  console.log(`[IPD Batch A] ✓ Done — ${parsed.sections.length} sections, activeModes: [${parsed.metadata?.activeModes?.join(', ') || 'none'}], escalation: ${parsed.metadata?.escalationMode} (${Date.now() - t0}ms)`);
   return parsed;
 }
 
 // ─── BATCH B: Sections 05, 06, 08, 09 — Supplement & Lifestyle ──────────────
 // Files: Clinical Rulebook (dosage + safety) + SKU Master (display names + COGS)
 async function batchB(input: IPDInput): Promise<IPDSection[] | null> {
+  console.log('[IPD Batch B] ▶ Starting — Sections 05, 06, 08, 09 (Supplements & Lifestyle)');
+  console.log('[IPD Batch B]   Files needed: CLINICAL_RULEBOOK, SKU_MASTER_LIST, DIETARY_RULEBOOK');
+  console.log(`[IPD Batch B]   Stack: ${input.stack?.mandatory?.length ?? 0} mandatory, ${input.stack?.optional?.length ?? 0} optional SKUs`);
+  const t0 = Date.now();
   const fileIds = await getLatestOpenAiFileIdsOrNull([
     'CLINICAL_RULEBOOK',
     'SKU_MASTER_LIST',
     'DIETARY_RULEBOOK',
   ]);
-  if (!fileIds) return null;
+  if (!fileIds) {
+    console.error('[IPD Batch B] ✗ Missing OpenAI file IDs — aborting');
+    return null;
+  }
+  console.log('[IPD Batch B]   File IDs resolved. Calling OpenAI...');
 
   const system = `You are the UVERAA IPD ENGINE — Supplement & Lifestyle module.
 Generate EXACTLY sections 05, 06, 08, 09 of the IPD.
@@ -191,6 +212,10 @@ SECTION 08 — Nutrition & Lifestyle Guide
 SECTION 09 — Drug & Supplement Interaction Check
 • Check questionnaire_answers for: medications, diagnosed_conditions, takingAnticoagulants, medicalHistory, currentMedications (check all possible field names)
 • For any medication or condition found: cross-reference with the supplement stack per Clinical Rulebook and flag interactions
+• Keep interaction output short and human-readable:
+  - 1 concise advisory line per interaction
+  - Mention only the key risk + action
+  - Avoid long mechanism/pathway explanations unless safety-critical
 • If NO medications reported: "No current medications reported. All supplements in your plan are safe for general use. Please consult your doctor before adding any prescription medications."
 • NEVER leave this section empty — always state what was checked from the questionnaire
 
@@ -223,17 +248,32 @@ OUTPUT — strict JSON only:
   };
 
   const raw = await callResponsesApi({ model: IPD_MODEL, instructions: system, userText: JSON.stringify(data), fileIds });
-  if (!raw) return null;
+  if (!raw) {
+    console.error(`[IPD Batch B] ✗ OpenAI returned null (${Date.now() - t0}ms)`);
+    return null;
+  }
   const parsed = parseJsonSafely<{ sections: IPDSection[] }>(raw);
-  if (!parsed?.sections?.length) { console.error('[Batch B] Parse failed'); return null; }
+  if (!parsed?.sections?.length) {
+    console.error(`[IPD Batch B] ✗ JSON parse failed (${Date.now() - t0}ms)`);
+    return null;
+  }
+  console.log(`[IPD Batch B] ✓ Done — ${parsed.sections.length} sections [${parsed.sections.map(s => `§${s.sectionNumber}`).join(', ')}] (${Date.now() - t0}ms)`);
   return parsed.sections;
 }
 
 // ─── BATCH C: Sections 07, 10-17 — Journey, Commercial & ESI ────────────────
 // Files: IPD Skill (format spec) only — no clinical files needed
 async function batchC(input: IPDInput): Promise<IPDSection[] | null> {
+  console.log('[IPD Batch C] ▶ Starting — Sections 07, 10-17 (Journey, Commercial & ESI)');
+  console.log('[IPD Batch C]   Files needed: IPD_REPORT_SKILL');
+  console.log(`[IPD Batch C]   Pricing: finalMRP=${((input.pricing as any)?.finalMRP ?? (input.pricing as any)?.price) ?? 'N/A'}`);
+  const t0 = Date.now();
   const fileIds = await getLatestOpenAiFileIdsOrNull(['IPD_REPORT_SKILL']);
-  if (!fileIds) return null;
+  if (!fileIds) {
+    console.error('[IPD Batch C] ✗ Missing OpenAI file IDs — aborting');
+    return null;
+  }
+  console.log('[IPD Batch C]   File IDs resolved. Calling OpenAI...');
 
   const system = `You are the UVERAA IPD ENGINE — Journey, Commercial & ESI module.
 Generate EXACTLY sections 07, 10, 11, 12, 13, 14, 15, 16, 17.
@@ -323,9 +363,16 @@ OUTPUT — strict JSON only:
   };
 
   const raw = await callResponsesApi({ model: IPD_MODEL, instructions: system, userText: JSON.stringify(data), fileIds });
-  if (!raw) return null;
+  if (!raw) {
+    console.error(`[IPD Batch C] ✗ OpenAI returned null (${Date.now() - t0}ms)`);
+    return null;
+  }
   const parsed = parseJsonSafely<{ sections: IPDSection[] }>(raw);
-  if (!parsed?.sections?.length) { console.error('[Batch C] Parse failed'); return null; }
+  if (!parsed?.sections?.length) {
+    console.error(`[IPD Batch C] ✗ JSON parse failed (${Date.now() - t0}ms)`);
+    return null;
+  }
+  console.log(`[IPD Batch C] ✓ Done — ${parsed.sections.length} sections [${parsed.sections.map(s => `§${s.sectionNumber}`).join(', ')}] (${Date.now() - t0}ms)`);
   return parsed.sections;
 }
 
@@ -333,11 +380,19 @@ OUTPUT — strict JSON only:
 
 export async function generateIPD(input: IPDInput): Promise<IPDOutput | null> {
   if (!process.env.OPENAI_API_KEY) {
-    console.error('[generateIPD] No OPENAI_API_KEY configured');
+    console.error('[generateIPD] ✗ No OPENAI_API_KEY configured');
     return null;
   }
 
-  console.log('[generateIPD] Starting 3 parallel batches for patient:', input.patientName);
+  const t0 = Date.now();
+  console.log('');
+  console.log('╔══════════════════════════════════════════════════════════╗');
+  console.log(`║  IPD GENERATION STARTED                                  ║`);
+  console.log(`║  Patient : ${(input.patientName + ' '.repeat(46)).slice(0, 46)}║`);
+  console.log(`║  Mode    : ${((input.labs ? 'FINAL (with labs)' : 'PRELIMINARY (no labs)') + ' '.repeat(46)).slice(0, 46)}║`);
+  console.log(`║  Score   : ${(String(input.bodyScore) + '/100, ' + input.deficiencies.length + ' deficiencies, ' + (input.stack?.mandatory?.length ?? 0) + ' SKUs' + ' '.repeat(46)).slice(0, 46)}║`);
+  console.log('╚══════════════════════════════════════════════════════════╝');
+  console.log('[generateIPD] Launching Batch A + B + C in parallel...');
 
   // Run all 3 batches in parallel
   const [resultA, resultB, resultC] = await Promise.all([
@@ -346,9 +401,13 @@ export async function generateIPD(input: IPDInput): Promise<IPDOutput | null> {
     batchC(input),
   ]);
 
-  if (!resultA) { console.error('[generateIPD] Batch A (clinical) failed'); return null; }
-  if (!resultB) { console.error('[generateIPD] Batch B (supplements) failed'); return null; }
-  if (!resultC) { console.error('[generateIPD] Batch C (journey) failed'); return null; }
+  console.log(`[generateIPD] All batches returned (${Date.now() - t0}ms total)`);
+
+  if (!resultA) { console.error('[generateIPD] ✗ Batch A (Clinical Assessment) FAILED — aborting'); return null; }
+  if (!resultB) { console.error('[generateIPD] ✗ Batch B (Supplements & Lifestyle) FAILED — aborting'); return null; }
+  if (!resultC) { console.error('[generateIPD] ✗ Batch C (Journey & Commercial) FAILED — aborting'); return null; }
+
+  console.log('[generateIPD] ✓ All 3 batches succeeded — merging sections...');
 
   // Merge all sections, sort by section number
   const allSections: IPDSection[] = [
@@ -372,6 +431,14 @@ export async function generateIPD(input: IPDInput): Promise<IPDOutput | null> {
     },
   };
 
-  console.log('[generateIPD] Complete — total sections:', allSections.length, '| activeModes:', resultA.metadata.activeModes);
+  console.log('');
+  console.log('╔══════════════════════════════════════════════════════════╗');
+  console.log(`║  IPD GENERATION COMPLETE ✓                               ║`);
+  console.log(`║  Sections  : ${(String(allSections.length) + ' total (A:' + resultA.sections.length + ' B:' + resultB.length + ' C:' + resultC.length + ')' + ' '.repeat(46)).slice(0, 46)}║`);
+  console.log(`║  Modes     : ${((resultA.metadata.activeModes.join(', ') || 'none') + ' '.repeat(46)).slice(0, 46)}║`);
+  console.log(`║  Escalation: ${(String(resultA.metadata.escalationMode) + ' '.repeat(46)).slice(0, 46)}║`);
+  console.log(`║  Time      : ${(String(Date.now() - t0) + 'ms' + ' '.repeat(46)).slice(0, 46)}║`);
+  console.log('╚══════════════════════════════════════════════════════════╝');
+  console.log('');
   return output;
 }

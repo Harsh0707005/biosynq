@@ -44,10 +44,14 @@ async function callOpenAiForFinalPlan(
   markers?: BloodMarkers,
 ): Promise<FinalPlanResult | null> {
   if (!hasOpenAiKey()) {
+    console.warn('[FinalPlan] No OPENAI_API_KEY — skipping LLM, will use deterministic fallback');
     return null;
   }
 
   try {
+    console.log('[FinalPlan] ▶ Starting final plan generation');
+    console.log(`[FinalPlan]   Labs: ${markers ? Object.keys(markers).filter(k => (markers as any)[k] != null).join(', ') || 'none' : 'none provided'}`);
+    const t0 = Date.now();
     const requiredTypes: OpenAiFileType[] = [
       'QUESTIONNAIRE_SCORING_MAP',
       'BODY_SCORE_ENGINE',
@@ -58,9 +62,10 @@ async function callOpenAiForFinalPlan(
     ];
     const latestFileIds = await getLatestOpenAiFileIdsOrNull(requiredTypes);
     if (!latestFileIds) {
-      console.error('[runFinalPlanEngine] Missing required OpenAI files in DB');
+      console.error('[FinalPlan] ✗ Missing required OpenAI files in DB — will use deterministic fallback');
       return null;
     }
+    console.log('[FinalPlan]   File IDs resolved. Calling OpenAI...');
 
     const systemPrompt = [
       'You are the UVERAA FINAL PLAN ENGINE.',
@@ -130,12 +135,20 @@ async function callOpenAiForFinalPlan(
       fileIds: latestFileIds,
     });
 
-    if (!content) return null;
+    if (!content) {
+      console.error(`[FinalPlan] ✗ OpenAI returned null (${Date.now() - t0}ms)`);
+      return null;
+    }
 
     const parsed = parseJsonSafely<FinalPlanResult>(content);
+    if (!parsed) {
+      console.error(`[FinalPlan] ✗ JSON parse failed (${Date.now() - t0}ms)`);
+      return null;
+    }
+    console.log(`[FinalPlan] ✓ Done — ${parsed.recommendedNutrients?.length ?? 0} nutrients, overallScore=${parsed.overallScore ?? 'N/A'}, requiresReview=${parsed.requiresNutritionistReview ?? false} (${Date.now() - t0}ms)`);
     return parsed;
   } catch (error) {
-    console.error('OpenAI final plan request failed:', error);
+    console.error('[FinalPlan] ✗ OpenAI request failed:', error);
     return null;
   }
 }
@@ -156,6 +169,7 @@ export async function runFinalPlanEngine(
   }
 
   // Fallback to deterministic rule-based engine if LLM unavailable
+  console.warn('[FinalPlan] ⚠ Using deterministic fallback engine');
   const fallback = evaluatePlan(responses, secondaryResponses, markers);
 
   return {

@@ -35,6 +35,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     const [checking, setChecking] = useState(true);
 
     const isLoginPage = pathname === '/admin/login';
+    const isPreviewPage = pathname.startsWith('/admin/ipd-preview/');
 
     useEffect(() => {
         if (isLoginPage) { setChecking(false); return; }
@@ -52,6 +53,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </div>
         );
     }
+
+    if (isPreviewPage) return <>{children}</>;
 
     async function handleLogout() {
         await fetch('/api/admin/auth', { method: 'DELETE' });

@@ -27,25 +27,59 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
     if (!ipd) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-    const changeLogs = await prisma.iPDChangeLog.findMany({
-        where: { ipdId: id },
-        orderBy: { createdAt: 'desc' },
-        take: 100,
-    });
+    const [changeLogs, bloodReports, activeJob, allVersions] = await Promise.all([
+        prisma.iPDChangeLog.findMany({
+            where: {
+                ipd: {
+                    userId: ipd.userId,
+                },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 100,
+        }),
+        prisma.bloodReport.findMany({
+            where: { userId: ipd.userId },
+            orderBy: { createdAt: 'desc' },
+            take: 15,
+            select: {
+                id: true,
+                reportType: true,
+                fileUrl: true,
+                status: true,
+                results: true,
+                createdAt: true,
+                updatedAt: true,
+            },
+        }),
+        prisma.iPDGenerationJob.findFirst({
+            where: { userId: ipd.userId, status: { in: ['PENDING', 'PROCESSING'] } },
+            orderBy: { startedAt: 'desc' },
+        }),
+        prisma.iPD.findMany({
+            where: { userId: ipd.userId },
+            orderBy: { version: 'desc' },
+            select: {
+                id: true,
+                version: true,
+                state: true,
+                reportType: true,
+                createdAt: true,
+                clinicalEvaluation: true,
+            },
+        }),
+    ]);
 
-    const bloodReports = await prisma.bloodReport.findMany({
-        where: { userId: ipd.userId },
-        orderBy: { createdAt: 'desc' },
-        take: 15,
-        select: {
-            id: true,
-            reportType: true,
-            fileUrl: true,
-            status: true,
-            results: true,
-            createdAt: true,
-            updatedAt: true,
-        },
+    const versions = allVersions.map(v => {
+        const ce = v.clinicalEvaluation as Record<string, unknown> | null;
+        const sections = Array.isArray(ce?.ipdSections) ? (ce.ipdSections as unknown[]).length : 0;
+        return {
+            id: v.id,
+            version: v.version,
+            state: v.state,
+            reportType: v.reportType,
+            createdAt: v.createdAt,
+            sectionCount: sections,
+        };
     });
 
     return NextResponse.json({
@@ -70,5 +104,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         rulebookVersions: ipd.rulebookVersions,
         changeLogs,
         bloodReports,
+        versions,
+        generationJob: activeJob
+            ? { jobId: activeJob.id, status: activeJob.status, triggeredBy: activeJob.triggeredBy, startedAt: activeJob.startedAt }
+            : null,
     });
 }

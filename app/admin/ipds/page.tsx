@@ -6,7 +6,7 @@ import {
     Activity, Beaker, Pill, FileText,
     AlertTriangle, RotateCcw, Loader2, ChevronDown, ChevronUp,
     ExternalLink, MessageCircle, BarChart3, History,
-    Edit3, CheckCircle2, MessageSquare,
+    Edit3, CheckCircle2, MessageSquare, GitBranch, Eye,
 } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
@@ -21,6 +21,22 @@ import {
 } from '@/lib/assessment/preliminaryLlmPack';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
+
+interface GenerationJob {
+    jobId?: string;
+    status: string;
+    triggeredBy: string;
+    startedAt: string;
+}
+
+interface IPDVersionSummary {
+    id: string;
+    version: number;
+    state: string;
+    reportType: string;
+    createdAt: string;
+    sectionCount: number;
+}
 
 interface IPDRow {
     id: string;
@@ -42,6 +58,8 @@ interface IPDRow {
     nutrientPlan: unknown;
     pricing: unknown;
     rulebookVersions?: unknown;
+    generationJob?: GenerationJob | null;
+    versions?: IPDVersionSummary[];
     changeLogs?: Array<{
         id: string;
         actor: string;
@@ -270,7 +288,6 @@ function AdminAuditLog({ logs }: { logs: NonNullable<IPDRow['changeLogs']> }) {
 function IPDViewer({ ipdId, onBack }: { ipdId: string; onBack: () => void }) {
     const [ipd, setIpd] = useState<IPDRow | null>(null);
     const [loading, setLoading] = useState(true);
-    const [regenerating, setRegenerating] = useState(false);
     const [regenMsg, setRegenMsg] = useState<{ ok: boolean; text: string } | null>(null);
     const [waOpen, setWaOpen] = useState(false);
     const [activeTab, setActiveTab] = useState<
@@ -287,18 +304,35 @@ function IPDViewer({ ipdId, onBack }: { ipdId: string; onBack: () => void }) {
 
     useEffect(() => { fetchIPD(); }, [fetchIPD]);
 
+    const isGenerating = !!(ipd?.generationJob && ['PENDING', 'PROCESSING'].includes(ipd.generationJob.status));
+
+    useEffect(() => {
+        if (!isGenerating) return;
+        const interval = setInterval(async () => {
+            const res = await fetch(`/api/admin/ipd/${ipdId}`);
+            const data = await res.json();
+            setIpd(data);
+            const job = data.generationJob;
+            if (!job || !['PENDING', 'PROCESSING'].includes(job.status)) {
+                clearInterval(interval);
+            }
+        }, 4000);
+        return () => clearInterval(interval);
+    }, [isGenerating, ipdId]);
+
     async function handleRegenerate() {
-        setRegenerating(true);
         setRegenMsg(null);
         const res = await fetch(`/api/admin/ipd/${ipdId}/regenerate`, { method: 'POST' });
         const data = await res.json();
-        if (data.success) {
-            setRegenMsg({ ok: true, text: `${data.sectionCount} sections · MRP ₹${data.finalMRP ?? '—'} · Modes: ${(data.activeModes as string[]).join(', ') || 'none'}` });
-            fetchIPD();
-        } else {
-            setRegenMsg({ ok: false, text: data.error || 'Generation failed' });
+        if (res.status === 409) {
+            setRegenMsg({ ok: false, text: 'Generation already in progress for this user.' });
+            return;
         }
-        setRegenerating(false);
+        if (data.jobId) {
+            setIpd(prev => prev ? { ...prev, generationJob: { jobId: data.jobId, status: 'PROCESSING', triggeredBy: 'admin', startedAt: new Date().toISOString() } } : prev);
+        } else {
+            setRegenMsg({ ok: false, text: data.error || 'Failed to start generation' });
+        }
     }
 
     if (loading) {
@@ -333,12 +367,14 @@ function IPDViewer({ ipdId, onBack }: { ipdId: string; onBack: () => void }) {
                 detailPack: { overall: undefined as string | undefined, byName: {} as Record<string, string> },
             };
 
+    const versions = ipd.versions ?? [];
+
     const TABS = [
         { id: 'ipd' as const, label: `IPD${ipdSections.length ? ` (${ipdSections.length})` : ''}`, icon: <FileText size={13} /> },
         { id: 'questionnaire' as const, label: 'Raw questionnaire', icon: <ClipboardList size={13} /> },
         { id: 'blood' as const, label: 'Blood report', icon: <Beaker size={13} /> },
         { id: 'preliminary' as const, label: 'Preliminary report', icon: <BarChart3 size={13} /> },
-        { id: 'audit' as const, label: `Log${changeLogs.length ? ` (${changeLogs.length})` : ''}`, icon: <History size={13} /> },
+        { id: 'audit' as const, label: `History${versions.length > 1 ? ` (${versions.length}v)` : changeLogs.length ? ` (${changeLogs.length})` : ''}`, icon: <History size={13} /> },
     ];
 
     return (
@@ -372,15 +408,22 @@ function IPDViewer({ ipdId, onBack }: { ipdId: string; onBack: () => void }) {
                     <button onClick={() => setWaOpen(true)} className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-green-600 hover:bg-green-50 transition-colors">
                         <MessageCircle size={14} />
                     </button>
-                    <button onClick={handleRegenerate} disabled={regenerating}
-                        className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-50">
-                        {regenerating ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}
+                    <button onClick={handleRegenerate} disabled={isGenerating}
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                        {isGenerating ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}
                         {ipdSections.length > 0 ? 'Regenerate' : 'Generate IPD'}
                     </button>
                 </div>
             </div>
 
-            {regenMsg && (
+            {isGenerating && (
+                <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm border bg-amber-50 border-amber-200 text-amber-700">
+                    <Loader2 size={13} className="animate-spin" />
+                    IPD generation in progress — auto-refreshing every 4 seconds
+                </div>
+            )}
+
+            {!isGenerating && regenMsg && (
                 <div className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm border ${regenMsg.ok ? 'bg-teal-50 border-teal-100 text-teal-700' : 'bg-red-50 border-red-100 text-red-600'}`}>
                     {regenMsg.ok ? <Pill size={13} /> : <AlertTriangle size={13} />}
                     {regenMsg.text}
@@ -518,11 +561,53 @@ function IPDViewer({ ipdId, onBack }: { ipdId: string; onBack: () => void }) {
             )}
 
             {activeTab === 'audit' && (
-                <ReportSection icon={<History size={14} />} title="Change Log">
-                    <div className="pt-3">
-                        <AdminAuditLog logs={changeLogs} />
-                    </div>
-                </ReportSection>
+                <div className="space-y-4">
+                    {versions.length > 0 && (
+                        <ReportSection icon={<GitBranch size={14} />} title={`Version History (${versions.length})`}>
+                            <div className="pt-2 space-y-1">
+                                {versions.map((v, idx) => {
+                                    const isCurrentInPanel = v.id === ipdId;
+                                    const isNewest = idx === 0;
+                                    return (
+                                        <div
+                                            key={v.id}
+                                            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border ${isCurrentInPanel ? 'bg-teal-50 border-teal-200' : 'bg-white border-slate-100'}`}
+                                        >
+                                            <span className={`text-xs font-mono font-semibold w-6 shrink-0 ${isCurrentInPanel ? 'text-teal-700' : 'text-slate-400'}`}>v{v.version}</span>
+                                            <span className={`text-xs px-1.5 py-0.5 rounded border font-medium ${STATE_COLORS[v.state] ?? 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                                                {v.state.replace(/_/g, ' ')}
+                                            </span>
+                                            <span className="text-xs text-slate-400 capitalize">{v.reportType}</span>
+                                            {v.sectionCount > 0
+                                                ? <span className="text-xs bg-teal-50 text-teal-700 border border-teal-100 px-1.5 py-0.5 rounded flex items-center gap-1"><Pill size={9} />{v.sectionCount} sections</span>
+                                                : <span className="text-xs text-slate-300">no sections</span>
+                                            }
+                                            <span className="text-xs text-slate-400 ml-auto shrink-0">{fmtDate(v.createdAt)}</span>
+                                            {isNewest && (
+                                                <span className="text-xs text-slate-400 shrink-0">latest</span>
+                                            )}
+                                            {v.sectionCount > 0 && (
+                                                <a
+                                                    href={`/admin/ipd-preview/${v.id}`}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-teal-50 hover:border-teal-200 hover:text-teal-700 transition-colors shrink-0"
+                                                >
+                                                    <Eye size={10} />View
+                                                </a>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </ReportSection>
+                    )}
+                    <ReportSection icon={<History size={14} />} title="Change Log">
+                        <div className="pt-3">
+                            <AdminAuditLog logs={changeLogs} />
+                        </div>
+                    </ReportSection>
+                </div>
             )}
         </div>
     );
@@ -625,6 +710,7 @@ export default function AdminIPDsPage() {
                                 const hasPricing = ipd.pricing != null;
                                 const bs = asObj(ipd.bodyScores);
                                 const overall = bs?.overallScore ?? bs?.bodyScore ?? bs?.overall;
+                                const rowGenerating = !!(ipd.generationJob && ['PENDING', 'PROCESSING'].includes(ipd.generationJob.status));
 
                                 return (
                                     <tr key={ipd.id} className="hover:bg-slate-50/40 transition-colors">
@@ -641,9 +727,16 @@ export default function AdminIPDsPage() {
                                         </td>
                                         <td className="px-4 py-3.5 text-xs text-slate-500">v{ipd.version}</td>
                                         <td className="px-4 py-3.5">
-                                            <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium border ${STATE_COLORS[ipd.state] ?? 'bg-slate-100 text-slate-600 border-slate-200'}`}>
-                                                {ipd.state.replace(/_/g, ' ')}
-                                            </span>
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium border ${STATE_COLORS[ipd.state] ?? 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                                                    {ipd.state.replace(/_/g, ' ')}
+                                                </span>
+                                                {rowGenerating && (
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border bg-amber-50 text-amber-700 border-amber-200">
+                                                        <Loader2 size={9} className="animate-spin" />Generating
+                                                    </span>
+                                                )}
+                                            </div>
                                         </td>
                                         <td className="px-4 py-3.5">
                                             <div className="flex items-center gap-1.5 flex-wrap">

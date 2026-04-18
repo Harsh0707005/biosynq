@@ -8,12 +8,31 @@ export async function GET() {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Cases available for doctor review are IPDs in STACK_GENERATED state
+    // Keep a single doctor case per user: always use the latest IPD version.
+    const latestPerUser = await prisma.iPD.groupBy({
+        by: ['userId'],
+        _max: { version: true },
+    });
+
+    if (latestPerUser.length === 0) {
+        return NextResponse.json({ cases: [] });
+    }
+
+    const latestWhere = {
+        OR: latestPerUser
+            .filter(row => row._max.version != null)
+            .map(row => ({
+                userId: row.userId,
+                version: row._max.version!,
+            })),
+    };
+
     const cases = await prisma.iPD.findMany({
         where: {
+            ...latestWhere,
             state: { in: ['STACK_GENERATED', 'DOCTOR_APPROVED'] },
         },
-        orderBy: { createdAt: 'asc' }, // oldest first = highest priority
+        orderBy: { createdAt: 'asc' }, // oldest pending latest-case first
         include: {
             user: { select: { id: true, name: true, age: true, gender: true, phoneNumber: true } },
         },
