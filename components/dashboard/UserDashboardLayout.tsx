@@ -1,0 +1,1065 @@
+'use client';
+
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import Link from 'next/link';
+import TrackerCard from '@/components/dashboard/TrackerCard';
+
+export interface UserDashboardData {
+    userName: string;
+    bloodTest: {
+        status: string;
+        date: string | null;
+        isCompleted: boolean;
+    };
+    secondaryQuiz: {
+        progress: number;
+        isCompleted: boolean;
+    };
+    consultation: {
+        status: string;
+        date: string | null;
+        isBooked: boolean;
+    };
+    report: any;
+    quizResponses: Record<string, any>;
+    secondaryResponses: Record<string, any>;
+    orders: any[];
+    enrolledFrom: string;
+}
+
+type TabId = 'home' | 'kit' | 'health' | 'account';
+
+const RULE = '#e4e0d8';
+const PAPER = '#faf8f4';
+const AMBER = '#c47c2a';
+const AMBER_LIGHT = '#fdf3e3';
+const GREEN = '#2a7a52';
+const GREEN_LIGHT = '#edf7f2';
+
+function initials(name: string) {
+    const p = name.trim().split(/\s+/).filter(Boolean);
+    if (p.length === 0) return 'U';
+    if (p.length === 1) return p[0].slice(0, 2).toUpperCase();
+    return (p[0][0] + p[p.length - 1][0]).toUpperCase();
+}
+
+function SecLabel({ children }: { children: React.ReactNode }) {
+    return (
+        <p className="font-dash-mono text-[9px] uppercase tracking-[0.12em] text-[#8a8a84] mb-3">{children}</p>
+    );
+}
+
+function SecTitle({ children }: { children: React.ReactNode }) {
+    return <h2 className="font-dash-serif text-lg md:text-xl text-forest mb-1">{children}</h2>;
+}
+
+export default function UserDashboardLayout({
+    data,
+    onLogout,
+}: {
+    data: UserDashboardData;
+    onLogout: () => void;
+}) {
+    const [tab, setTab] = useState<TabId>('home');
+    const [streak, setStreak] = useState(0);
+    const [calendarDays, setCalendarDays] = useState<Array<{ day: number; taken: boolean; missed: boolean }>>([]);
+    const [loadingCalendar, setLoadingCalendar] = useState(true);
+    const [currentCycleDay, setCurrentCycleDay] = useState(1);
+    const [symptoms, setSymptoms] = useState<Array<{ id: string; text: string; at: string }>>([]);
+    const [symptomInput, setSymptomInput] = useState('');
+    const [faqOpen, setFaqOpen] = useState<string | null>(null);
+
+    const enrolledFrom = data.enrolledFrom;
+    const orders = data.orders || [];
+    const report = data.report;
+    const bt = data.bloodTest?.status || 'pending';
+
+    useEffect(() => {
+        const startDate = new Date(enrolledFrom);
+        const today = new Date();
+        const diffTime = today.getTime() - startDate.getTime();
+        const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+        const dayInCycle = (diffDays % 30) + 1;
+        setCurrentCycleDay(dayInCycle > 0 ? dayInCycle : 1);
+    }, [enrolledFrom]);
+
+    useEffect(() => {
+        const run = async () => {
+            try {
+                const res = await fetch('/api/tracker/status');
+                const j = await res.json();
+                if (res.ok) setStreak(j.streak ?? 0);
+            } catch {
+                /* ignore */
+            }
+        };
+        run();
+    }, []);
+
+    useEffect(() => {
+        const fetchCalendar = async () => {
+            try {
+                const res = await fetch('/api/tracker/calendar');
+                if (res.ok) {
+                    const j = await res.json();
+                    setCalendarDays(j.days || []);
+                } else {
+                    setCalendarDays(
+                        Array.from({ length: 30 }, (_, i) => ({
+                            day: i + 1,
+                            taken: false,
+                            missed: false,
+                        }))
+                    );
+                }
+            } catch {
+                setCalendarDays(
+                    Array.from({ length: 30 }, (_, i) => ({
+                        day: i + 1,
+                        taken: false,
+                        missed: false,
+                    }))
+                );
+            } finally {
+                setLoadingCalendar(false);
+            }
+        };
+        fetchCalendar();
+    }, []);
+
+    const toggleCalendarDay = useCallback(
+        async (day: number) => {
+            const prevTaken = calendarDays.find((d) => d.day === day)?.taken;
+            const updated = calendarDays.map((d) => (d.day === day ? { ...d, taken: !d.taken } : d));
+            setCalendarDays(updated);
+            try {
+                await fetch('/api/tracker/calendar', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ day, taken: !prevTaken }),
+                });
+            } catch {
+                /* ignore */
+            }
+        },
+        [calendarDays]
+    );
+
+    const pipeline = useMemo(() => {
+        const questionnaireDone =
+            data.secondaryQuiz.isCompleted || Object.keys(data.quizResponses || {}).length > 0;
+        const labDone = ['analyzed', 'uploaded', 'completed'].includes(bt);
+        const planConfirmed = !!report;
+        const paymentDone = orders.some((o: any) =>
+            ['completed', 'processing', 'dispatched', 'delivered'].includes(o.status)
+        );
+        const dispatched = orders.some((o: any) =>
+            ['dispatched', 'delivered'].includes(o.status)
+        );
+        const delivered = orders.some((o: any) => o.status === 'delivered');
+        const planActive = delivered && planConfirmed;
+
+        const steps = [
+            { key: 'q', label: 'Questionnaire', done: questionnaireDone },
+            { key: 'lab', label: 'Lab Report', done: labDone },
+            { key: 'plan', label: 'Plan Confirmed', done: planConfirmed },
+            { key: 'pay', label: 'Payment', done: paymentDone },
+            { key: 'disp', label: 'Dispatched', done: dispatched },
+            { key: 'del', label: 'Delivered', done: delivered },
+            { key: 'act', label: 'Plan Active', done: planActive },
+        ];
+
+        let activeIdx = steps.findIndex((s) => !s.done);
+        if (activeIdx < 0) activeIdx = steps.length - 1;
+
+        return { steps, activeIdx };
+    }, [data.secondaryQuiz.isCompleted, data.quizResponses, bt, report, orders]);
+
+    const overallScore = report?.scores?.overallScore ?? null;
+    const arcLen = 201;
+    const scorePct = overallScore != null ? Math.min(100, Math.max(0, overallScore)) : 0;
+    const dashOffset = arcLen * (1 - scorePct / 100);
+
+    const domainRows = useMemo(() => {
+        const s = report?.scores;
+        if (!s) return [];
+        const pairs: { label: string; value: number }[] = [
+            { label: 'Energy & Vitality', value: s.energyScore },
+            { label: 'Sleep & Recovery', value: s.sleepScore },
+            { label: 'Metabolic Health', value: s.metabolicScore ?? s.stressScore },
+            { label: 'Inflammation / Stress', value: s.stressScore },
+            { label: 'Gut & Digestion', value: s.gutScore },
+            { label: 'Skin & Hair', value: s.skinHairScore },
+        ].filter((x) => typeof x.value === 'number' && !Number.isNaN(x.value));
+        return pairs.slice(0, 6);
+    }, [report]);
+
+    const kitProgressPct = Math.min(100, Math.max(0, (currentCycleDay / 30) * 100));
+    const nextReview = useMemo(() => {
+        const d = new Date(enrolledFrom);
+        d.setDate(d.getDate() + 30);
+        return d;
+    }, [enrolledFrom]);
+    const daysToRecal = Math.max(
+        0,
+        Math.ceil((nextReview.getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+    );
+    const quarterlyDays = daysToRecal + 60;
+
+    const chartMonths = useMemo(() => {
+        const out: { key: string; label: string; val: number | null }[] = [];
+        const now = new Date();
+        for (let i = 6; i >= 0; i--) {
+            const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+            const isCurrent = i === 0;
+            out.push({
+                key: `${d.getFullYear()}-${d.getMonth()}`,
+                label: d.toLocaleDateString('en-US', { month: 'short' }),
+                val: isCurrent && overallScore != null ? overallScore : null,
+            });
+        }
+        return out;
+    }, [overallScore]);
+
+    const addSymptom = () => {
+        const t = symptomInput.trim();
+        if (!t) return;
+        const now = new Date();
+        setSymptoms((prev) => [
+            {
+                id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+                text: t,
+                at: now.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
+            },
+            ...prev,
+        ]);
+        setSymptomInput('');
+    };
+
+    const deficiencies = Array.isArray(report?.deficiencies) ? report.deficiencies : [];
+
+    const tabBtn = (id: TabId, label: string) => (
+        <button
+            type="button"
+            key={id}
+            onClick={() => setTab(id)}
+            className={`flex-1 min-w-0 px-1 py-2.5 text-[11px] md:text-sm font-medium border-b-2 transition-colors ${
+                tab === id
+                    ? 'text-forest border-forest font-semibold'
+                    : 'text-[#8a8a84] border-transparent hover:text-ink-mid'
+            }`}
+        >
+            {label}
+        </button>
+    );
+
+    return (
+        <div className="min-h-screen pb-28 md:pb-24" style={{ background: PAPER, color: '#1a1a18' }}>
+            <header className="sticky top-0 z-[90] bg-forest text-white shadow-md">
+                <div className="max-w-6xl mx-auto px-4 md:px-8 py-3.5 md:py-4 flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-4 min-w-0">
+                        <Link
+                            href="/"
+                            className="hidden sm:inline text-xs text-white/60 hover:text-white shrink-0"
+                        >
+                            ← Home
+                        </Link>
+                        <span className="font-dash-serif text-lg md:text-2xl tracking-wide truncate">Uveraa</span>
+                    </div>
+                    <div className="flex items-center gap-2 md:gap-3 shrink-0">
+                        <div className="text-right hidden sm:block">
+                            <div className="text-xs text-white/70 leading-tight max-w-[140px] md:max-w-[220px] truncate">
+                                {data.userName}
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={onLogout}
+                            className="text-[11px] md:text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-white/30 text-white/90 hover:bg-white/10"
+                        >
+                            Log out
+                        </button>
+                        <div
+                            className="w-8 h-8 md:w-9 md:h-9 rounded-full bg-white/20 flex items-center justify-center text-xs md:text-sm font-medium"
+                            aria-hidden
+                        >
+                            {initials(data.userName)}
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <nav className="sticky top-[52px] md:top-[60px] z-[80] bg-white border-b" style={{ borderColor: RULE }}>
+                <div className="max-w-6xl mx-auto flex">{tabBtn('home', 'Home')}{tabBtn('kit', 'My Kit')}{tabBtn('health', 'Health')}{tabBtn('account', 'Account')}</div>
+            </nav>
+
+            <div className="max-w-6xl mx-auto px-4 md:px-8 pt-5 md:pt-8">
+                {tab === 'home' && (
+                    <div className="space-y-6 md:space-y-8 pb-2">
+                        <section
+                            className="rounded-2xl border bg-white p-4 md:p-6 shadow-sm"
+                            style={{ borderColor: RULE }}
+                        >
+                            <SecLabel>Plan Status</SecLabel>
+                            <div className="flex flex-row overflow-x-auto gap-0 pb-1 -mx-1 px-1 lg:gap-3 lg:justify-between lg:overflow-x-visible pt-0.5">
+                                        {pipeline.steps.map((step, idx) => {
+                                            const isActive = idx === pipeline.activeIdx && !step.done;
+                                            const isDone = step.done;
+                                            return (
+                                                <div
+                                                    key={step.key}
+                                                    className="flex flex-col items-center min-w-[76px] lg:min-w-0 lg:flex-1 relative shrink-0"
+                                                >
+                                                    <div
+                                                        className={`relative z-[1] w-[26px] h-[26px] rounded-full flex items-center justify-center text-[10px] font-semibold ${
+                                                            isDone
+                                                                ? 'bg-forest text-white'
+                                                                : isActive
+                                                                  ? 'text-white'
+                                                                  : 'bg-white text-[#8a8a84] border-2'
+                                                        }`}
+                                                        style={
+                                                            isActive
+                                                                ? {
+                                                                      background: AMBER,
+                                                                      borderColor: 'transparent',
+                                                                      boxShadow: `0 0 0 4px ${AMBER_LIGHT}`,
+                                                                  }
+                                                                : isDone
+                                                                  ? {}
+                                                                  : { borderColor: RULE }
+                                                        }
+                                                    >
+                                                        {isDone ? '✓' : isActive ? '→' : ''}
+                                                    </div>
+                                                    <div className="text-center mt-2 px-0.5">
+                                                        <div
+                                                            className={`text-[10px] font-medium leading-tight ${
+                                                                isDone || isActive ? 'text-ink' : 'text-[#8a8a84]'
+                                                            }`}
+                                                        >
+                                                            {step.label}
+                                                        </div>
+                                                        {isDone && (
+                                                            <span
+                                                                className="inline-block mt-1 text-[9px] px-1.5 py-0.5 rounded-full font-medium"
+                                                                style={{ background: GREEN_LIGHT, color: GREEN }}
+                                                            >
+                                                                Done
+                                                            </span>
+                                                        )}
+                                                        {isActive && (
+                                                            <span
+                                                                className="inline-block mt-1 text-[9px] px-1.5 py-0.5 rounded-full font-medium"
+                                                                style={{ background: AMBER_LIGHT, color: AMBER }}
+                                                            >
+                                                                Current
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                        </section>
+
+                        <div className="lg:grid lg:grid-cols-5 lg:gap-8 xl:gap-10 lg:items-start">
+                            <div className="lg:col-span-3 space-y-5 md:space-y-6">
+                                <section>
+                                    <SecLabel>Biosynq Body Score</SecLabel>
+                                    {overallScore != null ? (
+                                        <>
+                                            <div className="rounded-2xl p-5 md:p-6 text-white bg-forest">
+                                                <div className="flex flex-col items-center mb-5">
+                                                    <div className="relative w-40 h-[88px]">
+                                                        <svg viewBox="0 0 160 88" className="w-full h-full" fill="none" aria-hidden>
+                                                            <path
+                                                                d="M16 80 A64 64 0 0 1 144 80"
+                                                                stroke="rgba(255,255,255,0.12)"
+                                                                strokeWidth="10"
+                                                                strokeLinecap="round"
+                                                            />
+                                                            <path
+                                                                d="M16 80 A64 64 0 0 1 144 80"
+                                                                stroke="#5ec49a"
+                                                                strokeWidth="10"
+                                                                strokeLinecap="round"
+                                                                strokeDasharray={arcLen}
+                                                                strokeDashoffset={dashOffset}
+                                                            />
+                                                            <circle cx="80" cy="80" r="4" fill="#5ec49a" />
+                                                        </svg>
+                                                        <div className="absolute bottom-0 left-1/2 -translate-x-1/2 text-center">
+                                                            <div className="font-dash-serif text-4xl leading-none">{overallScore}</div>
+                                                            <div className="text-[10px] uppercase tracking-widest text-white/50 mt-0.5">
+                                                                / 100
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                                <div className="flex gap-1.5 mb-5">
+                                                    <div className="flex-1 rounded-lg bg-white/10 py-2.5 px-2 text-center min-w-0">
+                                                        <div className="text-[9px] text-white/50 uppercase tracking-wide">
+                                                            Baseline
+                                                        </div>
+                                                        <div className="font-dash-serif text-lg md:text-xl text-white">
+                                                            {overallScore}
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex-1 rounded-lg bg-white/10 py-2.5 px-2 text-center min-w-0">
+                                                        <div className="text-[9px] text-white/50 uppercase tracking-wide">
+                                                            Day 30
+                                                        </div>
+                                                        <div className="font-dash-serif text-base text-white/35">—</div>
+                                                    </div>
+                                                    <div className="flex-1 rounded-lg bg-white/10 py-2.5 px-2 text-center min-w-0">
+                                                        <div className="text-[9px] text-white/50 uppercase tracking-wide">
+                                                            Day 60
+                                                        </div>
+                                                        <div className="font-dash-serif text-base text-white/35">—</div>
+                                                    </div>
+                                                </div>
+                                                {domainRows.length > 0 && (
+                                                    <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                                                        {domainRows.map((d) => {
+                                                            const v = Math.round(d.value);
+                                                            const bar =
+                                                                v >= 75 ? 'bg-emerald-400' : v >= 55 ? 'bg-amber-300' : 'bg-red-300';
+                                                            return (
+                                                                <div
+                                                                    key={d.label}
+                                                                    className="rounded-xl px-3 py-2.5 bg-white/10"
+                                                                >
+                                                                    <div className="text-[10px] text-white/60 mb-1">{d.label}</div>
+                                                                    <div className="font-dash-serif text-xl">{v}</div>
+                                                                    <div className="h-0.5 bg-white/15 rounded mt-1.5 overflow-hidden">
+                                                                        <div className={`h-full rounded ${bar}`} style={{ width: `${v}%` }} />
+                                                                    </div>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <div
+                                                className="mt-3 rounded-xl border p-4 md:p-5 bg-white"
+                                                style={{ borderColor: RULE }}
+                                            >
+                                                <div className="text-xs md:text-sm font-semibold text-ink-mid mb-3">
+                                                    Monthly score progress
+                                                </div>
+                                                <div className="flex items-end gap-1.5 md:gap-2 pt-1">
+                                                    {chartMonths.map((m) => {
+                                                        const barH =
+                                                            m.val != null
+                                                                ? Math.max(10, Math.round((m.val / 100) * 56))
+                                                                : 3;
+                                                        const cur = m.val != null;
+                                                        return (
+                                                            <div
+                                                                key={m.key}
+                                                                className="flex-1 flex flex-col items-center gap-1 min-w-0"
+                                                            >
+                                                                <span
+                                                                    className={`text-[9px] font-semibold tabular-nums ${
+                                                                        cur ? 'text-ink-mid' : 'text-[#8a8a84]/50'
+                                                                    }`}
+                                                                >
+                                                                    {cur ? m.val : '—'}
+                                                                </span>
+                                                                <div className="w-full h-14 flex flex-col justify-end">
+                                                                    <div
+                                                                        className="w-full rounded-t transition-all"
+                                                                        style={{
+                                                                            height: barH,
+                                                                            background: cur ? '#1e4a30' : RULE,
+                                                                        }}
+                                                                    />
+                                                                </div>
+                                                                <span
+                                                                    className={`text-[9px] ${
+                                                                        cur ? 'text-forest font-semibold' : 'text-[#8a8a84]'
+                                                                    }`}
+                                                                >
+                                                                    {m.label}
+                                                                </span>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                                <p className="text-[10px] text-[#8a8a84] mt-3 text-center">
+                                                    Scores update after each 30-day recalibration
+                                                </p>
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <div
+                                            className="rounded-2xl border p-6 text-sm text-ink-mid"
+                                            style={{ borderColor: RULE, background: '#fff' }}
+                                        >
+                                            Your Body Score will appear here once your personalized health report is ready.
+                                            <Link href="/post-payment/blood-test" className="block mt-3 text-forest font-semibold underline">
+                                                Complete lab steps →
+                                            </Link>
+                                        </div>
+                                    )}
+                                </section>
+                            </div>
+
+                            <aside className="lg:col-span-2 space-y-5 md:space-y-6 lg:sticky lg:top-28 self-start">
+                                <section>
+                                    <SecLabel>Kit Progress</SecLabel>
+                                    <div
+                                        className="rounded-xl border p-4 md:p-5 bg-white"
+                                        style={{ borderColor: RULE }}
+                                    >
+                                        <div className="flex justify-between gap-3 items-start mb-3">
+                                            <div>
+                                                <div className="text-sm md:text-base font-semibold text-ink">
+                                                    Current cycle
+                                                </div>
+                                                <div className="text-[11px] text-[#8a8a84] mt-0.5">
+                                                    Day {currentCycleDay} of 30
+                                                </div>
+                                            </div>
+                                            <div className="text-[11px] font-medium text-forest whitespace-nowrap">
+                                                Next review:{' '}
+                                                {nextReview.toLocaleDateString(undefined, {
+                                                    month: 'short',
+                                                    day: 'numeric',
+                                                })}
+                                            </div>
+                                        </div>
+                                        <div className="h-1.5 rounded-full overflow-hidden mb-1" style={{ background: RULE }}>
+                                            <div
+                                                className="h-full rounded-full bg-forest transition-all"
+                                                style={{ width: `${kitProgressPct}%` }}
+                                            />
+                                        </div>
+                                        <div className="flex justify-between text-[10px] text-[#8a8a84]">
+                                            <span>Day 1</span>
+                                            <span>Day 30</span>
+                                        </div>
+                                    </div>
+                                </section>
+
+                                <section className="pb-6 md:pb-8">
+                                    <SecLabel>Recalibration</SecLabel>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <div className="rounded-xl border p-4 bg-white" style={{ borderColor: RULE }}>
+                                            <div className="font-dash-serif text-3xl text-forest leading-none">{daysToRecal}</div>
+                                            <div className="text-[10px] text-[#8a8a84] mt-1">days remaining</div>
+                                            <div className="text-[11px] font-medium mt-2">Monthly check-in</div>
+                                        </div>
+                                        <div className="rounded-xl border p-4 bg-white" style={{ borderColor: RULE }}>
+                                            <div className="font-dash-serif text-3xl text-forest leading-none">{quarterlyDays}</div>
+                                            <div className="text-[10px] text-[#8a8a84] mt-1">days (approx.)</div>
+                                            <div className="text-[11px] font-medium mt-2">Quarterly labs</div>
+                                        </div>
+                                    </div>
+                                </section>
+
+                                <section className="pb-4">
+                                    <SecLabel>Compliance Streak</SecLabel>
+                                    <div
+                                        className="rounded-xl border px-4 py-3.5 flex items-center gap-4"
+                                        style={{ background: '#f2f7f5', borderColor: '#e4ede7' }}
+                                    >
+                                        <div className="font-dash-serif text-4xl text-forest leading-none">{streak}</div>
+                                        <div>
+                                            <div className="text-sm font-semibold text-forest">Day streak</div>
+                                            <div className="text-[11px] text-[#8a8a84] mt-0.5">
+                                                Mark your daily sachet in <button type="button" className="text-forest underline font-medium" onClick={() => setTab('kit')}>My Kit</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </section>
+                            </aside>
+                        </div>
+                    </div>
+                )}
+
+                {tab === 'kit' && (
+                    <div className="space-y-6 md:space-y-8">
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 items-start">
+                            <div>
+                                <SecLabel>Daily Sachet</SecLabel>
+                                <TrackerCard enrolledFrom={enrolledFrom} />
+                            </div>
+                            <div>
+                                <SecLabel>30-Day Tracker</SecLabel>
+                                <SecTitle>Tap days you completed</SecTitle>
+                                <div
+                                    className="mt-3 rounded-xl border p-4 md:p-5 bg-white"
+                                    style={{ borderColor: RULE }}
+                                >
+                                    {loadingCalendar ? (
+                                        <div className="grid grid-cols-7 gap-2">
+                                            {Array.from({ length: 14 }).map((_, i) => (
+                                                <div key={i} className="aspect-square rounded-lg bg-slate-100 animate-pulse" />
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <>
+                                            <div className="grid grid-cols-7 gap-1.5 md:gap-2">
+                                                {calendarDays.map((day) => {
+                                                    const enrollmentDate = new Date(enrolledFrom);
+                                                    enrollmentDate.setHours(0, 0, 0, 0);
+                                                    const today = new Date();
+                                                    today.setHours(0, 0, 0, 0);
+                                                    const diffDays = Math.floor(
+                                                        (today.getTime() - enrollmentDate.getTime()) / (1000 * 60 * 60 * 24)
+                                                    );
+                                                    const currentCycle = Math.floor(diffDays / 30);
+                                                    const targetDate = new Date(enrollmentDate);
+                                                    targetDate.setDate(
+                                                        targetDate.getDate() + currentCycle * 30 + (day.day - 1)
+                                                    );
+                                                    const isToday = day.day === currentCycleDay;
+                                                    return (
+                                                        <button
+                                                            type="button"
+                                                            key={day.day}
+                                                            onClick={() => toggleCalendarDay(day.day)}
+                                                            className={`aspect-square flex flex-col items-center justify-center rounded-lg text-[10px] md:text-xs font-semibold border-2 transition-all ${
+                                                                day.taken
+                                                                    ? 'bg-forest text-white border-forest'
+                                                                    : day.missed
+                                                                      ? 'bg-red-50 text-red-700 border-red-200'
+                                                                      : isToday
+                                                                        ? 'border-amber-500 text-amber-700 bg-amber-50'
+                                                                        : 'bg-white text-ink-mid border-slate-200 hover:border-forest/40'
+                                                            }`}
+                                                            title={targetDate.toLocaleDateString()}
+                                                        >
+                                                            <span className="font-bold">{day.day}</span>
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                            <p className="text-[10px] text-[#8a8a84] mt-3">
+                                                Today is day {currentCycleDay} in your current 30-day cycle.
+                                            </p>
+                                        </>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <SecLabel>Today&apos;s stack</SecLabel>
+                            <SecTitle>What&apos;s in your plan</SecTitle>
+                            <div className="mt-3 space-y-2">
+                                {report?.nutrientPlan &&
+                                Array.isArray(report.nutrientPlan) &&
+                                report.nutrientPlan.length > 0 ? (
+                                    report.nutrientPlan.map((nutrient: any, idx: number) => (
+                                        <div
+                                            key={idx}
+                                            className="flex gap-3 items-start rounded-xl border p-4 bg-white"
+                                            style={{ borderColor: RULE }}
+                                        >
+                                            <div className="w-9 h-9 rounded-xl bg-forest-pale flex items-center justify-center text-lg shrink-0">
+                                                {nutrient.icon || '💊'}
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <div className="text-sm font-semibold text-ink">{nutrient.category}</div>
+                                                <div className="text-[11px] text-[#8a8a84] mt-0.5">
+                                                    {Array.isArray(nutrient.supplements)
+                                                        ? nutrient.supplements.join(', ')
+                                                        : ''}
+                                                </div>
+                                                {nutrient.why && (
+                                                    <p className="text-[11px] text-ink-mid mt-2 leading-relaxed">{nutrient.why}</p>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ))
+                                ) : Array.isArray(report?.nutrientPlan) && report.nutrientPlan.length === 0 ? (
+                                    <p className="text-sm text-[#8a8a84]">Supplement cards will appear when your clinician finalizes the stack.</p>
+                                ) : report?.nutrientPlan ? (
+                                    <p className="text-sm text-[#8a8a84]">
+                                        Open your{' '}
+                                        <Link href="/api/report/download" className="text-forest font-semibold underline" target="_blank">
+                                            full plan PDF
+                                        </Link>{' '}
+                                        for detailed supplement guidance.
+                                    </p>
+                                ) : (
+                                    <p className="text-sm text-[#8a8a84]">Your supplement details will show here with your report.</p>
+                                )}
+                            </div>
+                        </div>
+
+                        <div>
+                            <SecLabel>Symptom log</SecLabel>
+                            <SecTitle>Observations & side effects</SecTitle>
+                            <div className="mt-3 flex gap-2">
+                                <input
+                                    value={symptomInput}
+                                    onChange={(e) => setSymptomInput(e.target.value)}
+                                    placeholder="e.g. mild nausea after omega-3…"
+                                    className="flex-1 min-w-0 rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:border-forest"
+                                    style={{ borderColor: RULE, background: '#fff' }}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={addSymptom}
+                                    className="shrink-0 rounded-xl bg-forest text-white px-4 py-2.5 text-sm font-semibold"
+                                >
+                                    Add
+                                </button>
+                            </div>
+                            <div className="mt-3 space-y-2">
+                                {symptoms.length === 0 ? (
+                                    <p className="text-[11px] text-[#8a8a84] text-center py-4">
+                                        No entries yet. Log anything your clinician should know.
+                                    </p>
+                                ) : (
+                                    symptoms.map((s) => (
+                                        <div
+                                            key={s.id}
+                                            className="flex justify-between gap-3 items-center rounded-lg border px-3 py-2.5 text-sm bg-white"
+                                            style={{ borderColor: RULE }}
+                                        >
+                                            <span className="text-ink">{s.text}</span>
+                                            <span className="text-[10px] text-[#8a8a84] shrink-0">{s.at}</span>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {tab === 'health' && (
+                    <div className="space-y-6 md:space-y-8">
+                        <section>
+                            <SecLabel>Biological observations</SecLabel>
+                            {deficiencies.length > 0 ? (
+                                <div className="space-y-2">
+                                    {deficiencies.map((d: any, i: number) => {
+                                        const sev = d.severity as string;
+                                        const variant =
+                                            sev === 'high'
+                                                ? 'warn'
+                                                : sev === 'moderate'
+                                                  ? 'info'
+                                                  : 'good';
+                                        const styles =
+                                            variant === 'warn'
+                                                ? { bg: '#fff8ed', border: '#f4d28a', strong: '#7a4a0a' }
+                                                : variant === 'info'
+                                                  ? { bg: '#f2f7f5', border: '#e4ede7', strong: '#1e4a30' }
+                                                  : { bg: GREEN_LIGHT, border: '#a8ddc1', strong: GREEN };
+                                        return (
+                                            <div
+                                                key={i}
+                                                className="rounded-xl p-3.5 flex gap-2.5 items-start"
+                                                style={{
+                                                    background: styles.bg,
+                                                    border: `1px solid ${styles.border}`,
+                                                }}
+                                            >
+                                                <span className="text-base shrink-0">
+                                                    {variant === 'warn' ? '⚠️' : variant === 'info' ? 'ℹ️' : '✓'}
+                                                </span>
+                                                <div className="text-xs leading-relaxed text-ink-mid min-w-0">
+                                                    <strong className="text-sm block mb-0.5" style={{ color: styles.strong }}>
+                                                        {d.name}
+                                                    </strong>
+                                                    {d.description || d.explanation}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <p className="text-sm text-[#8a8a84]">
+                                    Insights from your labs will appear here after your report is generated.
+                                </p>
+                            )}
+                        </section>
+
+                        <div className="h-px" style={{ background: RULE }} />
+
+                        <section>
+                            <SecLabel>Dietary guidance</SecLabel>
+                            <SecTitle>From your health profile</SecTitle>
+                            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div className="rounded-xl border p-3 bg-white" style={{ borderColor: RULE }}>
+                                    <div className="text-[10px] font-semibold uppercase tracking-wider text-green-700 mb-2">
+                                        Prioritise
+                                    </div>
+                                    <p className="text-[11px] text-ink-mid leading-relaxed">
+                                        {data.secondaryResponses?.diet?.priorities ||
+                                            'Balanced meals, protein with each meal, and fibre-rich foods support your plan.'}
+                                    </p>
+                                </div>
+                                <div className="rounded-xl border p-3 bg-white" style={{ borderColor: RULE }}>
+                                    <div className="text-[10px] font-semibold uppercase tracking-wider text-red-700 mb-2">
+                                        Reduce
+                                    </div>
+                                    <p className="text-[11px] text-ink-mid leading-relaxed">
+                                        {data.secondaryResponses?.diet?.avoidances ||
+                                            'Limit ultra-processed foods and late heavy meals where possible.'}
+                                    </p>
+                                </div>
+                                <div className="rounded-xl border p-3 bg-white" style={{ borderColor: RULE }}>
+                                    <div className="text-[10px] font-semibold uppercase tracking-wider text-forest mb-2">
+                                        Lifestyle
+                                    </div>
+                                    <p className="text-[11px] text-ink-mid leading-relaxed">
+                                        Activity: {data.secondaryResponses?.activity?.activityLevel || '—'} · Sleep:{' '}
+                                        {data.secondaryResponses?.lifestyle?.sleepDuration || '—'}
+                                    </p>
+                                </div>
+                                <div className="rounded-xl border p-3 bg-white" style={{ borderColor: RULE }}>
+                                    <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-700 mb-2">
+                                        Timing
+                                    </div>
+                                    <p className="text-[11px] text-ink-mid leading-relaxed">
+                                        Follow the timing on your sachet labels and the My Kit tab for best absorption.
+                                    </p>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section>
+                            <SecLabel>Improvement outlook</SecLabel>
+                            <div className="space-y-2">
+                                {[
+                                    {
+                                        n: 1,
+                                        label: 'Weeks 1–3',
+                                        title: 'Foundation',
+                                        desc: 'Your body adapts to the stack. Sleep and digestion often shift first.',
+                                        active: true,
+                                    },
+                                    {
+                                        n: 2,
+                                        label: 'Weeks 4–6',
+                                        title: 'Stabilisation',
+                                        desc: 'Nutrient stores build; energy and inflammation markers tend to respond.',
+                                        active: false,
+                                    },
+                                    {
+                                        n: 3,
+                                        label: 'Weeks 7–12',
+                                        title: 'Measurable outcomes',
+                                        desc: 'Follow-up labs and Body Score recalibration reflect sustained compliance.',
+                                        active: false,
+                                    },
+                                ].map((ph) => (
+                                    <div
+                                        key={ph.n}
+                                        className="flex gap-3 rounded-xl border p-4 bg-white"
+                                        style={{ borderColor: RULE }}
+                                    >
+                                        <div
+                                            className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 ${
+                                                ph.active ? 'bg-forest text-white' : 'bg-slate-200 text-[#8a8a84]'
+                                            }`}
+                                        >
+                                            {ph.n}
+                                        </div>
+                                        <div>
+                                            <div className="text-[10px] font-semibold uppercase tracking-wider text-[#8a8a84]">
+                                                {ph.label}
+                                            </div>
+                                            <div className="text-sm font-semibold text-ink mt-0.5">{ph.title}</div>
+                                            <p className="text-[11px] text-ink-mid mt-1 leading-relaxed">{ph.desc}</p>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </section>
+                    </div>
+                )}
+
+                {tab === 'account' && (
+                    <div className="space-y-6 md:space-y-8 max-w-3xl mx-auto lg:max-w-none lg:grid lg:grid-cols-2 lg:gap-8 lg:items-start">
+                        <div className="space-y-6">
+                            <div className="bg-forest text-white rounded-2xl p-6 flex gap-4 items-center">
+                                <div className="w-14 h-14 rounded-full bg-white/20 flex items-center justify-center font-dash-serif text-2xl shrink-0">
+                                    {initials(data.userName)}
+                                </div>
+                                <div className="min-w-0">
+                                    <div className="font-dash-serif text-xl truncate">{data.userName}</div>
+                                    <div className="font-dash-mono text-[10px] text-white/50 mt-1">Member</div>
+                                    <div className="text-[11px] text-white/70 mt-1">Personalized clinical plan</div>
+                                </div>
+                            </div>
+
+                            <div className="rounded-xl border bg-white overflow-hidden" style={{ borderColor: RULE }}>
+                                {[
+                                    ['Primary goal', data.quizResponses?.primary_goal || data.quizResponses?.goals?.primary || '—'],
+                                    ['Diet type', data.secondaryResponses?.diet?.dietType || '—'],
+                                    ['Activity', data.secondaryResponses?.activity?.activityLevel || '—'],
+                                    ['Mobile', data.quizResponses?.phone || data.quizResponses?.mobile || '—'],
+                                ].map(([k, v]) => (
+                                    <div
+                                        key={k as string}
+                                        className="flex justify-between gap-4 px-4 py-3 border-b last:border-b-0 text-sm"
+                                        style={{ borderColor: RULE }}
+                                    >
+                                        <span className="text-[#8a8a84]">{k}</span>
+                                        <span className="font-medium text-ink text-right truncate max-w-[55%]">{v}</span>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div>
+                                <SecLabel>Lab report</SecLabel>
+                                <div
+                                    className="rounded-xl p-4 border mt-1"
+                                    style={{ background: AMBER_LIGHT, borderColor: '#f0c87a' }}
+                                >
+                                    <div className="text-sm font-semibold text-amber-900">Upload or schedule</div>
+                                    <p className="text-xs text-amber-900/80 mt-1 leading-relaxed">
+                                        Keep your blood work up to date so your plan stays accurate.
+                                    </p>
+                                    <Link
+                                        href="/post-payment/blood-test"
+                                        className="mt-3 block text-center rounded-lg py-2.5 text-sm font-semibold text-white"
+                                        style={{ background: AMBER }}
+                                    >
+                                        Blood test →
+                                    </Link>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="space-y-6">
+                            <div>
+                                <SecLabel>Kit & orders</SecLabel>
+                                <div className="space-y-2 mt-1">
+                                    {orders.length === 0 ? (
+                                        <p className="text-sm text-[#8a8a84]">No orders yet.</p>
+                                    ) : (
+                                        orders.slice(0, 5).map((order: any) => (
+                                            <div
+                                                key={order.id}
+                                                className="flex justify-between items-center rounded-xl border px-4 py-3 bg-white"
+                                                style={{ borderColor: RULE }}
+                                            >
+                                                <div className="min-w-0">
+                                                    <div className="text-sm font-semibold text-ink">Kit</div>
+                                                    <div className="text-[11px] text-[#8a8a84]">
+                                                        {new Date(order.createdAt).toLocaleDateString()}
+                                                    </div>
+                                                </div>
+                                                <span
+                                                    className="text-[10px] font-bold px-2.5 py-1 rounded-full shrink-0"
+                                                    style={{
+                                                        background: order.status === 'delivered' ? GREEN_LIGHT : AMBER_LIGHT,
+                                                        color: order.status === 'delivered' ? GREEN : AMBER,
+                                                    }}
+                                                >
+                                                    {order.status}
+                                                </span>
+                                            </div>
+                                        ))
+                                    )}
+                                </div>
+                            </div>
+
+                            <div>
+                                <SecLabel>Reports</SecLabel>
+                                <div className="space-y-2 mt-1">
+                                    <Link
+                                        href="/api/report/download"
+                                        target="_blank"
+                                        className="flex items-center gap-3 rounded-xl border p-4 bg-white hover:border-forest/40 transition-colors"
+                                        style={{ borderColor: RULE }}
+                                    >
+                                        <span className="text-xl">📄</span>
+                                        <div className="flex-1 min-w-0">
+                                            <div className="text-sm font-semibold text-ink">Health report PDF</div>
+                                            <div className="text-[11px] text-[#8a8a84]">Assessment + blood context</div>
+                                        </div>
+                                        <span className="text-[#8a8a84]">↓</span>
+                                    </Link>
+                                    {report && (
+                                        <Link
+                                            href="/report/deficiencies"
+                                            className="flex items-center gap-3 rounded-xl border p-4 bg-white hover:border-forest/40 transition-colors"
+                                            style={{ borderColor: RULE }}
+                                        >
+                                            <span className="text-xl">🔬</span>
+                                            <div className="flex-1 min-w-0">
+                                                <div className="text-sm font-semibold text-ink">Deficiency detail</div>
+                                                <div className="text-[11px] text-[#8a8a84]">Full breakdown</div>
+                                            </div>
+                                            <span className="text-[#8a8a84]">→</span>
+                                        </Link>
+                                    )}
+                                </div>
+                            </div>
+
+                            <div>
+                                <SecLabel>FAQ</SecLabel>
+                                <div className="space-y-1.5 mt-1">
+                                    {[
+                                        {
+                                            id: '1',
+                                            q: 'What happens at Day 30 recalibration?',
+                                            a: 'You receive a short check-in. Based on your responses and adherence, your stack can be adjusted for the next month.',
+                                        },
+                                        {
+                                            id: '2',
+                                            q: 'Can I skip a day?',
+                                            a: 'Occasional missed days happen. Do not double-dose; resume your normal schedule and aim for strong monthly adherence.',
+                                        },
+                                        {
+                                            id: '3',
+                                            q: 'What if I have side effects?',
+                                            a: 'Use the symptom log on My Kit and book a consultation if something persists or worries you.',
+                                        },
+                                    ].map((item) => (
+                                        <div
+                                            key={item.id}
+                                            className="rounded-xl border bg-white overflow-hidden"
+                                            style={{ borderColor: RULE }}
+                                        >
+                                            <button
+                                                type="button"
+                                                className="w-full text-left px-4 py-3 flex justify-between gap-2 items-center text-sm font-medium text-ink"
+                                                onClick={() => setFaqOpen(faqOpen === item.id ? null : item.id)}
+                                            >
+                                                {item.q}
+                                                <span className="text-[#8a8a84]">{faqOpen === item.id ? '▴' : '▾'}</span>
+                                            </button>
+                                            {faqOpen === item.id && (
+                                                <div
+                                                    className="px-4 pb-3 text-xs text-ink-mid leading-relaxed border-t pt-3"
+                                                    style={{ borderColor: RULE }}
+                                                >
+                                                    {item.a}
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+            </div>
+
+            <div
+                className="fixed bottom-0 left-0 right-0 z-[95] border-t bg-white/95 backdrop-blur-sm py-3 px-4 md:px-8"
+                style={{ borderColor: RULE }}
+            >
+                <div className="max-w-6xl mx-auto">
+                    <Link
+                        href="/post-payment/questionnaire"
+                        className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-forest py-3 text-sm font-semibold text-forest hover:bg-forest-pale transition-colors"
+                    >
+                        Book a consultation
+                    </Link>
+                </div>
+            </div>
+        </div>
+    );
+}
