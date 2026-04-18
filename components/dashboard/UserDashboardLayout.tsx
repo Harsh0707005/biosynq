@@ -3,13 +3,22 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import TrackerCard from '@/components/dashboard/TrackerCard';
+import KitPaymentButton from '@/components/dashboard/KitPaymentButton';
 
 export interface UserDashboardData {
     userName: string;
+    phoneNumber?: string;
     bloodTest: {
         status: string;
         date: string | null;
         isCompleted: boolean;
+    };
+    bloodLab?: {
+        locked: boolean;
+        variant: 'uploaded' | 'thyrocare' | null;
+        headline: string;
+        detail: string;
+        updatedAt: string | null;
     };
     secondaryQuiz: {
         progress: number;
@@ -25,6 +34,11 @@ export interface UserDashboardData {
     secondaryResponses: Record<string, any>;
     orders: any[];
     enrolledFrom: string;
+    kitPayment?: {
+        amount: number | null;
+        tier: string | null;
+        currency: string;
+    };
 }
 
 type TabId = 'home' | 'kit' | 'health' | 'account';
@@ -56,9 +70,11 @@ function SecTitle({ children }: { children: React.ReactNode }) {
 export default function UserDashboardLayout({
     data,
     onLogout,
+    onPaymentSuccess,
 }: {
     data: UserDashboardData;
     onLogout: () => void;
+    onPaymentSuccess?: () => void;
 }) {
     const [tab, setTab] = useState<TabId>('home');
     const [streak, setStreak] = useState(0);
@@ -73,6 +89,9 @@ export default function UserDashboardLayout({
     const orders = data.orders || [];
     const report = data.report;
     const bt = data.bloodTest?.status || 'pending';
+    const bloodLab = data.bloodLab;
+    const kitAmount = data.kitPayment?.amount ?? null;
+    const kitTier = data.kitPayment?.tier ?? null;
 
     useEffect(() => {
         const startDate = new Date(enrolledFrom);
@@ -148,7 +167,11 @@ export default function UserDashboardLayout({
     const pipeline = useMemo(() => {
         const questionnaireDone =
             data.secondaryQuiz.isCompleted || Object.keys(data.quizResponses || {}).length > 0;
-        const labDone = ['analyzed', 'uploaded', 'completed'].includes(bt);
+        const labDone =
+            !!bloodLab?.locked ||
+            ['analyzed', 'uploaded', 'completed', 'scheduled', 'pending', 'sample_collected', 'processing'].includes(
+                bt,
+            );
         const planConfirmed = !!report;
         const paymentDone = orders.some((o: any) =>
             ['completed', 'processing', 'dispatched', 'delivered'].includes(o.status)
@@ -173,7 +196,44 @@ export default function UserDashboardLayout({
         if (activeIdx < 0) activeIdx = steps.length - 1;
 
         return { steps, activeIdx };
-    }, [data.secondaryQuiz.isCompleted, data.quizResponses, bt, report, orders]);
+    }, [data.secondaryQuiz.isCompleted, data.quizResponses, bt, report, orders, bloodLab?.locked]);
+
+    const kitPaid = useMemo(
+        () =>
+            orders.some((o: any) =>
+                ['completed', 'processing', 'dispatched', 'delivered'].includes(o.status),
+            ),
+        [orders],
+    );
+
+    const showKitPayment = useMemo(() => {
+        const questionnaireDone =
+            data.secondaryQuiz.isCompleted || Object.keys(data.quizResponses || {}).length > 0;
+        const planConfirmed = !!report;
+        const labDone =
+            !!bloodLab?.locked ||
+            ['analyzed', 'uploaded', 'completed', 'scheduled', 'pending', 'sample_collected', 'processing'].includes(
+                bt,
+            );
+        return (
+            !kitPaid &&
+            typeof kitAmount === 'number' &&
+            kitAmount > 0 &&
+            questionnaireDone &&
+            labDone &&
+            planConfirmed &&
+            typeof onPaymentSuccess === 'function'
+        );
+    }, [
+        data.secondaryQuiz.isCompleted,
+        data.quizResponses,
+        report,
+        bloodLab?.locked,
+        bt,
+        kitAmount,
+        onPaymentSuccess,
+        kitPaid,
+    ]);
 
     const overallScore = report?.scores?.overallScore ?? null;
     const arcLen = 201;
@@ -363,6 +423,26 @@ export default function UserDashboardLayout({
                                     </div>
                         </section>
 
+                        {showKitPayment && kitAmount != null ? (
+                            <section
+                                className="rounded-2xl border p-4 md:p-6 shadow-sm"
+                                style={{ borderColor: RULE, background: '#fff' }}
+                            >
+                                <SecLabel>Kit payment</SecLabel>
+                                <p className="text-sm text-ink-mid mt-1 mb-3 leading-relaxed">
+                                    Pay for your personalized 30-day kit. Amount matches your IPD plan
+                                    {kitTier ? ` (${kitTier} tier)` : ''}.
+                                </p>
+                                <KitPaymentButton
+                                    amountInr={kitAmount}
+                                    userName={data.userName}
+                                    phoneNumber={data.phoneNumber ?? ''}
+                                    tierLabel={kitTier}
+                                    onSuccess={() => onPaymentSuccess?.()}
+                                />
+                            </section>
+                        ) : null}
+
                         <div className="lg:grid lg:grid-cols-5 lg:gap-8 xl:gap-10 lg:items-start">
                             <div className="lg:col-span-3 space-y-5 md:space-y-6">
                                 <section>
@@ -498,9 +578,16 @@ export default function UserDashboardLayout({
                                             style={{ borderColor: RULE, background: '#fff' }}
                                         >
                                             Your Body Score will appear here once your personalized health report is ready.
-                                            <Link href="/post-payment/blood-test" className="block mt-3 text-forest font-semibold underline">
-                                                Complete lab steps →
-                                            </Link>
+                                            {bloodLab?.locked ? (
+                                                <p className="mt-3 text-xs text-[#8a8a84]">
+                                                    <span className="font-semibold text-forest">{bloodLab.headline}</span>
+                                                    {bloodLab.detail ? ` · ${bloodLab.detail}` : ''}
+                                                </p>
+                                            ) : (
+                                                <Link href="/funnel/blood-report" className="block mt-3 text-forest font-semibold underline">
+                                                    Complete lab steps →
+                                                </Link>
+                                            )}
                                         </div>
                                     )}
                                 </section>
@@ -909,23 +996,84 @@ export default function UserDashboardLayout({
                                 ))}
                             </div>
 
+                            {showKitPayment && kitAmount != null ? (
+                                <div>
+                                    <SecLabel>Kit payment</SecLabel>
+                                    <div
+                                        className="rounded-xl border p-4 mt-1 bg-white"
+                                        style={{ borderColor: RULE }}
+                                    >
+                                        <p className="text-xs text-ink-mid mb-3 leading-relaxed">
+                                            Secure checkout via Razorpay. Price matches your personalized plan (IPD).
+                                        </p>
+                                        <KitPaymentButton
+                                            amountInr={kitAmount}
+                                            userName={data.userName}
+                                            phoneNumber={data.phoneNumber ?? ''}
+                                            tierLabel={kitTier}
+                                            onSuccess={() => onPaymentSuccess?.()}
+                                        />
+                                    </div>
+                                </div>
+                            ) : kitPaid ? (
+                                <div>
+                                    <SecLabel>Kit payment</SecLabel>
+                                    <div
+                                        className="rounded-xl p-4 border mt-1"
+                                        style={{ background: GREEN_LIGHT, borderColor: '#c5e0d4' }}
+                                    >
+                                        <div className="text-sm font-semibold text-forest">Payment received</div>
+                                        <p className="text-xs text-ink-mid mt-1">
+                                            Your kit order is active. Track dispatch under Kit &amp; orders.
+                                        </p>
+                                    </div>
+                                </div>
+                            ) : null}
+
                             <div>
                                 <SecLabel>Lab report</SecLabel>
                                 <div
                                     className="rounded-xl p-4 border mt-1"
-                                    style={{ background: AMBER_LIGHT, borderColor: '#f0c87a' }}
+                                    style={
+                                        bloodLab?.locked
+                                            ? { background: GREEN_LIGHT, borderColor: '#c5e0d4' }
+                                            : { background: AMBER_LIGHT, borderColor: '#f0c87a' }
+                                    }
                                 >
-                                    <div className="text-sm font-semibold text-amber-900">Upload or schedule</div>
-                                    <p className="text-xs text-amber-900/80 mt-1 leading-relaxed">
-                                        Keep your blood work up to date so your plan stays accurate.
-                                    </p>
-                                    <Link
-                                        href="/post-payment/blood-test"
-                                        className="mt-3 block text-center rounded-lg py-2.5 text-sm font-semibold text-white"
-                                        style={{ background: AMBER }}
-                                    >
-                                        Blood test →
-                                    </Link>
+                                    {bloodLab?.locked ? (
+                                        <>
+                                            <div className="text-sm font-semibold text-forest">{bloodLab.headline}</div>
+                                            <p className="text-xs text-ink-mid mt-1 leading-relaxed">{bloodLab.detail}</p>
+                                            {bloodLab.updatedAt ? (
+                                                <p className="text-[10px] text-[#8a8a84] mt-2">
+                                                    Updated{' '}
+                                                    {new Date(bloodLab.updatedAt).toLocaleString(undefined, {
+                                                        month: 'short',
+                                                        day: 'numeric',
+                                                        hour: '2-digit',
+                                                        minute: '2-digit',
+                                                    })}
+                                                </p>
+                                            ) : null}
+                                            <p className="text-[11px] text-[#8a8a84] mt-3">
+                                                Need help? Contact support — you already have an active lab submission.
+                                            </p>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <div className="text-sm font-semibold text-amber-900">Upload or schedule</div>
+                                            <p className="text-xs text-amber-900/80 mt-1 leading-relaxed">
+                                                Keep your blood work up to date so your plan stays accurate.
+                                            </p>
+                                            <Link
+                                                href="/funnel/blood-report"
+                                                className="mt-3 block text-center rounded-lg py-2.5 text-sm font-semibold text-white"
+                                                style={{ background: AMBER }}
+                                            >
+                                                Blood test →
+                                            </Link>
+                                        </>
+                                    )}
                                 </div>
                             </div>
                         </div>

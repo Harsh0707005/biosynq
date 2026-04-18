@@ -1030,13 +1030,38 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
             const res = await fetch(`/api/doctor/cases/${id}/review`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
                 body: JSON.stringify({ action, note: noteToSend || undefined }),
             });
-            const data = await res.json();
+            let data: { success?: boolean; error?: string; newState?: string } = {};
+            try {
+                data = await res.json();
+            } catch {
+                setFeedback({
+                    type: 'error',
+                    msg: `Server error (${res.status}). Please try again.`,
+                });
+                return;
+            }
+            if (!res.ok) {
+                setFeedback({ type: 'error', msg: data.error || `Request failed (${res.status}).` });
+                return;
+            }
             if (data.success) {
-                setCaseData(prev => prev ? { ...prev, state: data.newState, doctorApproved: action === 'approve' ? true : prev.doctorApproved } : prev);
+                setCaseData((prev) =>
+                    prev
+                        ? {
+                              ...prev,
+                              state: data.newState ?? prev.state,
+                              doctorApproved: action === 'approve' ? true : prev.doctorApproved,
+                          }
+                        : prev,
+                );
                 setFeedback({ type: 'success', msg: action === 'approve' ? 'Case approved.' : 'Note saved.' });
-                if (action === 'approve') { setNote(''); setActiveTab('doctor-report'); }
+                if (action === 'approve') {
+                    setNote('');
+                    setActiveTab('doctor-report');
+                }
             } else {
                 setFeedback({ type: 'error', msg: data.error || 'Action failed.' });
             }
@@ -1062,7 +1087,8 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
 
     const mins = minutesSince(caseData.createdAt);
     const slaBreached = mins >= 4 * 60;
-    const isApproved = caseData.state === 'DOCTOR_APPROVED' || caseData.doctorApproved;
+    // Single source of truth — stale doctorApproved flags in JSON must not block re-approval
+    const isApproved = caseData.state === 'DOCTOR_APPROVED';
     const ipdSections = asArr(caseData.ipdSections);
 
     /** Full tab list — panels below stay mounted by id; `showInDoctorNav` hides bar entries only. */
