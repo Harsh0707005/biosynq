@@ -73,10 +73,7 @@ export async function POST(req: NextRequest) {
 
         if (!creds) {
             console.warn('Razorpay keys missing for current RAZORPAY_MODE - using MOCK mode');
-            // Mock mode for development
             const mockOrderId = `order_mock_${Date.now()}`;
-
-            // Create local order record
             await prisma.order.create({
                 data: {
                     userId: session.userId,
@@ -87,7 +84,6 @@ export async function POST(req: NextRequest) {
                     orderId: mockOrderId,
                 },
             });
-
             return NextResponse.json({
                 orderId: mockOrderId,
                 amount: authorizedAmount,
@@ -103,14 +99,14 @@ export async function POST(req: NextRequest) {
         });
 
         const options = {
-            amount: Math.round(authorizedAmount * 100), // convert to paise
+            amount: Math.round(authorizedAmount * 100),
             currency,
             receipt: `receipt_${Date.now()}`,
         };
 
         const order = await razorpay.orders.create(options);
 
-        // Save order to DB
+        // Save order to DB (uvOrderId assigned on payment confirmation, not here)
         await prisma.order.create({
             data: {
                 userId: session.userId,

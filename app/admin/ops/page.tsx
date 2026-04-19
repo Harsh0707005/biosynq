@@ -1,0 +1,502 @@
+'use client';
+
+import { useState, useEffect, useCallback } from 'react';
+import {
+    Package, Search, ChevronDown, ChevronUp, RefreshCw,
+    CheckCircle2, Truck, MapPin, ClipboardCheck, Activity,
+    AlertCircle, Clock, Box, BadgeCheck, Loader2,
+} from 'lucide-react';
+
+// ── Types ────────────────────────────────────────────────────────────────────
+
+interface StackItem {
+    skuCode: string;
+    name: string;
+    category?: string;
+    dosagePerDay?: string;
+    durationWeeks?: number;
+    reason?: string;
+    subText?: string | null;
+}
+
+interface OpsOrder {
+    id: string;
+    uvOrderId: string | null;
+    orderId: string | null;
+    status: string;
+    amount: number;
+    currency: string;
+    trackingNumber: string | null;
+    labelPrinted: boolean;
+    labelPrintedAt: string | null;
+    dispatchedAt: string | null;
+    deliveryDate: string | null;
+    opsNotes: string | null;
+    qcChecks: { skuCount: boolean; stickerAccuracy: boolean; sealIntegrity: boolean } | null;
+    day1ConfirmedAt: string | null;
+    day1ConfirmedBy: string | null;
+    createdAt: string;
+    updatedAt: string;
+    user: { id: string; name: string; phoneNumber: string };
+    ipdStack: { mandatory: StackItem[]; optional: StackItem[] } | null;
+}
+
+// ── Status config ─────────────────────────────────────────────────────────────
+
+const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; icon: React.ElementType }> = {
+    pending:          { label: 'Pending Payment', color: 'text-slate-500',   bg: 'bg-slate-100',   icon: Clock },
+    failed:           { label: 'Failed',           color: 'text-red-600',    bg: 'bg-red-50',      icon: AlertCircle },
+    completed:        { label: 'Paid (legacy)',     color: 'text-blue-600',   bg: 'bg-blue-50',     icon: CheckCircle2 },
+    NEW:              { label: 'New',               color: 'text-blue-700',   bg: 'bg-blue-50',     icon: BadgeCheck },
+    IN_PROCESSING:    { label: 'Processing',        color: 'text-indigo-700', bg: 'bg-indigo-50',   icon: Loader2 },
+    PRINTED:          { label: 'Printed',           color: 'text-purple-700', bg: 'bg-purple-50',   icon: ClipboardCheck },
+    PACKING:          { label: 'Packing',           color: 'text-orange-700', bg: 'bg-orange-50',   icon: Box },
+    QC_PASSED:        { label: 'QC Passed',         color: 'text-lime-700',   bg: 'bg-lime-50',     icon: CheckCircle2 },
+    INVOICED:         { label: 'Invoiced',          color: 'text-teal-700',   bg: 'bg-teal-50',     icon: ClipboardCheck },
+    READY_FOR_PICKUP: { label: 'Ready for Pickup',  color: 'text-cyan-700',   bg: 'bg-cyan-50',     icon: MapPin },
+    SHIPPED:          { label: 'Shipped',           color: 'text-sky-700',    bg: 'bg-sky-50',      icon: Truck },
+    DELIVERED:        { label: 'Delivered',         color: 'text-green-700',  bg: 'bg-green-50',    icon: CheckCircle2 },
+    ACTIVE:           { label: 'Active',            color: 'text-emerald-700',bg: 'bg-emerald-50',  icon: Activity },
+};
+
+const STATUS_GROUPS = [
+    { label: 'All',         statuses: [] },
+    { label: 'New & Processing', statuses: ['NEW', 'IN_PROCESSING', 'PRINTED', 'completed'] },
+    { label: 'Packing & QC',    statuses: ['PACKING', 'QC_PASSED', 'INVOICED'] },
+    { label: 'Shipping',        statuses: ['READY_FOR_PICKUP', 'SHIPPED'] },
+    { label: 'Delivered',       statuses: ['DELIVERED', 'ACTIVE'] },
+    { label: 'Issues',          statuses: ['pending', 'failed'] },
+];
+
+const ALL_OPS_STATUSES = [
+    'NEW', 'IN_PROCESSING', 'PRINTED', 'PACKING', 'QC_PASSED',
+    'INVOICED', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED', 'ACTIVE',
+];
+
+function fmt(n: number) {
+    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n);
+}
+
+function fmtDate(s: string | null) {
+    if (!s) return '—';
+    return new Date(s).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+// ── Sub-components ────────────────────────────────────────────────────────────
+
+function StatusBadge({ status }: { status: string }) {
+    const cfg = STATUS_CONFIG[status] ?? { label: status, color: 'text-slate-600', bg: 'bg-slate-100', icon: Clock };
+    const Icon = cfg.icon;
+    return (
+        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${cfg.color} ${cfg.bg}`}>
+            <Icon size={11} />
+            {cfg.label}
+        </span>
+    );
+}
+
+function StackSection({ stack }: { stack: { mandatory: StackItem[]; optional: StackItem[] } }) {
+    return (
+        <div className="space-y-3">
+            {stack.mandatory.length > 0 && (
+                <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                        Core ({stack.mandatory.length})
+                    </p>
+                    <div className="space-y-1">
+                        {stack.mandatory.map((item, i) => (
+                            <div key={i} className="flex gap-2 items-start text-xs rounded-lg bg-emerald-50 border border-emerald-100 px-3 py-2">
+                                <span className="w-4 h-4 rounded bg-emerald-700 text-white flex items-center justify-center text-[9px] font-bold shrink-0 mt-0.5">✓</span>
+                                <div className="min-w-0">
+                                    <span className="font-semibold text-slate-800">{item.name}</span>
+                                    {item.dosagePerDay && <span className="text-emerald-700 font-medium ml-2">{item.dosagePerDay}</span>}
+                                    {item.durationWeeks && <span className="text-slate-400 ml-1">{item.durationWeeks}w</span>}
+                                    {item.subText && <p className="text-slate-500 mt-0.5">{item.subText}</p>}
+                                    {item.reason && <p className="text-slate-500 mt-0.5 italic">{item.reason}</p>}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+            {stack.optional.length > 0 && (
+                <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                        Optional add-ons ({stack.optional.length})
+                    </p>
+                    <div className="space-y-1">
+                        {stack.optional.map((item, i) => (
+                            <div key={i} className="flex gap-2 items-start text-xs rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">
+                                <span className="w-4 h-4 rounded border border-slate-300 bg-white flex items-center justify-center text-[9px] font-bold shrink-0 mt-0.5 text-slate-400">+</span>
+                                <div className="min-w-0">
+                                    <span className="font-semibold text-slate-800">{item.name}</span>
+                                    {item.dosagePerDay && <span className="text-emerald-700 font-medium ml-2">{item.dosagePerDay}</span>}
+                                    {item.durationWeeks && <span className="text-slate-400 ml-1">{item.durationWeeks}w</span>}
+                                    {item.subText && <p className="text-slate-500 mt-0.5">{item.subText}</p>}
+                                    {item.reason && <p className="text-slate-500 mt-0.5 italic">{item.reason}</p>}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+// ── Expanded row / detail panel ───────────────────────────────────────────────
+
+function OrderDetail({
+    order,
+    onUpdated,
+}: {
+    order: OpsOrder;
+    onUpdated: (updated: OpsOrder) => void;
+}) {
+    const [status, setStatus] = useState(order.status);
+    const [tracking, setTracking] = useState(order.trackingNumber ?? '');
+    const [notes, setNotes] = useState(order.opsNotes ?? '');
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState('');
+    const [allowedNext, setAllowedNext] = useState<string[]>([]);
+
+    // Load allowed transitions
+    useEffect(() => {
+        fetch(`/api/admin/ops/orders/${order.id}`)
+            .then((r) => r.json())
+            .then((d) => setAllowedNext(d.allowedNext ?? []));
+    }, [order.id, order.status]);
+
+    const save = async () => {
+        setSaving(true);
+        setError('');
+        try {
+            const res = await fetch(`/api/admin/ops/orders/${order.id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    status: status !== order.status ? status : undefined,
+                    trackingNumber: tracking || undefined,
+                    opsNotes: notes || undefined,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error ?? 'Save failed');
+            onUpdated({ ...order, ...data.order });
+        } catch (e) {
+            setError(e instanceof Error ? e.message : 'Save failed');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const quickAdvance = async (nextStatus: string) => {
+        setSaving(true);
+        setError('');
+        try {
+            const res = await fetch(`/api/admin/ops/orders/${order.id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: nextStatus }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error ?? 'Update failed');
+            setStatus(nextStatus);
+            setAllowedNext([]);
+            onUpdated({ ...order, ...data.order });
+        } catch (e) {
+            setError(e instanceof Error ? e.message : 'Update failed');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <div className="bg-slate-50 border-t border-slate-100 px-6 py-5">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+                {/* Column 1 — Status & actions */}
+                <div className="space-y-4">
+                    <div>
+                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Status</p>
+                        <select
+                            value={status}
+                            onChange={(e) => setStatus(e.target.value)}
+                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-teal-400"
+                        >
+                            <option value={order.status}>{STATUS_CONFIG[order.status]?.label ?? order.status} (current)</option>
+                            {ALL_OPS_STATUSES.filter((s) => s !== order.status).map((s) => (
+                                <option key={s} value={s}>{STATUS_CONFIG[s]?.label ?? s}</option>
+                            ))}
+                        </select>
+                    </div>
+
+                    {allowedNext.length > 0 && (
+                        <div>
+                            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Quick Advance</p>
+                            <div className="flex flex-wrap gap-2">
+                                {allowedNext.map((next) => (
+                                    <button
+                                        key={next}
+                                        type="button"
+                                        disabled={saving}
+                                        onClick={() => quickAdvance(next)}
+                                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-50 transition"
+                                    >
+                                        → {STATUS_CONFIG[next]?.label ?? next}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    <div>
+                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Tracking Number</p>
+                        <input
+                            value={tracking}
+                            onChange={(e) => setTracking(e.target.value)}
+                            placeholder="AWB / courier tracking no."
+                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:border-teal-400"
+                        />
+                    </div>
+
+                    <div>
+                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Ops Notes</p>
+                        <textarea
+                            value={notes}
+                            onChange={(e) => setNotes(e.target.value)}
+                            rows={3}
+                            placeholder="Internal notes (not visible to customer)"
+                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm resize-none focus:outline-none focus:border-teal-400"
+                        />
+                    </div>
+
+                    {error && <p className="text-xs text-red-600">{error}</p>}
+
+                    <button
+                        type="button"
+                        disabled={saving}
+                        onClick={save}
+                        className="w-full rounded-lg bg-teal-600 text-white py-2 text-sm font-semibold hover:bg-teal-700 disabled:opacity-50 transition"
+                    >
+                        {saving ? 'Saving…' : 'Save Changes'}
+                    </button>
+                </div>
+
+                {/* Column 2 — Order details */}
+                <div className="space-y-4">
+                    <div>
+                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Order Info</p>
+                        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden divide-y divide-slate-100">
+                            {[
+                                ['UV Order ID', order.uvOrderId ?? '—'],
+                                ['Razorpay ID', order.orderId ?? '—'],
+                                ['Amount', fmt(order.amount)],
+                                ['Customer', order.user.name],
+                                ['Phone', order.user.phoneNumber],
+                                ['Ordered', fmtDate(order.createdAt)],
+                                ['Dispatched', fmtDate(order.dispatchedAt)],
+                                ['Delivered', fmtDate(order.deliveryDate)],
+                                ['Day 1', order.day1ConfirmedAt ? `${fmtDate(order.day1ConfirmedAt)} via ${order.day1ConfirmedBy ?? '?'}` : '—'],
+                            ].map(([k, v]) => (
+                                <div key={k} className="flex justify-between gap-3 px-3 py-2 text-xs">
+                                    <span className="text-slate-400 shrink-0">{k}</span>
+                                    <span className="text-slate-700 font-medium text-right truncate max-w-[55%]">{v}</span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                {/* Column 3 — Supplement stack */}
+                <div>
+                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Supplement Stack</p>
+                    {order.ipdStack ? (
+                        <StackSection stack={order.ipdStack} />
+                    ) : (
+                        <p className="text-xs text-slate-400 italic">No approved IPD stack found for this user.</p>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ── Main page ─────────────────────────────────────────────────────────────────
+
+export default function OpsPage() {
+    const [orders, setOrders] = useState<OpsOrder[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [search, setSearch] = useState('');
+    const [activeGroup, setActiveGroup] = useState(0);
+    const [expandedId, setExpandedId] = useState<string | null>(null);
+    const [total, setTotal] = useState(0);
+
+    const fetchOrders = useCallback(async (q = search, groupIdx = activeGroup) => {
+        setLoading(true);
+        const statuses = STATUS_GROUPS[groupIdx].statuses;
+        const params = new URLSearchParams();
+        if (q) params.set('q', q);
+        if (statuses.length) params.set('status', statuses.join(','));
+        try {
+            const res = await fetch(`/api/admin/ops/orders?${params}`);
+            const data = await res.json();
+            setOrders(data.orders ?? []);
+            setTotal(data.pagination?.total ?? 0);
+        } finally {
+            setLoading(false);
+        }
+    }, [search, activeGroup]);
+
+    useEffect(() => { fetchOrders(); }, [fetchOrders]);
+
+    const handleGroupChange = (idx: number) => {
+        setActiveGroup(idx);
+        setExpandedId(null);
+        fetchOrders(search, idx);
+    };
+
+    const handleSearch = (e: React.FormEvent) => {
+        e.preventDefault();
+        fetchOrders(search, activeGroup);
+    };
+
+    const handleOrderUpdated = (updated: OpsOrder) => {
+        setOrders((prev) => prev.map((o) => o.id === updated.id ? updated : o));
+    };
+
+    return (
+        <div className="space-y-6 max-w-screen-xl">
+            {/* Header */}
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+                <div>
+                    <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+                        <Package size={22} className="text-teal-600" />
+                        Ops
+                    </h1>
+                    <p className="text-slate-500 text-sm mt-0.5">{total} orders · payment confirmed → dispatch pipeline</p>
+                </div>
+                <button
+                    type="button"
+                    onClick={() => fetchOrders()}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm border border-slate-200 text-slate-600 hover:bg-slate-50 transition"
+                >
+                    <RefreshCw size={14} />
+                    Refresh
+                </button>
+            </div>
+
+            {/* Status group tabs */}
+            <div className="flex gap-1 flex-wrap">
+                {STATUS_GROUPS.map((g, idx) => (
+                    <button
+                        key={idx}
+                        type="button"
+                        onClick={() => handleGroupChange(idx)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                            activeGroup === idx
+                                ? 'bg-teal-600 text-white'
+                                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                        }`}
+                    >
+                        {g.label}
+                    </button>
+                ))}
+            </div>
+
+            {/* Search */}
+            <form onSubmit={handleSearch} className="flex gap-2">
+                <div className="relative flex-1 max-w-sm">
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder="Search by order ID, name, phone…"
+                        className="w-full pl-8 pr-4 py-2 rounded-lg border border-slate-200 text-sm bg-white focus:outline-none focus:border-teal-400"
+                    />
+                </div>
+                <button
+                    type="submit"
+                    className="px-4 py-2 rounded-lg bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 transition"
+                >
+                    Search
+                </button>
+            </form>
+
+            {/* Orders table */}
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+                {loading ? (
+                    <div className="flex items-center justify-center py-16">
+                        <div className="w-6 h-6 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+                    </div>
+                ) : orders.length === 0 ? (
+                    <div className="text-center py-16 text-slate-400 text-sm">No orders found.</div>
+                ) : (
+                    <div>
+                        {/* Table header */}
+                        <div className="hidden md:grid grid-cols-[1.4fr_1.2fr_1fr_1fr_1fr_0.5fr] gap-4 px-6 py-3 border-b border-slate-100 bg-slate-50">
+                            {['UV Order ID', 'Customer', 'Amount', 'Status', 'Created', ''].map((h) => (
+                                <span key={h} className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">{h}</span>
+                            ))}
+                        </div>
+
+                        {orders.map((order) => {
+                            const isOpen = expandedId === order.id;
+                            return (
+                                <div key={order.id} className="border-b border-slate-100 last:border-0">
+                                    {/* Row */}
+                                    <button
+                                        type="button"
+                                        onClick={() => setExpandedId(isOpen ? null : order.id)}
+                                        className="w-full text-left grid grid-cols-1 md:grid-cols-[1.4fr_1.2fr_1fr_1fr_1fr_0.5fr] gap-2 md:gap-4 px-6 py-4 hover:bg-slate-50 transition-colors"
+                                    >
+                                        {/* UV Order ID */}
+                                        <div className="flex flex-col min-w-0">
+                                            <span className="text-sm font-mono font-semibold text-slate-800 truncate">
+                                                {order.uvOrderId ?? <span className="text-slate-400 font-sans font-normal">No UV ID</span>}
+                                            </span>
+                                            <span className="text-[10px] text-slate-400 truncate">{order.orderId ?? order.id}</span>
+                                        </div>
+                                        {/* Customer */}
+                                        <div className="flex flex-col min-w-0">
+                                            <span className="text-sm font-medium text-slate-800 truncate">{order.user.name}</span>
+                                            <span className="text-[11px] text-slate-400">{order.user.phoneNumber}</span>
+                                        </div>
+                                        {/* Amount */}
+                                        <div className="flex items-center">
+                                            <span className="text-sm font-semibold text-slate-700">{fmt(order.amount)}</span>
+                                        </div>
+                                        {/* Status */}
+                                        <div className="flex items-center">
+                                            <StatusBadge status={order.status} />
+                                        </div>
+                                        {/* Created */}
+                                        <div className="flex items-center">
+                                            <span className="text-xs text-slate-400">
+                                                {new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                            </span>
+                                        </div>
+                                        {/* Expand toggle */}
+                                        <div className="flex items-center justify-end">
+                                            {isOpen
+                                                ? <ChevronUp size={15} className="text-slate-400" />
+                                                : <ChevronDown size={15} className="text-slate-400" />}
+                                        </div>
+                                    </button>
+
+                                    {/* Expanded detail */}
+                                    {isOpen && (
+                                        <OrderDetail
+                                            order={order}
+                                            onUpdated={handleOrderUpdated}
+                                        />
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}

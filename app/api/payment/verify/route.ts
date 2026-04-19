@@ -4,6 +4,19 @@ import { getSession } from '@/lib/session';
 import crypto from 'crypto';
 import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
 
+/** Generate UV-ORD-YYYYMMDD-XXXXX — sequential per calendar day */
+async function generateUvOrderId(): Promise<string> {
+    const now = new Date();
+    const dateStr = now.toISOString().slice(0, 10).replace(/-/g, ''); // YYYYMMDD
+    const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const dayEnd   = new Date(dayStart.getTime() + 86_400_000);
+    const count = await prisma.order.count({
+        where: { uvOrderId: { not: null }, createdAt: { gte: dayStart, lt: dayEnd } },
+    });
+    const seq = String(count + 1).padStart(5, '0');
+    return `UV-ORD-${dateStr}-${seq}`;
+}
+
 export async function POST(req: NextRequest) {
     try {
         const session = await getSession();
@@ -14,32 +27,32 @@ export async function POST(req: NextRequest) {
         const { orderId, paymentId, signature, isMock } = await req.json();
 
         if (isMock) {
-            // Mock verification always succeeds
+            const uvOrderId = await generateUvOrderId();
             try {
                 await prisma.order.update({
                     where: { orderId: orderId },
                     data: {
-                        status: 'completed',
+                        status: 'NEW',
+                        uvOrderId,
                         paymentId: paymentId || 'mock_payment_id',
                     },
                 });
-            } catch (e) {
-                // Try creating if update fails
+            } catch {
                 try {
                     await prisma.order.create({
                         data: {
                             userId: session.userId,
                             orderId: orderId,
-                            amount: 2999, // Default for bypass
+                            uvOrderId,
+                            amount: 2999,
                             currency: 'INR',
-                            status: 'completed',
+                            status: 'NEW',
                             paymentGateway: 'mock',
                             paymentId: paymentId || 'mock_payment_id',
                         },
                     });
                 } catch (createError) {
                     console.error('Bypass DB create failed (ignoring for dev mode):', createError);
-                    // Fail-open for dev bypass: allow success even if DB fails
                 }
             }
             return NextResponse.json({ success: true });
@@ -60,10 +73,12 @@ export async function POST(req: NextRequest) {
             .digest('hex');
 
         if (generated_signature === signature) {
+            const uvOrderId = await generateUvOrderId();
             await prisma.order.update({
                 where: { orderId: orderId },
                 data: {
-                    status: 'completed',
+                    status: 'NEW',
+                    uvOrderId,
                     paymentId: paymentId,
                 },
             });

@@ -1,0 +1,106 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma/db';
+import { getAdminSession } from '@/lib/auth/adminSession';
+import { SKU_MASTER } from '@/lib/pricing/skuMaster';
+
+export async function GET(req: NextRequest) {
+    const admin = await getAdminSession();
+    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const { searchParams } = new URL(req.url);
+    const statusFilter = searchParams.get('status'); // comma-separated or single
+    const search = searchParams.get('q')?.trim().toLowerCase() ?? '';
+    const page = Math.max(1, Number(searchParams.get('page') ?? '1'));
+    const pageSize = 50;
+
+    const statusList = statusFilter
+        ? statusFilter.split(',').map((s) => s.trim()).filter(Boolean)
+        : undefined;
+
+    const orders = await prisma.order.findMany({
+        where: {
+            ...(statusList ? { status: { in: statusList } } : {}),
+            ...(search
+                ? {
+                      OR: [
+                          { uvOrderId: { contains: search, mode: 'insensitive' } },
+                          { user: { name: { contains: search, mode: 'insensitive' } } },
+                          { user: { phoneNumber: { contains: search } } },
+                      ],
+                  }
+                : {}),
+        },
+        include: {
+            user: { select: { id: true, name: true, phoneNumber: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+    });
+
+    // Batch-load approved IPDs for all users in this page
+    const userIds = [...new Set(orders.map((o) => o.userId))];
+    const ipds = await prisma.iPD.findMany({
+        where: { userId: { in: userIds }, state: 'DOCTOR_APPROVED' },
+        orderBy: { version: 'desc' },
+        select: { userId: true, clinicalEvaluation: true },
+    });
+
+    // userId → first (latest version) IPD stack
+    const ipdMap = new Map<string, { mandatory: any[]; optional: any[] }>();
+    for (const ipd of ipds) {
+        if (ipdMap.has(ipd.userId)) continue; // already have latest
+        const ce = (ipd.clinicalEvaluation ?? {}) as Record<string, any>;
+        const stack = ce.stack;
+        if (stack && Array.isArray(stack.mandatory)) {
+            const enrich = (item: any) => {
+                const sku = SKU_MASTER[item.skuCode as string];
+                return { ...item, subText: sku?.subText ?? null };
+            };
+            ipdMap.set(ipd.userId, {
+                mandatory: (stack.mandatory as any[]).map(enrich),
+                optional: Array.isArray(stack.optional) ? (stack.optional as any[]).map(enrich) : [],
+            });
+        }
+    }
+
+    const totalCount = await prisma.order.count({
+        where: {
+            ...(statusList ? { status: { in: statusList } } : {}),
+            ...(search
+                ? {
+                      OR: [
+                          { uvOrderId: { contains: search, mode: 'insensitive' } },
+                          { user: { name: { contains: search, mode: 'insensitive' } } },
+                          { user: { phoneNumber: { contains: search } } },
+                      ],
+                  }
+                : {}),
+        },
+    });
+
+    return NextResponse.json({
+        orders: orders.map((o) => ({
+            id: o.id,
+            uvOrderId: o.uvOrderId,
+            orderId: o.orderId,
+            status: o.status,
+            amount: o.amount,
+            currency: o.currency,
+            trackingNumber: o.trackingNumber,
+            labelPrinted: o.labelPrinted,
+            labelPrintedAt: o.labelPrintedAt,
+            dispatchedAt: o.dispatchedAt,
+            deliveryDate: o.deliveryDate,
+            opsNotes: o.opsNotes,
+            qcChecks: o.qcChecks,
+            day1ConfirmedAt: o.day1ConfirmedAt,
+            day1ConfirmedBy: o.day1ConfirmedBy,
+            createdAt: o.createdAt,
+            updatedAt: o.updatedAt,
+            user: o.user,
+            ipdStack: ipdMap.get(o.userId) ?? null,
+        })),
+        pagination: { page, pageSize, total: totalCount },
+    });
+}

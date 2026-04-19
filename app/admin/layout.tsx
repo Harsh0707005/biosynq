@@ -17,17 +17,19 @@ import {
     X,
     Activity,
     ChevronRight,
+    Package,
 } from 'lucide-react';
 
 const NAV = [
-    { href: '/admin', label: 'Overview', icon: LayoutDashboard, exact: true },
-    { href: '/admin/users', label: 'Users', icon: Users, exact: false },
-    { href: '/admin/blood-tests', label: 'Blood Tests', icon: TestTube, exact: false },
-    { href: '/admin/consultations', label: 'Consultations', icon: PhoneCall, exact: false },
-    { href: '/admin/ipds', label: 'IPDs', icon: ClipboardList, exact: false },
-    { href: '/admin/openai-files', label: 'Files', icon: Files, exact: false },
-    { href: '/admin/doctors', label: 'Doctors', icon: Stethoscope, exact: false },
-    { href: '/admin/waitlist', label: 'Waitlist', icon: Clock, exact: false },
+    { href: '/admin',             label: 'Overview',    icon: LayoutDashboard, exact: true },
+    { href: '/admin/ops',         label: 'Ops',         icon: Package,         exact: false },
+    { href: '/admin/users',       label: 'Users',       icon: Users,           exact: false },
+    { href: '/admin/blood-tests', label: 'Blood Tests', icon: TestTube,        exact: false },
+    { href: '/admin/consultations',label:'Consultations',icon: PhoneCall,      exact: false },
+    { href: '/admin/ipds',        label: 'IPDs',        icon: ClipboardList,   exact: false },
+    { href: '/admin/openai-files', label: 'Files',      icon: Files,           exact: false },
+    { href: '/admin/doctors',     label: 'Doctors',     icon: Stethoscope,     exact: false },
+    { href: '/admin/waitlist',    label: 'Waitlist',    icon: Clock,           exact: false },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {

@@ -210,13 +210,18 @@ export default function UserDashboardLayout({
                 bt,
             );
         const planConfirmed = !!report;
-        const paymentDone = orders.some((o: any) =>
-            ['completed', 'processing', 'dispatched', 'delivered'].includes(o.status)
-        );
+        const PAID_STATUSES = [
+            'completed', 'processing', 'dispatched', // legacy
+            'NEW', 'IN_PROCESSING', 'PRINTED', 'PACKING', 'QC_PASSED',
+            'INVOICED', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED', 'ACTIVE',
+        ];
+        const paymentDone = orders.some((o: any) => PAID_STATUSES.includes(o.status));
         const dispatched = orders.some((o: any) =>
-            ['dispatched', 'delivered'].includes(o.status)
+            ['dispatched', 'SHIPPED', 'DELIVERED', 'ACTIVE'].includes(o.status)
         );
-        const delivered = orders.some((o: any) => o.status === 'delivered');
+        const delivered = orders.some((o: any) =>
+            ['delivered', 'DELIVERED', 'ACTIVE'].includes(o.status)
+        );
         const planActive = delivered && planConfirmed;
 
         const steps = [
@@ -238,7 +243,11 @@ export default function UserDashboardLayout({
     const kitPaid = useMemo(
         () =>
             orders.some((o: any) =>
-                ['completed', 'processing', 'dispatched', 'delivered'].includes(o.status),
+                [
+                    'completed', 'processing', 'dispatched', 'delivered', // legacy
+                    'NEW', 'IN_PROCESSING', 'PRINTED', 'PACKING', 'QC_PASSED',
+                    'INVOICED', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED', 'ACTIVE',
+                ].includes(o.status),
             ),
         [orders],
     );
