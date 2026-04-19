@@ -70,26 +70,47 @@ model SecondaryQuizResponse {
 model Order {
   id                String   @id @default(cuid())
   userId            String
+
+  // Uveraa human-readable order ID: UV-ORD-YYYYMMDD-XXXXX
+  uvOrderId         String?  @unique
+
   amount            Float
   currency          String   @default("INR")
-  status            String   // 'pending', 'completed', 'failed', 'processing', 'dispatched', 'delivered'
+
+  // Ops lifecycle status
+  // Payment states:  pending | failed
+  // Ops states:      NEW | IN_PROCESSING | PRINTED | PACKING | QC_PASSED
+  //                  INVOICED | READY_FOR_PICKUP | SHIPPED | DELIVERED | ACTIVE
+  // Legacy (kept for compat): completed | processing | dispatched
+  status            String
+
   paymentGateway    String   // 'razorpay'
   paymentId         String?
-  orderId           String?  @unique
-  
+  orderId           String?  @unique  // Razorpay order ID
+
   // Kit dispatch tracking
   labelPrinted      Boolean  @default(false)
   labelPrintedAt    DateTime?
   dispatchedAt      DateTime?
   trackingNumber    String?
   deliveryDate      DateTime?
-  
+
+  // Ops metadata
+  opsNotes          String?          // free-text notes from ops
+  qcChecks          Json?            // { skuCount: bool, stickerAccuracy: bool, sealIntegrity: bool }
+
+  // Day 1 activation
+  day1ConfirmedAt   DateTime?
+  day1ConfirmedBy   String?          // 'whatsapp' | 'web' | 'phone:<agent>'
+
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
-  
+
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
+
   @@index([userId, status])
+  @@index([uvOrderId])
+  @@index([status])
 }
 
 model Session {
