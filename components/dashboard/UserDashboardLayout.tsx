@@ -1130,7 +1130,7 @@ export default function UserDashboardLayout({
                                     </Link>
                                     {report && (
                                         <Link
-                                            href="/report/deficiencies"
+                                            href="/funnel/deficiencies"
                                             className="flex items-center gap-3 rounded-xl border p-4 bg-white hover:border-forest/40 transition-colors"
                                             style={{ borderColor: RULE }}
                                         >

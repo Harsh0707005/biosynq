@@ -28,7 +28,7 @@ export type DeficiencyForUI = {
   explanation?: string;
 };
 
-/** Normalize clinical/assessment deficiency JSON into UI rows (same shape as /report/deficiencies). */
+/** Normalize clinical/assessment deficiency JSON into UI rows (same shape as funnel deficiency report). */
 export function normalizeDeficienciesInput(input: unknown): DeficiencyForUI[] {
   if (!Array.isArray(input)) return [];
 

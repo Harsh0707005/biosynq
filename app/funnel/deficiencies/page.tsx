@@ -45,7 +45,7 @@ async function fetchDetailedPack(): Promise<{ overall?: string; byName: Record<s
 
 export default function FunnelDeficienciesPage() {
     const router = useRouter();
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
 
     const [loading, setLoading] = useState(true);
     const [deficiencies, setDeficiencies] = useState<DeficiencyForUI[]>([]);
@@ -55,16 +55,19 @@ export default function FunnelDeficienciesPage() {
     const [userName, setUserName] = useState('');
 
     useEffect(() => {
+        if (authLoading) return;
+
         if (!user) {
-            router.push('/');
+            router.replace('/');
             return;
         }
+
         const run = async () => {
             try {
                 const resp = await fetch('/api/report/latest');
                 if (!resp.ok) {
                     setLoading(false);
-                    router.push('/funnel/48h');
+                    router.replace('/funnel/48h');
                     return;
                 }
                 const data = await resp.json();
@@ -87,11 +90,11 @@ export default function FunnelDeficienciesPage() {
                 setLoading(false);
             } catch (e) {
                 console.error(e);
-                router.push('/funnel/48h');
+                router.replace('/funnel/48h');
             }
         };
-        run();
-    }, [user]);
+        void run();
+    }, [user, authLoading, router]);
 
     if (loading) return <DeficiencyInsightsPageLoading />;
 
