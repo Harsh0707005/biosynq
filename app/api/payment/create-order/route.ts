@@ -4,8 +4,9 @@ import { getSession } from '@/lib/session';
 import Razorpay from 'razorpay';
 import { getCurrentKitPricing } from '@/lib/pricing/getCurrentKitPricing';
 import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
+import { calculateDynamicPricing } from '@/lib/pricing/dynamicPricing';
 
-const AMOUNT_TOLERANCE_INR = 1;
+const AMOUNT_TOLERANCE_INR = 5; // slightly wider tolerance for rounding with optional selections
 
 export async function POST(req: NextRequest) {
     try {
@@ -14,7 +15,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const { amount, currency = 'INR' } = await req.json();
+        const { amount, currency = 'INR', selectedOptionalSkuCodes } = await req.json();
         const requested = Number(amount);
         if (!Number.isFinite(requested) || requested <= 0) {
             return NextResponse.json({ error: 'Invalid amount' }, { status: 400 });
@@ -22,23 +23,47 @@ export async function POST(req: NextRequest) {
 
         let authorizedAmount = requested;
         try {
-            const kit = await getCurrentKitPricing(session.userId);
-            if (!kit.price || kit.price <= 0) {
-                return NextResponse.json(
-                    { error: 'Kit pricing is not available for your account yet.' },
-                    { status: 400 },
+            // If the user made optional selections, recalculate price from those exact SKUs
+            if (Array.isArray(selectedOptionalSkuCodes)) {
+                const ipd = await prisma.iPD.findFirst({
+                    where: { userId: session.userId, state: 'DOCTOR_APPROVED' },
+                    orderBy: { version: 'desc' },
+                    select: { clinicalEvaluation: true },
+                });
+                const ce = (ipd?.clinicalEvaluation ?? {}) as Record<string, any>;
+                const stack = ce.stack;
+                if (!stack || !Array.isArray(stack.mandatory)) {
+                    return NextResponse.json({ error: 'No approved stack found' }, { status: 400 });
+                }
+                const mandatory: any[] = stack.mandatory;
+                const allOptional: any[] = Array.isArray(stack.optional) ? stack.optional : [];
+                const selectedOptional = allOptional.filter((item) =>
+                    selectedOptionalSkuCodes.includes(item.skuCode),
                 );
+                const result = calculateDynamicPricing([...mandatory, ...selectedOptional]);
+                authorizedAmount = result.finalMRP;
+            } else {
+                // No optional selection provided — fall back to full stack pricing
+                const kit = await getCurrentKitPricing(session.userId);
+                if (!kit.price || kit.price <= 0) {
+                    return NextResponse.json(
+                        { error: 'Kit pricing is not available for your account yet.' },
+                        { status: 400 },
+                    );
+                }
+                authorizedAmount = kit.price;
             }
-            if (Math.abs(requested - kit.price) > AMOUNT_TOLERANCE_INR) {
+
+            if (Math.abs(requested - authorizedAmount) > AMOUNT_TOLERANCE_INR) {
                 return NextResponse.json(
                     {
                         error: 'Amount does not match your personalized kit price. Please refresh and try again.',
-                        expectedAmount: kit.price,
+                        expectedAmount: authorizedAmount,
                     },
                     { status: 400 },
                 );
             }
-            authorizedAmount = kit.price;
+            authorizedAmount = Math.round(authorizedAmount * 100) / 100;
         } catch (e) {
             console.error('create-order pricing check:', e);
             return NextResponse.json({ error: 'Could not verify kit price' }, { status: 500 });
