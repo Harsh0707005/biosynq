@@ -66,17 +66,26 @@ const testimonials: Testimonial[] = [
 
 export default function TestimonialsPage() {
     const router = useRouter();
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
     const [currentIndex, setCurrentIndex] = useState(0);
     const [touchStart, setTouchStart] = useState(0);
     const [touchEnd, setTouchEnd] = useState(0);
 
     useEffect(() => {
+        if (authLoading) return;
         if (!user) {
             router.push('/');
             return;
         }
-    }, [user]);
+    }, [user, authLoading, router]);
+
+    if (authLoading || !user) {
+        return (
+            <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 pt-20 pb-12 flex items-center justify-center">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-500" />
+            </div>
+        );
+    }
 
     const handlePrevious = () => {
         setCurrentIndex((prev) => (prev === 0 ? testimonials.length - 1 : prev - 1));

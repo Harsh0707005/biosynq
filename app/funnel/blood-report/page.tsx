@@ -33,7 +33,7 @@ const TIME_OPTIONS: SelectOption[] = [
 
 export default function FunnelBloodReportPage() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [mode, setMode] = useState<Mode>('choose');
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -61,10 +61,12 @@ export default function FunnelBloodReportPage() {
   })();
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user) router.push('/');
-  }, [user, router]);
+  }, [user, router, authLoading]);
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user) {
       setDashLoading(false);
       return;
@@ -92,7 +94,7 @@ export default function FunnelBloodReportPage() {
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user, authLoading]);
 
   const handleUpload = async (file: File) => {
     setErrorMessage('');
@@ -141,6 +143,17 @@ export default function FunnelBloodReportPage() {
       setLoading(false);
     }
   };
+
+  if (authLoading || !user) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 flex flex-col">
+        <Header currentPage="dashboard" showLogin={false} />
+        <div className="flex-1 flex items-center justify-center pt-24">
+          <div className="w-10 h-10 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+        </div>
+      </div>
+    );
+  }
 
   if (user && dashLoading) {
     return (

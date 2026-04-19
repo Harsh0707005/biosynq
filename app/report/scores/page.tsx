@@ -9,11 +9,12 @@ import { ArrowRight } from 'lucide-react';
 
 export default function ReportScoresPage() {
     const router = useRouter();
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
     const [reportData, setReportData] = useState<any>(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
+        if (authLoading) return;
         if (!user) {
             router.push('/');
             return;
@@ -39,7 +40,15 @@ export default function ReportScoresPage() {
         };
 
         fetchReport();
-    }, [user]); // router is stable in Next.js App Router
+    }, [user, authLoading]); // router is stable in Next.js App Router
+
+    if (authLoading) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-teal-50 via-white to-cyan-50">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-500"></div>
+            </div>
+        );
+    }
 
     if (loading || !reportData) {
         return (

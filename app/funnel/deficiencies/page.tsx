@@ -96,6 +96,8 @@ export default function FunnelDeficienciesPage() {
         void run();
     }, [user, authLoading, router]);
 
+    if (authLoading) return <DeficiencyInsightsPageLoading />;
+
     if (loading) return <DeficiencyInsightsPageLoading />;
 
     return (

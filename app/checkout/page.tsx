@@ -15,17 +15,18 @@ declare global {
 
 export default function CheckoutPage() {
     const router = useRouter();
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
     const [loading, setLoading] = useState(false);
     const [price, setPrice] = useState<number | null>(null);
     const [tier, setTier] = useState<string | null>(null);
     const [savingsPercent, setSavingsPercent] = useState<number | null>(null);
 
     useEffect(() => {
+        if (authLoading) return;
         if (!user) {
             router.push('/');
         }
-    }, [user, router]);
+    }, [user, router, authLoading]);
 
     useEffect(() => {
         const fetchPricing = async () => {
@@ -42,10 +43,9 @@ export default function CheckoutPage() {
                 console.error('Error fetching pricing:', e);
             }
         };
-        if (user) {
-            fetchPricing();
-        }
-    }, [user]);
+        if (authLoading || !user) return;
+        fetchPricing();
+    }, [user, authLoading]);
 
     const handlePayment = async () => {
         if (!price) return;
@@ -118,6 +118,14 @@ export default function CheckoutPage() {
             setLoading(false);
         }
     };
+
+    if (authLoading || !user) {
+        return (
+            <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+                <div className="animate-spin rounded-full h-12 w-12 border-2 border-teal-500 border-t-transparent" />
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen bg-slate-50 py-8 md:py-12">

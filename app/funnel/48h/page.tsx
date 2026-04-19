@@ -10,10 +10,11 @@ type Status = 'waiting' | 'ready';
 
 export default function Funnel48hPage() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [status, setStatus] = useState<Status>('waiting');
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user) {
       router.push('/');
       return;
@@ -22,7 +23,7 @@ export default function Funnel48hPage() {
     checkStatus();
     const interval = setInterval(checkStatus, 30000);
     return () => clearInterval(interval);
-  }, [user]);
+  }, [user, authLoading, router]);
 
   const checkStatus = async () => {
     try {
@@ -37,6 +38,17 @@ export default function Funnel48hPage() {
       // Silent fail on poll
     }
   };
+
+  if (authLoading || !user) {
+    return (
+      <div className="min-h-screen bg-linear-to-br from-teal-50 via-white to-cyan-50">
+        <Header currentPage="dashboard" showLogin={false} />
+        <div className="container mx-auto px-4 sm:px-6 py-10 min-h-[calc(100vh-80px)] flex items-center justify-center">
+          <div className="h-12 w-12 rounded-full border-2 border-teal-500 border-t-transparent animate-spin" />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-linear-to-br from-teal-50 via-white to-cyan-50">

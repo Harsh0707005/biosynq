@@ -8,10 +8,11 @@ import Header from '@/components/Header';
 
 export default function ReportPage() {
     const router = useRouter();
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
     const [reportData, setReportData] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     useEffect(() => {
+        if (authLoading) return;
         if (!user) {
             router.push('/');
             return;
@@ -38,7 +39,15 @@ export default function ReportPage() {
         };
 
         fetchReport();
-    }, [user, router]);
+    }, [user, router, authLoading]);
+
+    if (authLoading) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-white">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-500"></div>
+            </div>
+        );
+    }
 
     if (loading || !reportData) {
         return (
