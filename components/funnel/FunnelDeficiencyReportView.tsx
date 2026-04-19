@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, useRef, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import type { DeficiencyForUI } from '@/lib/assessment/preliminaryLlmPack';
 
@@ -55,6 +55,56 @@ function sevBadge(sev: string): React.CSSProperties {
     return { background: AMB_L, color: AMB };
 }
 
+/** Outer = transition + clip; inner = scroll (fixes flex/min-height clipping). */
+function ReportSlide({ active, children }: { active: boolean; children: ReactNode }) {
+    return (
+        <div
+            style={{
+                position: 'absolute',
+                inset: 0,
+                overflow: 'hidden',
+                display: 'flex',
+                flexDirection: 'column',
+                opacity: active ? 1 : 0,
+                pointerEvents: active ? 'all' : 'none',
+                transform: active ? 'translateX(0)' : 'translateX(48px)',
+                transition:
+                    'opacity 0.38s cubic-bezier(0.4, 0, 0.2, 1), transform 0.38s cubic-bezier(0.4, 0, 0.2, 1)',
+            }}
+        >
+            <div
+                className="uv-report-slide"
+                style={{
+                    flex: 1,
+                    minHeight: 0,
+                    overflowY: 'auto',
+                    overflowX: 'hidden',
+                    WebkitOverflowScrolling: 'touch',
+                    overscrollBehavior: 'contain',
+                    padding: '16px 16px max(28px, env(safe-area-inset-bottom, 0px))',
+                    boxSizing: 'border-box',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                }}
+            >
+                <div
+                    style={{
+                        flexShrink: 0,
+                        width: '100%',
+                        maxWidth: 480,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'stretch',
+                    }}
+                >
+                    {children}
+                </div>
+            </div>
+        </div>
+    );
+}
+
 export type FunnelDeficiencyReportViewProps = {
     userName: string;
     deficiencies: DeficiencyForUI[];
@@ -83,6 +133,19 @@ export default function FunnelDeficiencyReportView({
 }: FunnelDeficiencyReportViewProps) {
     const router = useRouter();
     const [barsVisible, setBarsVisible] = useState(false);
+    const [slideIndex, setSlideIndex] = useState(0);
+    const touchStartX = useRef<number | null>(null);
+
+    let _s = 0;
+    const COVER_I = _s++;
+    const SCORE_I = bodyScore != null ? _s++ : -1;
+    const DEF_I = deficiencies.length > 0 ? _s++ : -1;
+    const SUPP_I = deficiencies.length > 0 ? _s++ : -1;
+    const BLOOD_I = _s++;
+    const PRICE_I = _s++;
+    const CTA_I = _s++;
+    const SLIDE_COUNT = _s;
+    const SCORE_NAV_INDEX = bodyScore != null ? SCORE_I : -1;
 
     useEffect(() => {
         const link = document.createElement('link');
@@ -96,9 +159,34 @@ export default function FunnelDeficiencyReportView({
     }, []);
 
     useEffect(() => {
-        const t = setTimeout(() => setBarsVisible(true), 500);
-        return () => clearTimeout(t);
-    }, []);
+        setSlideIndex((i) => Math.min(i, SLIDE_COUNT - 1));
+    }, [SLIDE_COUNT]);
+
+    useEffect(() => {
+        if (SCORE_NAV_INDEX < 0) {
+            setBarsVisible(false);
+            return;
+        }
+        if (slideIndex === SCORE_NAV_INDEX) {
+            setBarsVisible(false);
+            const t = setTimeout(() => setBarsVisible(true), 250);
+            return () => clearTimeout(t);
+        }
+        setBarsVisible(false);
+    }, [slideIndex, SCORE_NAV_INDEX]);
+
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+                setSlideIndex((i) => Math.min(i + 1, SLIDE_COUNT - 1));
+            }
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                setSlideIndex((i) => Math.max(i - 1, 0));
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [SLIDE_COUNT]);
 
     const parts = userName.trim().split(/\s+/);
     const firstName = parts.length > 1 ? parts.slice(0, -1).join(' ') : parts[0] ?? '';
@@ -180,16 +268,46 @@ export default function FunnelDeficiencyReportView({
         </>
     );
 
+    const navTitle =
+        slideIndex === COVER_I
+            ? 'Introduction'
+            : SCORE_I >= 0 && slideIndex === SCORE_I
+              ? 'Provisional Body Score'
+              : DEF_I >= 0 && slideIndex === DEF_I
+                ? 'What Is Missing'
+                : SUPP_I >= 0 && slideIndex === SUPP_I
+                  ? 'Supplement Preview'
+                  : slideIndex === BLOOD_I
+                    ? 'What Blood Work Changes'
+                    : slideIndex === PRICE_I
+                      ? 'Estimated Plan Range'
+                      : 'Complete Picture';
+
+    const isLastSlide = slideIndex === SLIDE_COUNT - 1;
+
     return (
         <>
-            <style>{`@keyframes uv-pulse{0%,100%{opacity:1}50%{opacity:.35}}`}</style>
-            <div style={{ minHeight: '100%', background: FD, fontFamily: "'Lora',Georgia,serif" }}>
-                {previewBanner}
+            <style>{`
+@keyframes uv-pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.uv-report-slide::-webkit-scrollbar{display:none}
+`}</style>
+            <div
+                style={{
+                    minHeight: '100dvh',
+                    height: '100dvh',
+                    maxHeight: '100dvh',
+                    background: FD,
+                    fontFamily: "'Lora',Georgia,serif",
+                    display: 'flex',
+                    flexDirection: 'column',
+                    overflow: 'hidden',
+                }}
+            >
+                {previewBanner ? <div style={{ flexShrink: 0 }}>{previewBanner}</div> : null}
 
                 <div
                     style={{
-                        position: 'sticky',
-                        top: 0,
+                        flexShrink: 0,
                         zIndex: 10,
                         height: 52,
                         background: FD,
@@ -249,14 +367,64 @@ export default function FunnelDeficiencyReportView({
 
                 <div
                     style={{
-                        padding: '16px 16px 48px',
+                        flexShrink: 0,
+                        height: 36,
                         display: 'flex',
-                        flexDirection: 'column',
                         alignItems: 'center',
-                        gap: 16,
+                        justifyContent: 'center',
+                        gap: 6,
+                        background: 'rgba(0,0,0,0.15)',
+                        borderBottom: '1px solid rgba(255,255,255,0.04)',
+                    }}
+                >
+                    {Array.from({ length: SLIDE_COUNT }, (_, di) => {
+                        const done = di < slideIndex;
+                        const active = di === slideIndex;
+                        return (
+                            <button
+                                key={di}
+                                type="button"
+                                aria-label={`Go to slide ${di + 1}`}
+                                onClick={() => setSlideIndex(di)}
+                                style={{
+                                    width: active ? 22 : 6,
+                                    height: 6,
+                                    borderRadius: active ? 3 : '50%',
+                                    border: 'none',
+                                    padding: 0,
+                                    cursor: 'pointer',
+                                    background: done ? FL : active ? GLD : 'rgba(255,255,255,0.14)',
+                                    transition: 'all 0.35s ease',
+                                }}
+                            />
+                        );
+                    })}
+                </div>
+
+                <div
+                    style={{
+                        flex: 1,
+                        position: 'relative',
+                        minHeight: 0,
+                        overflow: 'hidden',
+                    }}
+                    onTouchStart={e => {
+                        touchStartX.current = e.touches[0].clientX;
+                    }}
+                    onTouchEnd={e => {
+                        const start = touchStartX.current;
+                        if (start == null) return;
+                        const dx = start - e.changedTouches[0].clientX;
+                        if (Math.abs(dx) > 55) {
+                            setSlideIndex(i =>
+                                dx > 0 ? Math.min(i + 1, SLIDE_COUNT - 1) : Math.max(i - 1, 0),
+                            );
+                        }
+                        touchStartX.current = null;
                     }}
                 >
                     {/* ─── 1: COVER ─── */}
+                    <ReportSlide active={slideIndex === COVER_I}>
                     <div style={panelDark}>
                         {darkBg}
                         <div style={{ position: 'relative', zIndex: 1, ...cp }}>
@@ -493,9 +661,11 @@ export default function FunnelDeficiencyReportView({
                             </div>
                         </div>
                     </div>
+                    </ReportSlide>
 
                     {/* ─── 2: BODY SCORE ─── */}
                     {bodyScore != null && (
+                        <ReportSlide active={slideIndex === SCORE_I}>
                         <div style={panel}>
                             <div
                                 style={{
@@ -709,10 +879,12 @@ export default function FunnelDeficiencyReportView({
                                 </div>
                             </div>
                         </div>
+                        </ReportSlide>
                     )}
 
                     {/* ─── 3: DEFICIENCY SIGNALS ─── */}
                     {deficiencies.length > 0 && (
+                        <ReportSlide active={slideIndex === DEF_I}>
                         <div style={panel}>
                             <div style={cp}>
                                 <div style={eyebrow}>02</div>
@@ -814,10 +986,12 @@ export default function FunnelDeficiencyReportView({
                                 </div>
                             </div>
                         </div>
+                        </ReportSlide>
                     )}
 
                     {/* ─── 4: SUPPLEMENT PREVIEW ─── */}
                     {deficiencies.length > 0 && (
+                        <ReportSlide active={slideIndex === SUPP_I}>
                         <div style={panel}>
                             <div style={cp}>
                                 <div style={eyebrow}>03</div>
@@ -989,9 +1163,11 @@ export default function FunnelDeficiencyReportView({
                                 </div>
                             </div>
                         </div>
+                        </ReportSlide>
                     )}
 
                     {/* ─── 5: WHAT BLOOD WORK CHANGES ─── */}
+                    <ReportSlide active={slideIndex === BLOOD_I}>
                     <div style={panel}>
                         <div style={cp}>
                             <div style={eyebrow}>04</div>
@@ -1074,8 +1250,10 @@ export default function FunnelDeficiencyReportView({
                             </div>
                         </div>
                     </div>
+                    </ReportSlide>
 
                     {/* ─── 6: ESTIMATED PLAN RANGE ─── */}
+                    <ReportSlide active={slideIndex === PRICE_I}>
                     <div style={panel}>
                         <div style={cp}>
                             <div style={eyebrow}>05</div>
@@ -1229,8 +1407,10 @@ export default function FunnelDeficiencyReportView({
                             </div>
                         </div>
                     </div>
+                    </ReportSlide>
 
                     {/* ─── 7: CTA ─── */}
+                    <ReportSlide active={slideIndex === CTA_I}>
                     <div style={panelDark}>
                         {darkBg}
                         <div style={{ position: 'relative', zIndex: 1, padding: '36px 24px', textAlign: 'center' }}>
@@ -1329,6 +1509,91 @@ export default function FunnelDeficiencyReportView({
                             </div>
                         </div>
                     </div>
+                    </ReportSlide>
+                </div>
+
+                <div
+                    style={{
+                        flexShrink: 0,
+                        minHeight: 70,
+                        background: 'rgba(14,38,30,0.96)',
+                        backdropFilter: 'blur(16px)',
+                        WebkitBackdropFilter: 'blur(16px)',
+                        borderTop: '1px solid rgba(255,255,255,0.06)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '0 16px',
+                        gap: 12,
+                        paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
+                    }}
+                >
+                    <button
+                        type="button"
+                        disabled={slideIndex === 0}
+                        onClick={() => setSlideIndex(i => Math.max(i - 1, 0))}
+                        style={{
+                            fontFamily: "'Syne',sans-serif",
+                            fontSize: 12,
+                            fontWeight: 700,
+                            letterSpacing: '0.06em',
+                            padding: '11px 20px',
+                            borderRadius: 100,
+                            cursor: slideIndex === 0 ? 'default' : 'pointer',
+                            border: '1px solid rgba(255,255,255,0.1)',
+                            background: 'rgba(255,255,255,0.07)',
+                            color: 'rgba(255,255,255,0.48)',
+                            opacity: slideIndex === 0 ? 0.25 : 1,
+                            minWidth: 80,
+                            whiteSpace: 'nowrap',
+                        }}
+                    >
+                        ← Back
+                    </button>
+                    <div
+                        style={{
+                            flex: 1,
+                            textAlign: 'center',
+                            fontFamily: "'Syne',sans-serif",
+                            fontSize: 10.5,
+                            fontWeight: 600,
+                            color: 'rgba(255,255,255,0.28)',
+                            letterSpacing: '0.04em',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                        }}
+                    >
+                        {navTitle}
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            if (isLastSlide) {
+                                if (showCta) router.push('/funnel/blood-report');
+                            } else {
+                                setSlideIndex(i => Math.min(i + 1, SLIDE_COUNT - 1));
+                            }
+                        }}
+                        disabled={isLastSlide && !showCta}
+                        style={{
+                            fontFamily: "'Syne',sans-serif",
+                            fontSize: 12,
+                            fontWeight: isLastSlide ? 800 : 700,
+                            letterSpacing: '0.06em',
+                            padding: '11px 20px',
+                            borderRadius: 100,
+                            cursor: isLastSlide && !showCta ? 'not-allowed' : 'pointer',
+                            border: 'none',
+                            background: isLastSlide ? GLD : FL,
+                            color: isLastSlide ? FD : WH,
+                            minWidth: 80,
+                            whiteSpace: 'nowrap',
+                            boxShadow: isLastSlide ? '0 4px 16px rgba(201,168,76,0.25)' : 'none',
+                        }}
+                    >
+                        {isLastSlide ? 'Unlock →' : 'Next →'}
+                    </button>
                 </div>
             </div>
         </>

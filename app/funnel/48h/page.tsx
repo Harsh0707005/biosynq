@@ -119,7 +119,7 @@ export default function Funnel48hPage() {
 
               <div className="mt-6 flex justify-center">
                 <button
-                  onClick={() => router.push('/report/deficiencies')}
+                  onClick={() => router.push('/funnel/deficiencies')}
                   className="px-10 py-3 bg-linear-to-r from-teal-500 to-cyan-500 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition"
                 >
                   View Your Report
