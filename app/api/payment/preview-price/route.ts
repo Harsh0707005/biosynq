@@ -1,0 +1,56 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma/db';
+import { getSession } from '@/lib/session';
+import { calculateDynamicPricing } from '@/lib/pricing/dynamicPricing';
+
+export async function POST(req: NextRequest) {
+    const session = await getSession();
+    if (!session?.userId) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    let selectedOptionalSkuCodes: string[] = [];
+    try {
+        const body = await req.json();
+        selectedOptionalSkuCodes = Array.isArray(body.selectedOptionalSkuCodes)
+            ? body.selectedOptionalSkuCodes
+            : [];
+    } catch {
+        /* empty body = no optionals selected */
+    }
+
+    const ipd = await prisma.iPD.findFirst({
+        where: { userId: session.userId, state: 'DOCTOR_APPROVED' },
+        orderBy: { version: 'desc' },
+        select: { clinicalEvaluation: true },
+    });
+
+    if (!ipd?.clinicalEvaluation) {
+        return NextResponse.json({ error: 'No approved plan found' }, { status: 404 });
+    }
+
+    const ce = ipd.clinicalEvaluation as Record<string, any>;
+    const stack = ce.stack;
+    if (!stack || !Array.isArray(stack.mandatory)) {
+        return NextResponse.json({ error: 'No stack in plan' }, { status: 404 });
+    }
+
+    const mandatory: any[] = stack.mandatory;
+    const allOptional: any[] = Array.isArray(stack.optional) ? stack.optional : [];
+    const selectedOptional = allOptional.filter((item) =>
+        selectedOptionalSkuCodes.includes(item.skuCode),
+    );
+
+    const baseResult = calculateDynamicPricing(mandatory);
+    const totalResult =
+        selectedOptional.length > 0
+            ? calculateDynamicPricing([...mandatory, ...selectedOptional])
+            : baseResult;
+
+    return NextResponse.json({
+        basePrice: baseResult.finalMRP,
+        totalPrice: totalResult.finalMRP,
+        totalSeparatePrice: totalResult.totalSeparatePrice,
+        savingsPercent: totalResult.savingsPercent,
+    });
+}

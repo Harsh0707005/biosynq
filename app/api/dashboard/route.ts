@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { getCurrentKitPricing } from '@/lib/pricing/getCurrentKitPricing';
 import { isConsultationDoneStatus, isConsultationPendingStatus } from '@/lib/consultation/status';
+import { calculateDynamicPricing } from '@/lib/pricing/dynamicPricing';
+import { SKU_MASTER } from '@/lib/pricing/skuMaster';
 
 export async function GET(req: NextRequest) {
     try {
@@ -172,6 +174,46 @@ export async function GET(req: NextRequest) {
             };
         }
 
+        // 4b. Get IPD stack (doctor-curated, with dosages) from the latest approved IPD
+        let ipdStack: { mandatory: any[]; optional: any[] } | null = null;
+        let mandatoryBasePrice: number | null = null;
+
+        const latestApprovedIpd = await prisma.iPD.findFirst({
+            where: { userId: session.userId, state: 'DOCTOR_APPROVED' },
+            orderBy: { version: 'desc' },
+            select: { clinicalEvaluation: true },
+        });
+        if (latestApprovedIpd?.clinicalEvaluation) {
+            const ce = latestApprovedIpd.clinicalEvaluation as Record<string, any>;
+            const stack = ce.stack;
+            if (stack && Array.isArray(stack.mandatory)) {
+                // Enrich items with display data from SKU master
+                const enrichItem = (item: any) => {
+                    const sku = SKU_MASTER[item.skuCode as string];
+                    return {
+                        ...item,
+                        subText: sku?.subText ?? null,
+                        competitionMRP30d: sku
+                            ? Math.round(sku.competitionMRPPerUnit * sku.defaultDailyUnits * 30)
+                            : null,
+                    };
+                };
+                const mandatory = (stack.mandatory as any[]).map(enrichItem);
+                const optional = Array.isArray(stack.optional)
+                    ? (stack.optional as any[]).map(enrichItem)
+                    : [];
+                ipdStack = { mandatory, optional };
+
+                // Calculate mandatory-only base price for the trigger card
+                try {
+                    const result = calculateDynamicPricing(mandatory);
+                    mandatoryBasePrice = result.finalMRP;
+                } catch {
+                    mandatoryBasePrice = null;
+                }
+            }
+        }
+
         // 5. Get Quiz Responses for Health Profile
         const quizResponsesMap: Record<string, any> = {};
         user.quizResponses.forEach((r: any) => {
@@ -261,6 +303,8 @@ export async function GET(req: NextRequest) {
                 isBooked: Boolean(pendingConsultation),
             },
             report: reportData,
+            ipdStack,
+            mandatoryBasePrice,
             quizResponses: quizResponsesMap,
             secondaryResponses,
             orders,

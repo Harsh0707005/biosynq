@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import TrackerCard from '@/components/dashboard/TrackerCard';
 import KitPaymentButton from '@/components/dashboard/KitPaymentButton';
+import PlanReviewModal from '@/components/dashboard/PlanReviewModal';
 
 export interface UserDashboardData {
     userName: string;
@@ -34,6 +35,29 @@ export interface UserDashboardData {
         isBooked: boolean;
     };
     report: any;
+    ipdStack?: {
+        mandatory: Array<{
+            skuCode: string;
+            name: string;
+            category?: string;
+            dosagePerDay?: string;
+            durationWeeks?: number;
+            reason?: string;
+            subText?: string | null;
+            competitionMRP30d?: number | null;
+        }>;
+        optional: Array<{
+            skuCode: string;
+            name: string;
+            category?: string;
+            dosagePerDay?: string;
+            durationWeeks?: number;
+            reason?: string;
+            subText?: string | null;
+            competitionMRP30d?: number | null;
+        }>;
+    } | null;
+    mandatoryBasePrice?: number | null;
     quizResponses: Record<string, any>;
     secondaryResponses: Record<string, any>;
     orders: any[];
@@ -95,6 +119,8 @@ export default function UserDashboardLayout({
     const [symptoms, setSymptoms] = useState<Array<{ id: string; text: string; at: string }>>([]);
     const [symptomInput, setSymptomInput] = useState('');
     const [faqOpen, setFaqOpen] = useState<string | null>(null);
+    const [paymentSuccessModal, setPaymentSuccessModal] = useState(false);
+    const [showPlanModal, setShowPlanModal] = useState(false);
 
     const enrolledFrom = data.enrolledFrom;
     const orders = data.orders || [];
@@ -434,23 +460,65 @@ export default function UserDashboardLayout({
                                     </div>
                         </section>
 
-                        {showKitPayment && kitAmount != null ? (
+                        {showKitPayment && data.ipdStack ? (
                             <section
-                                className="rounded-2xl border p-4 md:p-6 shadow-sm"
-                                style={{ borderColor: RULE, background: '#fff' }}
+                                className="rounded-2xl border overflow-hidden shadow-sm"
+                                style={{ borderColor: '#b8d9c8' }}
                             >
-                                <SecLabel>Kit payment</SecLabel>
-                                <p className="text-sm text-ink-mid mt-1 mb-3 leading-relaxed">
-                                    Pay for your personalized 30-day kit. Amount matches your IPD plan
-                                    {kitTier ? ` (${kitTier} tier)` : ''}.
-                                </p>
-                                <KitPaymentButton
-                                    amountInr={kitAmount}
-                                    userName={data.userName}
-                                    phoneNumber={data.phoneNumber ?? ''}
-                                    tierLabel={kitTier}
-                                    onSuccess={() => onPaymentSuccess?.()}
-                                />
+                                {/* Approval row */}
+                                <div
+                                    className="flex items-center gap-3 px-4 md:px-5 py-3.5"
+                                    style={{ background: '#edf7f2', borderBottom: '1px solid #c5e0d4' }}
+                                >
+                                    <div
+                                        className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0"
+                                        style={{ background: '#1e4a30' }}
+                                        aria-hidden
+                                    >
+                                        ✓
+                                    </div>
+                                    <span className="text-sm font-semibold text-forest">
+                                        Your plan has been approved by the doctor
+                                    </span>
+                                </div>
+
+                                {/* Summary + CTA */}
+                                <div className="flex items-center justify-between gap-4 px-4 md:px-5 py-4 bg-white">
+                                    <div>
+                                        <div className="text-xs text-ink-mid leading-snug">
+                                            <span className="font-semibold text-ink">
+                                                {data.ipdStack.mandatory.length} core
+                                            </span>
+                                            {data.ipdStack.optional.length > 0 && (
+                                                <span className="text-[#8a8a84]">
+                                                    {' '}+ {data.ipdStack.optional.length} optional add-on
+                                                    {data.ipdStack.optional.length > 1 ? 's' : ''}
+                                                </span>
+                                            )}
+                                            <span className="text-[#8a8a84]"> · 30-day kit</span>
+                                        </div>
+                                        {data.mandatoryBasePrice != null && (
+                                            <div className="mt-0.5">
+                                                <span className="text-[10px] text-[#8a8a84]">from </span>
+                                                <span className="font-dash-serif text-xl text-forest">
+                                                    {new Intl.NumberFormat('en-IN', {
+                                                        style: 'currency',
+                                                        currency: 'INR',
+                                                        maximumFractionDigits: 0,
+                                                    }).format(data.mandatoryBasePrice)}
+                                                </span>
+                                            </div>
+                                        )}
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPlanModal(true)}
+                                        className="shrink-0 rounded-xl py-2.5 px-4 text-sm font-semibold text-white transition hover:opacity-95"
+                                        style={{ background: '#1e4a30' }}
+                                    >
+                                        Review &amp; Pay
+                                    </button>
+                                </div>
                             </section>
                         ) : null}
 
@@ -1007,23 +1075,57 @@ export default function UserDashboardLayout({
                                 ))}
                             </div>
 
-                            {showKitPayment && kitAmount != null ? (
+                            {showKitPayment && data.ipdStack ? (
                                 <div>
                                     <SecLabel>Kit payment</SecLabel>
                                     <div
-                                        className="rounded-xl border p-4 mt-1 bg-white"
-                                        style={{ borderColor: RULE }}
+                                        className="rounded-xl border mt-1 overflow-hidden"
+                                        style={{ borderColor: '#b8d9c8' }}
                                     >
-                                        <p className="text-xs text-ink-mid mb-3 leading-relaxed">
-                                            Secure checkout via Razorpay. Price matches your personalized plan (IPD).
-                                        </p>
-                                        <KitPaymentButton
-                                            amountInr={kitAmount}
-                                            userName={data.userName}
-                                            phoneNumber={data.phoneNumber ?? ''}
-                                            tierLabel={kitTier}
-                                            onSuccess={() => onPaymentSuccess?.()}
-                                        />
+                                        <div
+                                            className="flex items-center gap-2 px-4 py-3"
+                                            style={{ background: '#edf7f2', borderBottom: '1px solid #c5e0d4' }}
+                                        >
+                                            <div
+                                                className="w-5 h-5 rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0"
+                                                style={{ background: '#1e4a30' }}
+                                                aria-hidden
+                                            >
+                                                ✓
+                                            </div>
+                                            <span className="text-xs font-semibold text-forest">
+                                                Plan approved by your doctor
+                                            </span>
+                                        </div>
+                                        <div className="flex items-center justify-between gap-3 px-4 py-3.5 bg-white">
+                                            <div>
+                                                <div className="text-[10px] text-[#8a8a84]">
+                                                    {data.ipdStack.mandatory.length} core
+                                                    {data.ipdStack.optional.length > 0
+                                                        ? ` + ${data.ipdStack.optional.length} optional`
+                                                        : ''}{' '}
+                                                    · 30-day kit
+                                                </div>
+                                                {data.mandatoryBasePrice != null && (
+                                                    <div className="font-dash-serif text-lg text-forest mt-0.5">
+                                                        from{' '}
+                                                        {new Intl.NumberFormat('en-IN', {
+                                                            style: 'currency',
+                                                            currency: 'INR',
+                                                            maximumFractionDigits: 0,
+                                                        }).format(data.mandatoryBasePrice)}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowPlanModal(true)}
+                                                className="shrink-0 rounded-xl py-2 px-3.5 text-sm font-semibold text-white transition hover:opacity-95"
+                                                style={{ background: '#1e4a30' }}
+                                            >
+                                                Review &amp; Pay
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             ) : kitPaid ? (
@@ -1276,6 +1378,56 @@ export default function UserDashboardLayout({
                     )}
                 </div>
             </div>
+
+            {showPlanModal && data.ipdStack && (
+                <PlanReviewModal
+                    ipdStack={data.ipdStack}
+                    userName={data.userName}
+                    phoneNumber={data.phoneNumber ?? ''}
+                    onClose={() => setShowPlanModal(false)}
+                    onPaymentSuccess={() => {
+                        setShowPlanModal(false);
+                        setPaymentSuccessModal(true);
+                        window.setTimeout(() => {
+                            setPaymentSuccessModal(false);
+                            onPaymentSuccess?.();
+                        }, 2800);
+                    }}
+                />
+            )}
+
+            {paymentSuccessModal && (
+                <div
+                    className="modal-overlay fixed inset-0 z-[110] flex items-center justify-center bg-[rgba(26,26,24,0.52)] backdrop-blur-[3px] p-4"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="pay-success-title"
+                >
+                    <div
+                        className="modal-card w-full max-w-sm rounded-2xl border bg-white p-7 shadow-2xl text-center"
+                        style={{ borderColor: RULE }}
+                    >
+                        <div
+                            className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full text-2xl text-white"
+                            style={{ background: GREEN }}
+                            aria-hidden
+                        >
+                            ✓
+                        </div>
+                        <p id="pay-success-title" className="font-dash-serif text-2xl text-forest">
+                            Payment confirmed
+                        </p>
+                        <p className="mt-2 text-sm text-ink-mid leading-relaxed">
+                            Your personalized 30-day kit is being prepared. We&apos;ll notify you once it&apos;s dispatched.
+                        </p>
+                        <div className="mt-5 flex items-center justify-center gap-1.5" aria-hidden>
+                            <span className="w-1.5 h-1.5 rounded-full bg-forest animate-bounce" style={{ animationDelay: '0ms' }} />
+                            <span className="w-1.5 h-1.5 rounded-full bg-forest animate-bounce" style={{ animationDelay: '150ms' }} />
+                            <span className="w-1.5 h-1.5 rounded-full bg-forest animate-bounce" style={{ animationDelay: '300ms' }} />
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {consultBookPhase && (
                 <div
