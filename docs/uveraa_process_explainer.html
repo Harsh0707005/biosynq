@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Uveraa — Before You Begin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --ink:       #1c2b1f;
+      --ink-mid:   #3d5244;
+      --ink-muted: #6b7f71;
+      --cream:     #f7f4ee;
+      --cream-2:   #efebe1;
+      --green:     #1e4a30;
+      --green-2:   #2d6644;
+      --green-pale:#e4ede7;
+      --terracotta:#b85c35;
+      --terra-pale:#f5e9e2;
+      --gold:      #c49a3c;
+      --border:    #d8d1c2;
+    }
+
+    html { background: var(--cream); }
+
+    body {
+      font-family: 'DM Sans', system-ui, sans-serif;
+      background: var(--cream);
+      color: var(--ink);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 0 0 60px;
+    }
+
+    .page {
+      width: 100%;
+      max-width: 430px;
+      opacity: 0;
+      transform: translateY(12px);
+      animation: rise 0.7s ease forwards;
+    }
+
+    @keyframes rise {
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── HEADER ───────────────────────────────────────── */
+    .header {
+      padding: 32px 24px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .wordmark {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 22px;
+      font-weight: 400;
+      letter-spacing: 0.04em;
+      color: var(--green);
+    }
+
+    .step-pill {
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      background: var(--cream-2);
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      padding: 4px 12px;
+    }
+
+    /* ── TIME BADGE ───────────────────────────────────── */
+    .time-banner {
+      margin: 32px 24px 0;
+      background: var(--green);
+      border-radius: 16px;
+      padding: 24px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      opacity: 0;
+      animation: rise 0.7s ease 0.15s forwards;
+    }
+
+    .time-circle {
+      flex-shrink: 0;
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.12);
+      border: 1.5px solid rgba(255,255,255,0.25);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .time-number {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 26px;
+      font-weight: 400;
+      color: #fff;
+      line-height: 1;
+    }
+
+    .time-unit {
+      font-size: 10px;
+      font-weight: 400;
+      letter-spacing: 0.06em;
+      color: rgba(255,255,255,0.65);
+      text-transform: uppercase;
+      margin-top: 2px;
+    }
+
+    .time-text {
+      flex: 1;
+    }
+
+    .time-text strong {
+      display: block;
+      font-size: 15px;
+      font-weight: 500;
+      color: #fff;
+      line-height: 1.3;
+      margin-bottom: 4px;
+    }
+
+    .time-text span {
+      font-size: 13px;
+      color: rgba(255,255,255,0.65);
+      line-height: 1.5;
+    }
+
+    /* ── FOUNDER NOTE ─────────────────────────────────── */
+    .founder-section {
+      margin: 32px 24px 0;
+      opacity: 0;
+      animation: rise 0.7s ease 0.25s forwards;
+    }
+
+    .section-eyebrow {
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      margin-bottom: 12px;
+    }
+
+    .founder-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px;
+      position: relative;
+    }
+
+    .quote-mark {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 64px;
+      line-height: 1;
+      color: var(--green-pale);
+      position: absolute;
+      top: 10px;
+      left: 18px;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .founder-card p {
+      font-size: 14.5px;
+      line-height: 1.75;
+      color: var(--ink-mid);
+      position: relative;
+      z-index: 1;
+      padding-top: 12px;
+    }
+
+    .founder-card p + p {
+      margin-top: 12px;
+    }
+
+    .founder-card em {
+      font-style: normal;
+      color: var(--green);
+      font-weight: 500;
+    }
+
+    .founder-sig {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--cream-2);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .sig-avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: var(--green-pale);
+      border: 1.5px solid var(--green-2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 14px;
+      color: var(--green);
+    }
+
+    .sig-name {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink);
+      line-height: 1.2;
+    }
+
+    .sig-title {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+
+    /* ── SECTIONS ─────────────────────────────────────── */
+    .sections-block {
+      margin: 32px 24px 0;
+      opacity: 0;
+      animation: rise 0.7s ease 0.35s forwards;
+    }
+
+    .sections-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .sections-header h2 {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .sections-header span {
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .section-row {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 8px;
+    }
+
+    .section-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 17px;
+    }
+
+    .icon-a { background: var(--green-pale); }
+    .icon-b { background: #e8f0fb; }
+    .icon-c { background: #fdeee8; }
+    .icon-d { background: #f5edf8; }
+    .icon-e { background: #fef7e6; }
+    .icon-f { background: var(--cream-2); }
+
+    .section-meta { flex: 1; min-width: 0; }
+
+    .section-name {
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--ink);
+      margin-bottom: 2px;
+    }
+
+    .section-desc {
+      font-size: 12px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .section-time {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--green-2);
+      background: var(--green-pale);
+      border-radius: 100px;
+      padding: 3px 9px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* ── WHAT HAPPENS NEXT ────────────────────────────── */
+    .next-block {
+      margin: 32px 24px 0;
+      opacity: 0;
+      animation: rise 0.7s ease 0.45s forwards;
+    }
+
+    .next-block h2 {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 18px;
+      font-weight: 400;
+      color: var(--ink);
+      margin-bottom: 18px;
+    }
+
+    .timeline {
+      position: relative;
+      padding-left: 0;
+    }
+
+    .timeline-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 20px;
+      position: relative;
+    }
+
+    .timeline-left {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    .step-dot {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+
+    .dot-active {
+      background: var(--green);
+      color: #fff;
+    }
+
+    .dot-pending {
+      background: var(--cream-2);
+      border: 1.5px solid var(--border);
+      color: var(--ink-muted);
+    }
+
+    .timeline-line {
+      width: 1px;
+      flex: 1;
+      min-height: 20px;
+      background: var(--border);
+      margin-top: 4px;
+    }
+
+    .timeline-content { flex: 1; padding-top: 4px; }
+
+    .step-title {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink);
+      margin-bottom: 2px;
+    }
+
+    .step-sub {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      line-height: 1.5;
+    }
+
+    .step-tag {
+      display: inline-block;
+      margin-top: 5px;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      padding: 3px 9px;
+      border-radius: 100px;
+    }
+
+    .tag-now  { background: var(--green-pale); color: var(--green-2); }
+    .tag-free { background: var(--terra-pale); color: var(--terracotta); }
+    .tag-opt  { background: var(--cream-2); color: var(--ink-muted); }
+    .tag-critical { background: #fdeee8; color: var(--terracotta); border: 1px solid #f0c4b0; }
+
+    .timeline-item--highlight {
+      background: #fff9f6;
+      border: 1.5px solid #f0c4b0;
+      border-radius: 14px;
+      padding: 14px 14px 14px 14px;
+      margin-left: -14px;
+      margin-right: 0;
+    }
+
+    .timeline-item--highlight .timeline-left {
+      padding-left: 0;
+    }
+
+    .dot-highlight {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 500;
+      background: var(--terracotta);
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .emphasis-line {
+      display: block;
+      margin-top: 8px;
+      color: var(--terracotta);
+      font-weight: 500;
+      font-style: normal;
+    }
+
+    /* ── CLINICAL NOTE ────────────────────────────────── */
+    .clinical-strip {
+      margin: 24px 24px 0;
+      padding: 16px 18px;
+      background: var(--terra-pale);
+      border-left: 3px solid var(--terracotta);
+      border-radius: 0 10px 10px 0;
+      opacity: 0;
+      animation: rise 0.7s ease 0.55s forwards;
+    }
+
+    .clinical-strip p {
+      font-size: 13px;
+      color: var(--terracotta);
+      line-height: 1.6;
+    }
+
+    .clinical-strip strong {
+      font-weight: 500;
+    }
+
+    /* ── CTA ──────────────────────────────────────────── */
+    .cta-block {
+      margin: 32px 24px 0;
+      opacity: 0;
+      animation: rise 0.7s ease 0.6s forwards;
+    }
+
+    .cta-btn {
+      display: block;
+      width: 100%;
+      padding: 17px 24px;
+      background: var(--green);
+      color: #fff;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 15px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      text-align: center;
+      border: none;
+      border-radius: 14px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.2s, transform 0.1s;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .cta-btn:active {
+      background: #163722;
+      transform: scale(0.98);
+    }
+
+    .cta-sub {
+      text-align: center;
+      margin-top: 12px;
+      font-size: 12px;
+      color: var(--ink-muted);
+      line-height: 1.5;
+    }
+
+    /* ── FOOTER ───────────────────────────────────────── */
+    .footer {
+      margin-top: 40px;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      opacity: 0;
+      animation: rise 0.7s ease 0.7s forwards;
+    }
+
+    .footer-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--border);
+    }
+
+    .footer-text {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      letter-spacing: 0.04em;
+    }
+
+    .biosynq {
+      font-size: 11.5px;
+      color: var(--green-2);
+      font-weight: 500;
+      letter-spacing: 0.06em;
+    }
+
+    .closing-line {
+      margin: 36px 24px 0;
+      opacity: 0;
+      animation: rise 0.7s ease 0.55s forwards;
+    }
+
+    .closing-line p {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 19px;
+      font-weight: 400;
+      font-style: italic;
+      line-height: 1.6;
+      color: var(--green);
+      text-align: center;
+      padding: 0 8px;
+    }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="wordmark">uveraa</div>
+    <div class="step-pill">Step 1 of 4</div>
+  </div>
+
+  <!-- TIME BANNER -->
+  <div class="time-banner">
+    <div class="time-circle">
+      <div class="time-number">8</div>
+      <div class="time-unit">minutes</div>
+    </div>
+    <div class="time-text">
+      <strong>This assessment takes 8–10 minutes</strong>
+      <span>Not because we couldn't make it shorter. Because we chose not to.</span>
+    </div>
+  </div>
+
+  <!-- FOUNDER NOTE -->
+  <div class="founder-section">
+    <div class="section-eyebrow">A note before you start</div>
+    <div class="founder-card">
+      <div class="quote-mark">"</div>
+      <p>We had a choice. I could have built a 90-second quiz — ask your age, your goal, maybe your sleep quality. A lot of supplement brands do exactly that. It's easy to build, easy to fill, and honestly, easy to sell.</p>
+      <p>I wouldn't do that to myself. So I won't do it to you.</p>
+      <p>Every question ahead has a clinical reason. Your answers score seven biological indices — from how your body metabolises energy, to inflammation signals, to hormonal patterns. These scores determine what actually goes in your sachet. <em>Not a template. Your biology.</em></p>
+      <p>This is exactly how a good personal nutritionist would sit down and assess you. And it's the same depth our doctors need to review your plan before it reaches you.</p>
+      <p>Give it 8–10 honest minutes. That's all we need to start getting this right.</p>
+      <div class="founder-sig">
+        <div class="sig-avatar">P</div>
+        <div>
+          <div class="sig-name">Prateek Siyal</div>
+          <div class="sig-title">Founder, Uveraa</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SECTIONS BREAKDOWN -->
+  <div class="sections-block">
+    <div class="sections-header">
+      <h2>What we'll cover</h2>
+      <span>6 areas · ~8 min</span>
+    </div>
+
+    <div class="section-row">
+      <div class="section-icon icon-a">👤</div>
+      <div class="section-meta">
+        <div class="section-name">Profile &amp; Goals</div>
+        <div class="section-desc">Who you are, what you want to fix</div>
+      </div>
+      <div class="section-time">~1 min</div>
+    </div>
+
+    <div class="section-row">
+      <div class="section-icon icon-b">⚡</div>
+      <div class="section-meta">
+        <div class="section-name">Energy, Sleep &amp; Stress</div>
+        <div class="section-desc">Your vitality patterns across the day</div>
+      </div>
+      <div class="section-time">~2 min</div>
+    </div>
+
+    <div class="section-row">
+      <div class="section-icon icon-c">🫁</div>
+      <div class="section-meta">
+        <div class="section-name">Body &amp; Gut Symptoms</div>
+        <div class="section-desc">How your body signals its needs</div>
+      </div>
+      <div class="section-time">~1.5 min</div>
+    </div>
+
+    <div class="section-row">
+      <div class="section-icon icon-d">🔬</div>
+      <div class="section-meta">
+        <div class="section-name">Hormonal Health</div>
+        <div class="section-desc">Specific to your biology</div>
+      </div>
+      <div class="section-time">~30 sec</div>
+    </div>
+
+    <div class="section-row">
+      <div class="section-icon icon-e">🥗</div>
+      <div class="section-meta">
+        <div class="section-name">Lifestyle &amp; Nutrition</div>
+        <div class="section-desc">Your daily patterns and diet profile</div>
+      </div>
+      <div class="section-time">~2 min</div>
+    </div>
+
+    <div class="section-row">
+      <div class="section-icon icon-f">🛡️</div>
+      <div class="section-meta">
+        <div class="section-name">Health &amp; Safety</div>
+        <div class="section-desc">Conditions, medications, safety flags</div>
+      </div>
+      <div class="section-time">~1 min</div>
+    </div>
+  </div>
+
+  <!-- WHAT HAPPENS NEXT -->
+  <div class="next-block">
+    <h2>What happens after</h2>
+
+    <div class="timeline">
+
+      <div class="timeline-item">
+        <div class="timeline-left">
+          <div class="step-dot dot-active">1</div>
+          <div class="timeline-line"></div>
+        </div>
+        <div class="timeline-content">
+          <div class="step-title">Complete this assessment</div>
+          <div class="step-sub">8–10 minutes · 6 clinical areas</div>
+          <span class="step-tag tag-now">Right now</span>
+        </div>
+      </div>
+
+      <div class="timeline-item">
+        <div class="timeline-left">
+          <div class="step-dot dot-pending">2</div>
+          <div class="timeline-line"></div>
+        </div>
+        <div class="timeline-content">
+          <div class="step-title">Get your free Body Score + likely deficiencies</div>
+          <div class="step-sub">Instantly after you finish. Your biological health across 5 domains — energy, sleep, gut, metabolic, inflammation — plus a report on the nutrient gaps most likely behind your symptoms.</div>
+          <span class="step-tag tag-free">Free · Instant</span>
+        </div>
+      </div>
+
+      <div class="timeline-item timeline-item--highlight">
+        <div class="timeline-left">
+          <div class="step-dot dot-highlight">3</div>
+          <div class="timeline-line"></div>
+        </div>
+        <div class="timeline-content">
+          <div class="step-title">Blood report — upload yours or schedule one</div>
+          <div class="step-sub">Already have a recent blood report? Upload it directly. Or we'll arrange a Thyrocare home collection — results in 7–8 hours. <strong class="emphasis-line">This is the step that separates a generic plan from one built on your actual biology. Don't skip it.</strong></div>
+          <span class="step-tag tag-critical">Crucial for accuracy</span>
+        </div>
+      </div>
+
+      <div class="timeline-item">
+        <div class="timeline-left">
+          <div class="step-dot dot-pending">4</div>
+          <div class="timeline-line"></div>
+        </div>
+        <div class="timeline-content">
+          <div class="step-title">Review, activate &amp; receive your 30-day kit</div>
+          <div class="step-sub">You'll see your full plan — every supplement, why it's there, what it targets. Once you activate and pay, your kit ships within 3 days. Each day is one pre-curated sachet with everything in it — no figuring out what to take or when. Just open, take, done.</div>
+        </div>
+      </div>
+
+      <div class="timeline-item">
+        <div class="timeline-left">
+          <div class="step-dot dot-pending">5</div>
+        </div>
+        <div class="timeline-content">
+          <div class="step-title">Ongoing support, reviews &amp; plan evolution</div>
+          <div class="step-sub">This isn't a one-time box. Your plan is reviewed and recalibrated every month based on how you're responding. Quarterly blood work tracks real progress. Our doctors and nutritionists are with you through every cycle — not just at the start.</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- CLOSING LINE -->
+  <div class="closing-line">
+    <p>Fill this honestly. Share your blood work. The rest is on us — and it will be the most informed supplement decision you've ever made.</p>
+  </div>
+
+  <!-- CTA -->
+  <div class="cta-block">
+    <a class="cta-btn" href="#">Start My Biology Assessment →</a>
+    <p class="cta-sub">Your answers are clinically reviewed, not shared, and used only to build your plan.</p>
+  </div>
+
+
+</div>
+</body>
+</html>
