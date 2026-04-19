@@ -7,55 +7,68 @@ import UserDashboardLayout, { type UserDashboardData } from '@/components/dashbo
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 
 export default function DashboardPage() {
-    const { user, logout } = useAuth();
+    const { user, logout, loading: authLoading } = useAuth();
     const router = useRouter();
     const [data, setData] = useState<UserDashboardData | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
-    const fetchDashboardData = useCallback(async () => {
-        if (!user) return;
-        try {
-            const statusRes = await fetch('/api/ipd/status');
-            if (statusRes.status === 401) {
-                router.push('/');
-                return;
-            }
-            if (!statusRes.ok) {
-                setError('Could not verify access. Please try again.');
-                return;
-            }
-            const statusJson = await statusRes.json();
-            if (!ipdStateAllowsDashboard(statusJson.state)) {
-                router.replace('/funnel/48h');
-                return;
-            }
+    const fetchDashboardData = useCallback(
+        async (opts?: { silent?: boolean }) => {
+            if (!user) return;
+            if (!opts?.silent) setLoading(true);
+            try {
+                const statusRes = await fetch('/api/ipd/status');
+                if (statusRes.status === 401) {
+                    router.push('/');
+                    return;
+                }
+                if (!statusRes.ok) {
+                    setError('Could not verify access. Please try again.');
+                    return;
+                }
+                const statusJson = await statusRes.json();
+                if (!ipdStateAllowsDashboard(statusJson.state)) {
+                    router.replace('/funnel/48h');
+                    return;
+                }
 
-            const res = await fetch('/api/dashboard');
-            if (res.ok) {
-                const json = await res.json();
-                setData(json);
-                setError(null);
-            } else if (res.status === 401) {
-                router.push('/');
-            } else {
+                const res = await fetch('/api/dashboard');
+                if (res.ok) {
+                    const json = await res.json();
+                    setData(json);
+                    setError(null);
+                } else if (res.status === 401) {
+                    router.push('/');
+                } else {
+                    setError('Could not load your dashboard. Please try again.');
+                }
+            } catch {
                 setError('Could not load your dashboard. Please try again.');
+            } finally {
+                if (!opts?.silent) setLoading(false);
             }
-        } catch {
-            setError('Could not load your dashboard. Please try again.');
-        } finally {
-            setLoading(false);
-        }
-    }, [user, router]);
+        },
+        [user, router],
+    );
 
     useEffect(() => {
+        if (authLoading) return;
         if (!user) {
             router.push('/');
             return;
         }
         setLoading(true);
         fetchDashboardData();
-    }, [user, router, fetchDashboardData]);
+    }, [user, router, fetchDashboardData, authLoading]);
+
+    if (authLoading || !user) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-[#faf8f4]">
+                <div className="animate-spin rounded-full h-12 w-12 border-2 border-forest border-t-transparent" />
+            </div>
+        );
+    }
 
     if (loading) {
         return (
@@ -92,6 +105,7 @@ export default function DashboardPage() {
                 setLoading(true);
                 fetchDashboardData();
             }}
+            onConsultationBooked={() => fetchDashboardData({ silent: true })}
         />
     );
 }

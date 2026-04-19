@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { getCurrentKitPricing } from '@/lib/pricing/getCurrentKitPricing';
+import { isConsultationDoneStatus, isConsultationPendingStatus } from '@/lib/consultation/status';
 
 export async function GET(req: NextRequest) {
     try {
@@ -23,10 +24,10 @@ export async function GET(req: NextRequest) {
                 secondaryQuizResponses: true,
                 consultations: {
                     where: {
-                        status: { not: 'cancelled' }
+                        status: { not: 'cancelled' },
                     },
                     orderBy: { createdAt: 'desc' },
-                    take: 1,
+                    take: 8,
                 },
                 quizResponses: {
                     where: { section: 'lifestyle' },
@@ -130,13 +131,26 @@ export async function GET(req: NextRequest) {
             (completedCategories.size / requiredCategories.length) * 100
         );
 
-        // 3. Analyze Consultation
-        let consultationStatus = 'none';
-        let consultationDate = null;
-        if (user.consultations.length > 0) {
-            const consultation = user.consultations[0];
-            consultationStatus = 'booked';
-            consultationDate = consultation.preferredDate;
+        // 3. Consultation (pending blocks new bookings until admin marks done)
+        const pendingConsultation = user.consultations.find((c) => isConsultationPendingStatus(c.status));
+        const latestConsultation = user.consultations[0] ?? null;
+        const canBookConsultation = !pendingConsultation;
+
+        let consultationUiStatus: 'none' | 'pending' | 'done' = 'none';
+        let consultationId: string | null = null;
+        let consultationPreferredDate: string | null = null;
+        let consultationCreatedAt: string | null = null;
+
+        if (pendingConsultation) {
+            consultationUiStatus = 'pending';
+            consultationId = pendingConsultation.id;
+            consultationPreferredDate = pendingConsultation.preferredDate?.toISOString() ?? null;
+            consultationCreatedAt = pendingConsultation.createdAt.toISOString();
+        } else if (latestConsultation && isConsultationDoneStatus(latestConsultation.status)) {
+            consultationUiStatus = 'done';
+            consultationId = latestConsultation.id;
+            consultationPreferredDate = latestConsultation.preferredDate?.toISOString() ?? null;
+            consultationCreatedAt = latestConsultation.createdAt.toISOString();
         }
 
         // 4. Get Health Report Data
@@ -237,9 +251,14 @@ export async function GET(req: NextRequest) {
                 isCompleted: secondaryCompletionPercentage === 100,
             },
             consultation: {
-                status: consultationStatus,
-                date: consultationDate,
-                isBooked: consultationStatus !== 'none',
+                id: consultationId,
+                status: consultationUiStatus,
+                canBook: canBookConsultation,
+                preferredDate: consultationPreferredDate,
+                createdAt: consultationCreatedAt,
+                pendingMessage:
+                    'Someone from our team will reach out to you soon.',
+                isBooked: Boolean(pendingConsultation),
             },
             report: reportData,
             quizResponses: quizResponsesMap,

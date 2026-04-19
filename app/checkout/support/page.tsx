@@ -7,15 +7,22 @@ import { ArrowRight, Check, Phone, MessageCircle, Calendar, Users } from 'lucide
 
 export default function SupportPage() {
     const router = useRouter();
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
 
     useEffect(() => {
+        if (authLoading) return;
         if (!user) {
             router.push('/');
         }
-    }, [user, router]);
+    }, [user, router, authLoading]);
 
-    if (!user) return null;
+    if (authLoading || !user) {
+        return (
+            <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 pt-20 pb-20 flex items-center justify-center">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-500" />
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 pt-20 pb-20">

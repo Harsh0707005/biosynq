@@ -17,7 +17,7 @@ interface PreviewData {
 
 export default function QuizCompletePage() {
     const router = useRouter();
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
     const [isLoginOpen, setIsLoginOpen] = useState(false);
     const [loading, setLoading] = useState(true);
     const [syncing, setSyncing] = useState(false);
@@ -25,6 +25,8 @@ export default function QuizCompletePage() {
     const [previewData, setPreviewData] = useState<PreviewData | null>(null);
 
     useEffect(() => {
+        if (authLoading) return;
+
         // Check if there's quiz data in localStorage
         const hasQuizData =
             localStorage.getItem('quiz_responses') &&
@@ -101,10 +103,12 @@ export default function QuizCompletePage() {
         };
 
         loadPreviewData();
-    }, [user]); // router is stable in Next.js App Router, doesn't need to be in deps
+    }, [user, authLoading, router]); // router is stable in Next.js App Router, doesn't need to be in deps
 
     // Sync localStorage responses to backend when user logs in
     useEffect(() => {
+        if (authLoading) return;
+
         const syncQuizData = async () => {
             if (!user) return;
 
@@ -156,7 +160,18 @@ export default function QuizCompletePage() {
         };
 
         syncQuizData();
-    }, [user]); // router is stable in Next.js App Router, doesn't need to be in deps
+    }, [user, authLoading, router]); // router is stable in Next.js App Router, doesn't need to be in deps
+
+    if (authLoading) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-teal-50 via-white to-cyan-50">
+                <div className="text-center">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-500 mx-auto mb-4"></div>
+                    <p className="text-slate-600">Loading...</p>
+                </div>
+            </div>
+        );
+    }
 
     if (loading || syncing) {
         return (

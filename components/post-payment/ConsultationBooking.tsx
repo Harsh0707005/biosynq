@@ -15,11 +15,20 @@ export default function ConsultationBooking({ onNext, initialData }: { onNext: (
         }
         setLoading(true);
         try {
-            await fetch('/api/consultation/book', {
+            const res = await fetch('/api/consultation/book', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ preferredDate: date, preferredTime: time })
+                body: JSON.stringify({ preferredDate: date, preferredTime: time }),
             });
+            const json = await res.json().catch(() => ({}));
+            if (res.status === 409) {
+                alert(typeof json.message === 'string' ? json.message : 'You already have a consultation in progress.');
+                return;
+            }
+            if (!res.ok) {
+                alert(typeof json.error === 'string' ? json.error : 'Failed to book');
+                return;
+            }
             onNext();
         } catch (e) {
             console.error(e);

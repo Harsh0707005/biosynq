@@ -26,15 +26,16 @@ function formatPrice(amount: number): string {
 
 export default function ComparePage() {
     const router = useRouter();
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
     const [pricing, setPricing] = useState<PricingData | null>(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
+        if (authLoading) return;
         if (!user) {
             router.push('/');
         }
-    }, [user, router]);
+    }, [user, router, authLoading]);
 
     useEffect(() => {
         const fetchPricing = async () => {
@@ -49,10 +50,17 @@ export default function ComparePage() {
                 setLoading(false);
             }
         };
-        if (user) fetchPricing();
-    }, [user]);
+        if (authLoading || !user) return;
+        fetchPricing();
+    }, [user, authLoading]);
 
-    if (!user) return null;
+    if (authLoading || !user) {
+        return (
+            <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 pt-20 pb-12 flex items-center justify-center">
+                <Loader2 className="animate-spin text-teal-500" size={40} />
+            </div>
+        );
+    }
 
     if (loading) {
         return (

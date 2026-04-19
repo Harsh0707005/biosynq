@@ -25,8 +25,12 @@ export interface UserDashboardData {
         isCompleted: boolean;
     };
     consultation: {
-        status: string;
-        date: string | null;
+        id: string | null;
+        status: 'none' | 'pending' | 'done';
+        canBook: boolean;
+        preferredDate: string | null;
+        createdAt: string | null;
+        pendingMessage: string;
         isBooked: boolean;
     };
     report: any;
@@ -71,12 +75,19 @@ export default function UserDashboardLayout({
     data,
     onLogout,
     onPaymentSuccess,
+    onConsultationBooked,
 }: {
     data: UserDashboardData;
     onLogout: () => void;
     onPaymentSuccess?: () => void;
+    onConsultationBooked?: () => void | Promise<void>;
 }) {
     const [tab, setTab] = useState<TabId>('home');
+    const [consultationSubmitting, setConsultationSubmitting] = useState(false);
+    const [consultBookPhase, setConsultBookPhase] = useState<null | 'submitting' | 'success' | 'info' | 'error'>(
+        null,
+    );
+    const [consultBookMessage, setConsultBookMessage] = useState('');
     const [streak, setStreak] = useState(0);
     const [calendarDays, setCalendarDays] = useState<Array<{ day: number; taken: boolean; missed: boolean }>>([]);
     const [loadingCalendar, setLoadingCalendar] = useState(true);
@@ -1200,14 +1211,146 @@ export default function UserDashboardLayout({
                 style={{ borderColor: RULE }}
             >
                 <div className="max-w-6xl mx-auto">
-                    <Link
-                        href="/post-payment/questionnaire"
-                        className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-forest py-3 text-sm font-semibold text-forest hover:bg-forest-pale transition-colors"
-                    >
-                        Book a consultation
-                    </Link>
+                    {data.consultation.canBook ? (
+                        <button
+                            type="button"
+                            disabled={consultationSubmitting}
+                            onClick={async () => {
+                                setConsultBookMessage('');
+                                setConsultBookPhase('submitting');
+                                setConsultationSubmitting(true);
+                                try {
+                                    const res = await fetch('/api/consultation/book', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({}),
+                                    });
+                                    const json = await res.json().catch(() => ({}));
+                                    if (res.status === 409) {
+                                        await onConsultationBooked?.();
+                                        setConsultBookMessage(
+                                            typeof json.message === 'string'
+                                                ? json.message
+                                                : 'You already have a consultation in progress.',
+                                        );
+                                        setConsultBookPhase('info');
+                                        window.setTimeout(() => {
+                                            setConsultBookPhase(null);
+                                            setConsultBookMessage('');
+                                        }, 2200);
+                                        return;
+                                    }
+                                    if (!res.ok) {
+                                        setConsultBookMessage(
+                                            typeof json.error === 'string'
+                                                ? json.error
+                                                : 'Could not book consultation.',
+                                        );
+                                        setConsultBookPhase('error');
+                                        return;
+                                    }
+                                    await onConsultationBooked?.();
+                                    setConsultBookPhase('success');
+                                    window.setTimeout(() => setConsultBookPhase(null), 2000);
+                                } catch {
+                                    setConsultBookMessage('Could not book consultation.');
+                                    setConsultBookPhase('error');
+                                } finally {
+                                    setConsultationSubmitting(false);
+                                }
+                            }}
+                            className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-forest py-3 text-sm font-semibold text-forest hover:bg-forest-pale transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {consultationSubmitting ? 'Submitting…' : 'Book a consultation'}
+                        </button>
+                    ) : (
+                        <div
+                            className="rounded-xl border px-4 py-3 text-center"
+                            style={{ borderColor: RULE, background: AMBER_LIGHT }}
+                        >
+                            <p className="text-sm font-semibold text-ink">{data.consultation.pendingMessage}</p>
+                            <p className="text-[11px] text-ink-mid mt-1">
+                                Your consultation request is pending. You can book again after our team marks it complete.
+                            </p>
+                        </div>
+                    )}
                 </div>
             </div>
+
+            {consultBookPhase && (
+                <div
+                    className="modal-overlay fixed inset-0 z-[110] flex items-center justify-center bg-[rgba(26,26,24,0.48)] backdrop-blur-[3px] p-4"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="consult-book-title"
+                >
+                    <div
+                        className="modal-card w-full max-w-sm rounded-2xl border bg-white p-6 shadow-2xl"
+                        style={{ borderColor: RULE }}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        {consultBookPhase === 'submitting' && (
+                            <>
+                                <div className="mx-auto mb-4 h-10 w-10 rounded-full border-2 border-forest border-t-transparent animate-spin" />
+                                <p id="consult-book-title" className="text-center font-dash-serif text-lg text-forest">
+                                    Sending your request…
+                                </p>
+                                <p className="mt-2 text-center text-sm text-ink-mid">This only takes a moment.</p>
+                            </>
+                        )}
+                        {consultBookPhase === 'success' && (
+                            <>
+                                <div
+                                    className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full text-xl text-white"
+                                    style={{ background: GREEN }}
+                                    aria-hidden
+                                >
+                                    ✓
+                                </div>
+                                <p id="consult-book-title" className="text-center font-dash-serif text-lg text-forest">
+                                    Request received
+                                </p>
+                                <p className="mt-2 text-center text-sm text-ink-mid">
+                                    We&apos;ll be in touch soon about your consultation.
+                                </p>
+                            </>
+                        )}
+                        {consultBookPhase === 'info' && (
+                            <>
+                                <div
+                                    className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full text-xl"
+                                    style={{ background: AMBER_LIGHT, color: AMBER }}
+                                    aria-hidden
+                                >
+                                    i
+                                </div>
+                                <p id="consult-book-title" className="text-center font-dash-serif text-lg text-forest">
+                                    Already on our list
+                                </p>
+                                <p className="mt-2 text-center text-sm text-ink-mid">{consultBookMessage}</p>
+                            </>
+                        )}
+                        {consultBookPhase === 'error' && (
+                            <>
+                                <p id="consult-book-title" className="text-center font-dash-serif text-lg text-forest">
+                                    Something went wrong
+                                </p>
+                                <p className="mt-2 text-center text-sm text-ink-mid">{consultBookMessage}</p>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setConsultBookPhase(null);
+                                        setConsultBookMessage('');
+                                    }}
+                                    className="mt-5 w-full rounded-xl bg-forest py-3 text-sm font-semibold text-white hover:opacity-95"
+                                >
+                                    Close
+                                </button>
+                            </>
+                        )}
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
