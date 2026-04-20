@@ -590,8 +590,8 @@ export default function WaitlistPage() {
               <div className={styles.secLabel}>Founding Cohort</div>
               <div className={styles.secHeading}>Not a launch. An invitation.</div>
               <div className={styles.secDesc}>
-                We&apos;re opening 200 spots to people who want better — and are willing to help us build it. Early access. Lifetime
-                pricing. A direct line to our team.
+                200 exclusive spots for those ready to upgrade and shape Uveraa with us. Early access. Early-bird pricing. A direct line
+                to our team.
               </div>
               <div className={styles.cohortPerks}>
                 <div className={styles.cperk}>
@@ -603,19 +603,31 @@ export default function WaitlistPage() {
                 <div className={styles.cperk}>
                   <div className={styles.cperkBullet} />
                   <p>
-                    <strong>Founding pricing</strong> locked permanently when you convert.
+                    <strong>Blood work, on us.</strong> You get it fully refunded the moment your plan begins.
                   </p>
                 </div>
                 <div className={styles.cperk}>
                   <div className={styles.cperkBullet} />
                   <p>
-                    <strong>Shape the product.</strong> Your feedback directly influences what we build next.
+                    Lock in an exclusive <strong>10% off</strong> your supplement protocol for the first 3 months.
                   </p>
                 </div>
                 <div className={styles.cperk}>
                   <div className={styles.cperkBullet} />
                   <p>
-                    <strong>Early-member perks</strong> we&apos;ll reveal closer to launch.
+                    <strong>Direct on-call access</strong> to our dietitians and clinical team throughout your journey.*
+                  </p>
+                </div>
+                <div className={styles.cperk}>
+                  <div className={styles.cperkBullet} />
+                  <p>
+                    Receive a curated <strong>Uveraa Hamper</strong> with your first month&apos;s supplement kit.
+                  </p>
+                </div>
+                <div className={styles.cperk}>
+                  <div className={styles.cperkBullet} />
+                  <p>
+                    <strong>A direct line to the founder</strong> to influence our product roadmap.
                   </p>
                 </div>
               </div>
