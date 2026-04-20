@@ -1472,6 +1472,63 @@
   background: rgba(240, 77, 39, 0.14);
 }
 
+.modalMcFieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+.modalMcLegend {
+  display: block;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin-bottom: 10px;
+  line-height: 1.4;
+}
+
+.modalMcGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.modalMcOption {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: white;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.modalMcOptionSelected {
+  border-color: var(--flame);
+  background: rgba(240, 77, 39, 0.06);
+}
+
+.modalMcOption:hover {
+  border-color: rgba(240, 77, 39, 0.45);
+}
+
+.modalMcInput {
+  margin-top: 3px;
+  flex-shrink: 0;
+  accent-color: var(--flame);
+  cursor: pointer;
+}
+
+.modalMcLabelText {
+  flex: 1;
+}
+
 .modalCaptcha {
   display: flex;
   justify-content: center;

@@ -2,12 +2,13 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, RefreshCw, Users, Search, Download } from 'lucide-react';
+import { formatResonanceForDisplay } from '@/lib/waitlist-resonance';
 
 interface WaitlistUser {
     id: string;
     name: string;
     gender: string;
-    resonance: string;
+    resonance: unknown;
     age: number;
     phoneNumber: string;
     email: string | null;
@@ -62,7 +63,7 @@ export default function AdminWaitlistPage() {
         const rows = users.map((u) => [
             u.name,
             u.gender,
-            u.resonance,
+            formatResonanceForDisplay(u.resonance),
             String(u.age),
             u.phoneNumber,
             u.email || '',
@@ -217,7 +218,7 @@ export default function AdminWaitlistPage() {
                                             </span>
                                         </td>
                                         <td className="px-4 py-3.5 text-sm text-slate-600 max-w-xs">
-                                            <span className="line-clamp-2">{u.resonance}</span>
+                                            <span className="line-clamp-2">{formatResonanceForDisplay(u.resonance)}</span>
                                         </td>
                                         <td className="px-4 py-3.5 text-xs text-slate-400 whitespace-nowrap">
                                             {new Date(u.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
