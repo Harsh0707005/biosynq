@@ -7,6 +7,7 @@ import { Instrument_Serif, Outfit, Space_Mono } from "next/font/google";
 import ReCAPTCHA from "react-google-recaptcha";
 import styles from "./waitlist.module.css";
 import { WaitlistFooterLogo, WaitlistNavLogo } from "./WaitlistLogos";
+import { RESONANCE_OPTIONS } from "@/lib/waitlist-resonance";
 
 const instrumentSerif = Instrument_Serif({
   subsets: ["latin"],
@@ -75,7 +76,7 @@ const FAQ_ITEMS: { q: string; a: string }[] = [
 type FormData = {
   name: string;
   gender: string;
-  resonance: string;
+  resonance: string[];
   age: string;
   phoneNumber: string;
   email: string;
@@ -87,21 +88,6 @@ const GENDER_OPTIONS: SelectOption[] = [
   { value: "male", label: "Male" },
   { value: "female", label: "Female" },
   { value: "other", label: "Other" },
-];
-
-const RESONANCE_OPTIONS: SelectOption[] = [
-  { value: "I take random supplements based on generic recommendations", label: "1. I take random supplements based on generic recommendations" },
-  {
-    value: "Supplements should be based on blood work and lifestyle — I fully agree",
-    label: "2. Supplements should be based on blood work and lifestyle — I fully agree",
-  },
-  {
-    value: "Managing so many bottles through the day is tough — I can't stay consistent",
-    label: "3. Managing so many bottles through the day is tough — I can't stay consistent",
-  },
-  { value: "I don't know if my supplements are even working", label: "4. I don't know if my supplements are even working" },
-  { value: "All of the above", label: "5. All of the above" },
-  { value: "Just here out of curiosity", label: "6. Just here out of curiosity" },
 ];
 
 type RvKey = "problem" | "video" | "how" | "benefits" | "cohort" | "faq" | "final";
@@ -177,7 +163,7 @@ export default function WaitlistPage() {
 
   const [showForm, setShowForm] = useState(false);
   const [isFull, setIsFull] = useState(false);
-  const [form, setForm] = useState<FormData>({ name: "", gender: "", resonance: "", age: "", phoneNumber: "", email: "" });
+  const [form, setForm] = useState<FormData>({ name: "", gender: "", resonance: [], age: "", phoneNumber: "", email: "" });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const recaptchaRef = useRef<ReCAPTCHA>(null);
@@ -260,9 +246,24 @@ export default function WaitlistPage() {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
   };
 
+  const toggleResonance = (value: string) => {
+    setForm((f) => {
+      const has = f.resonance.includes(value);
+      return {
+        ...f,
+        resonance: has ? f.resonance.filter((v) => v !== value) : [...f.resonance, value],
+      };
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+
+    if (form.resonance.length === 0) {
+      setError("Please select at least one option.");
+      return;
+    }
 
     const captchaToken = recaptchaRef.current?.getValue() ?? null;
     if (RECAPTCHA_SITE_KEY && !captchaToken) {
@@ -747,19 +748,6 @@ export default function WaitlistPage() {
                 />
               </div>
               <div className={styles.modalField}>
-                <label className={styles.modalLabel} htmlFor="wl-resonance">
-                  What resonates with you most? 👇
-                </label>
-                <input id="wl-resonance" type="hidden" value={form.resonance} required readOnly />
-                <CustomSelect
-                  value={form.resonance}
-                  onChange={(value) => setForm({ ...form, resonance: value })}
-                  options={RESONANCE_OPTIONS}
-                  placeholder="Choose one option"
-                  ariaLabel="What resonates with you most"
-                />
-              </div>
-              <div className={styles.modalField}>
                 <label className={styles.modalLabel} htmlFor="wl-age">
                   Age
                 </label>
@@ -802,6 +790,29 @@ export default function WaitlistPage() {
                   onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })}
                   placeholder="10-digit mobile number"
                 />
+              </div>
+              <div className={styles.modalField}>
+                <fieldset className={styles.modalMcFieldset}>
+                  <legend className={styles.modalMcLegend}>WHAT RESONATES WITH YOU MOST? 👇</legend>
+                  <div className={styles.modalMcGroup} role="group" aria-label="What resonates with you most">
+                    {RESONANCE_OPTIONS.map((opt) => (
+                      <label
+                        key={opt.value}
+                        className={`${styles.modalMcOption} ${form.resonance.includes(opt.value) ? styles.modalMcOptionSelected : ""}`}
+                      >
+                        <input
+                          type="checkbox"
+                          name="wl-resonance"
+                          className={styles.modalMcInput}
+                          value={opt.value}
+                          checked={form.resonance.includes(opt.value)}
+                          onChange={() => toggleResonance(opt.value)}
+                        />
+                        <span className={styles.modalMcLabelText}>{opt.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
               </div>
               {RECAPTCHA_SITE_KEY ? (
                 <div className={styles.modalCaptcha}>
