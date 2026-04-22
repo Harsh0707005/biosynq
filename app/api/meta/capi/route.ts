@@ -1,0 +1,79 @@
+import { NextRequest, NextResponse } from "next/server";
+
+const GRAPH_VERSION = "v21.0";
+
+export async function POST(req: NextRequest) {
+  const pixelId =
+    process.env.META_PIXEL_ID?.trim() ||
+    process.env.NEXT_PUBLIC_META_PIXEL_ID?.trim();
+  const accessToken = process.env.META_CAPI_ACCESS_TOKEN?.trim();
+
+  if (!pixelId || !accessToken) {
+    return NextResponse.json({ ok: false, error: "not_configured" }, { status: 501 });
+  }
+
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "invalid_json" }, { status: 400 });
+  }
+
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("eventName" in body) ||
+    !("eventId" in body)
+  ) {
+    return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+  }
+
+  const { eventName, eventId, eventSourceUrl } = body as {
+    eventName: unknown;
+    eventId: unknown;
+    eventSourceUrl?: unknown;
+  };
+
+  if (typeof eventName !== "string" || typeof eventId !== "string") {
+    return NextResponse.json({ error: "invalid_fields" }, { status: 400 });
+  }
+
+  const eventTime = Math.floor(Date.now() / 1000);
+  const forwardedFor = req.headers.get("x-forwarded-for");
+  const clientIp = forwardedFor?.split(",")[0]?.trim();
+  const userAgent = req.headers.get("user-agent") ?? "";
+
+  const url = new URL(
+    `https://graph.facebook.com/${GRAPH_VERSION}/${pixelId}/events`,
+  );
+  url.searchParams.set("access_token", accessToken);
+
+  const res = await fetch(url.toString(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      data: [
+        {
+          event_name: eventName,
+          event_time: eventTime,
+          event_id: eventId,
+          action_source: "website",
+          event_source_url:
+            typeof eventSourceUrl === "string" ? eventSourceUrl : "",
+          user_data: {
+            ...(clientIp ? { client_ip_address: clientIp } : {}),
+            ...(userAgent ? { client_user_agent: userAgent } : {}),
+          },
+        },
+      ],
+    }),
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    console.error("[meta/capi]", res.status, text);
+    return NextResponse.json({ ok: false }, { status: 502 });
+  }
+
+  return NextResponse.json({ ok: true });
+}
