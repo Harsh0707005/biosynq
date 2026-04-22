@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Script from 'next/script';
+import { PackagePlus } from 'lucide-react';
 
 interface StackItem {
     skuCode: string;
@@ -37,6 +38,8 @@ const RULE = '#e4e0d8';
 const PAPER = '#faf8f4';
 const GREEN_LIGHT = '#edf7f2';
 const GREEN_BORDER = '#c5e0d4';
+const OPTIONAL_CALLOUT_BG = 'rgba(30, 74, 48, 0.07)';
+const OPTIONAL_DASH = '#7a9d8a';
 
 function fmt(n: number) {
     return new Intl.NumberFormat('en-IN', {
@@ -282,20 +285,53 @@ export default function PlanReviewModal({
                             </div>
                         </div>
 
-                        {/* Optional section */}
+                        {/* Optional section — high-visibility: users must see these are optional, tap to add */}
                         {optionalCount > 0 && (
-                            <div>
-                                <div className="flex items-center justify-between mb-2.5">
-                                    <p className="font-dash-mono text-[9px] uppercase tracking-[0.12em] text-[#8a8a84]">
-                                        Doctor-recommended add-ons · your choice
-                                    </p>
-                                    {selectedCount > 0 && (
-                                        <span className="text-[10px] font-semibold" style={{ color: FOREST }}>
-                                            {selectedCount} added
-                                        </span>
-                                    )}
+                            <div
+                                className="rounded-2xl p-4 sm:p-4 border-2"
+                                style={{
+                                    background: OPTIONAL_CALLOUT_BG,
+                                    borderColor: FOREST,
+                                }}
+                            >
+                                <div className="flex gap-2.5 items-start mb-1">
+                                    <div
+                                        className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                                        style={{ background: 'rgba(30, 74, 48, 0.18)' }}
+                                    >
+                                        <PackagePlus className="w-4 h-4" style={{ color: FOREST }} strokeWidth={2.25} />
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex items-start justify-between gap-2 flex-wrap">
+                                            <div>
+                                                <p className="text-sm sm:text-base font-bold text-forest leading-tight">
+                                                    Optional add-ons
+                                                </p>
+                                                <p className="text-[9px] font-dash-mono uppercase tracking-[0.1em] text-forest/70 mt-0.5">
+                                                    Doctor-recommended · not required
+                                                </p>
+                                            </div>
+                                            {selectedCount > 0 && (
+                                                <span
+                                                    className="shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full"
+                                                    style={{
+                                                        background: FOREST,
+                                                        color: 'white',
+                                                    }}
+                                                >
+                                                    {selectedCount} in order
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="text-xs text-ink/90 mt-2.5 leading-snug pr-0.5">
+                                            <span className="font-semibold text-forest">Your choice: </span>
+                                            tap any row below to add it to this kit. Uncheck to remove. You can pay
+                                            for the core kit only — unselected add-ons are not charged.
+                                        </p>
+                                    </div>
                                 </div>
-                                <div className="space-y-2">
+
+                                <div className="space-y-2.5 mt-4">
                                     {ipdStack.optional.map((item, idx) => {
                                         const isOn = selected.has(item.skuCode);
                                         return (
@@ -306,14 +342,19 @@ export default function PlanReviewModal({
                                                 className="w-full text-left flex gap-3 items-start rounded-xl p-3.5 transition-colors"
                                                 style={{
                                                     background: isOn ? GREEN_LIGHT : PAPER,
-                                                    border: `1.5px solid ${isOn ? GREEN_BORDER : RULE}`,
+                                                    border: isOn
+                                                        ? `2px solid ${GREEN_BORDER}`
+                                                        : `2px dashed ${OPTIONAL_DASH}`,
+                                                    boxShadow: isOn
+                                                        ? '0 1px 0 rgba(30, 74, 48, 0.12)'
+                                                        : 'inset 0 1px 0 rgba(255,255,255,0.65)',
                                                 }}
                                             >
                                                 {/* Interactive checkbox */}
                                                 <div
                                                     className="w-5 h-5 rounded border-2 flex items-center justify-center shrink-0 mt-0.5 transition-colors"
                                                     style={{
-                                                        borderColor: isOn ? FOREST : '#c4c4be',
+                                                        borderColor: isOn ? FOREST : '#6b7f72',
                                                         background: isOn ? FOREST : 'white',
                                                     }}
                                                 >
