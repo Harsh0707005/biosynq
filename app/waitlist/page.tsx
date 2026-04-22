@@ -336,8 +336,7 @@ export default function WaitlistPage() {
             <em>knows</em> you.
           </h1>
           <p className={styles.heroBody}>
-            Your body isn&apos;t average. Your supplements shouldn&apos;t be either. Uveraa decodes your blood to build daily
-            nutrition packs that evolve with you — every single month.
+          Your body isn't average. Your supplements shouldn't be either. Uveraa reads your blood work and lifestyle to craft daily nutrition packs that evolve with you, every single month.
           </p>
           <div className={styles.heroActions}>
             <button type="button" className={styles.btnFlame} onClick={() => scrollToId("join")}>
@@ -420,31 +419,28 @@ export default function WaitlistPage() {
             in the dark.
           </div>
           <div className={styles.secDesc}>
-            The supplement industry sells sameness to billions. Your biology doesn&apos;t work that way.
+          The industry pushes one-size-fits-all to everyone. Your biology deserves better.
           </div>
           <div className={styles.problemGrid}>
             <div className={styles.problemCell}>
               <div className={styles.problemNum}>01</div>
               <h3>The Influencer Stack</h3>
               <p>
-                You bought ashwagandha because a reel told you to. But your cortisol is fine — it&apos;s your D₃ that&apos;s
-                tanked. You&apos;re solving someone else&apos;s problem.
+              You bought ashwagandha from that viral reel. But your cortisol's steady, it's your D3 that's low. You’ve been draining your pockets to solve someone else’s problem.
               </p>
             </div>
             <div className={styles.problemCell}>
               <div className={styles.problemNum}>02</div>
               <h3>The Graveyard of Bottles</h3>
               <p>
-                Six jars. Three expired. Two duplicates. One you can&apos;t even remember buying. This isn&apos;t a health
-                routine — it&apos;s expensive chaos.
+              Six jars. Three expired. Two duplicates. One you can't even remember buying. This isn't a health routine, it's expensive chaos.
               </p>
             </div>
             <div className={styles.problemCell}>
               <div className={styles.problemNum}>03</div>
-              <h3>The Static Formula</h3>
+              <h3>2023 Holdover</h3>
               <p>
-                Your needs shift with stress, seasons, diet, and age. But your supplements haven&apos;t changed since 2023.
-                That&apos;s not wellness — that&apos;s inertia.
+              Your needs shift with stress, seasons, diet, and age. But your supplements haven't changed since 2023. That's not wellness.
               </p>
             </div>
           </div>
@@ -455,9 +451,7 @@ export default function WaitlistPage() {
         <div className={styles.videoContainer}>
           <div className={styles.videoTopText}>
             <h2>
-              See why we built
-              <br />
-              Uveraa.
+            How It All Started
             </h2>
             <p>2 Min · The Science</p>
           </div>
@@ -487,7 +481,7 @@ export default function WaitlistPage() {
         <div className={styles.secInner}>
           <div className={styles.secLabel}>The Process</div>
           <div className={styles.secHeading}>Four steps. Zero guesswork.</div>
-          <div className={styles.secDesc}>From a pinprick to your doorstep. Here&apos;s how precision nutrition actually works.</div>
+          <div className={styles.secDesc}>From a single blood draw to daily sachets at your door. Here's how precision nutrition actually works.</div>
           <div className={styles.timeline}>
             <div className={styles.tlStep}>
               <div className={styles.tlDot}>01</div>
@@ -500,8 +494,7 @@ export default function WaitlistPage() {
               <div className={styles.tlDot}>02</div>
               <h3>Decode</h3>
               <p>
-                Our system maps your unique deficiencies and goals into a precise formula — calibrated to what your body actually
-                needs.
+              Our system turns your blood markers and goals into exact daily doses. Matched to what your body truly signals, not guesses.
               </p>
             </div>
             <div className={styles.tlStep}>
@@ -525,8 +518,8 @@ export default function WaitlistPage() {
           <div className={styles.benGrid}>
             <div className={styles.benSticky}>
               <div className={styles.bigQuote}>
-                &quot;The problem with supplements isn&apos;t that they don&apos;t work — it&apos;s that you&apos;re taking the{" "}
-                <span>wrong ones.</span>&quot;
+                &quot;Supplements don’t fail, the way we take them is {" "}
+                <span>broken.</span>&quot;
               </div>
               <p className={styles.thesisAttribution}>— The Uveraa Thesis</p>
             </div>
@@ -536,8 +529,7 @@ export default function WaitlistPage() {
                 <div>
                   <h4>Blood-Data Precision</h4>
                   <p>
-                    Every formula starts with your actual biomarker data. Not a lifestyle quiz, not algorithmic guesswork —
-                    your blood tells us what you need.
+                  Every formula starts with your real blood markers. Not quizzes. Not algorithms. Your biology dictates the doses.
                   </p>
                 </div>
               </div>
@@ -546,8 +538,7 @@ export default function WaitlistPage() {
                 <div>
                   <h4>Monthly Reformulation</h4>
                   <p>
-                    Your body isn&apos;t static and your supplements shouldn&apos;t be. We recalibrate your formula as your markers
-                    shift — seasonally, hormonally, behaviourally.
+                  Your body evolves, your supplements must too. We recalibrate your supplements as markers shift: seasonally, hormonally, with your habits.
                   </p>
                 </div>
               </div>
