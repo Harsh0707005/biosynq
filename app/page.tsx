@@ -8,6 +8,7 @@ import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import LoginModal from '@/components/LoginModal';
 import { useAuth } from '@/contexts/AuthContext';
+import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 import { Sparkles, FileText, HeartPulse, Stethoscope, ShieldCheck, ThumbsUp, Users, ChevronRight } from 'lucide-react';
 
 export default function Home() {
@@ -15,6 +16,28 @@ export default function Home() {
   const [loginRedirectPath, setLoginRedirectPath] = useState<string | undefined>(undefined);
   const { user } = useAuth();
   const router = useRouter();
+
+  const handlePrimaryCta = async () => {
+    if (!user) {
+      router.push('/start');
+      return;
+    }
+
+    try {
+      const ipdRes = await fetch('/api/ipd/status');
+      if (ipdRes.ok) {
+        const ipd = await ipdRes.json();
+        if (ipdStateAllowsDashboard(ipd?.state)) {
+          router.push('/dashboard');
+          return;
+        }
+      }
+    } catch (error) {
+      console.error('Error resolving CTA route:', error);
+    }
+
+    router.push('/funnel/48h');
+  };
 
   return (
     <div style={{ background: '#f7f4ee' }} className="text-slate-800">
@@ -74,14 +97,7 @@ export default function Home() {
 
           <div className="flex justify-center gap-4 mb-12 md:mb-16 px-4">
             <button
-              onClick={() => {
-                if (user) {
-                  router.push('/dashboard');
-                } else {
-                  // router.push('/quiz');
-                  router.push('/start');
-                }
-              }}
+              onClick={handlePrimaryCta}
               className="btn-primary px-6 md:px-8 py-3 md:py-4 text-white rounded-full font-semibold shadow-lg transition-all transform hover:-translate-y-1 text-base md:text-lg w-full sm:w-auto"
               style={{ background: '#1e4a30' }}
             >
