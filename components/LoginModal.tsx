@@ -54,14 +54,23 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
             const dashboardRes = await fetch('/api/dashboard');
             if (dashboardRes.ok) {
                 const dash = await dashboardRes.json();
-                const hasPrimaryQuizData = Object.keys(dash?.quizResponses || {}).length > 0;
+                const quizResponses = (dash?.quizResponses || {}) as Record<string, any>;
+                const hasPrimaryQuizData = Object.keys(quizResponses).length > 0;
+                const quizProgress = quizResponses.__lifestyle_progress__;
+                const hasCompletedPrimaryQuiz =
+                    Boolean(quizProgress?.completed) || Boolean(dash?.hasPrimaryReport);
                 const hasSecondaryQuizData = Object.keys(dash?.secondaryResponses || {}).length > 0;
                 const hasProgressSignals =
                     Boolean(dash?.report) ||
                     Boolean(dash?.bloodLab?.locked) ||
                     (Array.isArray(dash?.orders) && dash.orders.length > 0);
 
-                if (hasPrimaryQuizData || hasSecondaryQuizData || hasProgressSignals) {
+                // If lifestyle quiz is in progress/incomplete, always resume it first.
+                if (hasPrimaryQuizData && !hasCompletedPrimaryQuiz) {
+                    return '/quiz';
+                }
+
+                if (hasCompletedPrimaryQuiz || hasSecondaryQuizData || hasProgressSignals) {
                     return '/funnel/48h';
                 }
             }

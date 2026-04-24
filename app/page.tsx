@@ -14,8 +14,72 @@ import { Sparkles, FileText, HeartPulse, Stethoscope, ShieldCheck, ThumbsUp, Use
 export default function Home() {
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [loginRedirectPath, setLoginRedirectPath] = useState<string | undefined>(undefined);
+  const [authenticatedCtaLabel, setAuthenticatedCtaLabel] = useState('Go to Dashboard');
   const { user } = useAuth();
   const router = useRouter();
+
+  const resolveAuthenticatedHomeRoute = async (): Promise<{ path: string; label: string }> => {
+    try {
+      const ipdRes = await fetch('/api/ipd/status');
+      if (ipdRes.ok) {
+        const ipd = await ipdRes.json();
+        if (ipdStateAllowsDashboard(ipd?.state)) {
+          return { path: '/dashboard', label: 'Go to Dashboard' };
+        }
+      }
+    } catch (error) {
+      console.error('Error resolving CTA route from IPD status:', error);
+    }
+
+    try {
+      const dashboardRes = await fetch('/api/dashboard');
+      if (dashboardRes.ok) {
+        const dash = await dashboardRes.json();
+        const quizResponses = (dash?.quizResponses || {}) as Record<string, any>;
+        const hasPrimaryQuizData = Object.keys(quizResponses).length > 0;
+        const quizProgress = quizResponses.__lifestyle_progress__;
+        const hasCompletedPrimaryQuiz =
+          Boolean(quizProgress?.completed) || Boolean(dash?.hasPrimaryReport);
+        const hasSecondaryQuizData = Object.keys(dash?.secondaryResponses || {}).length > 0;
+        const hasProgressSignals =
+          Boolean(dash?.report) ||
+          Boolean(dash?.bloodLab?.locked) ||
+          (Array.isArray(dash?.orders) && dash.orders.length > 0);
+
+        if (hasPrimaryQuizData && !hasCompletedPrimaryQuiz) {
+          return { path: '/quiz', label: 'Resume Questionnaire' };
+        }
+
+        if (hasCompletedPrimaryQuiz || hasSecondaryQuizData || hasProgressSignals) {
+          return { path: '/funnel/48h', label: 'Continue Journey' };
+        }
+      }
+    } catch (error) {
+      console.error('Error resolving CTA route from dashboard data:', error);
+    }
+
+    return { path: '/start', label: 'Continue Journey' };
+  };
+
+  useEffect(() => {
+    if (!user) {
+      setAuthenticatedCtaLabel('Start Free Biology Quiz');
+      return;
+    }
+
+    let cancelled = false;
+    const resolveLabel = async () => {
+      const resolved = await resolveAuthenticatedHomeRoute();
+      if (!cancelled) {
+        setAuthenticatedCtaLabel(resolved.label);
+      }
+    };
+
+    resolveLabel();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   const handlePrimaryCta = async () => {
     if (!user) {
@@ -23,20 +87,8 @@ export default function Home() {
       return;
     }
 
-    try {
-      const ipdRes = await fetch('/api/ipd/status');
-      if (ipdRes.ok) {
-        const ipd = await ipdRes.json();
-        if (ipdStateAllowsDashboard(ipd?.state)) {
-          router.push('/dashboard');
-          return;
-        }
-      }
-    } catch (error) {
-      console.error('Error resolving CTA route:', error);
-    }
-
-    router.push('/funnel/48h');
+    const resolved = await resolveAuthenticatedHomeRoute();
+    router.push(resolved.path);
   };
 
   return (
@@ -101,7 +153,7 @@ export default function Home() {
               className="btn-primary px-6 md:px-8 py-3 md:py-4 text-white rounded-full font-semibold shadow-lg transition-all transform hover:-translate-y-1 text-base md:text-lg w-full sm:w-auto"
               style={{ background: '#1e4a30' }}
             >
-              {user ? 'Go to Dashboard' : 'Start Free Biology Quiz'}
+              {user ? authenticatedCtaLabel : 'Start Free Biology Quiz'}
             </button>
           </div>
         </div>
