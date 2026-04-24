@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import TrackerCard from '@/components/dashboard/TrackerCard';
 import KitPaymentButton from '@/components/dashboard/KitPaymentButton';
 import PlanReviewModal from '@/components/dashboard/PlanReviewModal';
@@ -370,7 +371,13 @@ export default function UserDashboardLayout({
                         >
                             ← Home
                         </Link>
-                        <span className="font-dash-serif text-lg md:text-2xl tracking-wide truncate">Uveraa</span>
+                        <Image
+                            src="/uveraa-logo.png"
+                            alt="Uveraa logo"
+                            width={160}
+                            height={44}
+                            className="h-8 md:h-9 w-auto"
+                        />
                     </div>
                     <div className="flex items-center gap-2 md:gap-3 shrink-0">
                         <div className="text-right hidden sm:block">

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import {
     LayoutDashboard,
@@ -15,7 +16,6 @@ import {
     LogOut,
     Menu,
     X,
-    Activity,
     ChevronRight,
     Package,
 } from 'lucide-react';
@@ -79,11 +79,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <aside className={`fixed inset-y-0 left-0 z-30 w-60 bg-white border-r border-slate-100 flex flex-col transform transition-transform duration-200 lg:relative lg:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
                 {/* Brand */}
                 <div className="flex items-center gap-2.5 px-5 py-4 border-b border-slate-100">
-                    <div className="w-7 h-7 rounded-lg bg-teal-500 flex items-center justify-center shrink-0">
-                        <Activity size={14} className="text-white" />
-                    </div>
                     <div className="flex-1 min-w-0">
-                        <span className="text-slate-900 font-bold text-sm">Uveraa</span>
+                        <Image
+                            src="/uveraa-logo.png"
+                            alt="Uveraa logo"
+                            width={144}
+                            height={40}
+                            className="h-7 w-auto"
+                        />
                         <span className="block text-slate-400 text-xs leading-none mt-0.5">Admin</span>
                     </div>
                     <button onClick={() => setSidebarOpen(false)} className="lg:hidden text-slate-400 hover:text-slate-600">

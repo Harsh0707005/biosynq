@@ -36,6 +36,42 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
     const router = useRouter();
     const { login } = useAuth();
 
+    const ipdStateAllowsDashboard = (state: string | null | undefined) =>
+        !!state && ['DOCTOR_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED', 'TERMINATED'].includes(state);
+
+    const resolvePostLoginRoute = async (): Promise<string | null> => {
+        try {
+            const ipdRes = await fetch('/api/ipd/status');
+            if (ipdRes.ok) {
+                const ipd = await ipdRes.json();
+                const state = ipd?.state as string | undefined;
+
+                if (ipdStateAllowsDashboard(state)) return '/dashboard';
+                if (state && state !== 'NO_IPD') return '/funnel/48h';
+            }
+
+            // No IPD found yet: only route to waiting if any questionnaire progress exists.
+            const dashboardRes = await fetch('/api/dashboard');
+            if (dashboardRes.ok) {
+                const dash = await dashboardRes.json();
+                const hasPrimaryQuizData = Object.keys(dash?.quizResponses || {}).length > 0;
+                const hasSecondaryQuizData = Object.keys(dash?.secondaryResponses || {}).length > 0;
+                const hasProgressSignals =
+                    Boolean(dash?.report) ||
+                    Boolean(dash?.bloodLab?.locked) ||
+                    (Array.isArray(dash?.orders) && dash.orders.length > 0);
+
+                if (hasPrimaryQuizData || hasSecondaryQuizData || hasProgressSignals) {
+                    return '/funnel/48h';
+                }
+            }
+        } catch (e) {
+            console.error('Error resolving post-login route:', e);
+        }
+
+        return null;
+    };
+
     // Get name from quiz responses when modal opens
     useEffect(() => {
         if (isOpen) {
@@ -373,9 +409,12 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
             // Close modal
             onClose();
 
-            // Redirect to the specified path if provided
+            // Redirect to explicit path if provided; otherwise route by user progress.
             if (redirectPath) {
                 router.push(redirectPath);
+            } else {
+                const nextPath = await resolvePostLoginRoute();
+                if (nextPath) router.push(nextPath);
             }
         }
 
@@ -459,17 +498,17 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
 
     return (
         <div
-            className="modal-overlay fixed inset-0 bg-slate-900/55 backdrop-blur-sm flex justify-center items-center z-[2000]"
+            className="modal-overlay fixed inset-0 bg-[rgba(26,26,24,0.55)] backdrop-blur-sm flex justify-center items-center z-[2000]"
             onClick={(e) => {
                 if (canClose && e.target === e.currentTarget) handleClose();
             }}
         >
-            <div className="modal-card w-full max-w-md bg-white rounded-2xl md:rounded-3xl p-4 sm:p-6 md:p-8 shadow-2xl relative mx-4">
+            <div className="modal-card w-full max-w-md rounded-2xl md:rounded-3xl p-4 sm:p-6 md:p-8 shadow-2xl relative mx-4 border" style={{ background: '#fdfbf7', borderColor: '#d8d1c2' }}>
                 {/* Close Button - Only show when not on OTP step and not sending */}
                 {canClose && !sendingOTP && (
                 <button
                     onClick={handleClose}
-                    className="absolute top-3 right-3 md:top-4 md:right-4 text-slate-400 hover:text-slate-600 transition p-1"
+                    className="absolute top-3 right-3 md:top-4 md:right-4 text-[#6b7f71] hover:text-[#1c2b1f] transition p-1"
                     aria-label="Close"
                 >
                     <X size={20} className="md:w-6 md:h-6" />
@@ -479,8 +518,8 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                 {/* Loading State - Show when sending OTP */}
                 {sendingOTP && (step === 'phone' || step === 'confirm') && (
                     <div className="flex flex-col items-center justify-center py-8 md:py-12">
-                        <div className="animate-spin rounded-full h-10 w-10 md:h-12 md:w-12 border-b-2 border-teal-500 mb-3 md:mb-4"></div>
-                        <p className="text-sm md:text-base text-slate-600 text-center px-2">
+                        <div className="animate-spin rounded-full h-10 w-10 md:h-12 md:w-12 border-b-2 border-[#1e4a30] mb-3 md:mb-4"></div>
+                        <p className="text-sm md:text-base text-[#3d5244] text-center px-2">
                             Sending OTP to your WhatsApp...
                         </p>
                     </div>
@@ -489,18 +528,18 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                 {/* Phone Confirmation Step - Show when initial phone number is provided */}
                 {step === 'confirm' && !sendingOTP && (
                     <div className="flex flex-col gap-3 md:gap-4">
-                        <h2 className="text-center text-xl md:text-2xl font-bold mb-2 text-slate-900">
+                        <h2 className="text-center text-xl md:text-2xl font-bold mb-2 text-[#1c2b1f]">
                             Confirm Your Phone Number
                         </h2>
-                        <p className="text-center text-xs md:text-sm text-slate-600 mb-3 md:mb-4">
-                            We'll send an OTP to this number to verify your account
+                        <p className="text-center text-xs md:text-sm text-[#6b7f71] mb-3 md:mb-4">
+                            We&apos;ll send an OTP to this number to verify your account
                         </p>
 
                         {!isEditingPhone ? (
                             <>
-                                <div className="bg-teal-50 border-2 border-teal-200 rounded-xl p-4 md:p-6 text-center">
-                                    <p className="text-xs md:text-sm text-slate-600 mb-2">Phone Number</p>
-                                    <p className="text-lg md:text-xl font-bold text-slate-900">
+                                <div className="rounded-xl p-4 md:p-6 text-center border-2" style={{ background: '#efebe1', borderColor: '#d8d1c2' }}>
+                                    <p className="text-xs md:text-sm text-[#6b7f71] mb-2">Phone Number</p>
+                                    <p className="text-lg md:text-xl font-bold text-[#1c2b1f]">
                                         {countryCode} {confirmedPhoneNumber}
                                     </p>
                                 </div>
@@ -516,7 +555,8 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                                     <button
                                         onClick={handleConfirmAndSendOTP}
                                         disabled={loading}
-                                        className="flex-1 py-2.5 md:py-3 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-xl font-semibold shadow-lg hover:shadow-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm md:text-base"
+                                        className="flex-1 py-2.5 md:py-3 text-white rounded-xl font-semibold shadow-lg hover:shadow-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm md:text-base"
+                                        style={{ background: '#1e4a30' }}
                                     >
                                         Continue
                                     </button>
@@ -567,7 +607,8 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                                     <button
                                         onClick={handleConfirmAndSendOTP}
                                         disabled={loading || phoneNumber.length < 10}
-                                        className="flex-1 py-2.5 md:py-3 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-xl font-semibold shadow-lg hover:shadow-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm md:text-base"
+                                        className="flex-1 py-2.5 md:py-3 text-white rounded-xl font-semibold shadow-lg hover:shadow-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed text-sm md:text-base"
+                                        style={{ background: '#1e4a30' }}
                                     >
                                         Continue
                                     </button>
@@ -580,10 +621,10 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                 {/* Phone Number Step - Only show if no initial phone number */}
                 {step === 'phone' && !sendingOTP && !initialPhoneNumber && (
                     <form onSubmit={handleSendOTP} className="flex flex-col gap-3 md:gap-4">
-                        <h2 className="text-center text-xl md:text-2xl font-bold mb-2 text-slate-900">
+                        <h2 className="text-center text-xl md:text-2xl font-bold mb-2 text-[#1c2b1f]">
                             {isRegister ? 'Create Account' : 'Welcome Back'}
                         </h2>
-                        <p className="text-center text-xs md:text-sm text-slate-600 mb-3 md:mb-4">
+                        <p className="text-center text-xs md:text-sm text-[#6b7f71] mb-3 md:mb-4">
                             {isRegister ? 'Register to get started' : 'Login to continue'}
                         </p>
 
@@ -635,29 +676,30 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                         <button
                             type="submit"
                             disabled={loading || phoneNumber.length < 10 || (isRegister && !name.trim())}
-                            className="btn-primary w-full py-2.5 md:py-3 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-full font-semibold shadow-lg disabled:opacity-50 disabled:cursor-not-allowed text-sm md:text-base"
+                            className="btn-primary w-full py-2.5 md:py-3 text-white rounded-full font-semibold shadow-lg disabled:opacity-50 disabled:cursor-not-allowed text-sm md:text-base"
+                            style={{ background: '#1e4a30' }}
                         >
                             {loading ? 'Sending OTP...' : 'Send OTP'}
                         </button>
 
                         {/* Login/Register Toggle */}
-                        <p className="text-center text-xs md:text-sm text-slate-600">
+                        <p className="text-center text-xs md:text-sm text-[#6b7f71]">
                             {isRegister ? (
                                 <>
                                     Already have an account?{' '}
                                     <span
                                         onClick={() => setIsRegister(false)}
-                                        className="text-cyan-500 font-semibold cursor-pointer hover:underline"
+                                        className="text-[#1e4a30] font-semibold cursor-pointer hover:underline"
                                     >
                                         Login
                                     </span>
                                 </>
                             ) : (
                                 <>
-                                    Don't have an account?{' '}
+                                    Don&apos;t have an account?{' '}
                                     <span
                                         onClick={() => setIsRegister(true)}
-                                        className="text-cyan-500 font-semibold cursor-pointer hover:underline"
+                                        className="text-[#1e4a30] font-semibold cursor-pointer hover:underline"
                                     >
                                         Register
                                     </span>
@@ -674,7 +716,7 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                 {/* OTP Verification Step */}
                 {step === 'otp' && (
                     <div className="flex flex-col gap-3 md:gap-4">
-                        <h2 className="text-center text-lg md:text-2xl font-bold mb-2 text-slate-900">
+                        <h2 className="text-center text-lg md:text-2xl font-bold mb-2 text-[#1c2b1f]">
                             Hey {userName || name || 'there'}, please enter OTP received
                         </h2>
 
@@ -690,14 +732,14 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
 
                         <div className="text-center mt-3 md:mt-4">
                             {resendTimer > 0 ? (
-                                <p className="text-xs md:text-sm text-slate-600">
+                                <p className="text-xs md:text-sm text-[#6b7f71]">
                                     Resend OTP in {resendTimer}s
                                 </p>
                             ) : (
                                 <button
                                     onClick={handleResendOTP}
                                     disabled={loading}
-                                    className="text-xs md:text-sm text-cyan-500 font-semibold hover:underline disabled:opacity-50"
+                                    className="text-xs md:text-sm text-[#1e4a30] font-semibold hover:underline disabled:opacity-50"
                                 >
                                     Resend OTP
                                 </button>
