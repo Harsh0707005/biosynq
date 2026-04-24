@@ -706,6 +706,12 @@
   padding: 0;
 }
 
+@media (max-width: 768px) {
+  .videoFrame {
+    aspect-ratio: 9 / 16;
+  }
+}
+
 .videoFrame:hover {
   border-color: var(--flame);
 }
