@@ -9,7 +9,7 @@ import Image from 'next/image';
 
 declare global {
     interface Window {
-        Razorpay: any;
+        Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
     }
 }
 
@@ -88,6 +88,9 @@ export default function CheckoutPage() {
                 },
             };
 
+            if (!window.Razorpay) {
+                throw new Error('Razorpay SDK not loaded');
+            }
             const rzp1 = new window.Razorpay(options);
             rzp1.open();
 
