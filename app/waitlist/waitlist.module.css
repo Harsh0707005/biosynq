@@ -1544,3 +1544,63 @@
 .modalSubmit {
   margin-top: 8px;
 }
+
+.thankYouWrap {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 20px;
+  background: radial-gradient(circle at 20% 20%, rgba(240, 77, 39, 0.06), transparent 55%),
+    radial-gradient(circle at 80% 80%, rgba(240, 77, 39, 0.05), transparent 55%),
+    var(--cream);
+}
+
+.thankYouCard {
+  width: min(760px, 100%);
+  background: var(--warm-white);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.08);
+  padding: 44px 36px;
+  text-align: center;
+}
+
+.thankYouKicker {
+  margin: 0 0 18px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--flame);
+}
+
+.thankYouTitle {
+  margin: 0 0 20px;
+  font-family: var(--serif);
+  font-size: clamp(2rem, 4.4vw, 3.2rem);
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  font-weight: 400;
+}
+
+.thankYouBody {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 17px;
+  line-height: 1.75;
+}
+
+.thankYouBody + .thankYouBody {
+  margin-top: 14px;
+}
+
+@media (max-width: 768px) {
+  .thankYouCard {
+    padding: 36px 22px;
+  }
+
+  .thankYouBody {
+    font-size: 16px;
+  }
+}
