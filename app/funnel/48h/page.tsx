@@ -55,8 +55,8 @@ export default function Funnel48hPage() {
   return (
     <div className="min-h-screen" style={{ background: PAPER }}>
       <Header currentPage="dashboard" showLogin={false} />
-      <div className="container mx-auto px-4 sm:px-6 py-10 min-h-[calc(100vh-80px)] flex items-center justify-center">
-        <div className="bg-white rounded-2xl md:rounded-3xl shadow-sm p-6 md:p-10 w-full max-w-[920px] border" style={{ borderColor: RULE }}>
+      <div className="px-4 sm:px-6 min-h-[calc(100vh-80px)] flex items-center justify-center">
+        <div className="w-full max-w-2xl mx-auto py-8 md:py-10">
 
           {status === 'waiting' ? (
             <div className="text-center">
