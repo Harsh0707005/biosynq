@@ -20,9 +20,7 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-const metaPixelIdRaw = process.env.NEXT_PUBLIC_META_PIXEL_ID?.trim();
-/** Meta Pixel IDs are numeric; strip accidental whitespace/non-digits from env. */
-const metaPixelId = metaPixelIdRaw?.replace(/[^0-9]/g, "") || null;
+const META_PIXEL_ID = "936431505844161";
 
 export default function RootLayout({
   children,
@@ -58,11 +56,9 @@ export default function RootLayout({
 `,
           }}
         />
-        {metaPixelId ? (
-          <>
-            <script
-              dangerouslySetInnerHTML={{
-                __html: `
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
 !function(f,b,e,v,n,t,s)
 {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
 n.callMethod.apply(n,arguments):n.queue.push(arguments)};
@@ -71,25 +67,21 @@ n.queue=[];t=b.createElement(e);t.async=!0;
 t.src=v;s=b.getElementsByTagName(e)[0];
 s.parentNode.insertBefore(t,s)}(window, document,'script',
 'https://connect.facebook.net/en_US/fbevents.js');
-fbq('init', '${metaPixelId}');
+fbq('init', '${META_PIXEL_ID}');
 `,
-              }}
-            />
-          </>
-        ) : null}
+          }}
+        />
       </head>
       <body className="antialiased">
-        {metaPixelId ? (
-          <noscript>
-            <img
-              height={1}
-              width={1}
-              style={{ display: "none" }}
-              alt=""
-              src={`https://www.facebook.com/tr?id=${encodeURIComponent(metaPixelId)}&ev=PageView&noscript=1`}
-            />
-          </noscript>
-        ) : null}
+        <noscript>
+          <img
+            height={1}
+            width={1}
+            style={{ display: "none" }}
+            alt=""
+            src={`https://www.facebook.com/tr?id=${META_PIXEL_ID}&ev=PageView&noscript=1`}
+          />
+        </noscript>
         <Suspense fallback={null}>
           <MetaPixelPageView />
         </Suspense>

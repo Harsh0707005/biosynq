@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const GRAPH_VERSION = "v21.0";
+const META_PIXEL_ID = "936431505844161";
 
 export async function POST(req: NextRequest) {
-  const pixelId =
-    process.env.META_PIXEL_ID?.trim() ||
-    process.env.NEXT_PUBLIC_META_PIXEL_ID?.trim();
+  const pixelId = META_PIXEL_ID;
   const accessToken = process.env.META_CAPI_ACCESS_TOKEN?.trim();
 
   if (!pixelId || !accessToken) {
