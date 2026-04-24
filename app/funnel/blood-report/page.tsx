@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Script from 'next/script';
 import Header from '@/components/Header';
@@ -51,7 +51,7 @@ const TIME_OPTIONS: SelectOption[] = [
   { value: '11:00 AM - 12:00 PM', label: '11:00 AM - 12:00 PM' },
 ];
 
-export default function FunnelBloodReportPage() {
+function FunnelBloodReportContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, loading: authLoading } = useAuth();
@@ -763,6 +763,23 @@ export default function FunnelBloodReportPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function FunnelBloodReportPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex flex-col" style={{ background: DASHBOARD_PAPER }}>
+          <Header currentPage="dashboard" showLogin={false} />
+          <div className="flex-1 flex items-center justify-center pt-24">
+            <div className="w-10 h-10 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+          </div>
+        </div>
+      }
+    >
+      <FunnelBloodReportContent />
+    </Suspense>
   );
 }
 
