@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useAuth } from '@/contexts/AuthContext';
 import { Menu, X } from 'lucide-react';
 
@@ -47,17 +48,24 @@ export default function Header({ currentPage = 'home', showLogin = true, onLogin
 
     return (
         <header className="glass-header fixed top-0 left-0 w-full z-50">
-            <div className="container mx-auto px-4 sm:px-6 h-16 md:h-20 flex justify-between items-center gap-2 md:gap-4">
+            <div className="container mx-auto px-4 sm:px-6 h-16 md:h-20 flex justify-between items-center gap-2 md:gap-4 relative">
                 {/* Brand */}
                 <Link href="/" className="flex items-center space-x-2 md:space-x-3 cursor-pointer z-50 shrink-0">
-                    <div className="brand-badge w-8 h-8 md:w-[42px] md:h-[42px]">
-                        <span className="brand-dot w-2 h-2 md:w-3 md:h-3"></span>
-                    </div>
-                    <h1 className="text-xl md:text-2xl font-extrabold tracking-wide" style={{ fontFamily: "'Playfair Display', Georgia, serif", color: '#1e4a30' }}>uveraa</h1>
+                    <Image
+                        src="/uveraa-logo.png"
+                        alt="Uveraa logo"
+                        width={168}
+                        height={48}
+                        className="h-8 md:h-10 w-auto"
+                        priority
+                    />
                 </Link>
 
                 {/* Desktop Navigation */}
-                <nav className="hidden md:flex space-x-8 font-medium flex-1 justify-center min-w-0" style={{ color: '#3d5244' }}>
+                <nav
+                    className="hidden md:flex items-center space-x-8 font-medium absolute left-1/2 -translate-x-1/2"
+                    style={{ color: '#3d5244' }}
+                >
                     <NavItems />
                 </nav>
 

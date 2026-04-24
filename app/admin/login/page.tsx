@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff, Loader2, Activity } from 'lucide-react';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
 
 export default function AdminLoginPage() {
     const [password, setPassword] = useState('');
@@ -38,9 +39,14 @@ export default function AdminLoginPage() {
             <div className="w-full max-w-sm">
                 {/* Logo */}
                 <div className="text-center mb-8">
-                    <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-teal-500 mb-4">
-                        <Activity className="text-white" size={22} />
-                    </div>
+                    <Image
+                        src="/uveraa-logo.png"
+                        alt="Uveraa logo"
+                        width={192}
+                        height={56}
+                        className="h-10 w-auto mx-auto mb-4"
+                        priority
+                    />
                     <h1 className="text-xl font-bold text-slate-900">Uveraa Admin</h1>
                     <p className="text-slate-400 text-sm mt-1">Sign in to continue</p>
                 </div>

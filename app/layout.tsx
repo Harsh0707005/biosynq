@@ -8,6 +8,11 @@ export const metadata: Metadata = {
   title: "Uveraa – AI Powered Health Platform",
   description:
     "Uveraa brings personalized nutrition, AI-driven insights, and clinically governed tools into one simple, beautiful health experience.",
+  icons: {
+    icon: "/icon.png",
+    shortcut: "/icon.png",
+    apple: "/icon.png",
+  },
 };
 
 export const viewport: Viewport = {

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import { Instagram, Twitter, Facebook, Linkedin, X } from 'lucide-react';
 
 export default function Footer() {
@@ -8,9 +9,13 @@ export default function Footer() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6 md:gap-10">
                     {/* Brand */}
                     <div className="sm:col-span-2 md:col-span-1">
-                        <h2 className="text-xl md:text-2xl font-extrabold bg-gradient-to-r from-cyan-500 to-blue-500 bg-clip-text text-transparent">
-                            Uveraa
-                        </h2>
+                        <Image
+                            src="/uveraa-logo.png"
+                            alt="Uveraa logo"
+                            width={176}
+                            height={50}
+                            className="h-9 md:h-10 w-auto"
+                        />
                         <p className="mt-2 text-xs md:text-sm text-slate-600">
                             Your AI-powered health companion.
                         </p>
