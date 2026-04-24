@@ -1,12 +1,24 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import Script from 'next/script';
 import Header from '@/components/Header';
 import { useAuth } from '@/contexts/AuthContext';
 import Select, { type SelectOption } from '@/components/inputs/Select';
+import { Calendar, CheckCircle2, ChevronLeft, ChevronRight, CloudUpload, FlaskConical, ShieldCheck } from 'lucide-react';
 
 type Mode = 'choose' | 'upload' | 'schedule' | 'success';
+const DEFAULT_THYROCARE_BOOKING_PRICE_INR = 1200;
+const DASHBOARD_PAPER = '#f7f4ee';
+const DASHBOARD_RULE = '#e4e0d8';
+const DASHBOARD_CARD = '#fcfbf8';
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+  }
+}
 
 function toIsoDateOnly(d: Date): string {
   const yyyy = d.getFullYear();
@@ -23,6 +35,12 @@ function formatDateLabel(d: Date): string {
   });
 }
 
+function parseIsoDateOnly(iso: string): Date | null {
+  if (!iso) return null;
+  const d = new Date(`${iso}T00:00:00`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 const TIME_OPTIONS: SelectOption[] = [
   { value: '07:00 AM - 08:00 AM', label: '07:00 AM - 08:00 AM' },
   { value: '08:00 AM - 09:00 AM', label: '08:00 AM - 09:00 AM' },
@@ -33,6 +51,7 @@ const TIME_OPTIONS: SelectOption[] = [
 
 export default function FunnelBloodReportPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user, loading: authLoading } = useAuth();
   const [mode, setMode] = useState<Mode>('choose');
   const [loading, setLoading] = useState(false);
@@ -47,6 +66,22 @@ export default function FunnelBloodReportPage() {
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const [address, setAddress] = useState('');
+  const [paymentDone, setPaymentDone] = useState(false);
+  const [thyrocarePriceInr, setThyrocarePriceInr] = useState(DEFAULT_THYROCARE_BOOKING_PRICE_INR);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [calendarMonth, setCalendarMonth] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
+  const openedFrom = searchParams.get('from');
+  const backHref =
+    openedFrom === 'dashboard-account'
+      ? '/dashboard?tab=account'
+      : openedFrom === 'dashboard'
+        ? '/dashboard'
+        : '/funnel/deficiencies';
+  const backLabel =
+    openedFrom?.startsWith('dashboard') ? 'Back to dashboard' : 'Back to body score report';
 
   const DATE_OPTIONS: SelectOption[] = (() => {
     const out: SelectOption[] = [];
@@ -58,6 +93,23 @@ export default function FunnelBloodReportPage() {
       out.push({ value: toIsoDateOnly(d), label: formatDateLabel(d) });
     }
     return out;
+  })();
+  const allowedDateSet = new Set(DATE_OPTIONS.map((opt) => opt.value));
+  const selectedDateObj = parseIsoDateOnly(date);
+
+  const calendarDays = (() => {
+    const year = calendarMonth.getFullYear();
+    const month = calendarMonth.getMonth();
+    const firstDay = new Date(year, month, 1);
+    const startWeekday = firstDay.getDay();
+    const start = new Date(year, month, 1 - startWeekday);
+    const days: Date[] = [];
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(start);
+      d.setDate(start.getDate() + i);
+      days.push(d);
+    }
+    return days;
   })();
 
   useEffect(() => {
@@ -96,6 +148,25 @@ export default function FunnelBloodReportPage() {
     };
   }, [user, authLoading]);
 
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/blood-test/price');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (cancelled) return;
+        const p = Number(data?.priceInr);
+        if (Number.isFinite(p) && p > 0) setThyrocarePriceInr(Math.round(p));
+      } catch {
+        /* fallback to default */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const handleUpload = async (file: File) => {
     setErrorMessage('');
     setLoading(true);
@@ -118,6 +189,40 @@ export default function FunnelBloodReportPage() {
     }
   };
 
+  const createBooking = async () => {
+    const resp = await fetch('/api/booking/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date, time, address }),
+    });
+    if (!resp.ok) {
+      const data = await resp.json().catch(() => ({}));
+      throw new Error(
+        data?.error ||
+          'Payment received but booking failed. Please contact support to confirm your slot.',
+      );
+    }
+    setPaymentDone(true);
+    setMode('success');
+  };
+
+  const verifyThyrocarePayment = async (
+    orderId: string,
+    paymentId: string,
+    isMock: boolean,
+    signature?: string,
+  ) => {
+    const verifyResp = await fetch('/api/blood-test/payment/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId, paymentId, signature, isMock }),
+    });
+    if (!verifyResp.ok) {
+      const data = await verifyResp.json().catch(() => ({}));
+      throw new Error(data?.error || 'Payment verification failed. Please try again.');
+    }
+  };
+
   const handleSchedule = async () => {
     setErrorMessage('');
     if (!date || !time || !address.trim()) {
@@ -126,27 +231,76 @@ export default function FunnelBloodReportPage() {
     }
     setLoading(true);
     try {
-      // Reuse existing booking endpoint
-      const resp = await fetch('/api/booking/create', {
+      const orderResp = await fetch('/api/blood-test/payment/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date, time, address }),
+        body: JSON.stringify({ amount: thyrocarePriceInr, currency: 'INR' }),
       });
-      if (!resp.ok) {
-        const data = await resp.json().catch(() => ({}));
-        throw new Error(data?.error || 'Scheduling failed. Please try again.');
+      const orderData = await orderResp.json().catch(() => ({}));
+      if (!orderResp.ok) {
+        throw new Error(orderData?.error || 'Could not start payment. Please try again.');
       }
-      setMode('success');
+
+      if (orderData.isMock) {
+        await verifyThyrocarePayment(orderData.orderId, 'mock_payment_id', true);
+        await createBooking();
+        return;
+      }
+
+      if (!window.Razorpay) {
+        throw new Error('Payment service is loading. Please try again.');
+      }
+
+      const options = {
+        key: orderData.key,
+        amount: Math.round(Number(orderData.amount) * 100),
+        currency: orderData.currency,
+        name: 'Uveraa',
+        description: 'Thyrocare home blood test booking',
+        order_id: orderData.orderId,
+        prefill: {
+          name: user?.name || '',
+          contact: user?.phoneNumber || '',
+        },
+        handler: async (response: {
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }) => {
+          try {
+            await verifyThyrocarePayment(
+              orderData.orderId,
+              response.razorpay_payment_id,
+              false,
+              response.razorpay_signature,
+            );
+            await createBooking();
+          } catch (e: any) {
+            setErrorMessage(e?.message || 'Payment succeeded but booking failed.');
+          } finally {
+            setLoading(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setLoading(false);
+          },
+        },
+        theme: { color: '#14b8a6' },
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.open();
     } catch (e: any) {
-      setErrorMessage(e?.message || 'Scheduling failed. Please try again.');
-    } finally {
+      setErrorMessage(e?.message || 'Payment or booking failed. Please try again.');
       setLoading(false);
+    } finally {
+      // Keep loading active while Razorpay modal is open.
     }
   };
 
   if (authLoading || !user) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 flex flex-col">
+      <div className="min-h-screen flex flex-col" style={{ background: DASHBOARD_PAPER }}>
         <Header currentPage="dashboard" showLogin={false} />
         <div className="flex-1 flex items-center justify-center pt-24">
           <div className="w-10 h-10 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
@@ -157,7 +311,7 @@ export default function FunnelBloodReportPage() {
 
   if (user && dashLoading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50 flex flex-col">
+      <div className="min-h-screen flex flex-col" style={{ background: DASHBOARD_PAPER }}>
         <Header currentPage="dashboard" showLogin={false} />
         <div className="flex-1 flex items-center justify-center pt-24">
           <div className="w-10 h-10 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
@@ -168,10 +322,16 @@ export default function FunnelBloodReportPage() {
 
   if (existingLab) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50">
+      <div className="min-h-screen" style={{ background: DASHBOARD_PAPER }}>
         <Header currentPage="dashboard" showLogin={false} />
         <div className="container mx-auto px-4 sm:px-6 pt-24 md:pt-28 pb-10 min-h-[calc(100vh-80px)] flex items-center justify-center">
-          <div className="bg-white rounded-2xl md:rounded-3xl shadow-xl p-6 md:p-10 w-full max-w-lg text-center">
+          <div
+            className="rounded-3xl shadow-xl p-6 md:p-10 w-full max-w-xl text-center"
+            style={{ background: DASHBOARD_CARD, border: `1px solid ${DASHBOARD_RULE}` }}
+          >
+            <div className="mx-auto mb-4 h-12 w-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+              <CheckCircle2 size={24} />
+            </div>
             <h1 className="text-xl md:text-2xl font-bold text-slate-900">{existingLab.headline}</h1>
             <p className="text-slate-600 mt-3 text-sm leading-relaxed">{existingLab.detail}</p>
             {existingLab.updatedAt ? (
@@ -202,25 +362,35 @@ export default function FunnelBloodReportPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-cyan-50">
+    <div className="min-h-screen" style={{ background: DASHBOARD_PAPER }}>
+      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
       <Header currentPage="dashboard" showLogin={false} />
       <div className="container mx-auto px-4 sm:px-6 pt-24 md:pt-28 pb-10 min-h-[calc(100vh-80px)] flex items-center justify-center">
-        <div className="bg-white rounded-2xl md:rounded-3xl shadow-xl p-6 md:p-10 w-full max-w-[920px]">
-          <div className="mb-6">
+        <div
+          className="rounded-3xl shadow-xl p-6 md:p-10 w-full max-w-[940px]"
+          style={{ background: DASHBOARD_CARD, border: `1px solid ${DASHBOARD_RULE}` }}
+        >
+          <div className="mb-6 flex items-center justify-between gap-3">
             <button
               type="button"
-              onClick={() => router.push('/funnel/deficiencies')}
+              onClick={() => router.push(backHref)}
               className="text-sm font-medium text-slate-600 hover:text-slate-900 flex items-center gap-1.5 relative z-10"
             >
-              <span aria-hidden>←</span> Back to body score report
+              <span aria-hidden>←</span> {backLabel}
             </button>
+            <div className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 text-teal-700 px-3 py-1 text-xs font-semibold">
+              <ShieldCheck size={14} />
+              Secure flow
+            </div>
           </div>
-          <h1 className="text-2xl md:text-3xl font-bold text-slate-900 text-center">
-            Do you have a blood report?
-          </h1>
-          <p className="text-slate-600 mt-2 text-center">
-            This helps our doctor validate markers and finalize your plan.
-          </p>
+          <div className="text-center max-w-2xl mx-auto">
+            <h1 className="text-2xl md:text-3xl font-bold text-slate-900">
+              Do you have a blood report?
+            </h1>
+            <p className="text-slate-600 mt-2">
+              This helps our doctor validate markers and finalize your plan.
+            </p>
+          </div>
 
           {errorMessage ? (
             <div className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-rose-700 text-sm max-w-2xl mx-auto">
@@ -233,26 +403,38 @@ export default function FunnelBloodReportPage() {
               <button
                 type="button"
                 onClick={() => setMode('upload')}
-                className="bg-white p-7 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 border-slate-200 hover:border-teal-500 text-left"
+                className="group bg-white p-7 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 border-slate-200 hover:border-teal-500 text-left"
               >
+                <div className="mb-4 h-12 w-12 rounded-2xl bg-cyan-50 text-cyan-700 flex items-center justify-center group-hover:scale-105 transition">
+                  <CloudUpload size={24} />
+                </div>
                 <div className="font-bold text-xl text-slate-900 mb-2">
                   Upload existing report
                 </div>
                 <div className="text-slate-600 text-sm">
                   Upload a PDF/photo of your recent blood report.
                 </div>
+                <div className="mt-4 text-xs font-medium text-slate-500">
+                  Faster processing if you already have lab results
+                </div>
               </button>
 
               <button
                 type="button"
                 onClick={() => setMode('schedule')}
-                className="bg-white p-7 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 border-slate-200 hover:border-teal-500 text-left"
+                className="group bg-white p-7 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 border-slate-200 hover:border-teal-500 text-left"
               >
+                <div className="mb-4 h-12 w-12 rounded-2xl bg-teal-50 text-teal-700 flex items-center justify-center group-hover:scale-105 transition">
+                  <FlaskConical size={24} />
+                </div>
                 <div className="font-bold text-xl text-slate-900 mb-2">
                   I don’t have a report
                 </div>
                 <div className="text-slate-600 text-sm">
                   Request a Thyrocare home blood test pickup.
+                </div>
+                <div className="mt-4 inline-flex rounded-full bg-teal-50 border border-teal-200 px-2.5 py-1 text-xs font-semibold text-teal-700">
+                  Thyrocare fee: ₹{thyrocarePriceInr}
                 </div>
               </button>
             </div>
@@ -270,7 +452,7 @@ export default function FunnelBloodReportPage() {
                 </button>
               </div>
 
-              <div className="border-2 border-dashed border-slate-300 rounded-2xl p-10 text-center hover:bg-slate-50 transition-colors relative">
+              <div className="border-2 border-dashed border-slate-300 rounded-2xl p-10 text-center hover:bg-slate-50 transition-colors relative bg-white">
                 <p className="text-slate-800 font-semibold mb-2">
                   Upload your blood report
                 </p>
@@ -307,25 +489,105 @@ export default function FunnelBloodReportPage() {
                 >
                   ← Back
                 </button>
+                <div className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 text-teal-700 px-3 py-1 text-xs font-semibold">
+                  <Calendar size={14} />
+                  Step 2 of 2
+                </div>
               </div>
 
               <div className="rounded-2xl border border-slate-200 bg-slate-50 px-5 py-4 text-slate-700 text-sm">
                 We’ll try to get your preferred appointment time. If it’s not
                 available, we’ll update you to reschedule with available slots.
               </div>
+              <div className="mt-4 rounded-2xl border border-teal-200 bg-teal-50 px-5 py-4 text-sm">
+                <p className="font-semibold text-teal-800">Thyrocare home collection: ₹{thyrocarePriceInr}</p>
+                <p className="text-teal-700 mt-1">
+                  After you select date and time, tap <span className="font-semibold">Pay &amp; Book</span>.
+                  We confirm your booking only after successful payment.
+                </p>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-5 mt-6">
-                <div>
+                <div className="relative">
                   <label className="block text-sm font-medium text-slate-700 mb-1">
                     Preferred date
                   </label>
-                  <Select
-                    value={date}
-                    onChange={setDate}
-                    options={DATE_OPTIONS}
-                    placeholder="Select"
-                    buttonClassName="w-full"
-                  />
+                  <button
+                    type="button"
+                    onClick={() => setCalendarOpen((v) => !v)}
+                    className="w-full rounded-xl border border-slate-200 px-4 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-cyan-400 text-left flex items-center justify-between"
+                  >
+                    <span className={date ? 'text-slate-900' : 'text-slate-400'}>
+                      {selectedDateObj ? formatDateLabel(selectedDateObj) : 'Select date'}
+                    </span>
+                    <Calendar size={16} className="text-slate-500" />
+                  </button>
+                  {calendarOpen ? (
+                    <div className="absolute z-20 mt-2 w-full sm:w-[320px] rounded-2xl border border-slate-200 bg-white shadow-xl p-3">
+                      <div className="flex items-center justify-between mb-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCalendarMonth((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1))
+                          }
+                          className="h-8 w-8 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center justify-center"
+                        >
+                          <ChevronLeft size={16} />
+                        </button>
+                        <div className="text-sm font-semibold text-slate-800">
+                          {calendarMonth.toLocaleDateString('en-IN', {
+                            month: 'long',
+                            year: 'numeric',
+                          })}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCalendarMonth((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1))
+                          }
+                          className="h-8 w-8 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center justify-center"
+                        >
+                          <ChevronRight size={16} />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-7 gap-1 mb-1">
+                        {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => (
+                          <div key={d} className="text-[11px] text-slate-500 text-center py-1">
+                            {d}
+                          </div>
+                        ))}
+                      </div>
+                      <div className="grid grid-cols-7 gap-1">
+                        {calendarDays.map((d) => {
+                          const iso = toIsoDateOnly(d);
+                          const isCurrentMonth = d.getMonth() === calendarMonth.getMonth();
+                          const isAllowed = allowedDateSet.has(iso);
+                          const isSelected = date === iso;
+                          return (
+                            <button
+                              key={iso}
+                              type="button"
+                              disabled={!isAllowed}
+                              onClick={() => {
+                                if (!isAllowed) return;
+                                setDate(iso);
+                                setCalendarOpen(false);
+                              }}
+                              className={`h-9 rounded-lg text-sm transition ${
+                                isSelected
+                                  ? 'bg-teal-600 text-white'
+                                  : isAllowed
+                                    ? 'text-slate-700 hover:bg-teal-50'
+                                    : 'text-slate-300 cursor-not-allowed'
+                              } ${!isCurrentMonth ? 'opacity-50' : ''}`}
+                            >
+                              {d.getDate()}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
@@ -355,9 +617,9 @@ export default function FunnelBloodReportPage() {
                   <button
                     onClick={handleSchedule}
                     disabled={loading}
-                    className="px-10 py-3 bg-linear-to-r from-teal-500 to-cyan-500 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition disabled:opacity-60"
+                    className="w-full sm:w-auto px-10 py-3 bg-linear-to-r from-teal-500 to-cyan-500 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition disabled:opacity-60"
                   >
-                    {loading ? 'Submitting…' : 'Confirm request'}
+                    {loading ? 'Processing…' : `Pay ₹${thyrocarePriceInr} & Book`}
                   </button>
                 </div>
               </div>
@@ -365,18 +627,22 @@ export default function FunnelBloodReportPage() {
           ) : null}
 
           {mode === 'success' ? (
-            <div className="mt-8 max-w-3xl mx-auto text-center">
+            <div className="mt-8 max-w-3xl mx-auto text-center rounded-3xl border border-emerald-200 bg-emerald-50/60 p-8 md:p-10">
               <div className="w-16 h-16 rounded-full bg-emerald-100 flex items-center justify-center mx-auto mb-4">
-                <svg className="w-8 h-8 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
+                <CheckCircle2 className="w-8 h-8 text-emerald-600" />
               </div>
               <h2 className="text-xl md:text-2xl font-bold text-slate-900">
                 Thanks for submitting!
               </h2>
               <p className="text-slate-600 mt-3 max-w-md mx-auto">
-                Our doctor will analyze your report and get back to you within{' '}
-                <span className="font-semibold text-slate-800">12 hours</span>.
+                {paymentDone
+                  ? `Payment received and your Thyrocare booking is confirmed for ${date} (${time}).`
+                  : (
+                    <>
+                      Our doctor will analyze your report and get back to you within{' '}
+                      <span className="font-semibold text-slate-800">12 hours</span>.
+                    </>
+                  )}
               </p>
               <p className="text-sm text-slate-500 mt-2">
                 We&apos;ll notify you via WhatsApp once your personalized plan is ready.
