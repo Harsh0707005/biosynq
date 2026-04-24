@@ -7,6 +7,7 @@ import Header from '@/components/Header';
 import OTPInput from '@/components/OTPInput';
 import { useAuth } from '@/contexts/AuthContext';
 import { initializeRecaptcha, sendOTP, verifyOTP } from '@/lib/firebase/auth';
+import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 import Select, { type SelectOption } from '@/components/inputs/Select';
 import { GOAL_SELECTION_OPTIONS } from '@/lib/data/goalSelectionOptions';
 import { Check, ChevronRight } from 'lucide-react';
@@ -55,12 +56,7 @@ export default function StartPage() {
   }, []);
 
   useEffect(() => {
-    if (user) {
-      if (stage !== 'explainer') {
-        setStage('next');
-      }
-      return;
-    }
+    if (user) return;
 
     if (recaptchaVerifier) return;
 
@@ -70,7 +66,36 @@ export default function StartPage() {
     } catch (error) {
       console.error('Failed to initialize reCAPTCHA', error);
     }
-  }, [user, recaptchaVerifier, stage]);
+  }, [user, recaptchaVerifier]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    let cancelled = false;
+    const routeExistingUser = async () => {
+      try {
+        const ipdRes = await fetch('/api/ipd/status');
+        if (!cancelled && ipdRes.ok) {
+          const ipd = await ipdRes.json();
+          if (ipdStateAllowsDashboard(ipd?.state)) {
+            router.replace('/dashboard');
+            return;
+          }
+        }
+      } catch (error) {
+        console.error('Error resolving start route:', error);
+      }
+
+      if (!cancelled) {
+        router.replace('/funnel/48h');
+      }
+    };
+
+    routeExistingUser();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, router]);
 
   const canSubmitDetails =
     name.trim().length > 0 &&
