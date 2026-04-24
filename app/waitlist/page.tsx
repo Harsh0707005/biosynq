@@ -782,7 +782,7 @@ export default function WaitlistPage() {
               </div>
               <div className={styles.modalField}>
                 <label className={styles.modalLabel} htmlFor="wl-phone">
-                  Mobile Number
+                  WhatsApp Number
                 </label>
                 <input
                   id="wl-phone"
@@ -791,7 +791,7 @@ export default function WaitlistPage() {
                   required
                   value={form.phoneNumber}
                   onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })}
-                  placeholder="10-digit mobile number"
+                  placeholder="Enter your WhatsApp number"
                 />
               </div>
               <div className={styles.modalField}>
