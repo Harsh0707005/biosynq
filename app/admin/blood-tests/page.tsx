@@ -119,6 +119,9 @@ export default function AdminBloodTestsPage() {
     const [loading, setLoading] = useState(true);
     const [updatingId, setUpdatingId] = useState<string | null>(null);
     const [waModal, setWaModal] = useState<{ name: string; phone: string } | null>(null);
+    const [thyrocarePriceInr, setThyrocarePriceInr] = useState(1200);
+    const [thyrocarePriceInput, setThyrocarePriceInput] = useState('1200');
+    const [savingPrice, setSavingPrice] = useState(false);
 
     const fetchReports = useCallback(async () => {
         setLoading(true);
@@ -132,6 +135,27 @@ export default function AdminBloodTestsPage() {
     }, [page, statusFilter]);
 
     useEffect(() => { fetchReports(); }, [fetchReports]);
+
+    useEffect(() => {
+        let cancelled = false;
+        (async () => {
+            try {
+                const res = await fetch('/api/admin/settings/thyrocare-price');
+                if (!res.ok) return;
+                const data = await res.json();
+                if (cancelled) return;
+                const price = Number(data?.priceInr);
+                if (Number.isFinite(price) && price > 0) {
+                    const rounded = Math.round(price);
+                    setThyrocarePriceInr(rounded);
+                    setThyrocarePriceInput(String(rounded));
+                }
+            } catch {
+                // ignore
+            }
+        })();
+        return () => { cancelled = true; };
+    }, []);
 
     async function updateStatus(reportId: string, newStatus: string) {
         setUpdatingId(reportId);
@@ -151,6 +175,30 @@ export default function AdminBloodTestsPage() {
             body: JSON.stringify({ reportId, appointmentDate: date }),
         });
         await fetchReports();
+    }
+
+    async function saveThyrocarePrice() {
+        const requested = Math.round(Number(thyrocarePriceInput));
+        if (!Number.isFinite(requested) || requested <= 0) {
+            alert('Enter a valid positive price');
+            return;
+        }
+        setSavingPrice(true);
+        try {
+            const res = await fetch('/api/admin/settings/thyrocare-price', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ priceInr: requested }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data?.error || 'Failed to update price');
+            setThyrocarePriceInr(requested);
+            setThyrocarePriceInput(String(requested));
+        } catch (e) {
+            alert(e instanceof Error ? e.message : 'Failed to update price');
+        } finally {
+            setSavingPrice(false);
+        }
     }
 
     // Counts across currently loaded page (approximate — for chips)
@@ -188,6 +236,34 @@ export default function AdminBloodTestsPage() {
                     >
                         <RefreshCw size={14} />
                     </button>
+                </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 md:p-5 flex flex-wrap items-end gap-3">
+                <div className="min-w-[220px]">
+                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Thyrocare booking price</p>
+                    <div className="text-xs text-slate-400 mb-2">Shown on user funnel and used during Razorpay booking payment.</div>
+                    <div className="flex items-center gap-2">
+                        <span className="text-sm text-slate-500">₹</span>
+                        <input
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={thyrocarePriceInput}
+                            onChange={(e) => setThyrocarePriceInput(e.target.value)}
+                            className="w-36 px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10"
+                        />
+                        <button
+                            onClick={saveThyrocarePrice}
+                            disabled={savingPrice}
+                            className="px-3 py-2 text-sm font-medium bg-teal-500 hover:bg-teal-600 text-white rounded-xl transition-colors disabled:opacity-60"
+                        >
+                            {savingPrice ? 'Saving…' : 'Save'}
+                        </button>
+                    </div>
+                </div>
+                <div className="text-sm text-slate-500">
+                    Current: <span className="font-semibold text-slate-800">₹{thyrocarePriceInr}</span>
                 </div>
             </div>
 
