@@ -87,3 +87,39 @@ export async function GET(req: NextRequest) {
         },
     });
 }
+
+export async function DELETE(req: NextRequest) {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(COOKIE_NAME)?.value;
+
+    if (!isAdminAuthed(token)) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const userId = req.nextUrl.searchParams.get('id');
+    if (!userId) {
+        return NextResponse.json({ error: 'Missing user id' }, { status: 400 });
+    }
+
+    const existing = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, name: true, phoneNumber: true },
+    });
+
+    if (!existing) {
+        return NextResponse.json({ error: 'User not found' }, { status: 404 });
+    }
+
+    await prisma.user.delete({
+        where: { id: userId },
+    });
+
+    return NextResponse.json({
+        success: true,
+        deletedUser: {
+            id: existing.id,
+            name: existing.name,
+            phoneNumber: existing.phoneNumber,
+        },
+    });
+}

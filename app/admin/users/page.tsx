@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { Search, ChevronLeft, ChevronRight, UserCheck, UserX, Activity, MessageCircle } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight, UserCheck, UserX, Activity, MessageCircle, Trash2 } from 'lucide-react';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
 
 interface User {
@@ -69,6 +69,10 @@ export default function AdminUsersPage() {
     const [searchInput, setSearchInput] = useState('');
     const [loading, setLoading] = useState(true);
     const [waModal, setWaModal] = useState<{ name: string; phone: string } | null>(null);
+    const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
+    const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
+    const [actionError, setActionError] = useState<string | null>(null);
+    const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
     const fetchUsers = useCallback(async () => {
         setLoading(true);
@@ -89,6 +93,29 @@ export default function AdminUsersPage() {
         setSearch(searchInput);
     }
 
+    async function handleDeleteUser() {
+        if (!deleteTarget) return;
+        setActionError(null);
+        setActionSuccess(null);
+        setDeletingUserId(deleteTarget.id);
+        try {
+            const res = await fetch(`/api/admin/users?id=${encodeURIComponent(deleteTarget.id)}`, {
+                method: 'DELETE',
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(data?.error || 'Could not delete user.');
+            }
+            setActionSuccess(`Deleted ${deleteTarget.name} (${deleteTarget.phoneNumber}).`);
+            setDeleteTarget(null);
+            await fetchUsers();
+        } catch (err: any) {
+            setActionError(err?.message || 'Could not delete user.');
+        } finally {
+            setDeletingUserId(null);
+        }
+    }
+
     return (
         <div className="space-y-6 max-w-7xl">
             {waModal && (
@@ -98,12 +125,68 @@ export default function AdminUsersPage() {
                     onClose={() => setWaModal(null)}
                 />
             )}
+            {deleteTarget && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]"
+                    onClick={() => {
+                        if (deletingUserId !== deleteTarget.id) setDeleteTarget(null);
+                    }}
+                >
+                    <div
+                        className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-xl p-5"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-start gap-3">
+                            <div className="mt-0.5 p-2 rounded-full bg-red-50 text-red-600">
+                                <Trash2 size={16} />
+                            </div>
+                            <div>
+                                <h3 className="text-base font-semibold text-slate-900">Delete user permanently?</h3>
+                                <p className="text-sm text-slate-500 mt-1">
+                                    This will remove <span className="font-medium text-slate-700">{deleteTarget.name}</span> and all linked records.
+                                </p>
+                                <p className="text-xs text-slate-400 mt-1">{deleteTarget.phoneNumber}</p>
+                            </div>
+                        </div>
+                        <div className="mt-5 flex items-center justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setDeleteTarget(null)}
+                                disabled={deletingUserId === deleteTarget.id}
+                                className="px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleDeleteUser}
+                                disabled={deletingUserId === deleteTarget.id}
+                                className="px-3.5 py-2 text-sm font-semibold text-white bg-red-600 hover:bg-red-500 rounded-xl transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                            >
+                                {deletingUserId === deleteTarget.id ? 'Deleting...' : 'Delete user'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
             <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900">Users</h1>
                     <p className="text-slate-500 text-sm mt-1">
                         {pagination ? `${pagination.total} total users` : ''}
                     </p>
+                </div>
+                <div className="w-full">
+                    {actionError && (
+                        <div className="rounded-xl border border-red-200 bg-red-50 text-red-700 text-sm px-4 py-2.5">
+                            {actionError}
+                        </div>
+                    )}
+                    {actionSuccess && (
+                        <div className="rounded-xl border border-green-200 bg-green-50 text-green-700 text-sm px-4 py-2.5">
+                            {actionSuccess}
+                        </div>
+                    )}
                 </div>
 
                 <form onSubmit={handleSearch} className="flex gap-2">
@@ -119,7 +202,7 @@ export default function AdminUsersPage() {
                     </div>
                     <button
                         type="submit"
-                        className="px-4 py-2 text-sm font-medium bg-teal-500 hover:bg-teal-400 text-white rounded-xl transition-colors"
+                        className="px-4 py-2 text-sm font-medium bg-teal-500 hover:bg-teal-400 text-white rounded-xl transition-colors cursor-pointer"
                     >
                         Search
                     </button>
@@ -127,7 +210,7 @@ export default function AdminUsersPage() {
                         <button
                             type="button"
                             onClick={() => { setSearch(''); setSearchInput(''); setPage(1); }}
-                            className="px-3 py-2 text-sm text-slate-500 hover:text-slate-800 bg-white border border-slate-200 rounded-xl transition-colors"
+                            className="px-3 py-2 text-sm text-slate-500 hover:text-slate-800 bg-white border border-slate-200 rounded-xl transition-colors cursor-pointer"
                         >
                             Clear
                         </button>
@@ -242,10 +325,23 @@ export default function AdminUsersPage() {
                                         <td className="px-4 py-4">
                                             <button
                                                 onClick={() => setWaModal({ name: user.name, phone: user.phoneNumber })}
-                                                className="p-1.5 text-slate-300 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors"
+                                                className="p-1.5 text-slate-300 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors cursor-pointer"
                                                 title="Send WhatsApp message"
                                             >
                                                 <MessageCircle size={14} />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setActionError(null);
+                                                    setActionSuccess(null);
+                                                    setDeleteTarget(user);
+                                                }}
+                                                disabled={deletingUserId === user.id}
+                                                className="ml-1 p-1.5 text-red-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                                title="Delete user"
+                                            >
+                                                <Trash2 size={14} />
                                             </button>
                                         </td>
                                     </tr>
@@ -265,7 +361,7 @@ export default function AdminUsersPage() {
                             <button
                                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                                 disabled={page === 1}
-                                className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                                className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                             >
                                 <ChevronLeft size={15} />
                             </button>
@@ -273,7 +369,7 @@ export default function AdminUsersPage() {
                             <button
                                 onClick={() => setPage((p) => Math.min(pagination.pages, p + 1))}
                                 disabled={page === pagination.pages}
-                                className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                                className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                             >
                                 <ChevronRight size={15} />
                             </button>
