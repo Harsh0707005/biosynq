@@ -9,24 +9,15 @@ declare global {
   }
 }
 
-function getPixelId(): string | undefined {
-  const id = process.env.NEXT_PUBLIC_META_PIXEL_ID?.trim();
-  const digits = id?.replace(/[^0-9]/g, "") ?? "";
-  return digits || undefined;
-}
-
 export function MetaPixelPageView() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const pixelId = getPixelId();
   const search = searchParams?.toString() ?? "";
   const routeKey = `${pathname}${search ? `?${search}` : ""}`;
   /** Dedupes React Strict Mode double-invoke (~same route within a few ms). */
   const lastFireRef = useRef<{ key: string; t: number } | null>(null);
 
   useEffect(() => {
-    if (!pixelId) return;
-
     const now = Date.now();
     const prev = lastFireRef.current;
     if (prev && prev.key === routeKey && now - prev.t < 120) return;
@@ -63,7 +54,7 @@ export function MetaPixelPageView() {
       window.clearInterval(interval);
       window.clearTimeout(timeout);
     };
-  }, [pixelId, routeKey]);
+  }, [routeKey]);
 
   return null;
 }
