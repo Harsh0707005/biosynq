@@ -70,6 +70,9 @@ export default function StartPage() {
 
   useEffect(() => {
     if (!user) return;
+    // Prevent auto-routing right after OTP verification for new users.
+    // They should continue through explainer -> questionnaire.
+    if (stage !== 'details') return;
 
     let cancelled = false;
     const routeExistingUser = async () => {
@@ -95,7 +98,7 @@ export default function StartPage() {
     return () => {
       cancelled = true;
     };
-  }, [user, router]);
+  }, [user, router, stage]);
 
   const canSubmitDetails =
     name.trim().length > 0 &&
