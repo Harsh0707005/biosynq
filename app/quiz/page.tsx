@@ -16,6 +16,7 @@ import Header from '@/components/Header';
 
 // "None" sentinel values used in multi-select questions
 const NONE_VALUES = ['None of the above', 'None of these'];
+const QUIZ_PROGRESS_QUESTION_ID = '__lifestyle_progress__';
 
 /**
  * Returns true when a conditional with a magic sentinel value is satisfied.
@@ -46,6 +47,7 @@ export default function QuizPage() {
     const [currentScreenIndex, setCurrentScreenIndex] = useState(0);
     const [responses, setResponses] = useState<Record<string, any>>({});
     const [loading, setLoading] = useState(false);
+    const [restoringFromServer, setRestoringFromServer] = useState(false);
 
     const shouldSkipQuestion = (questionId: string): boolean => {
         if (!user) return false;
@@ -86,6 +88,50 @@ export default function QuizPage() {
             ...(user.age !== undefined && user.age !== null ? { age: user.age } : {}),
             ...(user.gender ? { gender: user.gender } : {}),
         }));
+    }, [user]);
+
+    // Restore saved questionnaire answers + step from DB for logged-in users.
+    useEffect(() => {
+        if (!user || user.hasCompletedQuiz) return;
+
+        let cancelled = false;
+        const restoreFromServer = async () => {
+            setRestoringFromServer(true);
+            try {
+                const res = await fetch('/api/dashboard');
+                if (!res.ok || cancelled) return;
+
+                const dash = await res.json();
+                const saved = (dash?.quizResponses ?? {}) as Record<string, any>;
+                if (!saved || typeof saved !== 'object') return;
+
+                setResponses((prev) => ({ ...saved, ...prev }));
+
+                const progress = saved[QUIZ_PROGRESS_QUESTION_ID];
+                const rawIndex =
+                    typeof progress === 'number'
+                        ? progress
+                        : typeof progress?.screenIndex === 'number'
+                            ? progress.screenIndex
+                            : null;
+
+                if (rawIndex !== null) {
+                    const nextIndex = Math.max(0, Math.floor(rawIndex));
+                    setCurrentScreenIndex(nextIndex);
+                }
+            } catch (error) {
+                console.error('Error restoring quiz progress:', error);
+            } finally {
+                if (!cancelled) {
+                    setRestoringFromServer(false);
+                }
+            }
+        };
+
+        restoreFromServer();
+        return () => {
+            cancelled = true;
+        };
     }, [user]);
 
     // Redirect if quiz already completed (only for logged in users)
@@ -223,10 +269,31 @@ export default function QuizPage() {
         }
     };
 
+    const persistCurrentScreenCheckpoint = async (nextScreenIndex: number) => {
+        if (!user) return;
+        if (!currentScreen) return;
+
+        // Persist only visible questions from this screen as a page-level checkpoint.
+        for (const q of visibleQuestions) {
+            const answer = responses[q.id];
+            if (answer === undefined || answer === null || answer === '') continue;
+            await saveResponse(q.id, answer);
+        }
+
+        await saveResponse(QUIZ_PROGRESS_QUESTION_ID, { screenIndex: nextScreenIndex });
+    };
+
     const handleNext = () => {
         if (safeScreenIndex < effectiveScreens.length - 1) {
-            setCurrentScreenIndex(prev => prev + 1);
-            window.scrollTo(0, 0);
+            const nextIndex = safeScreenIndex + 1;
+            persistCurrentScreenCheckpoint(nextIndex)
+                .catch((error) => {
+                    console.error('Error saving page checkpoint:', error);
+                })
+                .finally(() => {
+                    setCurrentScreenIndex(nextIndex);
+                    window.scrollTo(0, 0);
+                });
         }
     };
 
@@ -272,6 +339,7 @@ export default function QuizPage() {
 
                 localStorage.removeItem('quiz_responses');
                 localStorage.removeItem('quiz_completed');
+                await saveResponse(QUIZ_PROGRESS_QUESTION_ID, { screenIndex: safeScreenIndex, completed: true });
 
                 router.push('/funnel/deficiencies');
                 return;
@@ -355,7 +423,7 @@ export default function QuizPage() {
                                 )}
                             <button
                                 onClick={handleNext}
-                                disabled={!allAnswered}
+                                disabled={!allAnswered || restoringFromServer}
                                 className="flex items-center justify-center gap-2 px-6 md:px-8 py-2.5 md:py-3 text-white rounded-full font-semibold shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition text-sm md:text-base w-full sm:w-auto"
                                 style={{ background: '#1e4a30' }}
                             >
