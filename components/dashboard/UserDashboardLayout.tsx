@@ -536,6 +536,45 @@ export default function UserDashboardLayout({
                                     </button>
                                 </div>
                             </section>
+                        ) : showKitPayment && !data.ipdStack ? (
+                            <section
+                                className="rounded-2xl border overflow-hidden shadow-sm bg-white"
+                                style={{ borderColor: '#b8d9c8' }}
+                            >
+                                <div
+                                    className="flex items-center gap-3 px-4 md:px-5 py-3.5"
+                                    style={{ background: '#edf7f2', borderBottom: '1px solid #c5e0d4' }}
+                                >
+                                    <div
+                                        className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0"
+                                        style={{ background: '#1e4a30' }}
+                                        aria-hidden
+                                    >
+                                        ✓
+                                    </div>
+                                    <span className="text-sm font-semibold text-forest">
+                                        Your plan has been approved by the doctor
+                                    </span>
+                                </div>
+                                <div className="px-4 md:px-5 py-4">
+                                    <p className="text-xs text-ink-mid mb-3">
+                                        Your kit payment is ready. Review details in your PDF and complete payment below.
+                                    </p>
+                                    <KitPaymentButton
+                                        amountInr={kitAmount ?? 0}
+                                        userName={data.userName}
+                                        phoneNumber={data.phoneNumber ?? ''}
+                                        tierLabel={kitTier}
+                                        onSuccess={() => {
+                                            setPaymentSuccessModal(true);
+                                            window.setTimeout(() => {
+                                                setPaymentSuccessModal(false);
+                                                onPaymentSuccess?.();
+                                            }, 2800);
+                                        }}
+                                    />
+                                </div>
+                            </section>
                         ) : null}
 
                         <div className="lg:grid lg:grid-cols-5 lg:gap-8 xl:gap-10 lg:items-start">
@@ -1140,6 +1179,46 @@ export default function UserDashboardLayout({
                                             >
                                                 Review &amp; Pay
                                             </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            ) : showKitPayment && !data.ipdStack ? (
+                                <div>
+                                    <SecLabel>Kit payment</SecLabel>
+                                    <div
+                                        className="rounded-xl border mt-1 overflow-hidden bg-white"
+                                        style={{ borderColor: '#b8d9c8' }}
+                                    >
+                                        <div
+                                            className="flex items-center gap-2 px-4 py-3"
+                                            style={{ background: '#edf7f2', borderBottom: '1px solid #c5e0d4' }}
+                                        >
+                                            <div
+                                                className="w-5 h-5 rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0"
+                                                style={{ background: '#1e4a30' }}
+                                                aria-hidden
+                                            >
+                                                ✓
+                                            </div>
+                                            <span className="text-xs font-semibold text-forest">
+                                                Plan approved by your doctor
+                                            </span>
+                                        </div>
+                                        <div className="px-4 py-3.5">
+                                            <p className="text-xs text-[#8a8a84] mb-2">Your payment link is ready</p>
+                                            <KitPaymentButton
+                                                amountInr={kitAmount ?? 0}
+                                                userName={data.userName}
+                                                phoneNumber={data.phoneNumber ?? ''}
+                                                tierLabel={kitTier}
+                                                onSuccess={() => {
+                                                    setPaymentSuccessModal(true);
+                                                    window.setTimeout(() => {
+                                                        setPaymentSuccessModal(false);
+                                                        onPaymentSuccess?.();
+                                                    }, 2800);
+                                                }}
+                                            />
                                         </div>
                                     </div>
                                 </div>

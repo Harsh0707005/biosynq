@@ -70,6 +70,10 @@ model SecondaryQuizResponse {
 model Order {
   id                String   @id @default(cuid())
   userId            String
+  promoCodeId       String?
+  promoCode         String?
+  originalAmount    Float?
+  discountAmount    Float?
 
   // Uveraa human-readable order ID: UV-ORD-YYYYMMDD-XXXXX
   uvOrderId         String?  @unique
@@ -107,10 +111,24 @@ model Order {
   updatedAt         DateTime @updatedAt
 
   user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appliedPromoCode  PromoCode? @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
 
   @@index([userId, status])
   @@index([uvOrderId])
   @@index([status])
+  @@index([promoCodeId])
+}
+
+model PromoCode {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  type        String   // 'PERCENT' | 'FIXED'
+  value       Float
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  orders      Order[]
 }
 
 model Session {

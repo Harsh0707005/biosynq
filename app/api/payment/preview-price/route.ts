@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { calculateDynamicPricing } from '@/lib/pricing/dynamicPricing';
+import { applyPromoCodeToAmount } from '@/lib/payment/promoCodes';
 
 export async function POST(req: NextRequest) {
     const session = await getSession();
@@ -10,11 +11,13 @@ export async function POST(req: NextRequest) {
     }
 
     let selectedOptionalSkuCodes: string[] = [];
+    let promoCode = '';
     try {
         const body = await req.json();
         selectedOptionalSkuCodes = Array.isArray(body.selectedOptionalSkuCodes)
             ? body.selectedOptionalSkuCodes
             : [];
+        promoCode = typeof body?.promoCode === 'string' ? body.promoCode : '';
     } catch {
         /* empty body = no optionals selected */
     }
@@ -29,16 +32,16 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'No approved plan found' }, { status: 404 });
     }
 
-    const ce = ipd.clinicalEvaluation as Record<string, any>;
+    const ce = ipd.clinicalEvaluation as Record<string, unknown>;
     const stack = ce.stack;
     if (!stack || !Array.isArray(stack.mandatory)) {
         return NextResponse.json({ error: 'No stack in plan' }, { status: 404 });
     }
 
-    const mandatory: any[] = stack.mandatory;
-    const allOptional: any[] = Array.isArray(stack.optional) ? stack.optional : [];
+    const mandatory = stack.mandatory as Array<Record<string, unknown>>;
+    const allOptional = (Array.isArray(stack.optional) ? stack.optional : []) as Array<Record<string, unknown>>;
     const selectedOptional = allOptional.filter((item) =>
-        selectedOptionalSkuCodes.includes(item.skuCode),
+        selectedOptionalSkuCodes.includes(String(item.skuCode || '')),
     );
 
     const baseResult = calculateDynamicPricing(mandatory);
@@ -47,9 +50,24 @@ export async function POST(req: NextRequest) {
             ? calculateDynamicPricing([...mandatory, ...selectedOptional])
             : baseResult;
 
+    let appliedPromo = null;
+    if (promoCode.trim()) {
+        try {
+            appliedPromo = await applyPromoCodeToAmount(totalResult.finalMRP, promoCode);
+        } catch (promoError) {
+            return NextResponse.json(
+                { error: promoError instanceof Error ? promoError.message : 'Invalid promo code.' },
+                { status: 400 },
+            );
+        }
+    }
+
     return NextResponse.json({
         basePrice: baseResult.finalMRP,
         totalPrice: totalResult.finalMRP,
+        payablePrice: appliedPromo?.finalAmount ?? totalResult.finalMRP,
+        discountAmount: appliedPromo?.discountAmount ?? 0,
+        appliedPromoCode: appliedPromo?.code ?? null,
         totalSeparatePrice: totalResult.totalSeparatePrice,
         savingsPercent: totalResult.savingsPercent,
     });

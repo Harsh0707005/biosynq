@@ -178,11 +178,28 @@ export async function GET(req: NextRequest) {
         let ipdStack: { mandatory: any[]; optional: any[] } | null = null;
         let mandatoryBasePrice: number | null = null;
 
-        const latestApprovedIpd = await prisma.iPD.findFirst({
+        let latestApprovedIpd = await prisma.iPD.findFirst({
             where: { userId: session.userId, state: 'DOCTOR_APPROVED' },
             orderBy: { version: 'desc' },
             select: { clinicalEvaluation: true },
         });
+        if (!latestApprovedIpd) {
+            latestApprovedIpd = await prisma.iPD.findFirst({
+                where: {
+                    userId: session.userId,
+                    state: { in: ['ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED', 'TERMINATED'] },
+                },
+                orderBy: { version: 'desc' },
+                select: { clinicalEvaluation: true },
+            });
+        }
+        if (!latestApprovedIpd) {
+            latestApprovedIpd = await prisma.iPD.findFirst({
+                where: { userId: session.userId },
+                orderBy: { version: 'desc' },
+                select: { clinicalEvaluation: true },
+            });
+        }
         if (latestApprovedIpd?.clinicalEvaluation) {
             const ce = latestApprovedIpd.clinicalEvaluation as Record<string, any>;
             const stack = ce.stack;

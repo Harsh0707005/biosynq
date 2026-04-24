@@ -5,6 +5,7 @@ import Razorpay from 'razorpay';
 import { getCurrentKitPricing } from '@/lib/pricing/getCurrentKitPricing';
 import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
 import { calculateDynamicPricing } from '@/lib/pricing/dynamicPricing';
+import { applyPromoCodeToAmount } from '@/lib/payment/promoCodes';
 
 const AMOUNT_TOLERANCE_INR = 5; // slightly wider tolerance for rounding with optional selections
 
@@ -15,7 +16,7 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const { amount, currency = 'INR', selectedOptionalSkuCodes } = await req.json();
+        const { amount, currency = 'INR', selectedOptionalSkuCodes, promoCode } = await req.json();
         const requested = Number(amount);
         if (!Number.isFinite(requested) || requested <= 0) {
             return NextResponse.json({ error: 'Invalid amount' }, { status: 400 });
@@ -30,15 +31,15 @@ export async function POST(req: NextRequest) {
                     orderBy: { version: 'desc' },
                     select: { clinicalEvaluation: true },
                 });
-                const ce = (ipd?.clinicalEvaluation ?? {}) as Record<string, any>;
+                const ce = (ipd?.clinicalEvaluation ?? {}) as Record<string, unknown>;
                 const stack = ce.stack;
                 if (!stack || !Array.isArray(stack.mandatory)) {
                     return NextResponse.json({ error: 'No approved stack found' }, { status: 400 });
                 }
-                const mandatory: any[] = stack.mandatory;
-                const allOptional: any[] = Array.isArray(stack.optional) ? stack.optional : [];
+                const mandatory = stack.mandatory as Array<Record<string, unknown>>;
+                const allOptional = (Array.isArray(stack.optional) ? stack.optional : []) as Array<Record<string, unknown>>;
                 const selectedOptional = allOptional.filter((item) =>
-                    selectedOptionalSkuCodes.includes(item.skuCode),
+                    selectedOptionalSkuCodes.includes(String(item.skuCode || '')),
                 );
                 const result = calculateDynamicPricing([...mandatory, ...selectedOptional]);
                 authorizedAmount = result.finalMRP;
@@ -69,6 +70,17 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Could not verify kit price' }, { status: 500 });
         }
 
+        let appliedPromo = null;
+        try {
+            appliedPromo = await applyPromoCodeToAmount(authorizedAmount, promoCode);
+        } catch (promoError) {
+            return NextResponse.json(
+                { error: promoError instanceof Error ? promoError.message : 'Invalid promo code.' },
+                { status: 400 },
+            );
+        }
+        const payableAmount = appliedPromo?.finalAmount ?? authorizedAmount;
+
         const creds = getRazorpayCredentials();
 
         if (!creds) {
@@ -77,19 +89,26 @@ export async function POST(req: NextRequest) {
             await prisma.order.create({
                 data: {
                     userId: session.userId,
-                    amount: authorizedAmount,
+                    amount: payableAmount,
                     currency: currency,
                     status: 'pending',
                     paymentGateway: 'razorpay',
                     orderId: mockOrderId,
+                    originalAmount: authorizedAmount,
+                    discountAmount: appliedPromo?.discountAmount ?? 0,
+                    promoCodeId: appliedPromo?.promoCodeId,
+                    promoCode: appliedPromo?.code,
                 },
             });
             return NextResponse.json({
                 orderId: mockOrderId,
-                amount: authorizedAmount,
+                amount: payableAmount,
                 currency: currency,
                 key: 'mock_key',
                 isMock: true,
+                discountAmount: appliedPromo?.discountAmount ?? 0,
+                originalAmount: authorizedAmount,
+                promoCode: appliedPromo?.code ?? null,
             });
         }
 
@@ -99,7 +118,7 @@ export async function POST(req: NextRequest) {
         });
 
         const options = {
-            amount: Math.round(authorizedAmount * 100),
+            amount: Math.round(payableAmount * 100),
             currency,
             receipt: `receipt_${Date.now()}`,
         };
@@ -110,20 +129,27 @@ export async function POST(req: NextRequest) {
         await prisma.order.create({
             data: {
                 userId: session.userId,
-                amount: authorizedAmount,
+                amount: payableAmount,
                 currency: currency,
                 status: 'pending',
                 paymentGateway: 'razorpay',
                 orderId: order.id,
+                originalAmount: authorizedAmount,
+                discountAmount: appliedPromo?.discountAmount ?? 0,
+                promoCodeId: appliedPromo?.promoCodeId,
+                promoCode: appliedPromo?.code,
             },
         });
 
         return NextResponse.json({
             orderId: order.id,
-            amount: authorizedAmount,
+            amount: payableAmount,
             currency: currency,
             key: creds.keyId,
             isMock: false,
+            discountAmount: appliedPromo?.discountAmount ?? 0,
+            originalAmount: authorizedAmount,
+            promoCode: appliedPromo?.code ?? null,
         });
 
     } catch (error) {
