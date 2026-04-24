@@ -34,7 +34,7 @@ const spaceMono = Space_Mono({
 const RECAPTCHA_SITE_KEY = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY ?? "";
 const VIDEO_EMBED_URL = process.env.NEXT_PUBLIC_WAITLIST_VIDEO_EMBED_URL ?? "";
 
-const COHORT_TARGET_MS = new Date("2026-04-19T00:00:00+05:30").getTime();
+const COHORT_TARGET_MS = new Date("2026-05-20T00:00:00+05:30").getTime();
 
 const MARQUEE_ITEMS = [
   "Blood-test personalized",
@@ -329,7 +329,7 @@ export default function WaitlistPage() {
 
       <section className={styles.hero} id="hero">
         <div className={styles.heroLeft}>
-          <div className={styles.heroOverline}>Founding Cohort · April 19, 2026</div>
+          <div className={styles.heroOverline}>Founding Cohort · 200 Slots</div>
           <h1 className={styles.heroTitle}>
             Nutrition that
             <br />
@@ -644,7 +644,7 @@ export default function WaitlistPage() {
                 </div>
               </div>
               <h3>Join the Founding Cohort</h3>
-              <p className={styles.cohortCardIntro}>200 spots. April 19. First come, first served.</p>
+              <p className={styles.cohortCardIntro}>200 spots. First come, first served.</p>
               {isFull ? (
                 <div className={styles.cohortFullBanner}>Waitlist full — 200 / 200 spots taken.</div>
               ) : (
@@ -690,7 +690,7 @@ export default function WaitlistPage() {
             <br />
             <em>Start knowing.</em>
           </h2>
-          <p>200 founding spots. April 19. ₹0 to reserve yours.</p>
+          <p>200 founding spots. ₹0 to reserve yours.</p>
           <button type="button" className={styles.btnFlame} onClick={() => scrollToId("join")}>
             Join the Founding Cohort <span className={styles.arr}>→</span>
           </button>
