@@ -562,7 +562,6 @@ export default function UserDashboardLayout({
                                                                 strokeDasharray={arcLen}
                                                                 strokeDashoffset={dashOffset}
                                                             />
-                                                            <circle cx="80" cy="80" r="4" fill="#5ec49a" />
                                                         </svg>
                                                         <div className="absolute bottom-0 left-1/2 -translate-x-1/2 text-center">
                                                             <div className="font-dash-serif text-4xl leading-none">{overallScore}</div>
