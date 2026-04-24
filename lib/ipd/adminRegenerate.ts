@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma/db';
 import { generateIPD } from '@/lib/ipd/generateIPD';
+import { runStackAndPricingEngine } from '@/lib/stack-generation/llmStackAndPricing';
 import { calculateDynamicPricing, type DynamicStackItem } from '@/lib/pricing/dynamicPricing';
 import { Prisma } from '@prisma/client';
 
@@ -69,19 +70,56 @@ export async function runAdminIPDRegenerate(ipdId: string): Promise<AdminRegener
 
     const planCategories = (assessment?.planCategories ?? []) as string[];
     const preliminaryLlmPack = (assessment?.preliminaryLlmPack ?? null) as Record<string, unknown> | null;
-    const stack = (clinicalEval.stack ?? null) as { mandatory: unknown[]; optional: unknown[] } | null;
+    let stack = (clinicalEval.stack ?? null) as { mandatory: unknown[]; optional: unknown[] } | null;
     const recommendedNutrients = (clinicalEval.recommendedNutrients ?? []) as Array<{ name: string; priority: string; reason: string; dosage?: string }>;
-    const dietGuidance = ((ipd.nutrientPlan as Record<string, unknown> | null)?.dietGuidance ?? null) as Record<string, unknown> | null;
-
+    let dietGuidance = ((ipd.nutrientPlan as Record<string, unknown> | null)?.dietGuidance ?? null) as Record<string, unknown> | null;
     let pricing = (ipd.pricing ?? null) as Record<string, unknown> | null;
-    if (stack) {
+
+    const stackMandatoryCount = (stack?.mandatory?.length ?? 0);
+    if (!stack || stackMandatoryCount === 0) {
+        // Stack is missing from the old IPD — re-run the full LLM stack & pricing engine
+        console.log('[IPD AdminRegenerate] Stack missing from IPD — re-running stack & pricing LLM engine...');
+        const stackResult = await runStackAndPricingEngine({
+            questionnaire: questionnaire as any,
+            secondaryQuestionnaire: (ipd.secondaryQuestionnaire ?? {}) as Record<string, any>,
+            labs,
+            bodyScores: bodyScores as Record<string, any>,
+        });
+        if (!stackResult) {
+            return {
+                success: false,
+                error: 'Stack & pricing generation failed — check OpenAI API key and that all required file IDs (CLINICAL_RULEBOOK, SKU_MASTER_LIST, PRICING_RULEBOOK, etc.) are uploaded in the admin panel. Cannot generate IPD without a supplement stack.',
+            };
+        }
+        stack = stackResult.stack;
+        pricing = { ...stackResult.pricing, finalMRP: stackResult.pricing.price };
+        if (stackResult.diet) dietGuidance = stackResult.diet as unknown as Record<string, unknown>;
+        console.log('[IPD AdminRegenerate] Stack re-run done —', stack.mandatory.length, 'mandatory,', stack.optional.length, 'optional SKUs. MRP:', (pricing as any).finalMRP ?? 'N/A');
+    } else if (!pricing) {
+        // Stack exists but pricing is missing — recalculate locally as fallback
+        console.log('[IPD AdminRegenerate] Pricing missing — recalculating via local engine...');
         const allSkus = [...(stack.mandatory || []), ...(stack.optional || [])] as DynamicStackItem[];
         if (allSkus.length > 0) {
             pricing = calculateDynamicPricing(allSkus) as unknown as Record<string, unknown>;
         }
     }
 
-    console.log('[IPD AdminRegenerate] Patient:', ipd.user.name, '| Body score:', bodyScore, '| Deficiencies:', deficiencies.length);
+    // Pre-flight: validate all critical data before calling LLM
+    const preflightMissing: string[] = [];
+    if (!stack?.mandatory?.length) preflightMissing.push('supplement stack (mandatory SKUs)');
+    if (!pricing) preflightMissing.push('pricing');
+    if (!questionnaire || Object.keys(questionnaire).length === 0) preflightMissing.push('questionnaire responses');
+    if (!Object.keys(domainScores).length) preflightMissing.push('domain scores');
+    if (bodyScore === 0) preflightMissing.push('body score');
+
+    if (preflightMissing.length > 0) {
+        return {
+            success: false,
+            error: `Cannot generate IPD — missing critical data: ${preflightMissing.join(', ')}. Check that the user has completed the questionnaire and that the assessment has been scored.`,
+        };
+    }
+
+    console.log('[IPD AdminRegenerate] Patient:', ipd.user.name, '| Body score:', bodyScore, '| Deficiencies:', deficiencies.length, '| Stack:', stack.mandatory.length, 'mandatory SKUs | MRP:', (pricing as any).finalMRP ?? (pricing as any).price ?? 'N/A');
 
     const ipdResult = await generateIPD({
         patientId: ipd.userId,
@@ -110,6 +148,8 @@ export async function runAdminIPDRegenerate(ipdId: string): Promise<AdminRegener
 
     const updatedClinical: Prisma.InputJsonValue = JSON.parse(JSON.stringify({
         ...clinicalEval,
+        // Always write the resolved stack (may have been re-run by LLM above)
+        stack,
         ipdSections: ipdResult.sections,
         ipdMetadata: ipdResult.metadata,
         deficiencies,
@@ -142,7 +182,10 @@ export async function runAdminIPDRegenerate(ipdId: string): Promise<AdminRegener
                 severityIndices,
                 ...domainScores,
             })) as Prisma.InputJsonValue,
-            nutrientPlan: (ipd.nutrientPlan ?? null) as Prisma.InputJsonValue,
+            nutrientPlan: JSON.parse(JSON.stringify({
+                ...(ipd.nutrientPlan as Record<string, unknown> ?? {}),
+                ...(dietGuidance ? { dietGuidance } : {}),
+            })) as Prisma.InputJsonValue,
             ...(labs != null ? { labs: JSON.parse(JSON.stringify(labs)) as Prisma.InputJsonValue } : {}),
             ...(pricing != null ? { pricing: JSON.parse(JSON.stringify(pricing)) as Prisma.InputJsonValue } : {}),
             ...(ipd.rulebookVersions != null ? { rulebookVersions: ipd.rulebookVersions as Prisma.InputJsonValue } : {}),
