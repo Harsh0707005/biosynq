@@ -5,9 +5,18 @@ import Razorpay from 'razorpay';
 import { getCurrentKitPricing } from '@/lib/pricing/getCurrentKitPricing';
 import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
 import { calculateDynamicPricing } from '@/lib/pricing/dynamicPricing';
+import type { DynamicStackItem } from '@/lib/pricing/dynamicPricing';
 import { applyPromoCodeToAmount } from '@/lib/payment/promoCodes';
 
 const AMOUNT_TOLERANCE_INR = 5; // slightly wider tolerance for rounding with optional selections
+
+function isDynamicStackItem(value: unknown): value is DynamicStackItem {
+    if (!value || typeof value !== 'object') {
+        return false;
+    }
+    const item = value as Record<string, unknown>;
+    return typeof item.skuCode === 'string' && typeof item.name === 'string';
+}
 
 export async function POST(req: NextRequest) {
     try {
@@ -32,12 +41,12 @@ export async function POST(req: NextRequest) {
                     select: { clinicalEvaluation: true },
                 });
                 const ce = (ipd?.clinicalEvaluation ?? {}) as Record<string, unknown>;
-                const stack = ce.stack;
-                if (!stack || !Array.isArray(stack.mandatory)) {
+                const stack = (ce.stack ?? {}) as Record<string, unknown>;
+                if (!Array.isArray(stack.mandatory)) {
                     return NextResponse.json({ error: 'No approved stack found' }, { status: 400 });
                 }
-                const mandatory = stack.mandatory as Array<Record<string, unknown>>;
-                const allOptional = (Array.isArray(stack.optional) ? stack.optional : []) as Array<Record<string, unknown>>;
+                const mandatory = (stack.mandatory as unknown[]).filter(isDynamicStackItem);
+                const allOptional = (Array.isArray(stack.optional) ? stack.optional : []).filter(isDynamicStackItem);
                 const selectedOptional = allOptional.filter((item) =>
                     selectedOptionalSkuCodes.includes(String(item.skuCode || '')),
                 );
