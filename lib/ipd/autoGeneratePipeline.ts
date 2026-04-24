@@ -211,46 +211,72 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
             bodyScores: (ipdRecord.bodyScores ?? {}) as Record<string, unknown>,
         });
 
-        let updatedClinical = (ipdRecord.clinicalEvaluation ?? {}) as Record<string, unknown>;
-        let pricing: Record<string, unknown> | null = null;
-
-        if (stackResult) {
-            updatedClinical = {
-                ...updatedClinical,
-                stack: stackResult.stack,
+        if (!stackResult) {
+            console.error(tag, 'Step 2 FAILED: Stack & pricing generation returned null — aborting and cleaning up partial IPD');
+            await prisma.iPD.delete({ where: { id: ipdRecord.id } });
+            return {
+                success: false,
+                stage: 'stack',
+                error: 'Stack & pricing generation failed — check OpenAI API key and that all required file IDs (CLINICAL_RULEBOOK, SKU_MASTER_LIST, PRICING_RULEBOOK, etc.) are uploaded in the admin panel.',
             };
-
-            // Use OpenAI-generated pricing directly — the LLM has the PRICING_RULEBOOK and
-            // SKU_MASTER_LIST files and applies them inline. No local formula override.
-            if (stackResult.pricing) {
-                pricing = {
-                    ...stackResult.pricing,
-                    // Normalize the field name so downstream IPD sections use `finalMRP`
-                    finalMRP: stackResult.pricing.price,
-                };
-            }
-
-            const updatedNutrientPlan = {
-                ...(ipdRecord.nutrientPlan as Record<string, unknown> ?? {}),
-                dietGuidance: stackResult.diet,
-            };
-
-            await prisma.iPD.update({
-                where: { id: ipdRecord.id },
-                data: {
-                    clinicalEvaluation: JSON.parse(JSON.stringify(updatedClinical)) as Prisma.InputJsonValue,
-                    ...(pricing ? { pricing: JSON.parse(JSON.stringify(pricing)) as Prisma.InputJsonValue } : {}),
-                    nutrientPlan: JSON.parse(JSON.stringify(updatedNutrientPlan)) as Prisma.InputJsonValue,
-                },
-            });
-
-            console.log(tag, 'Step 2 done. Stack:', stackResult.stack.mandatory.length, 'mandatory,', stackResult.stack.optional.length, 'optional. MRP:', pricing ? (pricing as any).finalMRP : 'N/A');
-        } else {
-            console.warn(tag, 'Step 2: Stack generation returned null (OpenAI unavailable). Continuing with IPD generation.');
         }
+
+        let updatedClinical = (ipdRecord.clinicalEvaluation ?? {}) as Record<string, unknown>;
+        updatedClinical = { ...updatedClinical, stack: stackResult.stack };
+
+        let pricing: Record<string, unknown> | null = null;
+        if (stackResult.pricing) {
+            pricing = {
+                ...stackResult.pricing,
+                finalMRP: stackResult.pricing.price,
+            };
+        }
+
+        if (!pricing) {
+            console.error(tag, 'Step 2 FAILED: Stack engine returned no pricing — aborting and cleaning up partial IPD');
+            await prisma.iPD.delete({ where: { id: ipdRecord.id } });
+            return {
+                success: false,
+                stage: 'stack',
+                error: 'Stack engine returned no pricing object. Check the PRICING_RULEBOOK file in OpenAI.',
+            };
+        }
+
+        const updatedNutrientPlan = {
+            ...(ipdRecord.nutrientPlan as Record<string, unknown> ?? {}),
+            dietGuidance: stackResult.diet,
+        };
+
+        await prisma.iPD.update({
+            where: { id: ipdRecord.id },
+            data: {
+                clinicalEvaluation: JSON.parse(JSON.stringify(updatedClinical)) as Prisma.InputJsonValue,
+                pricing: JSON.parse(JSON.stringify(pricing)) as Prisma.InputJsonValue,
+                nutrientPlan: JSON.parse(JSON.stringify(updatedNutrientPlan)) as Prisma.InputJsonValue,
+            },
+        });
+
+        console.log(tag, 'Step 2 done. Stack:', stackResult.stack.mandatory.length, 'mandatory,', stackResult.stack.optional.length, 'optional. MRP:', (pricing as any).finalMRP ?? 'N/A');
 
         // ── STEP 3: Full IPD Document Generation (LLM — 3 batches) ─────
         console.log(tag, 'Step 3: IPD document generation (3 parallel batches)...');
+
+        // Pre-flight: validate all critical data is present before calling LLM
+        const preflightMissing: string[] = [];
+        const stackForCheck = updatedClinical.stack as { mandatory: unknown[] } | null;
+        if (!stackForCheck?.mandatory?.length) preflightMissing.push('supplement stack (mandatory SKUs)');
+        if (!pricing) preflightMissing.push('pricing');
+        if (!quizResponses || Object.keys(quizResponses).length === 0) preflightMissing.push('questionnaire responses');
+
+        if (preflightMissing.length > 0) {
+            console.error(tag, `Pre-flight FAILED — missing: ${preflightMissing.join(', ')} — aborting and cleaning up`);
+            await prisma.iPD.delete({ where: { id: ipdRecord.id } });
+            return {
+                success: false,
+                stage: 'ipd',
+                error: `Cannot generate IPD — missing critical data: ${preflightMissing.join(', ')}`,
+            };
+        }
 
         const severityIndices = (assessment.severityIndices ?? {}) as Record<string, number>;
         const domainScores = (assessment.domainScores ?? evaluation.domainScores ?? {}) as Record<string, number>;
