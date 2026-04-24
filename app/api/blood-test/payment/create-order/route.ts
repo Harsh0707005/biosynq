@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
 import { getThyrocarePriceInr } from '@/lib/settings/thyrocarePrice';
+import { applyPromoCodeToAmount } from '@/lib/payment/promoCodes';
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,7 +14,7 @@ export async function POST(req: NextRequest) {
     }
 
     const currentPriceInr = await getThyrocarePriceInr();
-    const { amount, currency = 'INR' } = await req.json().catch(() => ({}));
+    const { amount, currency = 'INR', promoCode } = await req.json().catch(() => ({}));
     if (Number(amount) !== currentPriceInr) {
       return NextResponse.json(
         {
@@ -23,6 +24,17 @@ export async function POST(req: NextRequest) {
         { status: 400 },
       );
     }
+
+    let appliedPromo = null;
+    try {
+      appliedPromo = await applyPromoCodeToAmount(currentPriceInr, promoCode);
+    } catch (promoError) {
+      return NextResponse.json(
+        { error: promoError instanceof Error ? promoError.message : 'Invalid promo code.' },
+        { status: 400 },
+      );
+    }
+    const payableAmount = appliedPromo?.finalAmount ?? currentPriceInr;
 
     const duplicate = await prisma.bloodReport.findFirst({
       where: {
@@ -44,19 +56,26 @@ export async function POST(req: NextRequest) {
       await prisma.order.create({
         data: {
           userId: session.userId,
-          amount: currentPriceInr,
+          amount: payableAmount,
           currency,
           status: 'pending',
           paymentGateway: 'razorpay',
           orderId: mockOrderId,
+          originalAmount: currentPriceInr,
+          discountAmount: appliedPromo?.discountAmount ?? 0,
+          promoCodeId: appliedPromo?.promoCodeId,
+          promoCode: appliedPromo?.code,
         },
       });
       return NextResponse.json({
         orderId: mockOrderId,
-        amount: currentPriceInr,
+        amount: payableAmount,
         currency,
         key: 'mock_key',
         isMock: true,
+        discountAmount: appliedPromo?.discountAmount ?? 0,
+        originalAmount: currentPriceInr,
+        promoCode: appliedPromo?.code ?? null,
       });
     }
 
@@ -66,7 +85,7 @@ export async function POST(req: NextRequest) {
     });
 
     const order = await razorpay.orders.create({
-      amount: currentPriceInr * 100,
+      amount: Math.round(payableAmount * 100),
       currency,
       receipt: `blood_test_${Date.now()}`,
       notes: {
@@ -78,20 +97,27 @@ export async function POST(req: NextRequest) {
     await prisma.order.create({
       data: {
         userId: session.userId,
-        amount: currentPriceInr,
+        amount: payableAmount,
         currency,
         status: 'pending',
         paymentGateway: 'razorpay',
         orderId: order.id,
+        originalAmount: currentPriceInr,
+        discountAmount: appliedPromo?.discountAmount ?? 0,
+        promoCodeId: appliedPromo?.promoCodeId,
+        promoCode: appliedPromo?.code,
       },
     });
 
     return NextResponse.json({
       orderId: order.id,
-      amount: currentPriceInr,
+      amount: payableAmount,
       currency,
       key: creds.keyId,
       isMock: false,
+      discountAmount: appliedPromo?.discountAmount ?? 0,
+      originalAmount: currentPriceInr,
+      promoCode: appliedPromo?.code ?? null,
     });
   } catch (error) {
     console.error('Error creating Thyrocare booking order:', error);

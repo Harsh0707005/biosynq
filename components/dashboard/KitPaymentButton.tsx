@@ -21,6 +21,8 @@ export default function KitPaymentButton({
     className = '',
 }: Props) {
     const [loading, setLoading] = useState(false);
+    const [showPromoStep, setShowPromoStep] = useState(false);
+    const [promoCode, setPromoCode] = useState('');
 
     const verifyPayment = async (
         orderId: string,
@@ -47,14 +49,14 @@ export default function KitPaymentButton({
         }
     };
 
-    const handlePay = async () => {
+    const startPayment = async () => {
         if (!amountInr || amountInr <= 0) return;
         setLoading(true);
         try {
             const response = await fetch('/api/payment/create-order', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ amount: amountInr, currency: 'INR' }),
+                body: JSON.stringify({ amount: amountInr, currency: 'INR', promoCode }),
             });
             const orderData = await response.json();
             if (!response.ok) {
@@ -116,7 +118,7 @@ export default function KitPaymentButton({
             <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
             <button
                 type="button"
-                onClick={handlePay}
+                onClick={() => setShowPromoStep(true)}
                 disabled={loading}
                 className={
                     className ||
@@ -128,6 +130,39 @@ export default function KitPaymentButton({
                     <span className="block text-[10px] font-normal text-white/80 mt-0.5">{tierLabel} tier</span>
                 ) : null}
             </button>
+            {showPromoStep ? (
+                <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/40 p-4">
+                    <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
+                        <h3 className="text-base font-semibold text-slate-900">Apply promo code</h3>
+                        <p className="text-xs text-slate-500 mt-1">Optional. You can continue without one.</p>
+                        <input
+                            value={promoCode}
+                            onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                            placeholder="Enter promo code"
+                            className="w-full mt-3 rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-300"
+                        />
+                        <div className="mt-4 flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setShowPromoStep(false)}
+                                className="flex-1 rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-semibold text-slate-700"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setShowPromoStep(false);
+                                    void startPayment();
+                                }}
+                                className="flex-1 rounded-xl bg-emerald-700 px-3 py-2.5 text-sm font-semibold text-white"
+                            >
+                                Continue to pay
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            ) : null}
         </>
     );
 }

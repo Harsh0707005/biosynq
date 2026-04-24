@@ -18,6 +18,7 @@ import {
     X,
     ChevronRight,
     Package,
+    TicketPercent,
 } from 'lucide-react';
 
 const NAV = [
@@ -28,6 +29,7 @@ const NAV = [
     { href: '/admin/consultations',label:'Consultations',icon: PhoneCall,      exact: false },
     { href: '/admin/ipds',        label: 'IPDs',        icon: ClipboardList,   exact: false },
     { href: '/admin/openai-files', label: 'Files',      icon: Files,           exact: false },
+    { href: '/admin/promo-codes', label: 'Promo Codes', icon: TicketPercent,   exact: false },
     { href: '/admin/doctors',     label: 'Doctors',     icon: Stethoscope,     exact: false },
     { href: '/admin/waitlist',    label: 'Waitlist',    icon: Clock,           exact: false },
 ];
@@ -42,7 +44,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     const isPreviewPage = pathname.startsWith('/admin/ipd-preview/');
 
     useEffect(() => {
-        if (isLoginPage) { setChecking(false); return; }
+        if (isLoginPage) return;
         fetch('/api/admin/auth')
             .then((res) => { if (!res.ok) router.replace('/admin/login'); else setChecking(false); })
             .catch(() => router.replace('/admin/login'));

@@ -7,12 +7,14 @@ import Header from '@/components/Header';
 import { useAuth } from '@/contexts/AuthContext';
 import Select, { type SelectOption } from '@/components/inputs/Select';
 import { Calendar, CheckCircle2, ChevronLeft, ChevronRight, CloudUpload, FlaskConical, ShieldCheck } from 'lucide-react';
+import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 
 type Mode = 'choose' | 'upload' | 'schedule' | 'success';
 const DEFAULT_THYROCARE_BOOKING_PRICE_INR = 1200;
 const DASHBOARD_PAPER = '#f7f4ee';
 const DASHBOARD_RULE = '#e4e0d8';
 const DASHBOARD_CARD = '#fcfbf8';
+const FOREST = '#1e4a30';
 
 declare global {
   interface Window {
@@ -68,6 +70,13 @@ export default function FunnelBloodReportPage() {
   const [address, setAddress] = useState('');
   const [paymentDone, setPaymentDone] = useState(false);
   const [thyrocarePriceInr, setThyrocarePriceInr] = useState(DEFAULT_THYROCARE_BOOKING_PRICE_INR);
+  const [promoCode, setPromoCode] = useState('');
+  const [promoApplying, setPromoApplying] = useState(false);
+  const [payableThyrocarePriceInr, setPayableThyrocarePriceInr] = useState(DEFAULT_THYROCARE_BOOKING_PRICE_INR);
+  const [promoDiscountInr, setPromoDiscountInr] = useState(0);
+  const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(null);
+  const [successCtaHref, setSuccessCtaHref] = useState('/funnel/48h');
+  const [successCtaLabel, setSuccessCtaLabel] = useState('Got it');
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const now = new Date();
@@ -82,6 +91,27 @@ export default function FunnelBloodReportPage() {
         : '/funnel/deficiencies';
   const backLabel =
     openedFrom?.startsWith('dashboard') ? 'Back to dashboard' : 'Back to body score report';
+
+  const resolvePostSubmitDestination = async () => {
+    if (openedFrom === 'dashboard-account') {
+      return { href: '/dashboard?tab=account', label: 'Back to dashboard', immediate: true };
+    }
+    if (openedFrom === 'dashboard') {
+      return { href: '/dashboard', label: 'Back to dashboard', immediate: true };
+    }
+    try {
+      const res = await fetch('/api/ipd/status');
+      if (res.ok) {
+        const data = await res.json();
+        if (ipdStateAllowsDashboard(data?.state)) {
+          return { href: '/dashboard', label: 'Back to dashboard', immediate: true };
+        }
+      }
+    } catch {
+      /* fallback below */
+    }
+    return { href: '/funnel/48h', label: 'Got it', immediate: false };
+  };
 
   const DATE_OPTIONS: SelectOption[] = (() => {
     const out: SelectOption[] = [];
@@ -157,7 +187,11 @@ export default function FunnelBloodReportPage() {
         const data = await res.json();
         if (cancelled) return;
         const p = Number(data?.priceInr);
-        if (Number.isFinite(p) && p > 0) setThyrocarePriceInr(Math.round(p));
+        if (Number.isFinite(p) && p > 0) {
+          const rounded = Math.round(p);
+          setThyrocarePriceInr(rounded);
+          setPayableThyrocarePriceInr(rounded);
+        }
       } catch {
         /* fallback to default */
       }
@@ -181,11 +215,42 @@ export default function FunnelBloodReportPage() {
         const data = await resp.json().catch(() => ({}));
         throw new Error(data?.error || 'Upload failed. Please try again.');
       }
+      const next = await resolvePostSubmitDestination();
+      if (next.immediate) {
+        router.push(next.href);
+        return;
+      }
+      setSuccessCtaHref(next.href);
+      setSuccessCtaLabel(next.label);
       setMode('success');
-    } catch (e: any) {
-      setErrorMessage(e?.message || 'Upload failed. Please try again.');
+    } catch (e: unknown) {
+      setErrorMessage(e instanceof Error ? e.message : 'Upload failed. Please try again.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const applyPromoCode = async () => {
+    setPromoApplying(true);
+    setErrorMessage('');
+    try {
+      const orderResp = await fetch('/api/blood-test/payment/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ promoCode }),
+      });
+      const orderData = await orderResp.json().catch(() => ({}));
+      if (!orderResp.ok) throw new Error(orderData?.error || 'Could not apply promo code.');
+      setPayableThyrocarePriceInr(Number(orderData.amount) || thyrocarePriceInr);
+      setPromoDiscountInr(Number(orderData.discountAmount) || 0);
+      setAppliedPromoCode(orderData.promoCode || null);
+    } catch (e: unknown) {
+      setPayableThyrocarePriceInr(thyrocarePriceInr);
+      setPromoDiscountInr(0);
+      setAppliedPromoCode(null);
+      setErrorMessage(e instanceof Error ? e.message : 'Could not apply promo code.');
+    } finally {
+      setPromoApplying(false);
     }
   };
 
@@ -203,6 +268,13 @@ export default function FunnelBloodReportPage() {
       );
     }
     setPaymentDone(true);
+    const next = await resolvePostSubmitDestination();
+    if (next.immediate) {
+      router.push(next.href);
+      return;
+    }
+    setSuccessCtaHref(next.href);
+    setSuccessCtaLabel(next.label);
     setMode('success');
   };
 
@@ -234,7 +306,7 @@ export default function FunnelBloodReportPage() {
       const orderResp = await fetch('/api/blood-test/payment/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: thyrocarePriceInr, currency: 'INR' }),
+        body: JSON.stringify({ amount: thyrocarePriceInr, currency: 'INR', promoCode }),
       });
       const orderData = await orderResp.json().catch(() => ({}));
       if (!orderResp.ok) {
@@ -274,8 +346,8 @@ export default function FunnelBloodReportPage() {
               response.razorpay_signature,
             );
             await createBooking();
-          } catch (e: any) {
-            setErrorMessage(e?.message || 'Payment succeeded but booking failed.');
+          } catch (e: unknown) {
+            setErrorMessage(e instanceof Error ? e.message : 'Payment succeeded but booking failed.');
           } finally {
             setLoading(false);
           }
@@ -285,13 +357,13 @@ export default function FunnelBloodReportPage() {
             setLoading(false);
           },
         },
-        theme: { color: '#14b8a6' },
+        theme: { color: FOREST },
       };
 
       const rzp = new window.Razorpay(options);
       rzp.open();
-    } catch (e: any) {
-      setErrorMessage(e?.message || 'Payment or booking failed. Please try again.');
+    } catch (e: unknown) {
+      setErrorMessage(e instanceof Error ? e.message : 'Payment or booking failed. Please try again.');
       setLoading(false);
     } finally {
       // Keep loading active while Razorpay modal is open.
@@ -351,7 +423,8 @@ export default function FunnelBloodReportPage() {
             <button
               type="button"
               onClick={() => router.push('/dashboard')}
-              className="mt-6 w-full py-3 rounded-xl bg-teal-600 text-white font-semibold hover:bg-teal-700 transition"
+              className="mt-6 w-full py-3 rounded-xl text-white font-semibold transition"
+              style={{ background: FOREST }}
             >
               Back to dashboard
             </button>
@@ -378,7 +451,7 @@ export default function FunnelBloodReportPage() {
             >
               <span aria-hidden>←</span> {backLabel}
             </button>
-            <div className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 text-teal-700 px-3 py-1 text-xs font-semibold">
+            <div className="hidden sm:inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold" style={{ borderColor: '#cfe0d6', background: '#edf7f2', color: FOREST }}>
               <ShieldCheck size={14} />
               Secure flow
             </div>
@@ -403,9 +476,10 @@ export default function FunnelBloodReportPage() {
               <button
                 type="button"
                 onClick={() => setMode('upload')}
-                className="group bg-white p-7 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 border-slate-200 hover:border-teal-500 text-left"
+                className="group bg-white p-7 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 border-slate-200 text-left"
+                style={{ borderColor: DASHBOARD_RULE }}
               >
-                <div className="mb-4 h-12 w-12 rounded-2xl bg-cyan-50 text-cyan-700 flex items-center justify-center group-hover:scale-105 transition">
+                <div className="mb-4 h-12 w-12 rounded-2xl flex items-center justify-center group-hover:scale-105 transition" style={{ background: '#edf7f2', color: FOREST }}>
                   <CloudUpload size={24} />
                 </div>
                 <div className="font-bold text-xl text-slate-900 mb-2">
@@ -422,9 +496,10 @@ export default function FunnelBloodReportPage() {
               <button
                 type="button"
                 onClick={() => setMode('schedule')}
-                className="group bg-white p-7 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 border-slate-200 hover:border-teal-500 text-left"
+                className="group bg-white p-7 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 border-slate-200 text-left"
+                style={{ borderColor: DASHBOARD_RULE }}
               >
-                <div className="mb-4 h-12 w-12 rounded-2xl bg-teal-50 text-teal-700 flex items-center justify-center group-hover:scale-105 transition">
+                <div className="mb-4 h-12 w-12 rounded-2xl flex items-center justify-center group-hover:scale-105 transition" style={{ background: '#edf7f2', color: FOREST }}>
                   <FlaskConical size={24} />
                 </div>
                 <div className="font-bold text-xl text-slate-900 mb-2">
@@ -433,7 +508,7 @@ export default function FunnelBloodReportPage() {
                 <div className="text-slate-600 text-sm">
                   Request a Thyrocare home blood test pickup.
                 </div>
-                <div className="mt-4 inline-flex rounded-full bg-teal-50 border border-teal-200 px-2.5 py-1 text-xs font-semibold text-teal-700">
+                <div className="mt-4 inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold" style={{ background: '#edf7f2', borderColor: '#cfe0d6', color: FOREST }}>
                   Thyrocare fee: ₹{thyrocarePriceInr}
                 </div>
               </button>
@@ -489,7 +564,7 @@ export default function FunnelBloodReportPage() {
                 >
                   ← Back
                 </button>
-                <div className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 text-teal-700 px-3 py-1 text-xs font-semibold">
+                <div className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold" style={{ borderColor: '#cfe0d6', background: '#edf7f2', color: FOREST }}>
                   <Calendar size={14} />
                   Step 2 of 2
                 </div>
@@ -499,15 +574,41 @@ export default function FunnelBloodReportPage() {
                 We’ll try to get your preferred appointment time. If it’s not
                 available, we’ll update you to reschedule with available slots.
               </div>
-              <div className="mt-4 rounded-2xl border border-teal-200 bg-teal-50 px-5 py-4 text-sm">
-                <p className="font-semibold text-teal-800">Thyrocare home collection: ₹{thyrocarePriceInr}</p>
-                <p className="text-teal-700 mt-1">
+              <div className="mt-4 rounded-2xl border px-5 py-4 text-sm" style={{ borderColor: '#cfe0d6', background: '#edf7f2' }}>
+                <p className="font-semibold" style={{ color: FOREST }}>Thyrocare home collection: ₹{thyrocarePriceInr}</p>
+                {promoDiscountInr > 0 ? (
+                  <p className="mt-1" style={{ color: FOREST }}>
+                    Promo {appliedPromoCode}: -₹{promoDiscountInr} · You pay ₹{payableThyrocarePriceInr}
+                  </p>
+                ) : null}
+                <p className="mt-1" style={{ color: '#2f5f47' }}>
                   After you select date and time, tap <span className="font-semibold">Pay &amp; Book</span>.
                   We confirm your booking only after successful payment.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-5 mt-6">
+                <div className="sm:col-span-2">
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Promo code (optional)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      value={promoCode}
+                      onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                      placeholder="Enter promo code"
+                      className="flex-1 rounded-xl border border-slate-200 px-4 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-cyan-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={applyPromoCode}
+                      disabled={promoApplying}
+                      className="rounded-xl px-4 py-3 bg-slate-800 text-white text-sm font-semibold disabled:opacity-60"
+                    >
+                      {promoApplying ? 'Applying…' : 'Apply'}
+                    </button>
+                  </div>
+                </div>
                 <div className="relative">
                   <label className="block text-sm font-medium text-slate-700 mb-1">
                     Preferred date
@@ -617,9 +718,10 @@ export default function FunnelBloodReportPage() {
                   <button
                     onClick={handleSchedule}
                     disabled={loading}
-                    className="w-full sm:w-auto px-10 py-3 bg-linear-to-r from-teal-500 to-cyan-500 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition disabled:opacity-60"
+                    className="w-full sm:w-auto px-10 py-3 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition disabled:opacity-60"
+                    style={{ background: FOREST }}
                   >
-                    {loading ? 'Processing…' : `Pay ₹${thyrocarePriceInr} & Book`}
+                    {loading ? 'Processing…' : `Pay ₹${payableThyrocarePriceInr} & Book`}
                   </button>
                 </div>
               </div>
@@ -627,7 +729,7 @@ export default function FunnelBloodReportPage() {
           ) : null}
 
           {mode === 'success' ? (
-            <div className="mt-8 max-w-3xl mx-auto text-center rounded-3xl border border-emerald-200 bg-emerald-50/60 p-8 md:p-10">
+            <div className="mt-8 max-w-3xl mx-auto text-center rounded-3xl border p-8 md:p-10" style={{ borderColor: '#cfe0d6', background: '#edf7f2' }}>
               <div className="w-16 h-16 rounded-full bg-emerald-100 flex items-center justify-center mx-auto mb-4">
                 <CheckCircle2 className="w-8 h-8 text-emerald-600" />
               </div>
@@ -649,10 +751,11 @@ export default function FunnelBloodReportPage() {
               </p>
               <div className="mt-7 flex justify-center">
                 <button
-                  onClick={() => router.push('/funnel/48h')}
-                  className="px-10 py-3 bg-linear-to-r from-teal-500 to-cyan-500 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition"
+                  onClick={() => router.push(successCtaHref)}
+                  className="px-10 py-3 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition"
+                  style={{ background: FOREST }}
                 >
-                  Got it
+                  {successCtaLabel}
                 </button>
               </div>
             </div>

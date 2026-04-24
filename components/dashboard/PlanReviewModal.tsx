@@ -18,6 +18,9 @@ interface StackItem {
 interface PriceData {
     basePrice: number;
     totalPrice: number;
+    payablePrice: number;
+    discountAmount: number;
+    appliedPromoCode: string | null;
     totalSeparatePrice: number;
     savingsPercent: number;
 }
@@ -61,19 +64,24 @@ export default function PlanReviewModal({
     const [loadingPrice, setLoadingPrice] = useState(true);
     const [paying, setPaying] = useState(false);
     const [payError, setPayError] = useState('');
+    const [promoCode, setPromoCode] = useState('');
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    const fetchPrice = useCallback(async (codes: string[]) => {
+    const fetchPrice = useCallback(async (codes: string[], promoCodeArg: string) => {
         setLoadingPrice(true);
+        setPayError('');
         try {
             const res = await fetch('/api/payment/preview-price', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ selectedOptionalSkuCodes: codes }),
+                body: JSON.stringify({ selectedOptionalSkuCodes: codes, promoCode: promoCodeArg }),
             });
             if (res.ok) {
                 const data = await res.json();
                 setPriceData(data);
+            } else {
+                const data = await res.json().catch(() => ({}));
+                setPayError(data?.error || 'Could not apply promo code.');
             }
         } catch {
             /* ignore — show stale price */
@@ -84,7 +92,7 @@ export default function PlanReviewModal({
 
     // Load base price on mount
     useEffect(() => {
-        fetchPrice([]);
+        fetchPrice([], '');
     }, [fetchPrice]);
 
     const toggleOptional = (skuCode: string) => {
@@ -94,7 +102,7 @@ export default function PlanReviewModal({
             else next.add(skuCode);
             // Debounce price refresh
             if (debounceRef.current) clearTimeout(debounceRef.current);
-            debounceRef.current = setTimeout(() => fetchPrice([...next]), 320);
+            debounceRef.current = setTimeout(() => fetchPrice([...next], promoCode), 320);
             return next;
         });
     };
@@ -112,6 +120,7 @@ export default function PlanReviewModal({
                     amount: priceData.totalPrice,
                     currency: 'INR',
                     selectedOptionalSkuCodes: [...selected],
+                    promoCode,
                 }),
             });
             const orderData = await res.json();
@@ -187,7 +196,7 @@ export default function PlanReviewModal({
 
     const optionalCount = ipdStack.optional.length;
     const selectedCount = selected.size;
-    const displayPrice = priceData?.totalPrice ?? null;
+    const displayPrice = priceData?.payablePrice ?? null;
 
     return (
         <>
@@ -413,6 +422,31 @@ export default function PlanReviewModal({
                         )}
 
                         {/* Bottom spacer so footer doesn't cover last item */}
+                        <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+                            <p className="text-xs font-medium text-slate-700 mb-2">Promo code</p>
+                            <div className="flex gap-2">
+                                <input
+                                    value={promoCode}
+                                    onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                                    placeholder="Enter promo code"
+                                    className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-300"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => fetchPrice([...selected], promoCode)}
+                                    disabled={loadingPrice}
+                                    className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                                >
+                                    Apply
+                                </button>
+                            </div>
+                            {priceData?.discountAmount ? (
+                                <p className="text-xs text-emerald-700 mt-2">
+                                    Applied {priceData.appliedPromoCode}: saved {fmt(priceData.discountAmount)}
+                                </p>
+                            ) : null}
+                        </div>
+
                         <div className="h-2" />
                     </div>
 
@@ -449,6 +483,11 @@ export default function PlanReviewModal({
                                         retail
                                     </div>
                                 )}
+                                {priceData?.discountAmount ? (
+                                    <div className="text-[10px] text-emerald-700 mt-0.5">
+                                        Promo saved {fmt(priceData.discountAmount)}
+                                    </div>
+                                ) : null}
                             </div>
 
                             {/* Pay button */}

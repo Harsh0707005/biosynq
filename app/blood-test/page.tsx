@@ -4,6 +4,11 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Upload, Calendar, Check } from 'lucide-react';
 
+const DASHBOARD_PAPER = '#f7f4ee';
+const DASHBOARD_CARD = '#fcfbf8';
+const DASHBOARD_RULE = '#e4e0d8';
+const FOREST = '#1e4a30';
+
 export default function BloodTestPage() {
     const router = useRouter();
     const [activeTab, setActiveTab] = useState<'upload' | 'schedule'>('schedule');
@@ -69,7 +74,7 @@ export default function BloodTestPage() {
     };
 
     return (
-        <div className="min-h-screen bg-slate-50 py-12 px-4">
+        <div className="min-h-screen py-12 px-4" style={{ background: DASHBOARD_PAPER }}>
             <div className="max-w-2xl mx-auto">
                 <h1 className="text-3xl font-bold text-slate-800 mb-2 text-center">Blood Test Management</h1>
                 <p className="text-slate-500 text-center mb-8">
@@ -80,7 +85,8 @@ export default function BloodTestPage() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <button
                             onClick={() => { setActiveTab('schedule'); setStep(2); }}
-                            className="bg-white p-8 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 border-transparent hover:border-teal-500 text-left group"
+                            className="p-8 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 text-left group"
+                            style={{ background: DASHBOARD_CARD, borderColor: DASHBOARD_RULE }}
                         >
                             <div className="bg-teal-100 w-12 h-12 rounded-full flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
                                 <Calendar className="text-teal-600" />
@@ -93,7 +99,8 @@ export default function BloodTestPage() {
 
                         <button
                             onClick={() => { setActiveTab('upload'); setStep(2); }}
-                            className="bg-white p-8 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 border-transparent hover:border-blue-500 text-left group"
+                            className="p-8 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 text-left group"
+                            style={{ background: DASHBOARD_CARD, borderColor: DASHBOARD_RULE }}
                         >
                             <div className="bg-blue-100 w-12 h-12 rounded-full flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
                                 <Upload className="text-blue-600" />
@@ -107,7 +114,7 @@ export default function BloodTestPage() {
                 )}
 
                 {step === 2 && activeTab === 'schedule' && (
-                    <div className="bg-white rounded-2xl shadow-xl p-8 animate-fade-in">
+                    <div className="rounded-2xl shadow-xl p-8 animate-fade-in" style={{ background: DASHBOARD_CARD, border: `1px solid ${DASHBOARD_RULE}` }}>
                         <div className="flex items-center gap-2 mb-6">
                             <button onClick={() => setStep(1)} className="text-sm text-slate-400 hover:text-slate-600">← Back</button>
                             <h2 className="text-xl font-bold text-slate-800">Schedule Pickup</h2>
@@ -147,7 +154,8 @@ export default function BloodTestPage() {
                             <button
                                 onClick={handleSchedule}
                                 disabled={loading}
-                                className="w-full bg-teal-600 text-white py-4 rounded-xl font-bold hover:bg-teal-700 transition-all flex justify-center"
+                                className="w-full text-white py-4 rounded-xl font-bold transition-all flex justify-center"
+                                style={{ background: FOREST }}
                             >
                                 {loading ? 'Scheduling...' : 'Confirm Appointment'}
                             </button>
@@ -156,7 +164,7 @@ export default function BloodTestPage() {
                 )}
 
                 {step === 2 && activeTab === 'upload' && (
-                    <div className="bg-white rounded-2xl shadow-xl p-8 animate-fade-in">
+                    <div className="rounded-2xl shadow-xl p-8 animate-fade-in" style={{ background: DASHBOARD_CARD, border: `1px solid ${DASHBOARD_RULE}` }}>
                         <div className="flex items-center gap-2 mb-6">
                             <button onClick={() => setStep(1)} className="text-sm text-slate-400 hover:text-slate-600">← Back</button>
                             <h2 className="text-xl font-bold text-slate-800">Upload Report</h2>
@@ -178,7 +186,7 @@ export default function BloodTestPage() {
                 )}
 
                 {step === 3 && (
-                    <div className="bg-white rounded-2xl shadow-xl p-8 text-center animate-fade-in">
+                    <div className="rounded-2xl shadow-xl p-8 text-center animate-fade-in" style={{ background: DASHBOARD_CARD, border: `1px solid ${DASHBOARD_RULE}` }}>
                         <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
                             <Check className="text-green-600" size={32} />
                         </div>
@@ -193,7 +201,8 @@ export default function BloodTestPage() {
                         </p>
                         <button
                             onClick={() => router.push('/dashboard')}
-                            className="bg-slate-900 text-white px-8 py-3 rounded-full font-bold hover:bg-slate-800"
+                            className="text-white px-8 py-3 rounded-full font-bold"
+                            style={{ background: FOREST }}
                         >
                             Go to Dashboard
                         </button>
