@@ -8,6 +8,7 @@ import {
     QUIZ_MASTER_GROUP_LABELS,
     getQuizMasterGroupIndex,
 } from '@/lib/data/quizQuestions';
+import type { QuizScreen } from '@/lib/types/quiz';
 import QuizProgress from '@/components/quiz/QuizProgress';
 import QuestionCard from '@/components/quiz/QuestionCard';
 import MicroPrompt from '@/components/quiz/MicroPrompt';
@@ -48,6 +49,7 @@ export default function QuizPage() {
     const [responses, setResponses] = useState<Record<string, any>>({});
     const [loading, setLoading] = useState(false);
     const [restoringFromServer, setRestoringFromServer] = useState(false);
+    const [quizScreens, setQuizScreens] = useState<QuizScreen[]>(QUIZ_SCREENS);
 
     const shouldSkipQuestion = (questionId: string): boolean => {
         if (!user) return false;
@@ -67,6 +69,15 @@ export default function QuizPage() {
 
     // Load responses from localStorage on mount (for anonymous users)
     useEffect(() => {
+        fetch('/api/questionnaire/config')
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+                if (Array.isArray(data?.screens) && data.screens.length > 0) {
+                    setQuizScreens(data.screens as QuizScreen[]);
+                }
+            })
+            .catch(() => {});
+
         const savedResponses = localStorage.getItem('quiz_responses');
         if (savedResponses) {
             try {
@@ -151,7 +162,7 @@ export default function QuizPage() {
         }
     }, [user]);
 
-    const effectiveScreens = QUIZ_SCREENS.map((screen) => ({
+    const effectiveScreens = quizScreens.map((screen) => ({
         ...screen,
         questions: screen.questions.filter((q) => !shouldSkipQuestion(q.id)),
     })).filter((screen) => screen.questions.length > 0);
