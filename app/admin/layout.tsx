@@ -28,6 +28,7 @@ const NAV = [
     { href: '/admin/blood-tests', label: 'Blood Tests', icon: TestTube,        exact: false },
     { href: '/admin/consultations',label:'Consultations',icon: PhoneCall,      exact: false },
     { href: '/admin/ipds',        label: 'IPDs',        icon: ClipboardList,   exact: false },
+    { href: '/admin/questionnaire', label: 'Questionnaire', icon: ClipboardList, exact: false },
     { href: '/admin/openai-files', label: 'Files',      icon: Files,           exact: false },
     { href: '/admin/promo-codes', label: 'Promo Codes', icon: TicketPercent,   exact: false },
     { href: '/admin/doctors',     label: 'Doctors',     icon: Stethoscope,     exact: false },
