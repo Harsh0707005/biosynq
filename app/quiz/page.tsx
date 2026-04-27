@@ -187,6 +187,14 @@ export default function QuizPage() {
             return value.includes(dependentValue);
         }
         return dependentValue === value;
+    }).map(question => {
+        if (question.id === 'breakoutTiming' && responses.gender !== 'Female' && question.options) {
+            return {
+                ...question,
+                options: question.options.filter(option => option !== 'Around menstrual cycle'),
+            };
+        }
+        return question;
     });
 
     // Check if all visible questions are answered
