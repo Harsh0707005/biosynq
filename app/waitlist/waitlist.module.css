@@ -693,7 +693,7 @@
 }
 
 .videoFrame {
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 9 / 16;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
@@ -704,12 +704,8 @@
   overflow: hidden;
   transition: border-color 0.4s;
   padding: 0;
-}
-
-@media (max-width: 768px) {
-  .videoFrame {
-    aspect-ratio: 9 / 16;
-  }
+  max-width: 400px;
+  margin: 0 auto;
 }
 
 .videoFrame:hover {
@@ -1069,6 +1065,107 @@
   margin: 0 0 36px;
 }
 
+.offerHighlights {
+  margin-bottom: 28px;
+  text-align: left;
+}
+
+.offerRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  gap: 12px;
+}
+
+.offerRow:last-child {
+  border-bottom: none;
+}
+
+.offerLabel {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.7);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.offerIcon {
+  flex-shrink: 0;
+  width: 24px;
+  text-align: center;
+  font-size: 15px;
+}
+
+.offerValue {
+  flex-shrink: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.offerValueGreen {
+  color: #4ade80;
+  background: rgba(74, 222, 128, 0.1);
+}
+
+.offerValueInc {
+  color: var(--flame);
+  background: rgba(240, 77, 39, 0.1);
+}
+
+.offerPriceBlock {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 24px;
+  margin: 24px 0 28px;
+  text-align: center;
+}
+
+.offerRange {
+  font-family: var(--serif);
+  font-size: 28px;
+  color: #4ade80;
+  line-height: 1.2;
+}
+
+.offerRange span {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.offerRangeNote {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.45);
+  margin-top: 6px;
+  line-height: 1.5;
+}
+
+.offerFine {
+  margin-top: 14px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.45);
+  text-align: center;
+  line-height: 1.6;
+}
+
+.cohortCounter {
+  margin-top: 20px;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  color: var(--flame);
+  text-align: center;
+}
+
 .btnFlameFull {
   display: block;
   width: 100%;
@@ -1117,7 +1214,25 @@
   }
 
   .cohortCard {
-    padding: 40px 24px;
+    padding: 32px 20px;
+  }
+
+  .offerRow {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .offerValue {
+    align-self: flex-start;
+  }
+
+  .offerPriceBlock {
+    padding: 20px 16px;
+  }
+
+  .offerRange {
+    font-size: 24px;
   }
 }
 
