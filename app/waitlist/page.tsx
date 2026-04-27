@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Instrument_Serif, Outfit, Space_Mono } from "next/font/google";
@@ -33,8 +33,6 @@ const spaceMono = Space_Mono({
 
 const RECAPTCHA_SITE_KEY = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY ?? "";
 const VIDEO_EMBED_URL = process.env.NEXT_PUBLIC_WAITLIST_VIDEO_EMBED_URL ?? "";
-
-const COHORT_TARGET_MS = new Date("2026-05-20T00:00:00+05:30").getTime();
 
 const MARQUEE_ITEMS = [
   "Blood-test personalized",
@@ -91,10 +89,6 @@ const GENDER_OPTIONS: SelectOption[] = [
 ];
 
 type RvKey = "problem" | "video" | "how" | "benefits" | "cohort" | "faq" | "final";
-
-function pad2(n: number) {
-  return String(n).padStart(2, "0");
-}
 
 function CustomSelect({
   value,
@@ -169,7 +163,6 @@ export default function WaitlistPage() {
   const recaptchaRef = useRef<ReCAPTCHA>(null);
 
   const [navScrolled, setNavScrolled] = useState(false);
-  const [cd, setCd] = useState({ d: "00", h: "00", m: "00", s: "00" });
   const [faqOpen, setFaqOpen] = useState<number | null>(null);
   const [videoPlaying, setVideoPlaying] = useState(false);
   const [rv, setRv] = useState<Record<RvKey, boolean>>({
@@ -198,22 +191,6 @@ export default function WaitlistPage() {
       .then((d) => setIsFull(d.isFull))
       .catch(() => {});
   }, []);
-
-  const tickCountdown = useCallback(() => {
-    const n = Math.max(0, COHORT_TARGET_MS - Date.now());
-    setCd({
-      d: pad2(Math.floor(n / 86400000)),
-      h: pad2(Math.floor((n % 86400000) / 3600000)),
-      m: pad2(Math.floor((n % 3600000) / 60000)),
-      s: pad2(Math.floor((n % 60000) / 1000)),
-    });
-  }, []);
-
-  useEffect(() => {
-    tickCountdown();
-    const t = setInterval(tickCountdown, 1000);
-    return () => clearInterval(t);
-  }, [tickCountdown]);
 
   useEffect(() => {
     const onScroll = () => setNavScrolled(window.scrollY > 40);
@@ -322,7 +299,7 @@ export default function WaitlistPage() {
             FAQ
           </button>
           <button type="button" className={styles.navJoin} onClick={() => scrollToId("join")}>
-            Join Waitlist
+            Claim My Spot
           </button>
         </div>
       </nav>
@@ -336,15 +313,15 @@ export default function WaitlistPage() {
             <em>knows</em> you.
           </h1>
           <p className={styles.heroBody}>
-          Your body isn't average. Your supplements shouldn't be either. Uveraa reads your blood work and lifestyle to craft daily nutrition packs that evolve with you, every single month.
+          Your body isn&apos;t average. Your supplements shouldn&apos;t be either. Uveraa reads your blood work and lifestyle to craft daily nutrition packs that evolve with you, every single month.
           </p>
           <div className={styles.heroActions}>
             <button type="button" className={styles.btnFlame} onClick={() => scrollToId("join")}>
-              Reserve Your Spot
+              Start My Precision Plan
               <span className={styles.arr}>→</span>
             </button>
-            <button type="button" className={styles.btnLine} onClick={() => scrollToId("how")}>
-              How it works
+            <button type="button" className={styles.btnLine} onClick={() => scrollToId("join")}>
+              See What&apos;s Included ↓
             </button>
           </div>
           <div className={styles.heroMeta}>
@@ -358,7 +335,7 @@ export default function WaitlistPage() {
             </div>
             <div>
               <div className={styles.heroMetaNum}>₹0</div>
-              <div className={styles.heroMetaLbl}>To Join</div>
+              <div className={styles.heroMetaLbl}>To Reserve</div>
             </div>
           </div>
         </div>
@@ -426,21 +403,21 @@ export default function WaitlistPage() {
               <div className={styles.problemNum}>01</div>
               <h3>The Influencer Stack</h3>
               <p>
-              You bought ashwagandha from that viral reel. But your cortisol's steady, it's your D3 that's low. You’ve been draining your pockets to solve someone else’s problem.
+              You bought ashwagandha from that viral reel. But your cortisol&apos;s steady, it&apos;s your D3 that&apos;s low. You’ve been draining your pockets to solve someone else’s problem.
               </p>
             </div>
             <div className={styles.problemCell}>
               <div className={styles.problemNum}>02</div>
               <h3>The Graveyard of Bottles</h3>
               <p>
-              Six jars. Three expired. Two duplicates. One you can't even remember buying. This isn't a health routine, it's expensive chaos.
+              Six jars. Three expired. Two duplicates. One you can&apos;t even remember buying. This isn&apos;t a health routine, it&apos;s expensive chaos.
               </p>
             </div>
             <div className={styles.problemCell}>
               <div className={styles.problemNum}>03</div>
               <h3>2023 Holdover</h3>
               <p>
-              Your needs shift with stress, seasons, diet, and age. But your supplements haven't changed since 2023. That's not wellness.
+              Your needs shift with stress, seasons, diet, and age. But your supplements haven&apos;t changed since 2023. That&apos;s not wellness.
               </p>
             </div>
           </div>
@@ -451,9 +428,11 @@ export default function WaitlistPage() {
         <div className={styles.videoContainer}>
           <div className={styles.videoTopText}>
             <h2>
-            How It All Started
+            How It All
+            <br />
+            Started.
             </h2>
-            <p>2 Min · The Science</p>
+            <p>2 Min · The Founder&apos;s Story</p>
           </div>
           <div className={styles.videoFrame}>
             {videoPlaying && VIDEO_EMBED_URL ? (
@@ -481,7 +460,7 @@ export default function WaitlistPage() {
         <div className={styles.secInner}>
           <div className={styles.secLabel}>The Process</div>
           <div className={styles.secHeading}>Four steps. Zero guesswork.</div>
-          <div className={styles.secDesc}>From a single blood draw to daily sachets at your door. Here's how precision nutrition actually works.</div>
+          <div className={styles.secDesc}>From a single blood draw to daily sachets at your door. Here&apos;s how precision nutrition actually works.</div>
           <div className={styles.timeline}>
             <div className={styles.tlStep}>
               <div className={styles.tlDot}>01</div>
@@ -578,7 +557,7 @@ export default function WaitlistPage() {
         <div className={styles.secInner}>
           <div className={styles.cohortLayout}>
             <div className={styles.cohortLeft}>
-              <div className={styles.secLabel}>Founding Cohort</div>
+              <div className={styles.secLabel}>Founding Cohort · 200 Spots</div>
               <div className={styles.secHeading}>Not a launch. An invitation.</div>
               <div className={styles.secDesc}>
                 200 exclusive spots for those ready to upgrade and shape Uveraa with us. Early access. Early-bird pricing. A direct line
@@ -588,71 +567,74 @@ export default function WaitlistPage() {
                 <div className={styles.cperk}>
                   <div className={styles.cperkBullet} />
                   <p>
-                    <strong>₹0 to reserve.</strong> No card. No obligation. Just priority.
+                    <strong>₹0 to reserve your spot.</strong> No card. No obligation. Just priority access.
                   </p>
                 </div>
                 <div className={styles.cperk}>
                   <div className={styles.cperkBullet} />
                   <p>
-                    <strong>Blood work, on us.</strong> You get it fully refunded the moment your plan begins.
+                    <strong>Blood work at just ₹1,200.</strong> Fully redeemable when you purchase your personalised supplement plan.
                   </p>
                 </div>
                 <div className={styles.cperk}>
                   <div className={styles.cperkBullet} />
                   <p>
-                    Lock in an exclusive <strong>10% off</strong> your supplement protocol for the first 3 months.
+                    <strong>10% founding cohort discount</strong> on your subscription when you begin after your blood work report and analysis.
                   </p>
                 </div>
                 <div className={styles.cperk}>
                   <div className={styles.cperkBullet} />
                   <p>
-                    <strong>Direct on-call access</strong> to our dietitians and clinical team throughout your journey.*
+                    <strong>Dietitian and clinical team access</strong> included throughout your journey. Real experts, not chatbots.
                   </p>
                 </div>
                 <div className={styles.cperk}>
                   <div className={styles.cperkBullet} />
                   <p>
-                    Receive a curated <strong>Uveraa Hamper</strong> with your first month&apos;s supplement kit.
+                    <strong>Curated Uveraa Welcome Kit</strong> included with your first month&apos;s delivery.
                   </p>
                 </div>
                 <div className={styles.cperk}>
                   <div className={styles.cperkBullet} />
                   <p>
-                    <strong>A direct line to the founder</strong> to influence our product roadmap.
+                    <strong>A direct line to the founder.</strong> Shape what we build next. Your feedback writes our roadmap.
                   </p>
                 </div>
               </div>
             </div>
             <div className={styles.cohortCard}>
-              <div className={styles.ccPrice}>Pay ₹0 Today</div>
-              <div className={styles.ccCountdown}>
-                <div className={styles.ccCdItem}>
-                  <div className={styles.ccCdNum}>{cd.d}</div>
-                  <div className={styles.ccCdLbl}>Days</div>
+              <div className={styles.ccPrice}>Founding Member Pricing</div>
+              <div className={styles.offerHighlights}>
+                <div className={styles.offerRow}>
+                  <span className={styles.offerLabel}><span className={styles.offerIcon}>🩸</span> Blood Work (40+ biomarkers)</span>
+                  <span className={`${styles.offerValue} ${styles.offerValueGreen}`}>₹1,200 Redeemable</span>
                 </div>
-                <div className={styles.ccCdItem}>
-                  <div className={styles.ccCdNum}>{cd.h}</div>
-                  <div className={styles.ccCdLbl}>Hours</div>
+                <div className={styles.offerRow}>
+                  <span className={styles.offerLabel}><span className={styles.offerIcon}>🎁</span> 10% Founding Cohort Discount</span>
+                  <span className={`${styles.offerValue} ${styles.offerValueGreen}`}>On Subscription</span>
                 </div>
-                <div className={styles.ccCdItem}>
-                  <div className={styles.ccCdNum}>{cd.m}</div>
-                  <div className={styles.ccCdLbl}>Mins</div>
+                <div className={styles.offerRow}>
+                  <span className={styles.offerLabel}><span className={styles.offerIcon}>👩‍⚕️</span> Dietitian &amp; Clinical Team Access</span>
+                  <span className={`${styles.offerValue} ${styles.offerValueInc}`}>Inclusive</span>
                 </div>
-                <div className={styles.ccCdItem}>
-                  <div className={styles.ccCdNum}>{cd.s}</div>
-                  <div className={styles.ccCdLbl}>Secs</div>
+                <div className={styles.offerRow}>
+                  <span className={styles.offerLabel}><span className={styles.offerIcon}>📦</span> Curated Uveraa Welcome Kit</span>
+                  <span className={`${styles.offerValue} ${styles.offerValueInc}`}>Inclusive</span>
                 </div>
               </div>
-              <h3>Join the Founding Cohort</h3>
-              <p className={styles.cohortCardIntro}>200 spots. First come, first served.</p>
+              <div className={styles.offerPriceBlock}>
+                <div className={styles.offerRange}>₹2,000 – ₹3,500<span> /month</span></div>
+                <div className={styles.offerRangeNote}>Personalised to your blood work. No two plans are the same.</div>
+              </div>
               {isFull ? (
                 <div className={styles.cohortFullBanner}>Waitlist full — 200 / 200 spots taken.</div>
               ) : (
                 <button type="button" className={styles.btnFlameFull} onClick={openForm}>
-                  Reserve My Spot →
+                  Claim My Founding Spot →
                 </button>
               )}
-              <div className={styles.ccFine}>Cancel anytime · No payment required</div>
+              <div className={styles.offerFine}>Reserve your spot at ₹0. Pay for blood work. Redeem when you subscribe.</div>
+              <div className={styles.cohortCounter}>🔥 Spots are filling — limited to 200 founding members</div>
             </div>
           </div>
         </div>
@@ -686,13 +668,13 @@ export default function WaitlistPage() {
       <section className={`${styles.finalCta} ${rvClass("final")}`} data-waitlist-rv="final">
         <div className={styles.secInner}>
           <h2>
-            Stop guessing.
+            Your body already has
             <br />
-            <em>Start knowing.</em>
+            the answers. <em>Let&apos;s read them.</em>
           </h2>
-          <p>200 founding spots. ₹0 to reserve yours.</p>
+          <p>200 founding spots. Personalised plans from ₹2,000/month. Reserve at ₹0.</p>
           <button type="button" className={styles.btnFlame} onClick={() => scrollToId("join")}>
-            Join the Founding Cohort <span className={styles.arr}>→</span>
+            Start My Precision Plan <span className={styles.arr}>→</span>
           </button>
         </div>
       </section>
