@@ -5,6 +5,13 @@ import type { QuizScreen } from '@/lib/types/quiz';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
+function parseCsv(input: string): string[] {
+  return input
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 export default function AdminQuestionnairePage() {
   const [screens, setScreens] = useState<QuizScreen[]>([]);
   const [loading, setLoading] = useState(true);
