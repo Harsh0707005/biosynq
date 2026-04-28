@@ -155,6 +155,37 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
         onChange({ value: num, unit, heightInCm });
     };
 
+    // Feet + inches handler - stores normalized values plus cm conversion
+    const handleHeightFeetInchChange = (
+        feetInput: string,
+        inchesInput: string,
+        feetElement?: HTMLInputElement,
+        inchesElement?: HTMLInputElement
+    ) => {
+        const sanitizeNumeric = (raw: string) => raw.replace(/[^0-9]/g, '');
+        const sanitizedFeet = sanitizeNumeric(feetInput);
+        const sanitizedInches = sanitizeNumeric(inchesInput);
+
+        if (feetElement) feetElement.value = sanitizedFeet;
+        if (inchesElement) inchesElement.value = sanitizedInches;
+
+        const feet = sanitizedFeet === '' ? 0 : parseInt(sanitizedFeet, 10);
+        const inches = sanitizedInches === '' ? 0 : parseInt(sanitizedInches, 10);
+        const clampedInches = Number.isFinite(inches) ? Math.min(Math.max(inches, 0), 11) : 0;
+        if (inchesElement) inchesElement.value = String(clampedInches);
+
+        const totalInches = (Number.isFinite(feet) ? feet : 0) * 12 + clampedInches;
+        const heightInCm = totalInches > 0 ? totalInches * 2.54 : '';
+
+        onChange({
+            value: totalInches > 0 ? totalInches : '',
+            unit: 'ft_in',
+            feet: Number.isFinite(feet) ? feet : 0,
+            inches: clampedInches,
+            heightInCm,
+        });
+    };
+
     const handleHeightKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         // Allow: backspace, delete, tab, escape, enter, decimal point, and numbers
         const allowedKeys = [
@@ -235,7 +266,7 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
         <div>
             <h3 className="text-lg font-semibold mb-4" style={{ color: '#1c2b1f' }}>
                 {question.question}
-                <span className="text-red-500 ml-1">*</span>
+                {!question.optional && <span className="text-red-500 ml-1">*</span>}
             </h3>
 
             {/* Question-level Micro Prompt */}
@@ -253,22 +284,66 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
             {question.type === 'height' && (
                 <div className="space-y-3">
                     <div className="flex gap-2 md:gap-3">
-                        <input
-                            type="text"
-                            inputMode="numeric"
-                            value={value?.value !== undefined && value?.value !== null && value?.value !== '' ? String(value.value) : ''}
-                            onChange={(e) => handleHeightChange(e.target.value, value?.unit || 'cm', e.target)}
-                            onKeyDown={handleHeightKeyDown}
-                            placeholder={question.placeholder}
-                            className="flex-1 min-w-0 px-3 md:px-4 py-2.5 md:py-3 border-2 rounded-xl focus:outline-none transition text-sm md:text-base bg-white"
-                            style={{ borderColor: '#d8d1c2' }}
-                            onFocus={e => (e.currentTarget.style.borderColor = '#1e4a30')}
-                            onBlur={e => (e.currentTarget.style.borderColor = '#d8d1c2')}
-                        />
+                        {(value?.unit || 'cm') === 'ft_in' ? (
+                            <div className="flex flex-1 min-w-0 gap-2 md:gap-3">
+                                <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    value={value?.feet !== undefined && value?.feet !== null ? String(value.feet) : ''}
+                                    onChange={(e) => handleHeightFeetInchChange(e.target.value, String(value?.inches ?? 0), e.target)}
+                                    onKeyDown={handleHeightKeyDown}
+                                    placeholder="Feet"
+                                    className="w-1/2 min-w-0 px-3 md:px-4 py-2.5 md:py-3 border-2 rounded-xl focus:outline-none transition text-sm md:text-base bg-white"
+                                    style={{ borderColor: '#d8d1c2' }}
+                                    onFocus={e => (e.currentTarget.style.borderColor = '#1e4a30')}
+                                    onBlur={e => (e.currentTarget.style.borderColor = '#d8d1c2')}
+                                />
+                                <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    value={value?.inches !== undefined && value?.inches !== null ? String(value.inches) : ''}
+                                    onChange={(e) => handleHeightFeetInchChange(String(value?.feet ?? 0), e.target.value, undefined, e.target)}
+                                    onKeyDown={handleHeightKeyDown}
+                                    placeholder="Inches"
+                                    className="w-1/2 min-w-0 px-3 md:px-4 py-2.5 md:py-3 border-2 rounded-xl focus:outline-none transition text-sm md:text-base bg-white"
+                                    style={{ borderColor: '#d8d1c2' }}
+                                    onFocus={e => (e.currentTarget.style.borderColor = '#1e4a30')}
+                                    onBlur={e => (e.currentTarget.style.borderColor = '#d8d1c2')}
+                                />
+                            </div>
+                        ) : (
+                            <input
+                                type="text"
+                                inputMode="numeric"
+                                value={value?.value !== undefined && value?.value !== null && value?.value !== '' ? String(value.value) : ''}
+                                onChange={(e) => handleHeightChange(e.target.value, value?.unit || 'cm', e.target)}
+                                onKeyDown={handleHeightKeyDown}
+                                placeholder={question.placeholder}
+                                className="flex-1 min-w-0 px-3 md:px-4 py-2.5 md:py-3 border-2 rounded-xl focus:outline-none transition text-sm md:text-base bg-white"
+                                style={{ borderColor: '#d8d1c2' }}
+                                onFocus={e => (e.currentTarget.style.borderColor = '#1e4a30')}
+                                onBlur={e => (e.currentTarget.style.borderColor = '#d8d1c2')}
+                            />
+                        )}
                         <CustomDropdown
                             value={value?.unit || 'cm'}
                             onChange={(unit) => {
-                                if (value?.value) {
+                                if (unit === 'ft_in') {
+                                    onChange({
+                                        unit: 'ft_in',
+                                        feet: value?.feet ?? 0,
+                                        inches: value?.inches ?? 0,
+                                        value: value?.value ?? '',
+                                        heightInCm: value?.heightInCm ?? '',
+                                    });
+                                    return;
+                                }
+
+                                if (value?.heightInCm) {
+                                    const cm = Number(value.heightInCm);
+                                    const converted = unit === 'cm' ? cm : cm / 2.54;
+                                    handleHeightChange(String(converted), unit);
+                                } else if (value?.value) {
                                     handleHeightChange(String(value.value), unit);
                                 } else {
                                     onChange({ value: '', unit });
@@ -277,11 +352,12 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                             options={[
                                 { value: 'cm', label: 'cm' },
                                 { value: 'inch', label: 'inch' },
+                                { value: 'ft_in', label: 'ft + in' },
                             ]}
                         />
                     </div>
                     <p className="text-xs text-slate-500">
-                        Option to enter height in inch and cm
+                        Enter height in cm, inch, or feet + inches
                     </p>
                 </div>
             )}

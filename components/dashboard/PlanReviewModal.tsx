@@ -59,7 +59,9 @@ export default function PlanReviewModal({
     onClose,
     onPaymentSuccess,
 }: Props) {
-    const [selected, setSelected] = useState<Set<string>>(new Set());
+    const [selected, setSelected] = useState<Set<string>>(
+        () => new Set(ipdStack.optional.map((item) => item.skuCode))
+    );
     const [priceData, setPriceData] = useState<PriceData | null>(null);
     const [loadingPrice, setLoadingPrice] = useState(true);
     const [paying, setPaying] = useState(false);
@@ -90,10 +92,22 @@ export default function PlanReviewModal({
         }
     }, []);
 
-    // Load base price on mount
+    // Load initial price on mount (all optional add-ons selected by default)
     useEffect(() => {
-        fetchPrice([], '');
+        fetchPrice([...selected], '');
     }, [fetchPrice]);
+
+    // Keep selection in sync if optional add-ons list changes
+    useEffect(() => {
+        const next = new Set(ipdStack.optional.map((item) => item.skuCode));
+        setSelected((prev) => {
+            if (prev.size === next.size && [...prev].every((code) => next.has(code))) {
+                return prev;
+            }
+            fetchPrice([...next], promoCode);
+            return next;
+        });
+    }, [ipdStack.optional, fetchPrice, promoCode]);
 
     const toggleOptional = (skuCode: string) => {
         setSelected((prev) => {

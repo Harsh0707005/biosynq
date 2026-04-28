@@ -64,6 +64,7 @@ export const QUIZ_SCREENS: QuizScreen[] = [
                 id: 'waist_cm',
                 question: 'Waist Circumference (cm)',
                 type: 'number',
+                optional: true,
                 placeholder: 'Enter waist circumference in cm',
             },
         ],

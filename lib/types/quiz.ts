@@ -4,6 +4,7 @@ export interface QuizQuestion {
     id: string;
     question: string;
     type: 'single' | 'multi' | 'text' | 'number' | 'height' | 'goals';
+    optional?: boolean;
     options?: string[];
     placeholder?: string;
     microPrompt?: string;
