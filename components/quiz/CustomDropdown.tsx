@@ -4,9 +4,9 @@ import { useState, useRef, useEffect } from 'react';
 import { ChevronDown } from 'lucide-react';
 
 interface CustomDropdownProps {
-    value: 'cm' | 'inch';
-    onChange: (value: 'cm' | 'inch') => void;
-    options: { value: 'cm' | 'inch'; label: string }[];
+    value: 'cm' | 'inch' | 'ft_in';
+    onChange: (value: 'cm' | 'inch' | 'ft_in') => void;
+    options: { value: 'cm' | 'inch' | 'ft_in'; label: string }[];
 }
 
 export default function CustomDropdown({ value, onChange, options }: CustomDropdownProps) {
