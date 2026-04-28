@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { QuizQuestion } from '@/lib/types/quiz';
 import { Check, Info } from 'lucide-react';
 import CustomDropdown from './CustomDropdown';
@@ -9,6 +10,10 @@ interface QuestionCardProps {
 }
 
 export default function QuestionCard({ question, value, onChange }: QuestionCardProps) {
+    const TAG_INPUT_QUESTION_IDS = ['medicationDetails', 'allergyDetails'];
+    const isTagInputQuestion = question.type === 'text' && TAG_INPUT_QUESTION_IDS.includes(question.id);
+    const [tagDraft, setTagDraft] = useState('');
+
     const handleSingleSelect = (option: string) => {
         onChange(option);
     };
@@ -35,6 +40,46 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
 
     const handleTextChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         onChange(e.target.value);
+    };
+
+    const handleTagDraftChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        setTagDraft(e.target.value);
+    };
+
+    const addTag = () => {
+        const nextTag = tagDraft.trim();
+        if (!nextTag) return;
+
+        const existingTags = Array.isArray(value)
+            ? value
+            : typeof value === 'string' && value.trim().length > 0
+                ? [value.trim()]
+                : [];
+
+        if (existingTags.some((t) => String(t).toLowerCase() === nextTag.toLowerCase())) {
+            setTagDraft('');
+            return;
+        }
+
+        onChange([...existingTags, nextTag]);
+        setTagDraft('');
+    };
+
+    const removeTag = (tagToRemove: string) => {
+        const existingTags = Array.isArray(value) ? value : [];
+        onChange(existingTags.filter((tag) => tag !== tagToRemove));
+    };
+
+    const handleTagInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            addTag();
+            return;
+        }
+        if (e.key === ',' || e.key === ';') {
+            e.preventDefault();
+            addTag();
+        }
     };
 
     // Phone number handler - only allows numbers
@@ -435,16 +480,66 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
             )}
 
             {question.type === 'text' && question.id !== 'whatsapp' && (
-                <input
-                    type="text"
-                    value={value || ''}
-                    onChange={handleTextChange}
-                    placeholder={question.placeholder}
-                    className="w-full px-4 py-3 border-2 rounded-xl focus:outline-none transition bg-white"
-                    style={{ borderColor: '#d8d1c2' }}
-                    onFocus={e => (e.currentTarget.style.borderColor = '#1e4a30')}
-                    onBlur={e => (e.currentTarget.style.borderColor = '#d8d1c2')}
-                />
+                isTagInputQuestion ? (
+                    <div className="space-y-3">
+                        <div className="flex gap-2">
+                            <input
+                                type="text"
+                                value={tagDraft}
+                                onChange={handleTagDraftChange}
+                                onKeyDown={handleTagInputKeyDown}
+                                placeholder={question.placeholder || 'Type and press Enter'}
+                                className="flex-1 px-4 py-3 border-2 rounded-xl focus:outline-none transition bg-white"
+                                style={{ borderColor: '#d8d1c2' }}
+                                onFocus={e => (e.currentTarget.style.borderColor = '#1e4a30')}
+                                onBlur={e => (e.currentTarget.style.borderColor = '#d8d1c2')}
+                            />
+                            <button
+                                type="button"
+                                onClick={addTag}
+                                className="px-4 py-3 rounded-xl text-white font-semibold transition"
+                                style={{ background: '#1e4a30' }}
+                                aria-label="Add item"
+                            >
+                                +
+                            </button>
+                        </div>
+
+                        {Array.isArray(value) && value.length > 0 && (
+                            <div className="flex flex-wrap gap-2">
+                                {value.map((tag) => (
+                                    <span
+                                        key={String(tag)}
+                                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm border"
+                                        style={{ background: '#e4ede7', borderColor: '#c5d5ca', color: '#1c2b1f' }}
+                                    >
+                                        {String(tag)}
+                                        <button
+                                            type="button"
+                                            onClick={() => removeTag(String(tag))}
+                                            className="w-4 h-4 rounded-full flex items-center justify-center text-xs"
+                                            style={{ background: '#1e4a30', color: '#fff' }}
+                                            aria-label={`Remove ${String(tag)}`}
+                                        >
+                                            ×
+                                        </button>
+                                    </span>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                ) : (
+                    <input
+                        type="text"
+                        value={value || ''}
+                        onChange={handleTextChange}
+                        placeholder={question.placeholder}
+                        className="w-full px-4 py-3 border-2 rounded-xl focus:outline-none transition bg-white"
+                        style={{ borderColor: '#d8d1c2' }}
+                        onFocus={e => (e.currentTarget.style.borderColor = '#1e4a30')}
+                        onBlur={e => (e.currentTarget.style.borderColor = '#d8d1c2')}
+                    />
+                )
             )}
 
             {question.type === 'number' && (

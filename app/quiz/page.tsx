@@ -247,6 +247,9 @@ export default function QuizPage() {
         }
 
         if (q.type === 'text') {
+            if (Array.isArray(answer)) {
+                return answer.length > 0 && answer.some((entry) => String(entry).trim().length > 0);
+            }
             return answer !== undefined &&
                    answer !== null &&
                    answer !== '' &&
@@ -307,7 +310,12 @@ export default function QuizPage() {
         const saveTasks: Promise<void>[] = [];
         for (const q of visibleQuestions) {
             const answer = responses[q.id];
-            if (answer === undefined || answer === null || answer === '') continue;
+            if (
+                answer === undefined ||
+                answer === null ||
+                answer === '' ||
+                (Array.isArray(answer) && answer.length === 0)
+            ) continue;
             saveTasks.push(saveResponse(q.id, answer));
         }
         await Promise.all(saveTasks);

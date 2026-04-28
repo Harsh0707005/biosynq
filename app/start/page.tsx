@@ -8,17 +8,10 @@ import OTPInput from '@/components/OTPInput';
 import { useAuth } from '@/contexts/AuthContext';
 import { initializeRecaptcha, sendOTP, verifyOTP } from '@/lib/firebase/auth';
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
-import Select, { type SelectOption } from '@/components/inputs/Select';
 import { GOAL_SELECTION_OPTIONS } from '@/lib/data/goalSelectionOptions';
 import { Check, ChevronRight } from 'lucide-react';
 
 type StepStage = 'details' | 'otp' | 'explainer' | 'next';
-
-const GENDER_OPTIONS: SelectOption[] = [
-  { value: 'Male', label: 'Male' },
-  { value: 'Female', label: 'Female' },
-  { value: 'Other', label: 'Other' },
-];
 
 function normalizeIndianMobileToE164(mobileDigits: string): string | null {
   const digitsOnly = mobileDigits.replace(/\D/g, '');
@@ -417,13 +410,32 @@ export default function StartPage() {
                   <label className="block text-sm font-medium mb-1" style={{ color: '#3d5244' }}>
                     Gender
                   </label>
-                  <Select
-                    value={gender}
-                    onChange={setGender}
-                    options={GENDER_OPTIONS}
-                    placeholder="Select"
-                    buttonClassName="w-full"
-                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setGender('Male')}
+                      className="rounded-xl border px-4 py-3.5 text-sm font-semibold transition min-h-[48px]"
+                      style={
+                        gender === 'Male'
+                          ? { borderColor: '#1e4a30', background: '#e4ede7', color: '#1c2b1f' }
+                          : { borderColor: '#d8d1c2', background: '#fff', color: '#3d5244' }
+                      }
+                    >
+                      Male
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGender('Female')}
+                      className="rounded-xl border px-4 py-3.5 text-sm font-semibold transition min-h-[48px]"
+                      style={
+                        gender === 'Female'
+                          ? { borderColor: '#1e4a30', background: '#e4ede7', color: '#1c2b1f' }
+                          : { borderColor: '#d8d1c2', background: '#fff', color: '#3d5244' }
+                      }
+                    >
+                      Female
+                    </button>
+                  </div>
                 </div>
 
                 <div>
