@@ -304,11 +304,13 @@ export default function QuizPage() {
         if (!currentScreen) return;
 
         // Persist only visible questions from this screen as a page-level checkpoint.
+        const saveTasks: Promise<void>[] = [];
         for (const q of visibleQuestions) {
             const answer = responses[q.id];
             if (answer === undefined || answer === null || answer === '') continue;
-            await saveResponse(q.id, answer);
+            saveTasks.push(saveResponse(q.id, answer));
         }
+        await Promise.all(saveTasks);
 
         await saveResponse(QUIZ_PROGRESS_QUESTION_ID, { screenIndex: nextScreenIndex });
     };
@@ -316,14 +318,12 @@ export default function QuizPage() {
     const handleNext = () => {
         if (safeScreenIndex < effectiveScreens.length - 1) {
             const nextIndex = safeScreenIndex + 1;
-            persistCurrentScreenCheckpoint(nextIndex)
-                .catch((error) => {
-                    console.error('Error saving page checkpoint:', error);
-                })
-                .finally(() => {
-                    setCurrentScreenIndex(nextIndex);
-                    window.scrollTo(0, 0);
-                });
+            // Move immediately for snappy UX; persist checkpoint in background.
+            setCurrentScreenIndex(nextIndex);
+            window.scrollTo(0, 0);
+            persistCurrentScreenCheckpoint(nextIndex).catch((error) => {
+                console.error('Error saving page checkpoint:', error);
+            });
         }
     };
 
