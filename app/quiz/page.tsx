@@ -197,6 +197,14 @@ export default function QuizPage() {
             }
             return value.includes(dependentValue);
         }
+        if (question.id === 'medicationDetails') {
+            // Do not ask medication details when no diagnosed condition is selected.
+            const hasAnyCondition = evaluateSpecialConditional(
+                '__any_condition__',
+                responses.diagnosedConditions
+            );
+            return hasAnyCondition && dependentValue === value;
+        }
         return dependentValue === value;
     }).map(question => {
         if (question.id === 'breakoutTiming' && responses.gender !== 'Female' && question.options) {
@@ -210,6 +218,9 @@ export default function QuizPage() {
 
     // Check if all visible questions are answered
     const allAnswered = visibleQuestions.every(q => {
+        if (q.optional) {
+            return true;
+        }
         const answer = responses[q.id];
 
         if (q.type === 'multi') {
