@@ -15,7 +15,7 @@ function cloneClinicalEvalJson(raw: unknown): Record<string, unknown> {
 }
 
 // POST /api/doctor/cases/[id]/review
-// body: { action: 'approve' | 'note', note?: string }
+// body: { action: 'approve' | 'note' | 'hold', note?: string }
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     try {
         const doctor = await getAuthenticatedDoctor();
@@ -25,9 +25,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
         const { id } = await params;
         const body = await req.json();
-        const { action, note } = body as { action: 'approve' | 'note'; note?: string };
+        const { action, note } = body as { action: 'approve' | 'note' | 'hold'; note?: string };
 
-        if (!action || !['approve', 'note'].includes(action)) {
+        if (!action || !['approve', 'note', 'hold'].includes(action)) {
             return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
         }
 
@@ -35,6 +35,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         if (!ipd) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
         const base = cloneClinicalEvalJson(ipd.clinicalEvaluation);
+
+        if (ipd.state === 'ESCALATION_PENDING' && (action === 'approve' || action === 'hold')) {
+            return NextResponse.json(
+                { error: 'Escalation is pending admin action. Regenerate IPD before doctor decision.' },
+                { status: 409 },
+            );
+        }
 
         if (action === 'approve') {
             const trimmed = typeof note === 'string' ? note.trim() : '';
@@ -52,6 +59,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                 doctorApproved: true,
                 doctorApprovedAt: new Date().toISOString(),
                 doctorNote,
+                escalationPending: false,
+                escalationRequestedAt: null,
+                escalationRequestedBy: null,
+                escalationReason: null,
             };
 
             await prisma.iPD.update({
@@ -73,6 +84,40 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             });
 
             return NextResponse.json({ success: true, newState: 'DOCTOR_APPROVED' });
+        }
+
+        if (action === 'hold') {
+            const trimmed = typeof note === 'string' ? note.trim() : '';
+            const clinicalEvaluation: Prisma.InputJsonValue = {
+                ...base,
+                doctorApproved: false,
+                doctorApprovedAt: null,
+                doctorNote: trimmed.length > 0 ? trimmed : (base.doctorNote ?? null),
+                escalationPending: true,
+                escalationRequestedAt: new Date().toISOString(),
+                escalationRequestedBy: 'doctor',
+                escalationReason: trimmed.length > 0 ? trimmed : 'Doctor requested hold/escalation',
+            };
+
+            await prisma.iPD.update({
+                where: { id },
+                data: {
+                    state: 'ESCALATION_PENDING',
+                    clinicalEvaluation,
+                },
+            });
+
+            await prisma.iPDChangeLog.create({
+                data: {
+                    ipdId: id,
+                    actor: 'doctor',
+                    action: 'hold',
+                    summary: 'Case put on hold and escalated to admin',
+                    diff: trimmed ? { note: trimmed } : { escalation: true },
+                },
+            });
+
+            return NextResponse.json({ success: true, newState: 'ESCALATION_PENDING' });
         }
 
         // action === 'note' — save note without changing state

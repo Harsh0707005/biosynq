@@ -30,7 +30,7 @@ export async function GET() {
     const cases = await prisma.iPD.findMany({
         where: {
             ...latestWhere,
-            state: { in: ['STACK_GENERATED', 'DOCTOR_APPROVED'] },
+            state: { in: ['STACK_GENERATED', 'DOCTOR_APPROVED', 'ESCALATION_PENDING'] },
         },
         orderBy: { createdAt: 'asc' }, // oldest pending latest-case first
         include: {

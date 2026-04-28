@@ -47,6 +47,7 @@ const IPD_STATE_COLORS: Record<string, string> = {
     DATA_CAPTURED: 'bg-slate-100 text-slate-600',
     STACK_GENERATED: 'bg-blue-100 text-blue-700',
     DOCTOR_APPROVED: 'bg-purple-100 text-purple-700',
+    ESCALATION_PENDING: 'bg-red-100 text-red-700',
     ACTIVE_CYCLE: 'bg-teal-100 text-teal-700',
     REVIEW_WINDOW: 'bg-yellow-100 text-yellow-700',
     PAUSED: 'bg-slate-100 text-slate-500',
