@@ -65,6 +65,7 @@ export default function DoctorQueuePage() {
 
     const pending = cases.filter((c) => c.state === 'STACK_GENERATED');
     const approved = cases.filter((c) => c.state === 'DOCTOR_APPROVED');
+    const escalated = cases.filter((c) => c.state === 'ESCALATION_PENDING');
 
     return (
         <div className="space-y-6 max-w-3xl">
@@ -73,7 +74,7 @@ export default function DoctorQueuePage() {
                 <div>
                     <h1 className="text-xl font-bold text-slate-900">Case Queue</h1>
                     <p className="text-slate-400 text-sm mt-0.5">
-                        {loading ? 'Loading…' : `${pending.length} awaiting review · ${approved.length} approved`}
+                        {loading ? 'Loading…' : `${pending.length} awaiting review · ${escalated.length} escalated · ${approved.length} approved`}
                     </p>
                 </div>
                 <button
@@ -166,6 +167,43 @@ export default function DoctorQueuePage() {
                                     </p>
                                 </div>
                                 <ChevronRight size={15} className="text-slate-300 group-hover:text-teal-400 transition-colors shrink-0" />
+                            </div>
+                        </Link>
+                    ))}
+                </section>
+            )}
+
+            {/* Escalated */}
+            {!loading && escalated.length > 0 && (
+                <section className="space-y-2">
+                    <div className="flex items-center gap-2 mb-3">
+                        <AlertTriangle size={13} className="text-red-500" />
+                        <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                            Escalation Pending ({escalated.length})
+                        </h2>
+                    </div>
+                    {escalated.map((c) => (
+                        <Link
+                            key={c.id}
+                            href={`/doctor/cases/${c.id}`}
+                            className="block bg-white rounded-2xl border border-red-200 shadow-sm hover:shadow-md hover:border-red-300 transition-all group"
+                        >
+                            <div className="flex items-center gap-4 px-5 py-4">
+                                <div className="w-9 h-9 rounded-full bg-red-50 flex items-center justify-center text-red-600 text-sm font-bold shrink-0">
+                                    {c.userName.charAt(0).toUpperCase()}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <p className="font-semibold text-slate-800 text-sm">{c.userName}</p>
+                                        <span className="text-xs bg-red-50 text-red-700 border border-red-100 px-1.5 py-0.5 rounded-md font-medium">
+                                            Escalation Pending
+                                        </span>
+                                    </div>
+                                    <p className="text-xs text-slate-400 mt-1">
+                                        Awaiting admin regeneration before doctor decision.
+                                    </p>
+                                </div>
+                                <ChevronRight size={15} className="text-slate-300 group-hover:text-red-400 transition-colors shrink-0" />
                             </div>
                         </Link>
                     ))}

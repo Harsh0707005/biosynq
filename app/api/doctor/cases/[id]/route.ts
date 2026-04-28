@@ -105,6 +105,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         doctorApproved: ce.doctorApproved ?? false,
         doctorApprovedAt: ce.doctorApprovedAt ?? null,
         doctorNote: ce.doctorNote ?? null,
+        escalationPending: ipd.state === 'ESCALATION_PENDING' || ce.escalationPending === true,
 
         // Questionnaire (for drug interaction check)
         questionnaire: ipd.questionnaire,

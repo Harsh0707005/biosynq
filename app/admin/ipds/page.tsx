@@ -87,6 +87,7 @@ const STATE_COLORS: Record<string, string> = {
     DATA_CAPTURED: 'bg-slate-100 text-slate-600 border-slate-200',
     STACK_GENERATED: 'bg-blue-50 text-blue-700 border-blue-200',
     DOCTOR_APPROVED: 'bg-teal-50 text-teal-700 border-teal-200',
+    ESCALATION_PENDING: 'bg-red-50 text-red-700 border-red-200',
     ACTIVE_CYCLE: 'bg-teal-100 text-teal-700 border-teal-200',
     REVIEW_WINDOW: 'bg-amber-50 text-amber-700 border-amber-200',
     IPD_GENERATED: 'bg-violet-50 text-violet-700 border-violet-200',
@@ -100,6 +101,7 @@ const STATE_OPTIONS = [
     { value: 'STACK_GENERATED', label: 'Stack Generated' },
     { value: 'IPD_GENERATED', label: 'IPD Generated' },
     { value: 'DOCTOR_APPROVED', label: 'Doctor Approved' },
+    { value: 'ESCALATION_PENDING', label: 'Escalation Pending' },
     { value: 'ACTIVE_CYCLE', label: 'Active Cycle' },
     { value: 'REVIEW_WINDOW', label: 'Review Window' },
     { value: 'PAUSED', label: 'Paused' },
@@ -240,6 +242,7 @@ function AdminAuditLog({ logs }: { logs: NonNullable<IPDRow['changeLogs']> }) {
     const actionIcon = (action: string) => {
         switch (action) {
             case 'approve': return <CheckCircle2 size={12} className="text-teal-500" />;
+            case 'hold': return <AlertTriangle size={12} className="text-red-500" />;
             case 'stack_edit': return <Edit3 size={12} className="text-blue-500" />;
             case 'regenerate': return <Activity size={12} className="text-amber-500" />;
             case 'note': return <MessageSquare size={12} className="text-slate-500" />;

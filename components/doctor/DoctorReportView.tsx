@@ -421,11 +421,18 @@ export default function DoctorReportView({
     onApprove,
     onHold,
     onDraftSaved,
+    actionState,
 }: {
     data: DoctorReportData;
     onApprove?: (note: string) => void;
     onHold?: () => void;
     onDraftSaved?: () => void;
+    actionState?: {
+        submitting: boolean;
+        approved: boolean;
+        escalated?: boolean;
+        feedback: { type: 'success' | 'error'; msg: string } | null;
+    };
 }) {
     const [isMobile, setIsMobile] = useState(false);
     const docRef = useRef<HTMLDivElement>(null);
@@ -447,6 +454,7 @@ export default function DoctorReportView({
     const [saving, setSaving] = useState(false);
     const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
     const [skuOptions, setSkuOptions] = useState<SkuOption[]>([]);
+    const isDecisionLocked = Boolean(actionState?.approved || actionState?.escalated);
 
     useEffect(() => {
         const apply = () => setIsMobile(window.innerWidth < 768);
@@ -629,13 +637,25 @@ ${docRef.current.innerHTML}
                     {saveMsg && (
                         <span style={{ fontSize: '12px', color: saveMsg.ok ? GREEN : RED, fontWeight: 500 }}>{saveMsg.text}</span>
                     )}
+                    {actionState?.feedback && (
+                        <div
+                            style={{
+                                marginTop: saveMsg ? '6px' : 0,
+                                fontSize: '12px',
+                                fontWeight: 500,
+                                color: actionState.feedback.type === 'success' ? GREEN : RED,
+                            }}
+                        >
+                            {actionState.feedback.msg}
+                        </div>
+                    )}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <button
                         type="button"
                         onClick={saveDraft}
-                        disabled={saving}
-                        style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 14px', background: WHITE, color: FOREST, border: `1px solid ${FOREST}`, borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: saving ? 'wait' : 'pointer', fontFamily: 'inherit', opacity: saving ? 0.7 : 1 }}
+                        disabled={saving || isDecisionLocked}
+                        style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 14px', background: WHITE, color: FOREST, border: `1px solid ${FOREST}`, borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: saving || isDecisionLocked ? 'not-allowed' : 'pointer', fontFamily: 'inherit', opacity: saving || isDecisionLocked ? 0.7 : 1 }}
                     >
                         {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
                         Save draft
@@ -830,7 +850,10 @@ ${docRef.current.innerHTML}
                                 {mandatory.length > 0 ? `All ${mandatory.length} supplements from IPD verified. Parity check: PASS` : 'Stack not yet generated from IPD.'}
                             </span>
                         </div>
-                        <DR_Table headers={['SKU / Name', 'Exact Dosage', 'Frequency', 'Duration', 'Trigger', 'Clinical Rationale']} scrollable={false}>
+                        <DR_Table
+                            headers={['SKU / Name', 'Exact Dosage', 'Frequency', 'Duration', 'Trigger', 'Clinical Rationale']}
+                            scrollable={isMobile}
+                        >
                             {mandatory.map((sup, i) => {
                                 if (draft.removedMandatoryRows.includes(i)) return null;
                                 const so = asObj(sup);
@@ -868,13 +891,14 @@ ${docRef.current.innerHTML}
                                                 <span style={{ fontSize: '10.5px' }}>{rationale}</span>
                                                 <button
                                                     type="button"
+                                                    disabled={isDecisionLocked}
                                                     onClick={() => setDraft(d => ({
                                                         ...d,
                                                         removedMandatoryRows: d.removedMandatoryRows.includes(i)
                                                             ? d.removedMandatoryRows
                                                             : [...d.removedMandatoryRows, i],
                                                     }))}
-                                                    style={{ justifySelf: 'flex-start', padding: '3px 8px', borderRadius: '4px', border: `1px solid ${RED}`, color: RED, background: WHITE, fontSize: '10px', cursor: 'pointer' }}
+                                                    style={{ justifySelf: 'flex-start', padding: '3px 8px', borderRadius: '4px', border: `1px solid ${RED}`, color: RED, background: WHITE, fontSize: '10px', cursor: isDecisionLocked ? 'not-allowed' : 'pointer', opacity: isDecisionLocked ? 0.6 : 1 }}
                                                 >
                                                     Remove
                                                 </button>
@@ -890,7 +914,9 @@ ${docRef.current.innerHTML}
                                             <SkuSearchDropdown
                                                 value={row.sku}
                                                 options={skuOptions}
-                                                onChange={(sku) => setDraft(d => {
+                                                onChange={(sku) => {
+                                                    if (isDecisionLocked) return;
+                                                    setDraft(d => {
                                                     const customStackRows = [...d.customStackRows];
                                                     customStackRows[ri] = {
                                                         ...customStackRows[ri],
@@ -898,7 +924,8 @@ ${docRef.current.innerHTML}
                                                         name: sku.displayName,
                                                     };
                                                     return { ...d, customStackRows };
-                                                })}
+                                                });
+                                                }}
                                             />
                                             <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '4px' }}>
                                                 <input
@@ -918,13 +945,14 @@ ${docRef.current.innerHTML}
                                             </div>
                                         </div>
                                     </DR_TD>
-                                    <DR_TD><input type="text" placeholder="e.g. 1 tab after breakfast" value={row.dosage} onChange={e => setDraft(d => { const customStackRows = [...d.customStackRows]; customStackRows[ri] = { ...customStackRows[ri], dosage: e.target.value }; return { ...d, customStackRows }; })} style={{ ...inp, fontFamily: 'monospace', fontSize: '10.5px', padding: '5px 7px' }} /></DR_TD>
-                                    <DR_TD><input type="text" placeholder="Frequency" value={row.frequency} onChange={e => setDraft(d => { const customStackRows = [...d.customStackRows]; customStackRows[ri] = { ...customStackRows[ri], frequency: e.target.value }; return { ...d, customStackRows }; })} style={{ ...inp, fontFamily: 'monospace', fontSize: '10.5px', padding: '5px 7px' }} /></DR_TD>
-                                    <DR_TD><input type="text" placeholder="Duration" value={row.duration} onChange={e => setDraft(d => { const customStackRows = [...d.customStackRows]; customStackRows[ri] = { ...customStackRows[ri], duration: e.target.value }; return { ...d, customStackRows }; })} style={{ ...inp, fontFamily: 'monospace', fontSize: '10.5px', padding: '5px 7px' }} /></DR_TD>
-                                    <DR_TD><input type="text" placeholder="Trigger" value={row.trigger} onChange={e => setDraft(d => { const customStackRows = [...d.customStackRows]; customStackRows[ri] = { ...customStackRows[ri], trigger: e.target.value }; return { ...d, customStackRows }; })} style={{ ...inp, fontFamily: 'monospace', fontSize: '10.5px', padding: '5px 7px' }} /></DR_TD>
+                                    <DR_TD><input disabled={isDecisionLocked} type="text" placeholder="e.g. 1 tab after breakfast" value={row.dosage} onChange={e => setDraft(d => { const customStackRows = [...d.customStackRows]; customStackRows[ri] = { ...customStackRows[ri], dosage: e.target.value }; return { ...d, customStackRows }; })} style={{ ...inp, fontFamily: 'monospace', fontSize: '10.5px', padding: '5px 7px', opacity: isDecisionLocked ? 0.7 : 1 }} /></DR_TD>
+                                    <DR_TD><input disabled={isDecisionLocked} type="text" placeholder="Frequency" value={row.frequency} onChange={e => setDraft(d => { const customStackRows = [...d.customStackRows]; customStackRows[ri] = { ...customStackRows[ri], frequency: e.target.value }; return { ...d, customStackRows }; })} style={{ ...inp, fontFamily: 'monospace', fontSize: '10.5px', padding: '5px 7px', opacity: isDecisionLocked ? 0.7 : 1 }} /></DR_TD>
+                                    <DR_TD><input disabled={isDecisionLocked} type="text" placeholder="Duration" value={row.duration} onChange={e => setDraft(d => { const customStackRows = [...d.customStackRows]; customStackRows[ri] = { ...customStackRows[ri], duration: e.target.value }; return { ...d, customStackRows }; })} style={{ ...inp, fontFamily: 'monospace', fontSize: '10.5px', padding: '5px 7px', opacity: isDecisionLocked ? 0.7 : 1 }} /></DR_TD>
+                                    <DR_TD><input disabled={isDecisionLocked} type="text" placeholder="Trigger" value={row.trigger} onChange={e => setDraft(d => { const customStackRows = [...d.customStackRows]; customStackRows[ri] = { ...customStackRows[ri], trigger: e.target.value }; return { ...d, customStackRows }; })} style={{ ...inp, fontFamily: 'monospace', fontSize: '10.5px', padding: '5px 7px', opacity: isDecisionLocked ? 0.7 : 1 }} /></DR_TD>
                                     <DR_TD>
                                         <div style={{ display: 'grid', gap: '4px' }}>
                                             <input
+                                                disabled={isDecisionLocked}
                                                 type="text"
                                                 placeholder="Clinical rationale"
                                                 value={row.rationale}
@@ -933,15 +961,16 @@ ${docRef.current.innerHTML}
                                                     customStackRows[ri] = { ...customStackRows[ri], rationale: e.target.value };
                                                     return { ...d, customStackRows };
                                                 })}
-                                                style={{ ...inp, fontSize: '10.5px', padding: '5px 7px' }}
+                                                style={{ ...inp, fontSize: '10.5px', padding: '5px 7px', opacity: isDecisionLocked ? 0.7 : 1 }}
                                             />
                                             <button
                                                 type="button"
+                                                disabled={isDecisionLocked}
                                                 onClick={() => setDraft(d => ({
                                                     ...d,
                                                     customStackRows: d.customStackRows.filter((_, idx) => idx !== ri),
                                                 }))}
-                                                style={{ justifySelf: 'flex-start', padding: '3px 8px', borderRadius: '4px', border: `1px solid ${RED}`, color: RED, background: WHITE, fontSize: '10px', cursor: 'pointer' }}
+                                                style={{ justifySelf: 'flex-start', padding: '3px 8px', borderRadius: '4px', border: `1px solid ${RED}`, color: RED, background: WHITE, fontSize: '10px', cursor: isDecisionLocked ? 'not-allowed' : 'pointer', opacity: isDecisionLocked ? 0.6 : 1 }}
                                             >
                                                 Remove
                                             </button>
@@ -953,6 +982,7 @@ ${docRef.current.innerHTML}
                         <div style={{ marginTop: '8px' }}>
                             <button
                                 type="button"
+                                disabled={isDecisionLocked}
                                 onClick={() => setDraft(d => ({
                                     ...d,
                                     customStackRows: [
@@ -960,7 +990,7 @@ ${docRef.current.innerHTML}
                                         { sku: '', name: '', dosage: '', frequency: '', duration: '', trigger: '', rationale: '' },
                                     ],
                                 }))}
-                                style={{ padding: '6px 10px', borderRadius: '6px', border: `1px solid ${FOREST}`, background: WHITE, color: FOREST, fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}
+                                style={{ padding: '6px 10px', borderRadius: '6px', border: `1px solid ${FOREST}`, background: WHITE, color: FOREST, fontSize: '11px', fontWeight: 600, cursor: isDecisionLocked ? 'not-allowed' : 'pointer', opacity: isDecisionLocked ? 0.65 : 1 }}
                             >
                                 + Add SKU row
                             </button>
@@ -1124,13 +1154,27 @@ ${docRef.current.innerHTML}
                         {/* Decision row */}
                         <div style={{ display: 'flex', gap: '12px', alignItems: 'center', padding: '12px 14px', background: FOREST_L, border: `1px solid rgba(26,74,58,0.14)`, borderRadius: '4px', marginTop: '10px', flexWrap: 'wrap' }}>
                             <span style={{ fontFamily: 'monospace', fontSize: '9px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: FOREST_M, marginRight: '4px' }}>Final Decision:</span>
+                            {actionState?.submitting && (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontFamily: 'monospace', fontSize: '10px', color: INK_S }}>
+                                    <Loader2 size={12} className="animate-spin" />
+                                    Processing action...
+                                </span>
+                            )}
                             <button
                                 type="button"
                                 onClick={() => onApprove?.(draft.doctorNote)}
-                                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 16px', borderRadius: '3px', fontFamily: 'monospace', fontSize: '10px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', cursor: 'pointer', background: FOREST, color: WHITE, border: `1px solid ${FOREST}` }}
+                                disabled={Boolean(actionState?.submitting || actionState?.approved || actionState?.escalated)}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 16px', borderRadius: '3px', fontFamily: 'monospace', fontSize: '10px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', cursor: actionState?.submitting || actionState?.approved || actionState?.escalated ? 'not-allowed' : 'pointer', background: FOREST, color: WHITE, border: `1px solid ${FOREST}`, opacity: actionState?.submitting || actionState?.approved || actionState?.escalated ? 0.6 : 1 }}
                             >
-                                ✓ Approve Plan — Generate User PDF
+                                {actionState?.submitting
+                                    ? '⟳ Approving...'
+                                    : actionState?.approved
+                                        ? '✓ Already Approved'
+                                        : actionState?.escalated
+                                            ? '⏳ Awaiting Admin Regeneration'
+                                            : '✓ Approve Plan — Generate User PDF'}
                             </button>
+                            {/*
                             <button
                                 type="button"
                                 style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 16px', borderRadius: '3px', fontFamily: 'monospace', fontSize: '10px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', cursor: 'not-allowed', background: WHITE, color: AMBER, border: `1px solid ${AMBER}`, opacity: 0.65 }}
@@ -1138,12 +1182,14 @@ ${docRef.current.innerHTML}
                             >
                                 ↺ Modify & Recalculate IPD
                             </button>
+                            */}
                             <button
                                 type="button"
                                 onClick={() => onHold?.()}
-                                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 16px', borderRadius: '3px', fontFamily: 'monospace', fontSize: '10px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', cursor: 'pointer', background: WHITE, color: RED, border: `1px solid ${RED}` }}
+                                disabled={Boolean(actionState?.submitting || actionState?.escalated || actionState?.approved)}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 16px', borderRadius: '3px', fontFamily: 'monospace', fontSize: '10px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', cursor: actionState?.submitting || actionState?.escalated || actionState?.approved ? 'not-allowed' : 'pointer', background: WHITE, color: RED, border: `1px solid ${RED}`, opacity: actionState?.submitting || actionState?.escalated || actionState?.approved ? 0.6 : 1 }}
                             >
-                                ✕ Hold — Escalation Required
+                                {actionState?.approved ? '✓ Already Approved' : actionState?.escalated ? '⏳ Escalation Pending' : '✕ Hold — Escalation Required'}
                             </button>
                         </div>
                     </div>

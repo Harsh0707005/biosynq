@@ -45,6 +45,7 @@ interface CaseDetail {
     doctorApproved: boolean;
     doctorApprovedAt: string | null;
     doctorNote: string | null;
+    escalationPending?: boolean;
 
     questionnaire: unknown;
     secondaryQuestionnaire?: unknown;
@@ -510,12 +511,13 @@ function SkuSearchDropdown({ value, options, onChange }: {
 
 // ─── Editable Supplement Stack ────────────────────────────────────────────────
 
-function EditableStackPanel({ stack, recommendedNutrients, nutrientPlan, caseId, onStackSaved }: {
+function EditableStackPanel({ stack, recommendedNutrients, nutrientPlan, caseId, onStackSaved, locked }: {
     stack: unknown;
     recommendedNutrients: unknown[];
     nutrientPlan: unknown;
     caseId: string;
     onStackSaved: (newStack: { mandatory: StackItemEditable[]; optional: StackItemEditable[] }) => void;
+    locked?: boolean;
 }) {
     const stackObj = asObj(stack);
     const initMandatory = asArr(stackObj?.mandatory).map(s => {
@@ -541,22 +543,26 @@ function EditableStackPanel({ stack, recommendedNutrients, nutrientPlan, caseId,
     }, [editing, skuOptions.length]);
 
     function addSku(list: 'mandatory' | 'optional') {
+        if (locked) return;
         const empty: StackItemEditable = { skuCode: '', name: '', category: '', dosagePerDay: '1 tablet/day', durationWeeks: 12, reason: '' };
         if (list === 'mandatory') setMandatory(prev => [...prev, empty]);
         else setOptional(prev => [...prev, empty]);
     }
 
     function removeSku(list: 'mandatory' | 'optional', idx: number) {
+        if (locked) return;
         if (list === 'mandatory') setMandatory(prev => prev.filter((_, i) => i !== idx));
         else setOptional(prev => prev.filter((_, i) => i !== idx));
     }
 
     function updateSku(list: 'mandatory' | 'optional', idx: number, field: keyof StackItemEditable, value: string | number) {
+        if (locked) return;
         const setter = list === 'mandatory' ? setMandatory : setOptional;
         setter(prev => prev.map((s, i) => i === idx ? { ...s, [field]: value } : s));
     }
 
     function handleSkuSelect(list: 'mandatory' | 'optional', idx: number, sku: SkuOption) {
+        if (locked) return;
         const setter = list === 'mandatory' ? setMandatory : setOptional;
         setter(prev => prev.map((s, i) => i === idx ? {
             ...s,
@@ -567,6 +573,7 @@ function EditableStackPanel({ stack, recommendedNutrients, nutrientPlan, caseId,
     }
 
     async function saveStack() {
+        if (locked) return;
         // Validate
         const allItems = [...mandatory, ...optional];
         const empty = allItems.filter(s => !s.skuCode);
@@ -719,10 +726,11 @@ function EditableStackPanel({ stack, recommendedNutrients, nutrientPlan, caseId,
                         if (editing) { setMandatory(initMandatory); setOptional(initOptional); setSaveFeedback(null); }
                         setEditing(!editing);
                     }}
+                    disabled={locked}
                     className={`flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg transition-colors ${editing ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-teal-50 text-teal-600 hover:bg-teal-100 border border-teal-100'}`}
                 >
                     {editing ? <X size={11} /> : <Edit3 size={11} />}
-                    {editing ? 'Cancel' : 'Edit Stack'}
+                    {locked ? 'Locked after decision' : editing ? 'Cancel' : 'Edit Stack'}
                 </button>
             </div>
 
@@ -779,7 +787,7 @@ function EditableStackPanel({ stack, recommendedNutrients, nutrientPlan, caseId,
                 <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 flex items-center gap-3 flex-wrap">
                     <button
                         onClick={saveStack}
-                        disabled={saving}
+                        disabled={saving || locked}
                         className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-teal-500 hover:bg-teal-600 text-white transition-colors disabled:opacity-50 shadow-sm"
                     >
                         {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
@@ -787,6 +795,7 @@ function EditableStackPanel({ stack, recommendedNutrients, nutrientPlan, caseId,
                     </button>
                     <button
                         onClick={() => { setMandatory(initMandatory); setOptional(initOptional); setEditing(false); setSaveFeedback(null); }}
+                        disabled={locked}
                         className="px-4 py-2.5 rounded-xl text-sm font-medium text-slate-500 hover:bg-slate-100 transition-colors"
                     >
                         Discard Changes
@@ -846,6 +855,7 @@ function AuditLogPanel({ logs }: { logs: CaseDetail['changeLogs'] }) {
     const actionIcon = (action: string) => {
         switch (action) {
             case 'approve': return <CheckCircle2 size={12} className="text-teal-500" />;
+            case 'hold': return <AlertCircle size={12} className="text-red-500" />;
             case 'stack_edit': return <Edit3 size={12} className="text-blue-500" />;
             case 'regenerate': return <Activity size={12} className="text-amber-500" />;
             case 'note': return <MessageSquare size={12} className="text-slate-500" />;
@@ -1017,8 +1027,25 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
             .catch(() => setLoading(false));
     }, [id]);
 
-    async function handleAction(action: 'approve' | 'note', noteOverride?: string) {
+    useEffect(() => {
+        if (!feedback) return;
+        const timeout = window.setTimeout(() => {
+            setFeedback(null);
+        }, 3200);
+        return () => window.clearTimeout(timeout);
+    }, [feedback]);
+
+    async function handleAction(action: 'approve' | 'note' | 'hold', noteOverride?: string) {
         if (!caseData) return;
+        const isEscalatedPending =
+            caseData.state === 'ESCALATION_PENDING' || caseData.escalationPending === true;
+        if (isEscalatedPending && (action === 'approve' || action === 'hold')) {
+            setFeedback({
+                type: 'error',
+                msg: 'Escalation pending admin regeneration. Approve/Hold is disabled until new IPD is generated.',
+            });
+            return;
+        }
         const noteToSend = noteOverride !== undefined ? noteOverride.trim() : note.trim();
         if (action === 'note' && noteToSend.length < 10) {
             setFeedback({ type: 'error', msg: 'Note must be at least 10 characters.' });
@@ -1054,10 +1081,19 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
                               ...prev,
                               state: data.newState ?? prev.state,
                               doctorApproved: action === 'approve' ? true : prev.doctorApproved,
+                              escalationPending: action === 'hold' ? true : (action === 'approve' ? false : prev.escalationPending),
                           }
                         : prev,
                 );
-                setFeedback({ type: 'success', msg: action === 'approve' ? 'Case approved.' : 'Note saved.' });
+                setFeedback({
+                    type: 'success',
+                    msg:
+                        action === 'approve'
+                            ? 'Case approved.'
+                            : action === 'hold'
+                                ? 'Case put on hold and escalated to admin.'
+                                : 'Note saved.',
+                });
                 if (action === 'approve') {
                     setNote('');
                     setActiveTab('doctor-report');
@@ -1089,6 +1125,8 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
     const slaBreached = mins >= 4 * 60;
     // Single source of truth — stale doctorApproved flags in JSON must not block re-approval
     const isApproved = caseData.state === 'DOCTOR_APPROVED';
+    const isEscalatedPending =
+        caseData.state === 'ESCALATION_PENDING' || caseData.escalationPending === true;
     const ipdSections = asArr(caseData.ipdSections);
 
     /** Full tab list — panels below stay mounted by id; `showInDoctorNav` hides bar entries only. */
@@ -1120,7 +1158,7 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
                         {caseData.userAge && <span className="text-sm text-slate-400">{caseData.userAge}y</span>}
                         {caseData.userGender && <span className="text-sm text-slate-400 capitalize">{caseData.userGender}</span>}
                         <span className={`text-xs px-2 py-0.5 rounded-md border font-medium ${isApproved ? 'bg-teal-50 text-teal-700 border-teal-100' : 'bg-amber-50 text-amber-700 border-amber-100'}`}>
-                            {isApproved ? 'Approved' : 'Pending Review'}
+                            {isApproved ? 'Approved' : isEscalatedPending ? 'Escalation Pending' : 'Pending Review'}
                         </span>
                         {slaBreached && !isApproved && (
                             <span className="text-xs bg-red-50 text-red-500 border border-red-100 px-2 py-0.5 rounded-md font-medium flex items-center gap-1">
@@ -1224,6 +1262,7 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
                             recommendedNutrients={caseData.recommendedNutrients}
                             nutrientPlan={caseData.nutrientPlan}
                             caseId={caseData.id}
+                            locked={isApproved || isEscalatedPending}
                             onStackSaved={(newStack) => {
                                 setCaseData(prev => prev ? { ...prev, stack: newStack } : prev);
                             }}
@@ -1261,6 +1300,11 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
                                     <CheckCircle2 size={10} /> Approved
                                 </span>
                             )}
+                            {isEscalatedPending && (
+                                <span className="flex items-center gap-1 text-xs text-red-600 bg-red-50 border border-red-100 px-2 py-0.5 rounded-md">
+                                    <AlertCircle size={10} /> Escalation pending
+                                </span>
+                            )}
                         </div>
                         <div className="px-5 py-4 space-y-4">
                             <div>
@@ -1293,17 +1337,27 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
                                 </button>
                                 <button
                                     onClick={() => handleAction('approve')}
-                                    disabled={submitting || isApproved}
+                                    disabled={submitting || isApproved || isEscalatedPending}
                                     className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold bg-teal-500 hover:bg-teal-600 text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
                                 >
                                     {submitting ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
-                                    {isApproved ? 'Already Approved' : 'Approve Plan'}
+                                    {isApproved ? 'Already Approved' : isEscalatedPending ? 'Awaiting Admin Regeneration' : 'Approve Plan'}
+                                </button>
+                                <button
+                                    onClick={() => handleAction('hold')}
+                                    disabled={submitting || isEscalatedPending || isApproved}
+                                    className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border border-red-200 text-red-600 bg-red-50 hover:bg-red-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    {submitting ? <Loader2 size={13} className="animate-spin" /> : <AlertCircle size={13} />}
+                                    {isApproved ? 'Already Approved' : isEscalatedPending ? 'Escalated' : 'Hold & Escalate'}
                                 </button>
                             </div>
 
                             {!isApproved && (
                                 <p className="text-xs text-slate-400 text-center leading-relaxed">
-                                    Approving marks this IPD as reviewed. The kit will proceed to packing once approved.
+                                    {isEscalatedPending
+                                        ? 'Admin must regenerate this IPD before doctor approval can continue.'
+                                        : 'Approving marks this IPD as reviewed. The kit will proceed to packing once approved.'}
                                 </p>
                             )}
                         </div>
@@ -1355,8 +1409,14 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
                         doctorReportOverrides: caseData.doctorReportOverrides,
                     }}
                     onApprove={clinicalNote => handleAction('approve', clinicalNote)}
-                    onHold={() => handleAction('note')}
+                    onHold={() => handleAction('hold')}
                     onDraftSaved={refetchCase}
+                    actionState={{
+                        submitting,
+                        approved: isApproved,
+                        escalated: isEscalatedPending,
+                        feedback,
+                    }}
                 />
             )}
 
