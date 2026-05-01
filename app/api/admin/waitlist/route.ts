@@ -53,3 +53,34 @@ export async function GET(req: NextRequest) {
         pagination: { total, page, limit, pages: Math.ceil(total / limit) },
     });
 }
+
+export async function DELETE(req: NextRequest) {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(COOKIE_NAME)?.value;
+    if (!isAdminAuthed(token)) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const waitlistId = req.nextUrl.searchParams.get('id');
+    if (!waitlistId) {
+        return NextResponse.json({ error: 'Missing waitlist id' }, { status: 400 });
+    }
+
+    const existing = await prisma.waitlistUser.findUnique({
+        where: { id: waitlistId },
+        select: { id: true, name: true, phoneNumber: true },
+    });
+
+    if (!existing) {
+        return NextResponse.json({ error: 'Waitlist user not found' }, { status: 404 });
+    }
+
+    await prisma.waitlistUser.delete({
+        where: { id: waitlistId },
+    });
+
+    return NextResponse.json({
+        success: true,
+        deletedWaitlistUser: existing,
+    });
+}

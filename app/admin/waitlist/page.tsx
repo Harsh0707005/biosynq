@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { ChevronLeft, ChevronRight, RefreshCw, Users, Search, Download } from 'lucide-react';
+import { ChevronLeft, ChevronRight, RefreshCw, Users, Search, Download, Trash2 } from 'lucide-react';
 import { formatResonanceForDisplay } from '@/lib/waitlist-resonance';
 
 interface WaitlistUser {
@@ -38,6 +38,10 @@ export default function AdminWaitlistPage() {
     const [search, setSearch] = useState('');
     const [searchInput, setSearchInput] = useState('');
     const [loading, setLoading] = useState(true);
+    const [deleteTarget, setDeleteTarget] = useState<WaitlistUser | null>(null);
+    const [deletingId, setDeletingId] = useState<string | null>(null);
+    const [actionError, setActionError] = useState<string | null>(null);
+    const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
     const fetchUsers = useCallback(async () => {
         setLoading(true);
@@ -79,6 +83,30 @@ export default function AdminWaitlistPage() {
         URL.revokeObjectURL(url);
     }
 
+    async function handleDeleteWaitlistUser() {
+        if (!deleteTarget) return;
+        setActionError(null);
+        setActionSuccess(null);
+        setDeletingId(deleteTarget.id);
+        try {
+            const res = await fetch(`/api/admin/waitlist?id=${encodeURIComponent(deleteTarget.id)}`, {
+                method: 'DELETE',
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(data?.error || 'Could not delete waitlist user.');
+            }
+
+            setActionSuccess(`Deleted ${deleteTarget.name} (${deleteTarget.phoneNumber}) from waitlist.`);
+            setDeleteTarget(null);
+            await fetchUsers();
+        } catch (err: unknown) {
+            setActionError(err instanceof Error ? err.message : 'Could not delete waitlist user.');
+        } finally {
+            setDeletingId(null);
+        }
+    }
+
     // Gender breakdown
     const genderCounts = users.reduce<Record<string, number>>((acc, u) => {
         const g = u.gender?.toLowerCase() || 'other';
@@ -92,6 +120,50 @@ export default function AdminWaitlistPage() {
 
     return (
         <div className="space-y-5 max-w-5xl">
+            {deleteTarget && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]"
+                    onClick={() => {
+                        if (deletingId !== deleteTarget.id) setDeleteTarget(null);
+                    }}
+                >
+                    <div
+                        className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-xl p-5"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-start gap-3">
+                            <div className="mt-0.5 p-2 rounded-full bg-red-50 text-red-600">
+                                <Trash2 size={16} />
+                            </div>
+                            <div>
+                                <h3 className="text-base font-semibold text-slate-900">Delete waitlist user?</h3>
+                                <p className="text-sm text-slate-500 mt-1">
+                                    This will permanently remove <span className="font-medium text-slate-700">{deleteTarget.name}</span> from waitlist.
+                                </p>
+                                <p className="text-xs text-slate-400 mt-1">{deleteTarget.phoneNumber}</p>
+                            </div>
+                        </div>
+                        <div className="mt-5 flex items-center justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setDeleteTarget(null)}
+                                disabled={deletingId === deleteTarget.id}
+                                className="px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleDeleteWaitlistUser}
+                                disabled={deletingId === deleteTarget.id}
+                                className="px-3.5 py-2 text-sm font-semibold text-white bg-red-600 hover:bg-red-500 rounded-xl transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                            >
+                                {deletingId === deleteTarget.id ? 'Deleting...' : 'Delete'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
             {/* Header */}
             <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div>
@@ -99,6 +171,18 @@ export default function AdminWaitlistPage() {
                     <p className="text-slate-400 text-sm mt-0.5">
                         {pagination ? `${pagination.total} signups` : ''}
                     </p>
+                </div>
+                <div className="w-full">
+                    {actionError && (
+                        <div className="rounded-xl border border-red-200 bg-red-50 text-red-700 text-sm px-4 py-2.5">
+                            {actionError}
+                        </div>
+                    )}
+                    {actionSuccess && (
+                        <div className="rounded-xl border border-green-200 bg-green-50 text-green-700 text-sm px-4 py-2.5">
+                            {actionSuccess}
+                        </div>
+                    )}
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">
                     <form onSubmit={handleSearch} className="flex gap-1.5">
@@ -172,13 +256,14 @@ export default function AdminWaitlistPage() {
                                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Gender</th>
                                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Resonates With</th>
                                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Joined</th>
+                                <th className="px-4 py-3" />
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-50">
                             {loading ? (
                                 Array.from({ length: 10 }).map((_, i) => (
                                     <tr key={i}>
-                                        {Array.from({ length: 7 }).map((_, j) => (
+                                        {Array.from({ length: 8 }).map((_, j) => (
                                             <td key={j} className="px-5 py-4">
                                                 <div className="h-4 bg-slate-100 rounded animate-pulse" />
                                             </td>
@@ -187,7 +272,7 @@ export default function AdminWaitlistPage() {
                                 ))
                             ) : users.length === 0 ? (
                                 <tr>
-                                    <td colSpan={7} className="text-center py-16">
+                                    <td colSpan={8} className="text-center py-16">
                                         <div className="flex flex-col items-center gap-2 text-slate-300">
                                             <Users size={28} />
                                             <p className="text-sm">No waitlist signups found.</p>
@@ -222,6 +307,21 @@ export default function AdminWaitlistPage() {
                                         </td>
                                         <td className="px-4 py-3.5 text-xs text-slate-400 whitespace-nowrap">
                                             {new Date(u.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                        </td>
+                                        <td className="px-4 py-3.5 text-right">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setActionError(null);
+                                                    setActionSuccess(null);
+                                                    setDeleteTarget(u);
+                                                }}
+                                                disabled={deletingId === u.id}
+                                                className="p-1.5 text-red-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                                title="Delete waitlist user"
+                                            >
+                                                <Trash2 size={14} />
+                                            </button>
                                         </td>
                                     </tr>
                                 ))
