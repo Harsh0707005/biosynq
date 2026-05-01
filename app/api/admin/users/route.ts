@@ -110,8 +110,33 @@ export async function DELETE(req: NextRequest) {
         return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    await prisma.user.delete({
-        where: { id: userId },
+    const deletedCounts = await prisma.$transaction(async (tx) => {
+        const [deletedWaitlist, deletedOtps, deletedAssessments, deletedConversations] = await Promise.all([
+            tx.waitlistUser.deleteMany({
+                where: { phoneNumber: existing.phoneNumber },
+            }),
+            tx.authOtp.deleteMany({
+                where: { phoneNumber: existing.phoneNumber },
+            }),
+            tx.userAssessment.deleteMany({
+                where: { userId: existing.id },
+            }),
+            tx.whatsAppConversation.deleteMany({
+                where: { userId: existing.id },
+            }),
+        ]);
+
+        // Delete the user last so FK cascades can remove tightly coupled rows.
+        await tx.user.delete({
+            where: { id: userId },
+        });
+
+        return {
+            waitlist: deletedWaitlist.count,
+            authOtps: deletedOtps.count,
+            userAssessments: deletedAssessments.count,
+            whatsAppConversations: deletedConversations.count,
+        };
     });
 
     return NextResponse.json({
@@ -121,5 +146,6 @@ export async function DELETE(req: NextRequest) {
             name: existing.name,
             phoneNumber: existing.phoneNumber,
         },
+        deletedRecords: deletedCounts,
     });
 }
