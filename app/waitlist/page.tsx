@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import Script from "next/script";
 import { Instrument_Serif, Outfit, Space_Mono } from "next/font/google";
 import ReCAPTCHA from "react-google-recaptcha";
 import styles from "./waitlist.module.css";
@@ -32,7 +33,6 @@ const spaceMono = Space_Mono({
 });
 
 const RECAPTCHA_SITE_KEY = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY ?? "";
-const VIDEO_EMBED_URL = process.env.NEXT_PUBLIC_WAITLIST_VIDEO_EMBED_URL ?? "";
 
 const MARQUEE_ITEMS = [
   "Blood-test personalized",
@@ -164,7 +164,6 @@ export default function WaitlistPage() {
 
   const [navScrolled, setNavScrolled] = useState(false);
   const [faqOpen, setFaqOpen] = useState<number | null>(null);
-  const [videoPlaying, setVideoPlaying] = useState(false);
   const [rv, setRv] = useState<Record<RvKey, boolean>>({
     problem: false,
     video: false,
@@ -435,24 +434,16 @@ export default function WaitlistPage() {
             <p>2 Min · The Founder&apos;s Story</p>
           </div>
           <div className={styles.videoFrame}>
-            {videoPlaying && VIDEO_EMBED_URL ? (
-              <iframe title="Uveraa" src={VIDEO_EMBED_URL} allow="autoplay; encrypted-media" allowFullScreen />
-            ) : null}
-            {!videoPlaying || !VIDEO_EMBED_URL ? (
-              <button
-                type="button"
-                className={styles.playCircle}
-                aria-label="Play video"
-                onClick={() => {
-                  if (VIDEO_EMBED_URL) setVideoPlaying(true);
-                }}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden>
-                  <polygon points="6,3 20,12 6,21" />
-                </svg>
-              </button>
-            ) : null}
+            <iframe
+              src="https://player.vimeo.com/video/1186833639?badge=0&autopause=0&player_id=0&app_id=58479"
+              frameBorder="0"
+              allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media; web-share"
+              referrerPolicy="strict-origin-when-cross-origin"
+              title="₹8,000 of supplements. Zero answers. | Uveraa Origin"
+              allowFullScreen
+            />
           </div>
+          <Script src="https://player.vimeo.com/api/player.js" strategy="afterInteractive" />
         </div>
       </section>
 
