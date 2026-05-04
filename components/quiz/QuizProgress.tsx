@@ -10,6 +10,8 @@ interface QuizProgressProps {
     masterGroupLabels: string[];
     /** 0-based index of the master group for the current screen. */
     activeMasterGroupIndex: number;
+    /** Jump to the first screen in a master group (section navigation). */
+    onMasterGroupClick?: (groupIndex: number) => void;
 }
 
 export default function QuizProgress({
@@ -18,6 +20,7 @@ export default function QuizProgress({
     progress,
     masterGroupLabels,
     activeMasterGroupIndex,
+    onMasterGroupClick,
 }: QuizProgressProps) {
     const groupCount = masterGroupLabels.length;
     const linePct =
@@ -48,9 +51,18 @@ export default function QuizProgress({
                         const stepNumber = index + 1;
                         const isCompleted = index < activeMasterGroupIndex;
                         const isCurrent = index === activeMasterGroupIndex;
+                        const interactive = typeof onMasterGroupClick === 'function';
 
                         return (
-                            <div key={label} className="flex flex-col items-center min-w-[64px] md:min-w-[80px] z-10 relative shrink-0">
+                            <button
+                                key={label}
+                                type="button"
+                                disabled={!interactive}
+                                onClick={() => onMasterGroupClick?.(index)}
+                                className="flex flex-col items-center min-w-[64px] md:min-w-[80px] z-10 relative shrink-0 bg-transparent border-0 p-0 disabled:cursor-default"
+                                style={interactive ? { cursor: 'pointer' } : undefined}
+                                aria-label={`Go to ${label} section`}
+                            >
                                 <div
                                     className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm transition-all duration-300 border-2"
                                     style={
@@ -77,7 +89,7 @@ export default function QuizProgress({
                                 >
                                     {label}
                                 </span>
-                            </div>
+                            </button>
                         );
                     })}
                 </div>

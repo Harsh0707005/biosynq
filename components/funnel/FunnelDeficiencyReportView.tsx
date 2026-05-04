@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useRef, type ReactNode } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { DeficiencyForUI } from '@/lib/assessment/preliminaryLlmPack';
 
@@ -62,6 +63,7 @@ function ReportSlide({ active, children }: { active: boolean; children: ReactNod
             style={{
                 position: 'absolute',
                 inset: 0,
+                zIndex: active ? 4 : 0,
                 overflow: 'hidden',
                 display: 'flex',
                 flexDirection: 'column',
@@ -1453,31 +1455,53 @@ export default function FunnelDeficiencyReportView({
                             >
                                 This provisional report shows what your biology is likely signalling. Blood work confirms it with precision — and builds a plan on truth, not estimation.
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => showCta && router.push('/funnel/blood-report')}
-                                disabled={!showCta}
-                                style={{
-                                    display: 'block',
-                                    width: '100%',
-                                    background: showCta ? GLD : 'rgba(201,168,76,0.35)',
-                                    color: FD,
-                                    fontFamily: "'Syne',sans-serif",
-                                    fontSize: 14,
-                                    fontWeight: 800,
-                                    letterSpacing: '0.05em',
-                                    textTransform: 'uppercase',
-                                    padding: '18px 24px',
-                                    borderRadius: 100,
-                                    cursor: showCta ? 'pointer' : 'not-allowed',
-                                    border: 'none',
-                                    outline: 'none',
-                                    boxShadow: showCta ? '0 6px 24px rgba(201,168,76,0.38)' : 'none',
-                                    opacity: showCta ? 1 : 0.85,
-                                }}
-                            >
-                                {showCta ? 'Unlock the Complete Picture →' : 'User funnel CTA (disabled in admin)'}
-                            </button>
+                            {showCta ? (
+                                <Link
+                                    href="/funnel/blood-report"
+                                    className="block w-full text-center no-underline"
+                                    style={{
+                                        background: GLD,
+                                        color: FD,
+                                        fontFamily: "'Syne',sans-serif",
+                                        fontSize: 14,
+                                        fontWeight: 800,
+                                        letterSpacing: '0.05em',
+                                        textTransform: 'uppercase',
+                                        padding: '18px 24px',
+                                        borderRadius: 100,
+                                        cursor: 'pointer',
+                                        border: 'none',
+                                        outline: 'none',
+                                        boxShadow: '0 6px 24px rgba(201,168,76,0.38)',
+                                    }}
+                                >
+                                    Unlock the Complete Picture →
+                                </Link>
+                            ) : (
+                                <button
+                                    type="button"
+                                    disabled
+                                    style={{
+                                        display: 'block',
+                                        width: '100%',
+                                        background: 'rgba(201,168,76,0.35)',
+                                        color: FD,
+                                        fontFamily: "'Syne',sans-serif",
+                                        fontSize: 14,
+                                        fontWeight: 800,
+                                        letterSpacing: '0.05em',
+                                        textTransform: 'uppercase',
+                                        padding: '18px 24px',
+                                        borderRadius: 100,
+                                        cursor: 'not-allowed',
+                                        border: 'none',
+                                        outline: 'none',
+                                        opacity: 0.85,
+                                    }}
+                                >
+                                    User funnel CTA (disabled in admin)
+                                </button>
+                            )}
                             <div
                                 style={{
                                     marginTop: 14,

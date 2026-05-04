@@ -24,6 +24,7 @@ const QUIZ_PROGRESS_QUESTION_ID = '__lifestyle_progress__';
  *   __any_stress__   → any stress symptom selected (not "None of the above")
  *   __any_concern__  → any concern selected in a multi-select (not "None of these")
  *   __any_condition__ → any medical condition selected (not "None of the above" / "Other")
+ *   __includes_other__ → multi-select includes "Other" (free-text follow-up)
  */
 function evaluateSpecialConditional(sentinel: string, dependentValue: any): boolean {
     if (!Array.isArray(dependentValue) || dependentValue.length === 0) return false;
@@ -33,6 +34,9 @@ function evaluateSpecialConditional(sentinel: string, dependentValue: any): bool
     }
     if (sentinel === '__any_concern__') {
         return dependentValue.some((v: string) => !NONE_VALUES.includes(v));
+    }
+    if (sentinel === '__includes_other__') {
+        return dependentValue.includes('Other');
     }
     if (sentinel === '__any_condition__') {
         return dependentValue.some(
@@ -396,6 +400,16 @@ export default function QuizPage() {
         ? getQuizMasterGroupIndex(currentScreen.id)
         : 0;
 
+    const jumpToMasterGroup = (groupIndex: number) => {
+        const idx = effectiveScreens.findIndex((s) => getQuizMasterGroupIndex(s.id) === groupIndex);
+        if (idx < 0) return;
+        setCurrentScreenIndex(idx);
+        window.scrollTo(0, 0);
+        persistCurrentScreenCheckpoint(idx).catch((error) => {
+            console.error('Error saving page checkpoint:', error);
+        });
+    };
+
     return (
         <div className="min-h-screen pt-20" style={{ background: '#f7f4ee' }}>
             <Header currentPage="home" />
@@ -407,6 +421,7 @@ export default function QuizPage() {
                     progress={progress}
                     masterGroupLabels={[...QUIZ_MASTER_GROUP_LABELS]}
                     activeMasterGroupIndex={activeMasterGroupIndex}
+                    onMasterGroupClick={jumpToMasterGroup}
                 />
 
                 {/* Screen Content */}
