@@ -413,7 +413,13 @@ export default function QuizPage() {
     return (
         <div className="min-h-screen pt-20" style={{ background: '#f7f4ee' }}>
             <Header currentPage="home" />
-            <div className="container mx-auto px-4 sm:px-6 py-6 md:py-8 max-w-3xl">
+            <div
+                className="container mx-auto px-4 sm:px-6 py-6 md:py-8 max-w-3xl"
+                style={{
+                    /* Clears fixed bottom nav (~52–110px) + iOS safe area — pb-28 was too small when hint line shows */
+                    paddingBottom: 'calc(10.5rem + env(safe-area-inset-bottom, 0px))',
+                }}
+            >
                 {/* Progress Bar */}
                 <QuizProgress
                     currentStep={safeScreenIndex + 1}
@@ -454,54 +460,6 @@ export default function QuizPage() {
                     {currentScreen.microPrompt && (
                         <MicroPrompt text={currentScreen.microPrompt} />
                     )}
-
-                    {/* Navigation */}
-                    <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-4 mt-8 md:mt-10 pt-4 md:pt-6 border-t" style={{ borderColor: '#d8d1c2' }}>
-                        <button
-                            onClick={handlePrevious}
-                            disabled={safeScreenIndex === 0}
-                            className="flex items-center justify-center gap-2 px-4 py-2 text-sm md:text-base disabled:opacity-50 disabled:cursor-not-allowed transition"
-                            style={{ color: '#3d5244' }}
-                        >
-                            <ChevronLeft size={18} />
-                            Previous
-                        </button>
-
-                        {!isLastScreen ? (
-                            <div className="flex flex-col items-stretch sm:items-end gap-2">
-                                {!allAnswered && (
-                                    <p className="text-xs sm:text-sm text-red-500 font-medium text-center sm:text-right">
-                                        Please answer all questions to continue
-                                    </p>
-                                )}
-                            <button
-                                onClick={handleNext}
-                                disabled={!allAnswered || restoringFromServer}
-                                className="flex items-center justify-center gap-2 px-6 md:px-8 py-2.5 md:py-3 text-white rounded-full font-semibold shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition text-sm md:text-base w-full sm:w-auto"
-                                style={{ background: '#1e4a30' }}
-                            >
-                                Next
-                                <ChevronRight size={18} />
-                            </button>
-                            </div>
-                        ) : (
-                            <div className="flex flex-col items-stretch sm:items-end gap-2">
-                                {!allAnswered && (
-                                    <p className="text-xs sm:text-sm text-red-500 font-medium text-center sm:text-right">
-                                        Please answer all questions to complete the quiz
-                                    </p>
-                                )}
-                            <button
-                                onClick={handleSubmit}
-                                disabled={!allAnswered || loading}
-                                className="px-6 md:px-8 py-2.5 md:py-3 text-white rounded-full font-semibold shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition text-sm md:text-base w-full sm:w-auto"
-                                style={{ background: '#1e4a30' }}
-                            >
-                                {loading ? 'Generating Report...' : 'Complete Quiz'}
-                            </button>
-                            </div>
-                        )}
-                    </div>
                 </div>
 
                 {/* Help Text */}
@@ -511,6 +469,68 @@ export default function QuizPage() {
                         : 'Your responses are saved locally. Login after completing to save permanently.'
                     }
                 </p>
+            </div>
+
+            {/* Sticky bottom navigation — fixed so always visible while scrolling */}
+            <div
+                className="fixed bottom-0 left-0 right-0 z-40 border-t shadow-[0_-4px_24px_rgba(0,0,0,0.06)] backdrop-blur-md"
+                style={{
+                    background: 'rgba(247, 244, 238, 0.92)',
+                    borderColor: '#d8d1c2',
+                    paddingBottom: 'max(12px, env(safe-area-inset-bottom, 0px))',
+                }}
+            >
+                <div className="container mx-auto max-w-3xl px-4 sm:px-6 pt-3">
+                    <div className="flex flex-row items-center justify-between gap-3 sm:gap-4">
+                        <button
+                            type="button"
+                            onClick={handlePrevious}
+                            disabled={safeScreenIndex === 0}
+                            className="flex shrink-0 items-center justify-center gap-2 px-3 py-2.5 text-sm md:text-base disabled:opacity-50 disabled:cursor-not-allowed transition"
+                            style={{ color: '#3d5244' }}
+                        >
+                            <ChevronLeft size={18} />
+                            Previous
+                        </button>
+
+                        {!isLastScreen ? (
+                            <div className="flex min-w-0 flex-1 flex-col items-stretch gap-1.5 sm:items-end sm:justify-center">
+                                {!allAnswered && (
+                                    <p className="text-[11px] sm:text-xs text-red-500 font-medium text-right leading-snug">
+                                        Please answer all questions to continue
+                                    </p>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={handleNext}
+                                    disabled={!allAnswered || restoringFromServer}
+                                    className="flex w-full items-center justify-center gap-2 px-5 py-2.5 md:py-3 text-white rounded-full font-semibold shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition text-sm md:text-base sm:max-w-[220px] sm:self-end"
+                                    style={{ background: '#1e4a30' }}
+                                >
+                                    Next
+                                    <ChevronRight size={18} />
+                                </button>
+                            </div>
+                        ) : (
+                            <div className="flex min-w-0 flex-1 flex-col items-stretch gap-1.5 sm:items-end sm:justify-center">
+                                {!allAnswered && (
+                                    <p className="text-[11px] sm:text-xs text-red-500 font-medium text-right leading-snug">
+                                        Please answer all questions to complete the quiz
+                                    </p>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={handleSubmit}
+                                    disabled={!allAnswered || loading}
+                                    className="w-full px-5 py-2.5 md:py-3 text-white rounded-full font-semibold shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition text-sm md:text-base sm:max-w-[220px] sm:self-end"
+                                    style={{ background: '#1e4a30' }}
+                                >
+                                    {loading ? 'Generating Report...' : 'Complete Quiz'}
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                </div>
             </div>
         </div>
     );
