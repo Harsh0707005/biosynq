@@ -250,7 +250,7 @@ export default function AdminQuestionnairePage() {
                           </div>
                           <div>
                             <label className="block text-xs font-semibold text-slate-500 mb-1">
-                              Conditional value (single or comma list)
+                              Conditional value (single, comma list, or magic: __any_stress__, __any_concern__, __any_condition__, __includes_other__)
                             </label>
                             <input
                               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"

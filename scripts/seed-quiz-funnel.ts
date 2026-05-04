@@ -34,6 +34,9 @@ function evaluateSpecialConditional(sentinel: string, dependentValue: unknown): 
     if (sentinel === '__any_concern__') {
         return dependentValue.some((v: string) => !NONE_VALUES.includes(v));
     }
+    if (sentinel === '__includes_other__') {
+        return dependentValue.includes('Other');
+    }
     if (sentinel === '__any_condition__') {
         return dependentValue.some((v: string) => !NONE_VALUES.includes(v) && v !== 'Other');
     }
