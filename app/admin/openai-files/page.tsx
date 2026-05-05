@@ -24,15 +24,26 @@ type FileTypeValue =
     | 'DOCTOR_REPORT_SKILL';
 
 interface DbOpenAiFile {
-    id: string; // db primary key
+    id: string;
     openaiFileId: string;
     name: string;
     fileType: FileTypeValue;
     purpose: string | null;
     bytes: number | null;
-    openaiCreatedAt: string | null; // serialized DateTime
+    openaiCreatedAt: string | null;
     status: string | null;
-    createdAt: string; // serialized DateTime
+    createdAt: string;
+}
+
+interface DbAnthropicFile {
+    id: string;
+    anthropicFileId: string;
+    name: string;
+    fileType: FileTypeValue;
+    bytes: number | null;
+    anthropicCreatedAt: string | null;
+    status: string | null;
+    createdAt: string;
 }
 
 interface FileTypeOption {
@@ -78,8 +89,71 @@ function formatDate(isoOrNull: string | null | undefined): string {
     });
 }
 
+function fileTypeLabel(value: FileTypeValue): string {
+    return FILE_TYPE_OPTIONS.find((o) => o.value === value)?.label ?? value;
+}
+
+// ─── Unified file entry ───────────────────────────────────────────────────────
+
+interface UnifiedFile {
+    key: string;
+    provider: 'openai' | 'anthropic';
+    fileId: string;
+    name: string;
+    fileType: FileTypeValue;
+    bytes: number | null;
+    providerCreatedAt: string | null;
+    status: string | null;
+    createdAt: string;
+}
+
+function toUnifiedOpenAi(f: DbOpenAiFile): UnifiedFile {
+    return {
+        key: `openai-${f.id}`,
+        provider: 'openai',
+        fileId: f.openaiFileId,
+        name: f.name,
+        fileType: f.fileType,
+        bytes: f.bytes,
+        providerCreatedAt: f.openaiCreatedAt,
+        status: f.status,
+        createdAt: f.createdAt,
+    };
+}
+
+function toUnifiedAnthropic(f: DbAnthropicFile): UnifiedFile {
+    return {
+        key: `anthropic-${f.id}`,
+        provider: 'anthropic',
+        fileId: f.anthropicFileId,
+        name: f.name,
+        fileType: f.fileType,
+        bytes: f.bytes,
+        providerCreatedAt: f.anthropicCreatedAt,
+        status: f.status,
+        createdAt: f.createdAt,
+    };
+}
+
+function ProviderBadge({ provider }: { provider: 'openai' | 'anthropic' }) {
+    if (provider === 'openai') {
+        return (
+            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-green-50 text-green-700 border border-green-100 shrink-0">
+                OpenAI
+            </span>
+        );
+    }
+    return (
+        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-100 shrink-0">
+            Anthropic
+        </span>
+    );
+}
+
+// ─── Main Page ────────────────────────────────────────────────────────────────
+
 export default function AdminOpenAiFilesPage() {
-    const [files, setFiles] = useState<DbOpenAiFile[]>([]);
+    const [allFiles, setAllFiles] = useState<UnifiedFile[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [expandedType, setExpandedType] = useState<FileTypeValue | null>(null);
@@ -91,58 +165,59 @@ export default function AdminOpenAiFilesPage() {
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [fileInputResetKey, setFileInputResetKey] = useState(0);
 
-    const fetchFiles = useCallback(async (sync = false) => {
+    const fetchAll = useCallback(async (sync = false) => {
         setLoading(true);
         setError(null);
         try {
-            const endpoint = sync ? '/api/admin/openai-files?sync=1' : '/api/admin/openai-files';
-            const res = await fetch(endpoint);
-            const data = await res.json();
-            if (!res.ok) {
-                throw new Error(data?.error || 'Failed to load files');
-            }
-            setFiles((data.files || []) as DbOpenAiFile[]);
+            const qs = sync ? '?sync=1' : '';
+            const [resOai, resAnt] = await Promise.all([
+                fetch(`/api/admin/openai-files${qs}`),
+                fetch(`/api/admin/anthropic-files${qs}`),
+            ]);
+
+            const [dataOai, dataAnt] = await Promise.all([resOai.json(), resAnt.json()]);
+
+            if (!resOai.ok) throw new Error(dataOai?.error || 'Failed to load OpenAI files');
+            if (!resAnt.ok) throw new Error(dataAnt?.error || 'Failed to load Anthropic files');
+
+            const openaiFiles = ((dataOai.files || []) as DbOpenAiFile[]).map(toUnifiedOpenAi);
+            const anthropicFiles = ((dataAnt.files || []) as DbAnthropicFile[]).map(toUnifiedAnthropic);
+
+            setAllFiles([...openaiFiles, ...anthropicFiles]);
         } catch (err) {
-            const msg = err instanceof Error ? err.message : 'Failed to load files';
-            setError(msg);
-            setFiles([]);
+            setError(err instanceof Error ? err.message : 'Failed to load files');
+            setAllFiles([]);
         } finally {
             setLoading(false);
         }
     }, []);
 
     useEffect(() => {
-        // Whenever this tab opens, trigger a sync from OpenAI into DB.
-        fetchFiles(true);
-    }, [fetchFiles]);
+        fetchAll(true);
+    }, [fetchAll]);
 
-    const fileTypeLabel = useCallback((value: FileTypeValue) => {
-        return FILE_TYPE_OPTIONS.find((o) => o.value === value)?.label ?? value;
-    }, []);
-
+    // Group by fileType, sorted by latest
     const groups = useMemo(() => {
-        const map = new Map<FileTypeValue, DbOpenAiFile[]>();
-        for (const f of files) {
+        const map = new Map<FileTypeValue, UnifiedFile[]>();
+        for (const f of allFiles) {
             const arr = map.get(f.fileType) ?? [];
             arr.push(f);
             map.set(f.fileType, arr);
         }
 
-        function millis(f: DbOpenAiFile) {
-            const d = f.openaiCreatedAt ?? f.createdAt ?? null;
+        function millis(f: UnifiedFile) {
+            const d = f.providerCreatedAt ?? f.createdAt ?? null;
             return d ? new Date(d).getTime() : 0;
         }
 
         const result = Array.from(map.entries()).map(([fileType, items]) => {
             const sorted = [...items].sort((a, b) => millis(b) - millis(a));
-            const latest = sorted[0];
-            return { fileType, items: sorted, latest };
+            return { fileType, items: sorted, latest: sorted[0] };
         });
 
-        // Order file type groups by latest upload/creation date desc
         result.sort((a, b) => (a.latest ? millis(a.latest) : 0) - (b.latest ? millis(b.latest) : 0)).reverse();
         return result;
-    }, [files]);
+    }, [allFiles]);
 
     async function handleUpload() {
         setUploading(true);
@@ -150,31 +225,22 @@ export default function AdminOpenAiFilesPage() {
         setUploadMessage(null);
 
         try {
-            if (!selectedFile) {
-                throw new Error('Choose a file to upload');
-            }
+            if (!selectedFile) throw new Error('Choose a file to upload');
 
             const fd = new FormData();
             fd.append('fileType', selectedType);
             fd.append('file', selectedFile);
 
-            const res = await fetch('/api/admin/openai-files/upload', {
-                method: 'POST',
-                body: fd,
-            });
+            const res = await fetch('/api/admin/openai-files/upload', { method: 'POST', body: fd });
             const data = await res.json();
+            if (!res.ok) throw new Error(data?.error || 'Upload failed');
 
-            if (!res.ok) {
-                throw new Error(data?.error || 'Upload failed');
-            }
-
-            setUploadMessage('Upload complete.');
+            setUploadMessage('Uploaded to OpenAI and Anthropic.');
             setSelectedFile(null);
             setFileInputResetKey((k) => k + 1);
-            await fetchFiles();
+            await fetchAll();
         } catch (err) {
-            const msg = err instanceof Error ? err.message : 'Upload failed';
-            setUploadError(msg);
+            setUploadError(err instanceof Error ? err.message : 'Upload failed');
         } finally {
             setUploading(false);
         }
@@ -185,17 +251,15 @@ export default function AdminOpenAiFilesPage() {
             <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div>
                     <h1 className="text-xl font-bold text-slate-900">Files</h1>
-                    <p className="text-slate-400 text-sm mt-0.5">{files.length} stored files</p>
+                    <p className="text-slate-400 text-sm mt-0.5">{allFiles.length} stored files</p>
                 </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                    <button
-                        onClick={() => fetchFiles(true)}
-                        className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors"
-                        title="Refresh files"
-                    >
-                        <RefreshCw size={14} />
-                    </button>
-                </div>
+                <button
+                    onClick={() => fetchAll(true)}
+                    className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors"
+                    title="Sync files from OpenAI and Anthropic"
+                >
+                    <RefreshCw size={14} />
+                </button>
             </div>
 
             {error && (
@@ -210,7 +274,7 @@ export default function AdminOpenAiFilesPage() {
                     <div className="flex items-start justify-between gap-4">
                         <div>
                             <h2 className="text-sm font-semibold text-slate-900">Upload</h2>
-                            <p className="text-xs text-slate-500 mt-1">Store a new file id</p>
+                            <p className="text-xs text-slate-500 mt-1">Uploads to both OpenAI and Anthropic</p>
                         </div>
                         <Upload size={18} className="text-teal-500" />
                     </div>
@@ -243,10 +307,7 @@ export default function AdminOpenAiFilesPage() {
                                 key={fileInputResetKey}
                                 type="file"
                                 disabled={uploading}
-                                onChange={(e) => {
-                                    const f = e.target.files?.[0] ?? null;
-                                    setSelectedFile(f);
-                                }}
+                                onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
                                 className="w-full text-sm text-slate-600"
                             />
                             {selectedFile && (
@@ -264,8 +325,8 @@ export default function AdminOpenAiFilesPage() {
                     </div>
                 </div>
 
-                {/* List */}
-                <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 lg:col-span-1 col-span-1 w-full">
+                {/* Unified file list */}
+                <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 w-full">
                     {loading ? (
                         <div className="space-y-3">
                             {Array.from({ length: 6 }).map((_, i) => (
@@ -282,6 +343,8 @@ export default function AdminOpenAiFilesPage() {
                             {groups.map((g) => {
                                 const expanded = expandedType === g.fileType;
                                 const label = fileTypeLabel(g.fileType);
+                                const oaiCount = g.items.filter(f => f.provider === 'openai').length;
+                                const antCount = g.items.filter(f => f.provider === 'anthropic').length;
                                 return (
                                     <div key={g.fileType} className="border border-slate-100 rounded-xl overflow-hidden">
                                         <button
@@ -289,11 +352,20 @@ export default function AdminOpenAiFilesPage() {
                                             onClick={() => setExpandedType(expanded ? null : g.fileType)}
                                             className="w-full px-4 py-3 flex items-center justify-between gap-4 hover:bg-slate-50 transition-colors text-left"
                                         >
-                                            <div className="min-w-0">
+                                            <div className="min-w-0 flex-1">
                                                 <p className="text-sm font-semibold text-slate-900 truncate">{label}</p>
-                                                <p className="text-xs text-slate-500 mt-1">
-                                                    Latest: {g.latest?.name ?? '—'} · {g.items.length} version(s)
-                                                </p>
+                                                <div className="flex items-center gap-1.5 mt-1">
+                                                    {oaiCount > 0 && (
+                                                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-green-50 text-green-700 border border-green-100">
+                                                            OpenAI ×{oaiCount}
+                                                        </span>
+                                                    )}
+                                                    {antCount > 0 && (
+                                                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-100">
+                                                            Anthropic ×{antCount}
+                                                        </span>
+                                                    )}
+                                                </div>
                                             </div>
                                             <div className="shrink-0 text-slate-400">
                                                 {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -305,13 +377,19 @@ export default function AdminOpenAiFilesPage() {
                                                 <div className="space-y-2">
                                                     {g.items.map((item) => (
                                                         <div
-                                                            key={item.openaiFileId}
-                                                            className="pl-5 border-l border-slate-100"
+                                                            key={item.key}
+                                                            className="pl-4 border-l-2 border-slate-100 flex items-start gap-2"
                                                         >
-                                                            <p className="text-sm text-slate-700 font-medium truncate">{item.name}</p>
-                                                            <p className="text-xs text-slate-500 mt-0.5">
-                                                                {formatDate(item.openaiCreatedAt ?? item.createdAt)} · {formatBytes(item.bytes)}
-                                                            </p>
+                                                            <div className="flex-1 min-w-0">
+                                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                                    <ProviderBadge provider={item.provider} />
+                                                                    <p className="text-sm text-slate-700 font-medium truncate">{item.name}</p>
+                                                                </div>
+                                                                <p className="text-xs font-mono text-slate-400 mt-0.5 truncate">{item.fileId}</p>
+                                                                <p className="text-xs text-slate-500 mt-0.5">
+                                                                    {formatDate(item.providerCreatedAt ?? item.createdAt)} · {formatBytes(item.bytes)}
+                                                                </p>
+                                                            </div>
                                                         </div>
                                                     ))}
                                                 </div>

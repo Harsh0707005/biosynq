@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma/db';
 import { generateIPD } from '@/lib/ipd/generateIPD';
+import { generateIPDClaude } from '@/lib/ipd/generateIPDClaude';
 import { runStackAndPricingEngine } from '@/lib/stack-generation/llmStackAndPricing';
 import { calculateDynamicPricing, type DynamicStackItem } from '@/lib/pricing/dynamicPricing';
 import { Prisma } from '@prisma/client';
@@ -23,7 +24,7 @@ export interface AdminRegenerateResult {
     };
 }
 
-export async function runAdminIPDRegenerate(ipdId: string): Promise<AdminRegenerateResult> {
+export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 'claude' = 'openai'): Promise<AdminRegenerateResult> {
     const ipd = await prisma.iPD.findUnique({
         where: { id: ipdId },
         include: { user: { select: { id: true, name: true, age: true, gender: true } } },
@@ -119,9 +120,10 @@ export async function runAdminIPDRegenerate(ipdId: string): Promise<AdminRegener
         };
     }
 
-    console.log('[IPD AdminRegenerate] Patient:', ipd.user.name, '| Body score:', bodyScore, '| Deficiencies:', deficiencies.length, '| Stack:', stack.mandatory.length, 'mandatory SKUs | MRP:', (pricing as any).finalMRP ?? (pricing as any).price ?? 'N/A');
+    console.log('[IPD AdminRegenerate] Patient:', ipd.user.name, '| Body score:', bodyScore, '| Deficiencies:', deficiencies.length, '| Stack:', stack.mandatory.length, 'mandatory SKUs | MRP:', (pricing as any).finalMRP ?? (pricing as any).price ?? 'N/A', '| Provider:', provider);
 
-    const ipdResult = await generateIPD({
+    const generateFn = provider === 'claude' ? generateIPDClaude : generateIPD;
+    const ipdResult = await generateFn({
         patientId: ipd.userId,
         patientName: ipd.user.name,
         patientAge: ipd.user.age,

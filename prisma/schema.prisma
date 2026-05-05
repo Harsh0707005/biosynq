@@ -405,3 +405,26 @@ model OpenAIFile {
   @@index([fileType])
   @@index([openaiCreatedAt])
 }
+
+/// Anthropic uploaded artifacts (same rulebooks/docs as OpenAI, tracked separately).
+model AnthropicFile {
+  id String @id @default(cuid())
+
+  anthropicFileId String @unique
+
+  name String
+
+  fileType OpenAiFileType
+
+  bytes Int?
+
+  anthropicCreatedAt DateTime?
+
+  status String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([fileType])
+  @@index([anthropicCreatedAt])
+}

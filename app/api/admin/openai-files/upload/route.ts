@@ -6,6 +6,9 @@ import { prisma } from '@/lib/prisma/db';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
 const OPENAI_UPLOAD_URL = 'https://api.openai.com/v1/files';
+const ANTHROPIC_UPLOAD_URL = 'https://api.anthropic.com/v1/files';
+const ANTHROPIC_VERSION = '2023-06-01';
+const ANTHROPIC_FILES_BETA = 'files-api-2025-04-14';
 
 const OPENAI_FILE_TYPE_VALUES = [
     'QUESTIONNAIRE_SCORING_MAP',
@@ -38,8 +41,10 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const apiKey = process.env.OPENAI_API_KEY;
-    if (!apiKey) {
+    const openaiKey = process.env.OPENAI_API_KEY;
+    const anthropicKey = process.env.ANTHROPIC_API_KEY;
+
+    if (!openaiKey) {
         return NextResponse.json({ error: 'OPENAI_API_KEY is not configured' }, { status: 500 });
     }
 
@@ -62,63 +67,106 @@ export async function POST(req: NextRequest) {
     const file = fileEntry as unknown as Blob & { name?: string };
     const filename = (file && 'name' in file ? file.name : undefined) || 'upload';
 
-    try {
-        // Upload to OpenAI first, then persist the returned id in DB.
-        const uploadForm = new FormData();
-        uploadForm.append('file', file, filename);
-        uploadForm.append('purpose', 'assistants');
+    // ── Upload to OpenAI ──────────────────────────────────────────────────────
+    const openaiForm = new FormData();
+    openaiForm.append('file', file, filename);
+    openaiForm.append('purpose', 'assistants');
 
-        const response = await fetch(OPENAI_UPLOAD_URL, {
+    // ── Upload to Anthropic ───────────────────────────────────────────────────
+    const anthropicForm = new FormData();
+    anthropicForm.append('file', file, filename);
+
+    const [openaiRes, anthropicRes] = await Promise.all([
+        fetch(OPENAI_UPLOAD_URL, {
             method: 'POST',
-            headers: {
-                Authorization: `Bearer ${apiKey}`,
-            },
-            body: uploadForm,
-        });
+            headers: { Authorization: `Bearer ${openaiKey}` },
+            body: openaiForm,
+        }),
+        anthropicKey
+            ? fetch(ANTHROPIC_UPLOAD_URL, {
+                method: 'POST',
+                headers: {
+                    'x-api-key': anthropicKey,
+                    'anthropic-version': ANTHROPIC_VERSION,
+                    'anthropic-beta': ANTHROPIC_FILES_BETA,
+                },
+                body: anthropicForm,
+            })
+            : Promise.resolve(null),
+    ]);
 
-        const data = (await response.json()) as {
-            id?: string;
-            filename?: string;
-            bytes?: number;
-            created_at?: number;
-            purpose?: string;
-            status?: string;
-        };
+    type OpenAiUploadData = { id?: string; filename?: string; bytes?: number; created_at?: number; purpose?: string; status?: string };
+    type AnthropicUploadData = { id?: string; filename?: string; size?: number; created_at?: number; status?: string };
 
-        if (!response.ok || !data?.id) {
-            return NextResponse.json(
-                { error: 'OpenAI upload failed', details: data || null },
-                { status: 502 },
-            );
-        }
+    const openaiData = (await openaiRes.json()) as OpenAiUploadData;
+    const anthropicData = anthropicRes
+        ? (await anthropicRes.json()) as AnthropicUploadData
+        : null;
 
-        const openaiCreatedAt = typeof data.created_at === 'number' ? new Date(data.created_at * 1000) : null;
+    if (!openaiRes.ok || !openaiData?.id) {
+        return NextResponse.json(
+            { error: 'OpenAI upload failed', details: openaiData || null },
+            { status: 502 },
+        );
+    }
 
-        await prisma.openAIFile.upsert({
-            where: { openaiFileId: data.id },
+    const openaiCreatedAt = typeof openaiData.created_at === 'number'
+        ? new Date(openaiData.created_at * 1000)
+        : null;
+
+    // Persist OpenAI record
+    await prisma.openAIFile.upsert({
+        where: { openaiFileId: openaiData.id },
+        update: {
+            fileType: fileType as OpenAiFileTypeValue,
+            name: openaiData.filename || filename,
+            purpose: openaiData.purpose ?? null,
+            bytes: typeof openaiData.bytes === 'number' ? openaiData.bytes : null,
+            openaiCreatedAt,
+            status: openaiData.status ?? null,
+        },
+        create: {
+            openaiFileId: openaiData.id,
+            fileType: fileType as OpenAiFileTypeValue,
+            name: openaiData.filename || filename,
+            purpose: openaiData.purpose ?? null,
+            bytes: typeof openaiData.bytes === 'number' ? openaiData.bytes : null,
+            openaiCreatedAt,
+            status: openaiData.status ?? null,
+        },
+    });
+
+    // Persist Anthropic record if upload succeeded
+    let anthropicFileId: string | null = null;
+    if (anthropicData?.id && anthropicRes?.ok) {
+        anthropicFileId = anthropicData.id;
+        const anthropicCreatedAt = typeof anthropicData.created_at === 'number'
+            ? new Date(anthropicData.created_at * 1000)
+            : null;
+        await prisma.anthropicFile.upsert({
+            where: { anthropicFileId: anthropicData.id },
             update: {
                 fileType: fileType as OpenAiFileTypeValue,
-                name: data.filename || filename,
-                purpose: data.purpose ?? null,
-                bytes: typeof data.bytes === 'number' ? data.bytes : null,
-                openaiCreatedAt,
-                status: data.status ?? null,
+                name: anthropicData.filename || filename,
+                bytes: typeof anthropicData.size === 'number' ? anthropicData.size : null,
+                anthropicCreatedAt,
+                status: anthropicData.status ?? null,
             },
             create: {
-                openaiFileId: data.id,
+                anthropicFileId: anthropicData.id,
                 fileType: fileType as OpenAiFileTypeValue,
-                name: data.filename || filename,
-                purpose: data.purpose ?? null,
-                bytes: typeof data.bytes === 'number' ? data.bytes : null,
-                openaiCreatedAt,
-                status: data.status ?? null,
+                name: anthropicData.filename || filename,
+                bytes: typeof anthropicData.size === 'number' ? anthropicData.size : null,
+                anthropicCreatedAt,
+                status: anthropicData.status ?? null,
             },
         });
-
-        return NextResponse.json({ success: true, openaiFileId: data.id });
-    } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown upload error';
-        return NextResponse.json({ error: 'Upload failed', details: message }, { status: 500 });
     }
-}
 
+    return NextResponse.json({
+        success: true,
+        openaiFileId: openaiData.id,
+        anthropicFileId,
+        anthropicSkipped: !anthropicKey,
+    });
+}
