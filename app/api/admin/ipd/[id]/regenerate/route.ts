@@ -15,12 +15,20 @@ function isAdminAuthed(token: string | undefined): boolean {
     return token === expected;
 }
 
-export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     const cookieStore = await cookies();
     const token = cookieStore.get(COOKIE_NAME)?.value;
     if (!isAdminAuthed(token)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { id } = await params;
+
+    let provider: 'openai' | 'claude' = 'openai';
+    try {
+        const body = await req.json();
+        if (body?.provider === 'claude') provider = 'claude';
+    } catch {
+        // no body — default to openai
+    }
 
     const ipd = await prisma.iPD.findUnique({
         where: { id },
@@ -38,7 +46,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
         return NextResponse.json({ alreadyRunning: true, jobId }, { status: 409 });
     }
 
-    dispatchIPDJob(jobId, ipd.userId, id, 'admin');
+    dispatchIPDJob(jobId, ipd.userId, id, 'admin', provider);
 
-    return NextResponse.json({ jobId, status: 'PROCESSING' });
+    return NextResponse.json({ jobId, status: 'PROCESSING', provider });
 }

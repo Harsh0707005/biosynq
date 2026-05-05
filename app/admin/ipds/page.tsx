@@ -288,10 +288,16 @@ function AdminAuditLog({ logs }: { logs: NonNullable<IPDRow['changeLogs']> }) {
 
 // ─── IPD Viewer ───────────────────────────────────────────────────────────────
 
+const MODEL_OPTIONS = [
+    { value: 'openai', label: 'OpenAI' },
+    { value: 'claude', label: 'Claude' },
+];
+
 function IPDViewer({ ipdId, onBack }: { ipdId: string; onBack: () => void }) {
     const [ipd, setIpd] = useState<IPDRow | null>(null);
     const [loading, setLoading] = useState(true);
     const [regenMsg, setRegenMsg] = useState<{ ok: boolean; text: string } | null>(null);
+    const [regenProvider, setRegenProvider] = useState<'openai' | 'claude'>('openai');
     const [waOpen, setWaOpen] = useState(false);
     const [activeTab, setActiveTab] = useState<
         'ipd' | 'questionnaire' | 'blood' | 'preliminary' | 'audit'
@@ -325,7 +331,11 @@ function IPDViewer({ ipdId, onBack }: { ipdId: string; onBack: () => void }) {
 
     async function handleRegenerate() {
         setRegenMsg(null);
-        const res = await fetch(`/api/admin/ipd/${ipdId}/regenerate`, { method: 'POST' });
+        const res = await fetch(`/api/admin/ipd/${ipdId}/regenerate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ provider: regenProvider }),
+        });
         const data = await res.json();
         if (res.status === 409) {
             setRegenMsg({ ok: false, text: 'Generation already in progress for this user.' });
@@ -411,6 +421,13 @@ function IPDViewer({ ipdId, onBack }: { ipdId: string; onBack: () => void }) {
                     <button onClick={() => setWaOpen(true)} className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-green-600 hover:bg-green-50 transition-colors">
                         <MessageCircle size={14} />
                     </button>
+                    <Dropdown
+                        value={regenProvider}
+                        onChange={(v) => setRegenProvider(v as 'openai' | 'claude')}
+                        options={MODEL_OPTIONS}
+                        disabled={isGenerating}
+                        className="w-28"
+                    />
                     <button onClick={handleRegenerate} disabled={isGenerating}
                         className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                         {isGenerating ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}

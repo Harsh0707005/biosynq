@@ -33,8 +33,8 @@ export async function enqueueIPDJob(params: {
     return { jobId: job.id, alreadyRunning: false };
 }
 
-export function dispatchIPDJob(jobId: string, userId: string, ipdId: string | undefined, triggeredBy: 'auto' | 'admin'): void {
-    _processIPDJob(jobId, userId, ipdId, triggeredBy).catch(err => {
+export function dispatchIPDJob(jobId: string, userId: string, ipdId: string | undefined, triggeredBy: 'auto' | 'admin', provider: 'openai' | 'claude' = 'openai'): void {
+    _processIPDJob(jobId, userId, ipdId, triggeredBy, provider).catch(err => {
         console.error(`[IPDWorker] Unhandled job error job=${jobId}:`, err);
     });
 }
@@ -43,15 +43,16 @@ export async function enqueueAndDispatch(params: {
     userId: string;
     ipdId?: string;
     triggeredBy: 'auto' | 'admin';
+    provider?: 'openai' | 'claude';
 }): Promise<EnqueueResult> {
     const result = await enqueueIPDJob(params);
     if (!result.alreadyRunning) {
-        dispatchIPDJob(result.jobId, params.userId, params.ipdId, params.triggeredBy);
+        dispatchIPDJob(result.jobId, params.userId, params.ipdId, params.triggeredBy, params.provider ?? 'openai');
     }
     return result;
 }
 
-async function _processIPDJob(jobId: string, userId: string, ipdId: string | undefined, triggeredBy: 'auto' | 'admin'): Promise<void> {
+async function _processIPDJob(jobId: string, userId: string, ipdId: string | undefined, triggeredBy: 'auto' | 'admin', provider: 'openai' | 'claude' = 'openai'): Promise<void> {
     await prisma.iPDGenerationJob.update({
         where: { id: jobId },
         data: { status: 'PROCESSING' },
@@ -79,7 +80,7 @@ async function _processIPDJob(jobId: string, userId: string, ipdId: string | und
                 },
             });
         } else if (triggeredBy === 'admin' && ipdId) {
-            const result = await runAdminIPDRegenerate(ipdId);
+            const result = await runAdminIPDRegenerate(ipdId, provider);
             await prisma.iPDGenerationJob.update({
                 where: { id: jobId },
                 data: {
