@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { MessageCircle, Plus, RefreshCw, Search, Send, Smartphone } from 'lucide-react';
+import { MessageCircle, Plus, RefreshCw, Search, Send, Smartphone, X } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 
 type TemplateStatus = string;
@@ -144,6 +144,14 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     const [chatMessagesLoading, setChatMessagesLoading] = useState(false);
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
     const [chatHeader, setChatHeader] = useState<{ name: string; phone: string } | null>(null);
+    const [chatDraft, setChatDraft] = useState('');
+    const [chatSending, setChatSending] = useState(false);
+    const [chatSendError, setChatSendError] = useState<string | null>(null);
+    const [showNewChat, setShowNewChat] = useState(false);
+    const [newChatName, setNewChatName] = useState('');
+    const [newChatPhone, setNewChatPhone] = useState('');
+    const [newChatLoading, setNewChatLoading] = useState(false);
+    const [newChatError, setNewChatError] = useState<string | null>(null);
 
     const fetchTemplates = useCallback(async () => {
         setLoading(true);
@@ -206,6 +214,82 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         if (activeTab !== 'chat') return;
         fetchChats(chatSearch);
     }, [activeTab, fetchChats, chatSearch]);
+
+    useEffect(() => {
+        if (activeTab !== 'chat') return;
+        const events = new EventSource('/api/admin/whatsapp/chats/stream');
+
+        events.addEventListener('message', (raw) => {
+            try {
+                const parsed = JSON.parse((raw as MessageEvent).data) as { conversationId?: string };
+                fetchChats(chatSearch);
+                if (parsed?.conversationId && activeChatId === parsed.conversationId) {
+                    fetchChatMessages(parsed.conversationId);
+                }
+            } catch {
+                // ignore malformed events
+            }
+        });
+
+        return () => {
+            events.close();
+        };
+    }, [activeTab, activeChatId, chatSearch, fetchChats, fetchChatMessages]);
+
+    async function handleSendChatMessage(e: React.FormEvent) {
+        e.preventDefault();
+        if (!activeChatId) return;
+        const message = chatDraft.trim();
+        if (!message) return;
+
+        setChatSendError(null);
+        setChatSending(true);
+        try {
+            const res = await fetch(`/api/admin/whatsapp/chats/${activeChatId}/send`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data?.error || 'Failed to send message');
+            setChatDraft('');
+            await fetchChatMessages(activeChatId);
+            await fetchChats(chatSearch);
+        } catch (err) {
+            setChatSendError(err instanceof Error ? err.message : 'Failed to send message');
+        } finally {
+            setChatSending(false);
+        }
+    }
+
+    async function handleStartNewChat(e: React.FormEvent) {
+        e.preventDefault();
+        setNewChatError(null);
+        setNewChatLoading(true);
+        try {
+            const res = await fetch('/api/admin/whatsapp/chats/start', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: newChatName, phone: newChatPhone }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data?.error || 'Failed to start chat');
+
+            const conversationId = String(data?.conversationId || '');
+            if (!conversationId) throw new Error('Conversation could not be created');
+
+            await fetchChats(chatSearch);
+            setActiveChatId(conversationId);
+            await fetchChatMessages(conversationId);
+            setShowNewChat(false);
+            setNewChatName('');
+            setNewChatPhone('');
+        } catch (err) {
+            setNewChatError(err instanceof Error ? err.message : 'Failed to start chat');
+        } finally {
+            setNewChatLoading(false);
+        }
+    }
 
     const sortedTemplates = useMemo(() => {
         return [...templates].sort((a, b) => a.name.localeCompare(b.name));
@@ -855,15 +939,54 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                 <div className="grid grid-cols-1 xl:grid-cols-[360px_1fr] gap-4 min-h-[600px]">
                     <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
                         <div className="p-4 border-b border-slate-100">
-                            <div className="relative">
-                                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                                <input
-                                    value={chatSearch}
-                                    onChange={(e) => setChatSearch(e.target.value)}
-                                    placeholder="Search by name or phone"
-                                    className="w-full pl-8 px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
-                                />
+                            <div className="flex items-center gap-2">
+                                <div className="relative flex-1">
+                                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                    <input
+                                        value={chatSearch}
+                                        onChange={(e) => setChatSearch(e.target.value)}
+                                        placeholder="Search by name or phone"
+                                        className="w-full pl-8 px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                    />
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setShowNewChat((prev) => !prev);
+                                        setNewChatError(null);
+                                    }}
+                                    className="shrink-0 h-9 w-9 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center justify-center"
+                                    title="Start new chat"
+                                >
+                                    {showNewChat ? <X size={14} /> : <Plus size={14} />}
+                                </button>
                             </div>
+                            {showNewChat && (
+                                <form onSubmit={handleStartNewChat} className="mt-2 space-y-2">
+                                    <input
+                                        value={newChatName}
+                                        onChange={(e) => setNewChatName(e.target.value)}
+                                        placeholder="Name (optional)"
+                                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                    />
+                                    <div className="flex gap-2">
+                                    <input
+                                        value={newChatPhone}
+                                        onChange={(e) => setNewChatPhone(e.target.value)}
+                                        placeholder="Enter 10-digit number"
+                                        className="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={newChatLoading || !newChatPhone.trim()}
+                                        className="px-3 py-2 rounded-lg bg-teal-600 text-white text-sm font-medium disabled:opacity-50"
+                                    >
+                                        {newChatLoading ? 'Creating…' : 'Open'}
+                                    </button>
+                                    </div>
+                                </form>
+                            )}
+                            {showNewChat && newChatError && <p className="text-xs text-red-600 mt-1">{newChatError}</p>}
                         </div>
                         <div className="max-h-[560px] overflow-y-auto">
                             {chatLoading ? (
@@ -940,6 +1063,24 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                         ))
                                     )}
                                 </div>
+                                <form onSubmit={handleSendChatMessage} className="px-4 py-3 border-t border-slate-100 bg-white">
+                                    <div className="flex gap-2">
+                                        <input
+                                            value={chatDraft}
+                                            onChange={(e) => setChatDraft(e.target.value)}
+                                            placeholder="Type a message..."
+                                            className="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                        />
+                                        <button
+                                            type="submit"
+                                            disabled={chatSending || !chatDraft.trim()}
+                                            className="px-4 py-2 rounded-lg bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 disabled:opacity-50"
+                                        >
+                                            {chatSending ? 'Sending…' : 'Send'}
+                                        </button>
+                                    </div>
+                                    {chatSendError && <p className="text-xs text-red-600 mt-2">{chatSendError}</p>}
+                                </form>
                             </>
                         ) : (
                             <div className="flex-1 flex items-center justify-center text-sm text-slate-400">
