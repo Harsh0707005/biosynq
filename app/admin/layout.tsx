@@ -16,9 +16,11 @@ import {
     LogOut,
     Menu,
     X,
+    ChevronDown,
     ChevronRight,
     Package,
     TicketPercent,
+    MessageCircle,
 } from 'lucide-react';
 
 const NAV = [
@@ -35,14 +37,21 @@ const NAV = [
     { href: '/admin/waitlist',    label: 'Waitlist',    icon: Clock,           exact: false },
 ];
 
+const WHATSAPP_NAV = [
+    { href: '/admin/whatsapp/templates', label: 'Templates' },
+    { href: '/admin/whatsapp/send', label: 'Send Message' },
+];
+
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
     const router = useRouter();
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [whatsAppExpandedByUser, setWhatsAppExpandedByUser] = useState(false);
     const [checking, setChecking] = useState(true);
 
     const isLoginPage = pathname === '/admin/login';
     const isPreviewPage = pathname.startsWith('/admin/ipd-preview/');
+    const isWhatsAppRoute = pathname.startsWith('/admin/whatsapp/templates') || pathname.startsWith('/admin/whatsapp/send');
 
     useEffect(() => {
         if (isLoginPage) return;
@@ -50,6 +59,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             .then((res) => { if (!res.ok) router.replace('/admin/login'); else setChecking(false); })
             .catch(() => router.replace('/admin/login'));
     }, [isLoginPage, router]);
+
+    const whatsAppOpen = isWhatsAppRoute || whatsAppExpandedByUser;
 
     if (isLoginPage) return <>{children}</>;
 
@@ -118,6 +129,41 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                             </Link>
                         );
                     })}
+
+                    <div className="pt-3 mt-1 border-t border-slate-100">
+                        <button
+                            type="button"
+                            onClick={() => setWhatsAppExpandedByUser((prev) => !prev)}
+                            className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-400 hover:bg-slate-50 rounded-lg"
+                        >
+                            <MessageCircle size={14} />
+                            <span className="flex-1 text-left">WhatsApp</span>
+                            <ChevronDown size={14} className={`transition-transform ${whatsAppOpen ? 'rotate-180' : ''}`} />
+                        </button>
+                        {whatsAppOpen && (
+                            <div className="space-y-0.5 pl-2">
+                                {WHATSAPP_NAV.map((item) => {
+                                    const active = pathname.startsWith(item.href);
+                                    return (
+                                        <Link
+                                            key={item.href}
+                                            href={item.href}
+                                            onClick={() => setSidebarOpen(false)}
+                                            className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
+                                                active
+                                                    ? 'bg-teal-50 text-teal-700'
+                                                    : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+                                            }`}
+                                        >
+                                            <span className="w-1.5 h-1.5 rounded-full bg-slate-300" />
+                                            <span className="flex-1">{item.label}</span>
+                                            {active && <ChevronRight size={13} className="text-teal-400" />}
+                                        </Link>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
                 </nav>
 
                 {/* Logout */}

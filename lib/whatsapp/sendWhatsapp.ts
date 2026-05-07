@@ -8,8 +8,15 @@ type WhatsAppPayload =
               name: string;
               language: { code: string };
               components?: Array<{
-                  type: 'body';
-                  parameters: Array<{ type: 'text'; text: string }>;
+                  type: 'body' | 'header' | 'button';
+                  sub_type?: 'url' | 'quick_reply';
+                  index?: string;
+                  parameters: Array<
+                      | { type: 'text'; text: string }
+                      | { type: 'image'; image: { link: string } }
+                      | { type: 'video'; video: { link: string } }
+                      | { type: 'document'; document: { link: string } }
+                  >;
               }>;
           };
       }
@@ -193,6 +200,39 @@ export const sendWhatsAppMessage = async (
             name: templateName,
             language: { code: DEFAULT_LANGUAGE_CODE },
             components: templateComponents,
+        },
+    };
+
+    return sendWhatsAppPayload(payload);
+};
+
+export const sendWhatsAppTemplateMessage = async (
+    to: string,
+    options: {
+        templateName: string;
+        languageCode?: string;
+        components?: Array<{
+            type: 'body' | 'header' | 'button';
+            sub_type?: 'url' | 'quick_reply';
+            index?: string;
+            parameters: Array<
+                | { type: 'text'; text: string }
+                | { type: 'image'; image: { link: string } }
+                | { type: 'video'; video: { link: string } }
+                | { type: 'document'; document: { link: string } }
+            >;
+        }>;
+    }
+): Promise<WhatsAppSendResult> => {
+    const payload: WhatsAppPayload = {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: normalizePhoneNumber(to),
+        type: 'template',
+        template: {
+            name: options.templateName,
+            language: { code: options.languageCode || DEFAULT_LANGUAGE_CODE },
+            components: options.components,
         },
     };
 
