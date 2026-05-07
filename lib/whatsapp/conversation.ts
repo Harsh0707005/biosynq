@@ -16,6 +16,7 @@ import {
     sendWhatsAppReplyButtons,
     sendWhatsAppTextMessage,
 } from '@/lib/whatsapp/sendWhatsapp';
+import { isAutomationPausedForConversation } from '@/lib/whatsapp/adminPresence';
 
 export interface IncomingWhatsappMessage {
     from: string;
@@ -585,6 +586,10 @@ export const handleIncomingWhatsAppMessage = async (incoming: IncomingWhatsappMe
         role: 'user',
         text: incomingText || incoming.interactiveReplyTitle || incoming.messageType || 'message',
     });
+
+    if (isAutomationPausedForConversation(conversation.id)) {
+        return;
+    }
 
     const state = normalizeState(conversation.state);
 
