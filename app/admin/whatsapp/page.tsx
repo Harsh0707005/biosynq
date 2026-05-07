@@ -160,6 +160,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     const [chatDraft, setChatDraft] = useState('');
     const [chatSending, setChatSending] = useState(false);
     const [chatSendError, setChatSendError] = useState<string | null>(null);
+    const [automationPausedForActiveChat, setAutomationPausedForActiveChat] = useState(false);
     const [showNewChat, setShowNewChat] = useState(false);
     const [newChatName, setNewChatName] = useState('');
     const [newChatPhone, setNewChatPhone] = useState('');
@@ -248,6 +249,36 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             events.close();
         };
     }, [activeTab, activeChatId, chatSearch, fetchChats, fetchChatMessages]);
+
+    useEffect(() => {
+        if (activeTab !== 'chat' || !activeChatId) {
+            setAutomationPausedForActiveChat(false);
+            return;
+        }
+
+        let stopped = false;
+        const heartbeat = async () => {
+            try {
+                await fetch(`/api/admin/whatsapp/chats/${activeChatId}/presence`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ttlMs: 20000 }),
+                });
+                if (!stopped) setAutomationPausedForActiveChat(true);
+            } catch {
+                if (!stopped) setAutomationPausedForActiveChat(false);
+            }
+        };
+
+        heartbeat();
+        const interval = setInterval(heartbeat, 12000);
+
+        return () => {
+            stopped = true;
+            clearInterval(interval);
+            fetch(`/api/admin/whatsapp/chats/${activeChatId}/presence`, { method: 'DELETE' }).catch(() => {});
+        };
+    }, [activeTab, activeChatId]);
 
     async function handleSendChatMessage(e: React.FormEvent) {
         e.preventDefault();
@@ -1041,6 +1072,11 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                 <div className="px-5 py-3 border-b border-slate-100">
                                     <p className="text-sm font-semibold text-slate-900">{chatHeader?.name || 'Conversation'}</p>
                                     <p className="text-xs text-slate-400">{chatHeader?.phone || ''}</p>
+                                    {automationPausedForActiveChat && (
+                                        <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1 mt-2 inline-block">
+                                            Automation replies are paused while this chat is open.
+                                        </p>
+                                    )}
                                 </div>
                                 <div className="flex-1 min-h-0 p-4 bg-slate-50 space-y-3 overflow-y-auto">
                                     {chatMessagesLoading ? (
