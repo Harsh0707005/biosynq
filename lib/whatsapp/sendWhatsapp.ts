@@ -164,7 +164,7 @@ const sendWhatsAppPayload = async (payload: WhatsAppPayload): Promise<WhatsAppSe
                                   : undefined,
                     }
                 : {
-                      messageType: payload.type,
+                      messageType: 'unknown',
                       contentText: undefined,
                   };
 
