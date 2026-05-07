@@ -20,6 +20,16 @@ export async function GET() {
             };
 
             unsubscribe = subscribeWhatsAppEvents(onEvent);
+
+            const heartbeat = setInterval(() => {
+                controller.enqueue(encoder.encode(`event: ping\ndata: ${Date.now()}\n\n`));
+            }, 15000);
+
+            const originalUnsubscribe = unsubscribe;
+            unsubscribe = () => {
+                clearInterval(heartbeat);
+                originalUnsubscribe();
+            };
         },
         cancel() {
             if (unsubscribe) unsubscribe();

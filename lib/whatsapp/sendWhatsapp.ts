@@ -153,6 +153,16 @@ const sendWhatsAppPayload = async (payload: WhatsAppPayload): Promise<WhatsAppSe
                       mediaUrl: payload.image.link,
                       contentText: payload.image.caption,
                   }
+                : payload.type === 'interactive'
+                  ? {
+                        messageType: 'interactive',
+                        contentText:
+                            payload.interactive.type === 'button' || payload.interactive.type === 'list'
+                                ? payload.interactive.body.text
+                                : payload.interactive.type === 'product_list'
+                                  ? payload.interactive.body.text
+                                  : undefined,
+                    }
                 : {
                       messageType: payload.type,
                       contentText: undefined,
