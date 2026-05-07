@@ -71,6 +71,19 @@ interface ChatConversationItem {
     updatedAt: string;
 }
 
+function getChatMessagePreview(message: {
+    contentText?: string | null;
+    messageType?: string | null;
+    templateName?: string | null;
+    mediaUrl?: string | null;
+}) {
+    if (message.contentText?.trim()) return message.contentText.trim();
+    if (message.templateName) return `Template: ${message.templateName}`;
+    if (message.mediaUrl) return 'Media message';
+    if (message.messageType === 'interactive') return 'Interactive message';
+    return `[${message.messageType || 'message'}]`;
+}
+
 const CATEGORY_OPTIONS = ['MARKETING', 'UTILITY', 'AUTHENTICATION'] as const;
 const HEADER_FORMAT_OPTIONS: HeaderFormat[] = ['NONE', 'TEXT', 'IMAGE', 'VIDEO', 'DOCUMENT'];
 const BUTTON_MODE_OPTIONS: ButtonMode[] = ['NONE', 'QUICK_REPLY', 'CALL_TO_ACTION'];
@@ -234,6 +247,15 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         return () => {
             events.close();
         };
+    }, [activeTab, activeChatId, chatSearch, fetchChats, fetchChatMessages]);
+
+    useEffect(() => {
+        if (activeTab !== 'chat') return;
+        const interval = setInterval(() => {
+            fetchChats(chatSearch);
+            if (activeChatId) fetchChatMessages(activeChatId);
+        }, 2000);
+        return () => clearInterval(interval);
     }, [activeTab, activeChatId, chatSearch, fetchChats, fetchChatMessages]);
 
     async function handleSendChatMessage(e: React.FormEvent) {
@@ -1013,7 +1035,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                         {conversation.latestMessage && (
                                             <p className="text-xs text-slate-500 mt-1 truncate">
                                                 {conversation.latestMessage.direction === 'OUTBOUND' ? 'You: ' : 'User: '}
-                                                {conversation.latestMessage.contentText || `[${conversation.latestMessage.messageType}]`}
+                                                {getChatMessagePreview(conversation.latestMessage)}
                                             </p>
                                         )}
                                     </button>
@@ -1044,7 +1066,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                                         : 'mr-auto bg-white text-slate-800 border border-slate-200'
                                                 }`}
                                             >
-                                                <p>{message.contentText || `[${message.messageType}]`}</p>
+                                                <p>{getChatMessagePreview(message)}</p>
                                                 {(message.templateName || message.mediaUrl) && (
                                                     <p className={`text-[10px] mt-1 ${message.direction === 'OUTBOUND' ? 'text-teal-100' : 'text-slate-500'}`}>
                                                         {message.templateName ? `Template: ${message.templateName}` : ''}

@@ -581,7 +581,10 @@ export const handleIncomingWhatsAppMessage = async (incoming: IncomingWhatsappMe
         },
     });
 
-    await updateConversationContext(conversation.id, { role: 'user', text: incomingText || '[interactive-message]' });
+    await updateConversationContext(conversation.id, {
+        role: 'user',
+        text: incomingText || incoming.interactiveReplyTitle || incoming.messageType || 'message',
+    });
 
     const state = normalizeState(conversation.state);
 
