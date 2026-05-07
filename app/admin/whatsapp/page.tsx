@@ -249,15 +249,6 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         };
     }, [activeTab, activeChatId, chatSearch, fetchChats, fetchChatMessages]);
 
-    useEffect(() => {
-        if (activeTab !== 'chat') return;
-        const interval = setInterval(() => {
-            fetchChats(chatSearch);
-            if (activeChatId) fetchChatMessages(activeChatId);
-        }, 2000);
-        return () => clearInterval(interval);
-    }, [activeTab, activeChatId, chatSearch, fetchChats, fetchChatMessages]);
-
     async function handleSendChatMessage(e: React.FormEvent) {
         e.preventDefault();
         if (!activeChatId) return;
