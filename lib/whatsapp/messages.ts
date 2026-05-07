@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma/db';
 import { buildPhoneCandidates, normalizePhoneToE164 } from '@/lib/whatsapp/phone';
 import { Prisma } from '@prisma/client';
+import { publishWhatsAppEvent } from '@/lib/whatsapp/realtime';
 
 type OutboundLogInput = {
     to: string;
@@ -75,6 +76,11 @@ export async function logInboundWhatsAppMessage(input: InboundLogInput) {
             },
             update: {},
         });
+        publishWhatsAppEvent({
+            type: 'message.logged',
+            conversationId: conversation.id,
+            at: new Date().toISOString(),
+        });
     } catch (error) {
         console.error('Failed to log inbound WhatsApp message', error);
     }
@@ -104,6 +110,11 @@ export async function logOutboundWhatsAppMessage(input: OutboundLogInput) {
                 status: input.status || 'SENT',
                 errorText: input.errorText || null,
             },
+        });
+        publishWhatsAppEvent({
+            type: 'message.logged',
+            conversationId: conversation.id,
+            at: new Date().toISOString(),
         });
     } catch (error) {
         console.error('Failed to log outbound WhatsApp message', error);
