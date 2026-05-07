@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessageCircle, Plus, RefreshCw, Search, Send, Smartphone, X } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 
@@ -167,6 +167,12 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     const [newChatLoading, setNewChatLoading] = useState(false);
     const [newChatError, setNewChatError] = useState<string | null>(null);
 
+    const messagesEndRef = useRef<HTMLDivElement>(null);
+    const activeChatIdRef = useRef<string | null>(null);
+    const chatSearchRef = useRef('');
+    activeChatIdRef.current = activeChatId;
+    chatSearchRef.current = chatSearch;
+
     const fetchTemplates = useCallback(async () => {
         setLoading(true);
         setError(null);
@@ -191,26 +197,37 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         if (forcedTab) setActiveTab(forcedTab);
     }, [forcedTab]);
 
-    const fetchChats = useCallback(async (search = '') => {
-        setChatLoading(true);
+    const fetchChats = useCallback(async (search = '', silent = false) => {
+        if (!silent) setChatLoading(true);
         try {
             const qs = new URLSearchParams();
             if (search.trim()) qs.set('search', search.trim());
             const res = await fetch(`/api/admin/whatsapp/chats${qs.toString() ? `?${qs}` : ''}`);
             const data = await res.json();
-            setChatConversations((data.conversations || []) as ChatConversationItem[]);
+            const newConversations = (data.conversations || []) as ChatConversationItem[];
+            setChatConversations(prev => {
+                const prevSig = prev.map(c => `${c.id}:${c.updatedAt}`).join(',');
+                const newSig = newConversations.map(c => `${c.id}:${c.updatedAt}`).join(',');
+                return prevSig === newSig ? prev : newConversations;
+            });
         } finally {
-            setChatLoading(false);
+            if (!silent) setChatLoading(false);
         }
     }, []);
 
-    const fetchChatMessages = useCallback(async (conversationId: string) => {
-        setChatMessagesLoading(true);
+    const fetchChatMessages = useCallback(async (conversationId: string, silent = false) => {
+        if (!silent) setChatMessagesLoading(true);
         try {
             const res = await fetch(`/api/admin/whatsapp/chats/${conversationId}/messages`);
             const data = await res.json();
             const conversation = data.conversation;
-            setChatMessages((conversation?.messages || []) as ChatMessage[]);
+            const newMessages = (conversation?.messages || []) as ChatMessage[];
+            setChatMessages(prev => {
+                const lastPrev = prev[prev.length - 1]?.id;
+                const lastNew = newMessages[newMessages.length - 1]?.id;
+                if (newMessages.length === prev.length && lastPrev === lastNew) return prev;
+                return newMessages;
+            });
             setChatHeader(
                 conversation
                     ? {
@@ -220,7 +237,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                     : null
             );
         } finally {
-            setChatMessagesLoading(false);
+            if (!silent) setChatMessagesLoading(false);
         }
     }, []);
 
@@ -236,9 +253,9 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         events.addEventListener('message', (raw) => {
             try {
                 const parsed = JSON.parse((raw as MessageEvent).data) as { conversationId?: string };
-                fetchChats(chatSearch);
-                if (parsed?.conversationId && activeChatId === parsed.conversationId) {
-                    fetchChatMessages(parsed.conversationId);
+                fetchChats(chatSearchRef.current, true);
+                if (parsed?.conversationId && activeChatIdRef.current === parsed.conversationId) {
+                    fetchChatMessages(parsed.conversationId, true);
                 }
             } catch {
                 // ignore malformed events
@@ -248,7 +265,22 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         return () => {
             events.close();
         };
-    }, [activeTab, activeChatId, chatSearch, fetchChats, fetchChatMessages]);
+    }, [activeTab, fetchChats, fetchChatMessages]);
+
+    useEffect(() => {
+        if (activeTab !== 'chat') return;
+        const interval = setInterval(() => {
+            fetchChats(chatSearchRef.current, true);
+            if (activeChatIdRef.current) {
+                fetchChatMessages(activeChatIdRef.current, true);
+            }
+        }, 2000);
+        return () => clearInterval(interval);
+    }, [activeTab, fetchChats, fetchChatMessages]);
+
+    useEffect(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, [chatMessages]);
 
     useEffect(() => {
         if (activeTab !== 'chat' || !activeChatId) {
@@ -1046,7 +1078,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                             setActiveChatId(conversation.id);
                                             fetchChatMessages(conversation.id);
                                         }}
-                                        className={`w-full text-left px-4 py-3 border-b border-slate-100 hover:bg-slate-50 ${
+                                        className={`w-full text-left px-4 py-3 border-b border-slate-100 transition-colors duration-150 hover:bg-slate-50 ${
                                             activeChatId === conversation.id ? 'bg-teal-50/60' : ''
                                         }`}
                                     >
@@ -1087,7 +1119,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                         chatMessages.map((message) => (
                                             <div
                                                 key={message.id}
-                                                className={`max-w-[75%] rounded-xl px-3 py-2 text-sm ${
+                                                className={`max-w-[75%] rounded-xl px-3 py-2 text-sm transition-all duration-200 ease-out ${
                                                     message.direction === 'OUTBOUND'
                                                         ? 'ml-auto bg-teal-500 text-white'
                                                         : 'mr-auto bg-white text-slate-800 border border-slate-200'
@@ -1111,6 +1143,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                             </div>
                                         ))
                                     )}
+                                    <div ref={messagesEndRef} />
                                 </div>
                                 <form onSubmit={handleSendChatMessage} className="px-4 py-3 border-t border-slate-100 bg-white">
                                     <div className="flex gap-2">
@@ -1123,7 +1156,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                         <button
                                             type="submit"
                                             disabled={chatSending || !chatDraft.trim()}
-                                            className="px-4 py-2 rounded-lg bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 disabled:opacity-50"
+                                            className="px-4 py-2 rounded-lg bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 disabled:opacity-50 transition-all duration-150"
                                         >
                                             {chatSending ? 'Sending…' : 'Send'}
                                         </button>
