@@ -40,6 +40,7 @@ const NAV = [
 const WHATSAPP_NAV = [
     { href: '/admin/whatsapp/templates', label: 'Templates' },
     { href: '/admin/whatsapp/send', label: 'Send Message' },
+    { href: '/admin/whatsapp/chat', label: 'Chat' },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -51,7 +52,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
     const isLoginPage = pathname === '/admin/login';
     const isPreviewPage = pathname.startsWith('/admin/ipd-preview/');
-    const isWhatsAppRoute = pathname.startsWith('/admin/whatsapp/templates') || pathname.startsWith('/admin/whatsapp/send');
+    const isWhatsAppRoute =
+        pathname.startsWith('/admin/whatsapp/templates') ||
+        pathname.startsWith('/admin/whatsapp/send') ||
+        pathname.startsWith('/admin/whatsapp/chat');
 
     useEffect(() => {
         if (isLoginPage) return;

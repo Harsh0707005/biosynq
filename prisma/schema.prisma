@@ -34,6 +34,7 @@ model User {
   consultations           Consultation[]
   supplementLogs          SupplementLog[]
   whatsappConversations   WhatsAppConversation[]
+  whatsappMessages        WhatsAppMessage[]
   assessments             UserAssessment[]
   ipds                    IPD[]
   generationJobs          IPDGenerationJob[]
@@ -175,9 +176,34 @@ model WhatsAppConversation {
   updatedAt            DateTime @updatedAt
 
   user                 User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  messages             WhatsAppMessage[]
 
   @@index([state])
   @@index([userId])
+}
+
+model WhatsAppMessage {
+  id                String   @id @default(cuid())
+  conversationId    String
+  userId            String?
+  direction         String   // INBOUND | OUTBOUND
+  messageType       String   // text | template | image | interactive | etc.
+  contentText       String?
+  templateName      String?
+  templateLanguage  String?
+  mediaUrl          String?
+  externalMessageId String?  @unique
+  status            String   @default("SENT")
+  errorText         String?
+  rawPayload        Json?
+  createdAt         DateTime @default(now())
+
+  conversation      WhatsAppConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user              User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+  @@index([userId, createdAt])
+  @@index([direction, createdAt])
 }
 
 model QuestionnaireResponse {

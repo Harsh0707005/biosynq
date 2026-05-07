@@ -1,0 +1,103 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getAdminSession } from '@/lib/auth/adminSession';
+import { prisma } from '@/lib/prisma/db';
+
+export async function GET(
+    _req: NextRequest,
+    { params }: { params: Promise<{ conversationId: string }> }
+) {
+    const isAuthed = await getAdminSession();
+    if (!isAuthed) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const { conversationId } = await params;
+    if (!conversationId) {
+        return NextResponse.json({ error: 'Conversation id is required' }, { status: 400 });
+    }
+
+    let conversation:
+        | {
+              id: string;
+              waPhoneNumber: string;
+              user: { id: string; name: string; phoneNumber: string } | null;
+              messages?: Array<{
+                  id: string;
+                  direction: string;
+                  messageType: string;
+                  contentText: string | null;
+                  templateName: string | null;
+                  templateLanguage: string | null;
+                  mediaUrl: string | null;
+                  status: string;
+                  createdAt: Date;
+              }>;
+              context?: unknown;
+          }
+        | null = null;
+
+    try {
+        conversation = await prisma.whatsAppConversation.findUnique({
+            where: { id: conversationId },
+            select: {
+                id: true,
+                waPhoneNumber: true,
+                user: { select: { id: true, name: true, phoneNumber: true } },
+                messages: {
+                    orderBy: { createdAt: 'asc' },
+                    take: 500,
+                    select: {
+                        id: true,
+                        direction: true,
+                        messageType: true,
+                        contentText: true,
+                        templateName: true,
+                        templateLanguage: true,
+                        mediaUrl: true,
+                        status: true,
+                        createdAt: true,
+                    },
+                },
+            },
+        });
+    } catch {
+        // Fallback for stale Prisma Client before regeneration/migration.
+        const fallback = await prisma.whatsAppConversation.findUnique({
+            where: { id: conversationId },
+            select: {
+                id: true,
+                waPhoneNumber: true,
+                context: true,
+                user: { select: { id: true, name: true, phoneNumber: true } },
+            },
+        });
+
+        if (fallback) {
+            const contextEntries = Array.isArray(fallback.context)
+                ? (fallback.context as Array<{ role?: string; text?: string; at?: string }>)
+                : [];
+            conversation = {
+                id: fallback.id,
+                waPhoneNumber: fallback.waPhoneNumber,
+                user: fallback.user,
+                messages: contextEntries.map((entry, idx) => ({
+                    id: `context-${idx}`,
+                    direction: entry.role === 'assistant' ? 'OUTBOUND' : 'INBOUND',
+                    messageType: 'text',
+                    contentText: entry.text || '',
+                    templateName: null,
+                    templateLanguage: null,
+                    mediaUrl: null,
+                    status: 'SENT',
+                    createdAt: entry.at ? new Date(entry.at) : new Date(0),
+                })),
+            };
+        }
+    }
+
+    if (!conversation) {
+        return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
+    }
+
+    return NextResponse.json({ conversation });
+}

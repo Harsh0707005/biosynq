@@ -1,3 +1,5 @@
+import { logOutboundWhatsAppMessage } from '@/lib/whatsapp/messages';
+
 type WhatsAppPayload =
     | {
           messaging_product: 'whatsapp';
@@ -132,8 +134,39 @@ const buildApiUrl = (): string => {
 };
 
 const sendWhatsAppPayload = async (payload: WhatsAppPayload): Promise<WhatsAppSendResult> => {
+    const outboundMeta =
+        payload.type === 'text'
+            ? {
+                  messageType: 'text',
+                  contentText: payload.text.body,
+              }
+            : payload.type === 'template'
+              ? {
+                    messageType: 'template',
+                    contentText: undefined,
+                    templateName: payload.template.name,
+                    templateLanguage: payload.template.language.code,
+                }
+              : payload.type === 'image'
+                ? {
+                      messageType: 'image',
+                      mediaUrl: payload.image.link,
+                      contentText: payload.image.caption,
+                  }
+                : {
+                      messageType: payload.type,
+                      contentText: undefined,
+                  };
+
     if (shouldSimulate()) {
         console.log('[WhatsApp Simulation] Sending payload:', JSON.stringify(payload, null, 2));
+        await logOutboundWhatsAppMessage({
+            to: payload.to,
+            payload,
+            messageId: `mock_msg_${Date.now()}`,
+            status: 'SENT',
+            ...outboundMeta,
+        });
         return {
             success: true,
             messageId: `mock_msg_${Date.now()}`,
@@ -153,18 +186,41 @@ const sendWhatsAppPayload = async (payload: WhatsAppPayload): Promise<WhatsAppSe
         const data = await response.json();
         if (!response.ok) {
             console.error('WhatsApp API Error:', data);
+            await logOutboundWhatsAppMessage({
+                to: payload.to,
+                payload,
+                status: 'FAILED',
+                errorText: JSON.stringify(data),
+                ...outboundMeta,
+            });
             return {
                 success: false,
                 error: data,
             };
         }
 
+        const messageId = data?.messages?.[0]?.id;
+        await logOutboundWhatsAppMessage({
+            to: payload.to,
+            payload,
+            messageId,
+            status: 'SENT',
+            ...outboundMeta,
+        });
+
         return {
             success: true,
-            messageId: data?.messages?.[0]?.id,
+            messageId,
         };
     } catch (error) {
         console.error('WhatsApp Send Error:', error);
+        await logOutboundWhatsAppMessage({
+            to: payload.to,
+            payload,
+            status: 'FAILED',
+            errorText: error instanceof Error ? error.message : 'Unknown send error',
+            ...outboundMeta,
+        });
         return {
             success: false,
             error,

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { handleIncomingWhatsAppMessage, IncomingWhatsappMessage } from '@/lib/whatsapp/conversation';
+import { logInboundWhatsAppMessage } from '@/lib/whatsapp/messages';
 
 interface MetaWebhookMessage {
     from?: string;
@@ -106,6 +107,13 @@ export async function POST(req: NextRequest) {
 
         for (const incoming of incomingMessages) {
             try {
+                await logInboundWhatsAppMessage({
+                    from: incoming.from,
+                    messageId: incoming.messageId,
+                    messageType: incoming.messageType,
+                    contentText: incoming.text || incoming.interactiveReplyTitle || '',
+                    payload: incoming,
+                });
                 await handleIncomingWhatsAppMessage(incoming);
             } catch (error) {
                 console.error('Failed to process WhatsApp message:', incoming, error);
