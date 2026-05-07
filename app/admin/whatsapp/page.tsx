@@ -580,7 +580,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     }
 
     return (
-        <div className="space-y-6 max-w-7xl">
+        <div className={`space-y-6 max-w-7xl ${activeTab === 'chat' ? 'h-full overflow-hidden' : ''}`}>
             <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
@@ -949,8 +949,8 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             )}
 
             {activeTab === 'chat' && (
-                <div className="grid grid-cols-1 xl:grid-cols-[360px_1fr] gap-4 min-h-[600px]">
-                    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+                <div className="grid grid-cols-1 xl:grid-cols-[360px_1fr] gap-4 h-[calc(100vh-220px)] min-h-[520px] overflow-hidden">
+                    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden min-h-0 flex flex-col">
                         <div className="p-4 border-b border-slate-100">
                             <div className="flex items-center gap-2">
                                 <div className="relative flex-1">
@@ -1001,7 +1001,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                             )}
                             {showNewChat && newChatError && <p className="text-xs text-red-600 mt-1">{newChatError}</p>}
                         </div>
-                        <div className="max-h-[560px] overflow-y-auto">
+                        <div className="flex-1 min-h-0 overflow-y-auto">
                             {chatLoading ? (
                                 <p className="px-4 py-4 text-sm text-slate-400">Loading chats…</p>
                             ) : chatConversations.length === 0 ? (
@@ -1035,14 +1035,14 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                         </div>
                     </div>
 
-                    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col">
+                    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-0">
                         {activeChatId ? (
                             <>
                                 <div className="px-5 py-3 border-b border-slate-100">
                                     <p className="text-sm font-semibold text-slate-900">{chatHeader?.name || 'Conversation'}</p>
                                     <p className="text-xs text-slate-400">{chatHeader?.phone || ''}</p>
                                 </div>
-                                <div className="flex-1 p-4 bg-slate-50 space-y-3 overflow-y-auto">
+                                <div className="flex-1 min-h-0 p-4 bg-slate-50 space-y-3 overflow-y-auto">
                                     {chatMessagesLoading ? (
                                         <p className="text-sm text-slate-400">Loading messages…</p>
                                     ) : chatMessages.length === 0 ? (
