@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma/db';
 import { buildPhoneCandidates, normalizePhoneToE164 } from '@/lib/whatsapp/phone';
+import { Prisma } from '@prisma/client';
 
 type OutboundLogInput = {
     to: string;
@@ -21,6 +22,10 @@ type InboundLogInput = {
     messageId?: string;
     contentText?: string;
 };
+
+function toPrismaJson(value: unknown): Prisma.InputJsonValue {
+    return JSON.parse(JSON.stringify(value ?? null)) as Prisma.InputJsonValue;
+}
 
 async function getOrCreateConversationByPhone(phoneInput: string) {
     const normalized = normalizePhoneToE164(phoneInput) || `+${phoneInput.replace(/\D/g, '')}`;
@@ -65,7 +70,7 @@ export async function logInboundWhatsAppMessage(input: InboundLogInput) {
                 messageType: input.messageType || 'text',
                 contentText: input.contentText || null,
                 externalMessageId: uniqueId,
-                rawPayload: input.payload,
+                rawPayload: toPrismaJson(input.payload),
                 status: 'SENT',
             },
             update: {},
@@ -91,7 +96,7 @@ export async function logOutboundWhatsAppMessage(input: OutboundLogInput) {
                 templateLanguage: input.templateLanguage || null,
                 mediaUrl: input.mediaUrl || null,
                 externalMessageId: uniqueFallbackId,
-                rawPayload: input.payload,
+                rawPayload: toPrismaJson(input.payload),
                 status: input.status || 'SENT',
                 errorText: input.errorText || null,
             },
