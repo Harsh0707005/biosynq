@@ -1,0 +1,820 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { MessageCircle, Plus, RefreshCw, Search, Send, Smartphone } from 'lucide-react';
+import Dropdown from '@/components/admin/Dropdown';
+
+type TemplateStatus = string;
+type HeaderFormat = 'NONE' | 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT';
+type ButtonMode = 'NONE' | 'QUICK_REPLY' | 'CALL_TO_ACTION';
+type CtaType = 'NONE' | 'URL' | 'PHONE_NUMBER';
+export type ActiveTab = 'templates' | 'send';
+
+interface TemplateParamText {
+    type: 'text';
+    text: string;
+}
+
+interface TemplateButton {
+    type: 'QUICK_REPLY' | 'URL' | 'PHONE_NUMBER';
+    text: string;
+    url?: string;
+    phone_number?: string;
+}
+
+interface TemplateComponent {
+    type: 'HEADER' | 'BODY' | 'FOOTER' | 'BUTTONS';
+    format?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT';
+    text?: string;
+    buttons?: TemplateButton[];
+}
+
+interface WhatsAppTemplate {
+    id: string;
+    name: string;
+    language: string;
+    category: string;
+    status: TemplateStatus;
+    components?: TemplateComponent[];
+}
+
+interface AdminUserLite {
+    id: string;
+    name: string;
+    phoneNumber: string;
+}
+
+const CATEGORY_OPTIONS = ['MARKETING', 'UTILITY', 'AUTHENTICATION'] as const;
+const HEADER_FORMAT_OPTIONS: HeaderFormat[] = ['NONE', 'TEXT', 'IMAGE', 'VIDEO', 'DOCUMENT'];
+const BUTTON_MODE_OPTIONS: ButtonMode[] = ['NONE', 'QUICK_REPLY', 'CALL_TO_ACTION'];
+const DEFAULT_TEMPLATE_LANGUAGE = 'en_US';
+const DEFAULT_ALLOW_CATEGORY_CHANGE = true;
+const WHATSAPP_TAB_OPTIONS = [
+    { value: 'templates', label: 'Templates' },
+    { value: 'send', label: 'Send Message' },
+];
+const STATUS_COLORS: Record<string, string> = {
+    APPROVED: 'bg-green-100 text-green-700',
+    PENDING: 'bg-yellow-100 text-yellow-700',
+    REJECTED: 'bg-red-100 text-red-700',
+    IN_APPEAL: 'bg-purple-100 text-purple-700',
+    PAUSED: 'bg-slate-100 text-slate-700',
+    DISABLED: 'bg-slate-100 text-slate-700',
+    PENDING_DELETION: 'bg-orange-100 text-orange-700',
+};
+
+function StatusBadge({ status }: { status: string }) {
+    const colorClass = STATUS_COLORS[status] || 'bg-slate-100 text-slate-700';
+    return (
+        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${colorClass}`}>
+            {status.replace(/_/g, ' ')}
+        </span>
+    );
+}
+
+export default function AdminWhatsAppTemplatesPage() {
+    return <WhatsAppAdminScreen forcedTab="templates" />;
+}
+
+export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: ActiveTab }) {
+    const [activeTab, setActiveTab] = useState<ActiveTab>(forcedTab ?? 'templates');
+    const [templates, setTemplates] = useState<WhatsAppTemplate[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+    const [creating, setCreating] = useState(false);
+    const [createError, setCreateError] = useState<string | null>(null);
+    const [createSuccess, setCreateSuccess] = useState<string | null>(null);
+
+    const [name, setName] = useState('');
+    const [category, setCategory] = useState<(typeof CATEGORY_OPTIONS)[number]>('UTILITY');
+    const [headerFormat, setHeaderFormat] = useState<HeaderFormat>('NONE');
+    const [headerText, setHeaderText] = useState('');
+    const [bodyText, setBodyText] = useState('');
+    const [footerText, setFooterText] = useState('');
+    const [buttonMode, setButtonMode] = useState<ButtonMode>('NONE');
+    const [quickReplyButtons, setQuickReplyButtons] = useState<string[]>(['']);
+    const [ctaType, setCtaType] = useState<CtaType>('NONE');
+    const [ctaText, setCtaText] = useState('');
+    const [ctaUrl, setCtaUrl] = useState('');
+    const [ctaPhone, setCtaPhone] = useState('');
+
+    const [recipientQuery, setRecipientQuery] = useState('');
+    const [userLoading, setUserLoading] = useState(false);
+    const [userResults, setUserResults] = useState<AdminUserLite[]>([]);
+    const [selectedUser, setSelectedUser] = useState<AdminUserLite | null>(null);
+    const [showRecipientSuggestions, setShowRecipientSuggestions] = useState(false);
+    const [selectedTemplateId, setSelectedTemplateId] = useState('');
+    const [templateValues, setTemplateValues] = useState<Record<string, string>>({});
+    const [headerMediaLink, setHeaderMediaLink] = useState('');
+    const [sendLoading, setSendLoading] = useState(false);
+    const [sendError, setSendError] = useState<string | null>(null);
+    const [sendSuccess, setSendSuccess] = useState<string | null>(null);
+
+    const fetchTemplates = useCallback(async () => {
+        setLoading(true);
+        setError(null);
+        try {
+            const res = await fetch('/api/admin/whatsapp/templates');
+            const data = await res.json();
+            if (!res.ok) throw new Error(data?.error || 'Failed to load templates');
+            setTemplates((data.templates || []) as WhatsAppTemplate[]);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to load templates');
+            setTemplates([]);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        fetchTemplates();
+    }, [fetchTemplates]);
+
+    useEffect(() => {
+        if (forcedTab) setActiveTab(forcedTab);
+    }, [forcedTab]);
+
+    const sortedTemplates = useMemo(() => {
+        return [...templates].sort((a, b) => a.name.localeCompare(b.name));
+    }, [templates]);
+    const templateOptions = useMemo(
+        () => sortedTemplates.map((t) => ({ value: t.id, label: `${t.name} (${t.status})` })),
+        [sortedTemplates]
+    );
+    const selectedTemplate = useMemo(
+        () => sortedTemplates.find((t) => t.id === selectedTemplateId) || null,
+        [sortedTemplates, selectedTemplateId]
+    );
+
+    const previewBody = useMemo(
+        () => bodyText || 'Your template body message preview appears here.',
+        [bodyText]
+    );
+
+    const previewHeaderText = useMemo(() => headerText || 'Header text preview', [headerText]);
+
+    function buildComponentsPayload() {
+        const components: Array<Record<string, unknown>> = [];
+
+        if (headerFormat === 'TEXT' && headerText.trim()) {
+            components.push({ type: 'HEADER', format: 'TEXT', text: headerText.trim() });
+        } else if (['IMAGE', 'VIDEO', 'DOCUMENT'].includes(headerFormat)) {
+            components.push({ type: 'HEADER', format: headerFormat });
+        }
+
+        components.push({ type: 'BODY', text: bodyText.trim() });
+
+        if (footerText.trim()) {
+            components.push({ type: 'FOOTER', text: footerText.trim() });
+        }
+
+        if (buttonMode === 'QUICK_REPLY') {
+            const cleaned = quickReplyButtons.map((b) => b.trim()).filter(Boolean).slice(0, 3);
+            if (cleaned.length) {
+                components.push({
+                    type: 'BUTTONS',
+                    buttons: cleaned.map((text) => ({ type: 'QUICK_REPLY', text })),
+                });
+            }
+        }
+
+        if (buttonMode === 'CALL_TO_ACTION') {
+            if (ctaType === 'URL' && ctaText.trim() && ctaUrl.trim()) {
+                components.push({
+                    type: 'BUTTONS',
+                    buttons: [{ type: 'URL', text: ctaText.trim(), url: ctaUrl.trim() }],
+                });
+            }
+            if (ctaType === 'PHONE_NUMBER' && ctaText.trim() && ctaPhone.trim()) {
+                components.push({
+                    type: 'BUTTONS',
+                    buttons: [{ type: 'PHONE_NUMBER', text: ctaText.trim(), phone_number: ctaPhone.trim() }],
+                });
+            }
+        }
+
+        return components;
+    }
+
+    const sendVariables = useMemo(() => {
+        if (!selectedTemplate?.components) return [];
+        const out: Array<{ key: string; label: string; kind: 'placeholder' | 'buttonUrlVar' }> = [];
+        const re = /\{\{(\d+)\}\}/g;
+
+        selectedTemplate.components.forEach((component, componentIndex) => {
+            if (component.text) {
+                const matches = [...component.text.matchAll(re)];
+                matches.forEach((m) => out.push({ key: `c${componentIndex}_p${m[1]}`, label: `Value for {{${m[1]}}}`, kind: 'placeholder' }));
+            }
+            component.buttons?.forEach((button, buttonIndex) => {
+                if (button.url) {
+                    const matches = [...button.url.matchAll(re)];
+                    matches.forEach((m) =>
+                        out.push({
+                            key: `c${componentIndex}_b${buttonIndex}_p${m[1]}`,
+                            label: `Button URL variable {{${m[1]}}} (${button.text})`,
+                            kind: 'buttonUrlVar',
+                        })
+                    );
+                }
+            });
+        });
+
+        const deduped = new Map(out.map((item) => [item.key, item]));
+        return Array.from(deduped.values());
+    }, [selectedTemplate]);
+
+    const selectedTemplateHasMediaHeader = useMemo(() => {
+        if (!selectedTemplate?.components) return false;
+        return selectedTemplate.components.some(
+            (component) => component.type === 'HEADER' && ['IMAGE', 'VIDEO', 'DOCUMENT'].includes(component.format || '')
+        );
+    }, [selectedTemplate]);
+
+    const normalizePhoneInput = useCallback((value: string): string => {
+        const raw = value.trim();
+        if (!raw) return '';
+        const hasPlus = raw.startsWith('+');
+        const digits = raw.replace(/\D/g, '');
+        if (!digits) return '';
+        if (hasPlus) return `+${digits}`;
+        if (digits.startsWith('91') && digits.length >= 12) return `+${digits}`;
+        if (digits.length === 10) return `+91${digits}`;
+        return `+${digits}`;
+    }, []);
+
+    const selectedPhone = selectedUser?.phoneNumber || normalizePhoneInput(recipientQuery);
+
+    const fetchUserSearch = useCallback(async () => {
+        const query = recipientQuery.trim();
+        if (!query) {
+            setUserResults([]);
+            return;
+        }
+        setUserLoading(true);
+        try {
+            const qs = new URLSearchParams({ search: query, page: '1', limit: '8' });
+            const res = await fetch(`/api/admin/users?${qs}`);
+            const data = await res.json();
+            setUserResults((data.users || []) as AdminUserLite[]);
+        } finally {
+            setUserLoading(false);
+        }
+    }, [recipientQuery]);
+
+    useEffect(() => {
+        const query = recipientQuery.trim();
+        if (!query || query.length < 2) {
+            setUserResults([]);
+            return;
+        }
+        const timer = setTimeout(() => {
+            fetchUserSearch();
+        }, 1000);
+        return () => clearTimeout(timer);
+    }, [recipientQuery, fetchUserSearch]);
+
+    async function handleSendTemplate(e: React.FormEvent) {
+        e.preventDefault();
+        setSendError(null);
+        setSendSuccess(null);
+
+        if (!selectedTemplate) {
+            setSendError('Choose a template first.');
+            return;
+        }
+        const hasSelectedUser = Boolean(selectedUser);
+        const normalizedPhone = normalizePhoneInput(recipientQuery);
+        if (!hasSelectedUser && !normalizedPhone) {
+            setSendError('Search user by name/phone or enter a valid phone number.');
+            return;
+        }
+        if (selectedTemplateHasMediaHeader && !headerMediaLink.trim()) {
+            setSendError('Media link is required for this template header.');
+            return;
+        }
+
+        const componentsToSend: Array<{ type: 'body' | 'header' | 'button'; sub_type?: 'url' | 'quick_reply'; index?: string; parameters: Array<TemplateParamText | { type: 'image'; image: { link: string } } | { type: 'video'; video: { link: string } } | { type: 'document'; document: { link: string } }> }> = [];
+
+        (selectedTemplate.components || []).forEach((component, componentIndex) => {
+            if (component.type === 'BODY' && component.text) {
+                const matches = [...component.text.matchAll(/\{\{(\d+)\}\}/g)];
+                if (matches.length) {
+                    componentsToSend.push({
+                        type: 'body',
+                        parameters: matches.map((m) => ({ type: 'text', text: templateValues[`c${componentIndex}_p${m[1]}`] || '' })),
+                    });
+                }
+            }
+
+            if (component.type === 'HEADER') {
+                if (component.format === 'TEXT' && component.text) {
+                    const matches = [...component.text.matchAll(/\{\{(\d+)\}\}/g)];
+                    if (matches.length) {
+                        componentsToSend.push({
+                            type: 'header',
+                            parameters: matches.map((m) => ({ type: 'text', text: templateValues[`c${componentIndex}_p${m[1]}`] || '' })),
+                        });
+                    }
+                }
+                if (['IMAGE', 'VIDEO', 'DOCUMENT'].includes(component.format || '') && headerMediaLink.trim()) {
+                    const format = component.format?.toLowerCase() as 'image' | 'video' | 'document';
+                    if (format === 'image') {
+                        componentsToSend.push({ type: 'header', parameters: [{ type: 'image', image: { link: headerMediaLink.trim() } }] });
+                    }
+                    if (format === 'video') {
+                        componentsToSend.push({ type: 'header', parameters: [{ type: 'video', video: { link: headerMediaLink.trim() } }] });
+                    }
+                    if (format === 'document') {
+                        componentsToSend.push({ type: 'header', parameters: [{ type: 'document', document: { link: headerMediaLink.trim() } }] });
+                    }
+                }
+            }
+
+            if (component.type === 'BUTTONS' && component.buttons) {
+                component.buttons.forEach((button, buttonIndex) => {
+                    if (button.type !== 'URL' || !button.url) return;
+                    const matches = [...button.url.matchAll(/\{\{(\d+)\}\}/g)];
+                    if (!matches.length) return;
+                    componentsToSend.push({
+                        type: 'button',
+                        sub_type: 'url',
+                        index: String(buttonIndex),
+                        parameters: matches.map((m) => ({ type: 'text', text: templateValues[`c${componentIndex}_b${buttonIndex}_p${m[1]}`] || '' })),
+                    });
+                });
+            }
+        });
+
+        setSendLoading(true);
+        try {
+            const res = await fetch('/api/admin/whatsapp/send-template', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    to: selectedPhone,
+                    templateName: selectedTemplate.name,
+                    languageCode: selectedTemplate.language || 'en_US',
+                    components: componentsToSend.length ? componentsToSend : undefined,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data?.error || 'Failed to send template');
+            setSendSuccess(`Template sent successfully${data?.messageId ? ` (ID: ${data.messageId})` : ''}.`);
+        } catch (err) {
+            setSendError(err instanceof Error ? err.message : 'Failed to send template');
+        } finally {
+            setSendLoading(false);
+        }
+    }
+
+    async function handleCreateTemplate(e: React.FormEvent) {
+        e.preventDefault();
+        setCreateError(null);
+        setCreateSuccess(null);
+        setCreating(true);
+        try {
+            const components = buildComponentsPayload();
+            const res = await fetch('/api/admin/whatsapp/templates', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name,
+                    category,
+                    language: DEFAULT_TEMPLATE_LANGUAGE,
+                    allowCategoryChange: DEFAULT_ALLOW_CATEGORY_CHANGE,
+                    components,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data?.error || 'Failed to create template');
+
+            setCreateSuccess(`Template "${data?.template?.name || name}" submitted successfully.`);
+            setName('');
+            setHeaderFormat('NONE');
+            setHeaderText('');
+            setBodyText('');
+            setFooterText('');
+            setButtonMode('NONE');
+            setQuickReplyButtons(['']);
+            setCtaType('NONE');
+            setCtaText('');
+            setCtaUrl('');
+            setCtaPhone('');
+            await fetchTemplates();
+        } catch (err) {
+            setCreateError(err instanceof Error ? err.message : 'Failed to create template');
+        } finally {
+            setCreating(false);
+        }
+    }
+
+    return (
+        <div className="space-y-6 max-w-7xl">
+            <div className="flex items-center justify-between gap-4 flex-wrap">
+                <div>
+                    <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+                        <MessageCircle size={22} className="text-green-600" />
+                        WhatsApp Templates
+                    </h1>
+                    <p className="text-slate-500 text-sm mt-1">Manage Meta WhatsApp Business API templates</p>
+                </div>
+                <button
+                    type="button"
+                    onClick={() => fetchTemplates()}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm border border-slate-200 text-slate-600 hover:bg-slate-50 transition"
+                >
+                    <RefreshCw size={14} />
+                    Refresh
+                </button>
+            </div>
+
+            {!forcedTab && (
+                <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-3">
+                    <Dropdown
+                        value={activeTab}
+                        onChange={(value) => setActiveTab(value as ActiveTab)}
+                        options={WHATSAPP_TAB_OPTIONS}
+                        className="w-56"
+                    />
+                </div>
+            )}
+
+            {activeTab === 'templates' && (
+            <div className="grid grid-cols-1 xl:grid-cols-[1.55fr_1fr] gap-4">
+                <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
+                    <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                        <Plus size={15} className="text-green-600" />
+                        Create Template
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-1">
+                        Meta-style flow: setup, content, buttons, and live preview.
+                    </p>
+
+                    <form onSubmit={handleCreateTemplate} className="space-y-5 mt-4">
+                        <section className="space-y-3">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Setup</p>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                <input
+                                    value={name}
+                                    onChange={(e) => setName(e.target.value)}
+                                    placeholder="template_name"
+                                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                    required
+                                />
+                                <Dropdown
+                                    value={category}
+                                    onChange={(value) => setCategory(value as (typeof CATEGORY_OPTIONS)[number])}
+                                    options={CATEGORY_OPTIONS.map((option) => ({ value: option, label: option }))}
+                                />
+                            </div>
+                        </section>
+
+                        <section className="space-y-3">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Template Content</p>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                <Dropdown
+                                    value={headerFormat}
+                                    onChange={(value) => setHeaderFormat(value as HeaderFormat)}
+                                    options={HEADER_FORMAT_OPTIONS.map((option) => ({ value: option, label: `Header: ${option}` }))}
+                                />
+                                {headerFormat === 'TEXT' && (
+                                    <input
+                                        value={headerText}
+                                        onChange={(e) => setHeaderText(e.target.value)}
+                                        placeholder="Header text"
+                                        className="px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                    />
+                                )}
+                            </div>
+                            <textarea
+                                value={bodyText}
+                                onChange={(e) => setBodyText(e.target.value)}
+                                placeholder="Body (supports placeholders like {{1}}, {{2}})"
+                                rows={5}
+                                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm resize-none focus:outline-none focus:border-teal-400"
+                                required
+                            />
+                            <input
+                                value={footerText}
+                                onChange={(e) => setFooterText(e.target.value)}
+                                placeholder="Footer (optional)"
+                                className="px-3 py-2 rounded-lg border border-slate-200 text-sm w-full focus:outline-none focus:border-teal-400"
+                            />
+                        </section>
+
+                        <section className="space-y-3">
+                            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Buttons</p>
+                            <Dropdown
+                                value={buttonMode}
+                                onChange={(value) => setButtonMode(value as ButtonMode)}
+                                options={BUTTON_MODE_OPTIONS.map((option) => ({ value: option, label: option.replace('_', ' ') }))}
+                            />
+
+                            {buttonMode === 'QUICK_REPLY' && (
+                                <div className="space-y-2">
+                                    {quickReplyButtons.map((text, idx) => (
+                                        <input
+                                            key={idx}
+                                            value={text}
+                                            onChange={(e) =>
+                                                setQuickReplyButtons((prev) =>
+                                                    prev.map((item, i) => (i === idx ? e.target.value : item))
+                                                )
+                                            }
+                                            placeholder={`Quick reply ${idx + 1}`}
+                                            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                        />
+                                    ))}
+                                    {quickReplyButtons.length < 3 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setQuickReplyButtons((prev) => [...prev, ''])}
+                                            className="text-xs text-teal-700 font-medium"
+                                        >
+                                            + Add quick reply
+                                        </button>
+                                    )}
+                                </div>
+                            )}
+
+                            {buttonMode === 'CALL_TO_ACTION' && (
+                                <div className="space-y-2">
+                                    <Dropdown
+                                        value={ctaType}
+                                        onChange={(value) => setCtaType(value as CtaType)}
+                                        options={[
+                                            { value: 'NONE', label: 'Choose CTA type' },
+                                            { value: 'URL', label: 'Visit Website' },
+                                            { value: 'PHONE_NUMBER', label: 'Call Phone Number' },
+                                        ]}
+                                    />
+                                    {ctaType !== 'NONE' && (
+                                        <>
+                                            <input
+                                                value={ctaText}
+                                                onChange={(e) => setCtaText(e.target.value)}
+                                                placeholder="Button text"
+                                                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                            />
+                                            {ctaType === 'URL' ? (
+                                                <input
+                                                    value={ctaUrl}
+                                                    onChange={(e) => setCtaUrl(e.target.value)}
+                                                    placeholder="https://example.com"
+                                                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                                />
+                                            ) : (
+                                                <input
+                                                    value={ctaPhone}
+                                                    onChange={(e) => setCtaPhone(e.target.value)}
+                                                    placeholder="+919999999999"
+                                                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                                />
+                                            )}
+                                        </>
+                                    )}
+                                </div>
+                            )}
+                        </section>
+
+                        <div className="flex items-center gap-3">
+                            <button
+                                type="submit"
+                                disabled={creating}
+                                className="px-4 py-2 rounded-lg bg-green-600 text-white text-sm font-semibold hover:bg-green-700 disabled:opacity-50 transition"
+                            >
+                                {creating ? 'Creating…' : 'Submit Template to Meta'}
+                            </button>
+                            {createError && <p className="text-xs text-red-600">{createError}</p>}
+                            {createSuccess && <p className="text-xs text-green-700">{createSuccess}</p>}
+                        </div>
+                    </form>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
+                    <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                        <Smartphone size={15} className="text-slate-600" />
+                        Live Preview
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-1">Preview updates by template format and content.</p>
+                    <div className="mt-4 bg-slate-900 rounded-[24px] p-3 max-w-xs mx-auto">
+                        <div className="bg-[#efeae2] rounded-[20px] p-3 min-h-[440px]">
+                            <div className="bg-white rounded-xl shadow-sm p-3 space-y-2">
+                                {headerFormat !== 'NONE' && (
+                                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs text-slate-600">
+                                        {headerFormat === 'TEXT' ? previewHeaderText : `Sample ${headerFormat} header`}
+                                    </div>
+                                )}
+                                <p className="text-sm text-slate-800 whitespace-pre-wrap">{previewBody}</p>
+                                {footerText.trim() && <p className="text-[11px] text-slate-500">{footerText}</p>}
+                                {buttonMode === 'QUICK_REPLY' && (
+                                    <div className="pt-1 space-y-1">
+                                        {quickReplyButtons
+                                            .map((button) => button.trim())
+                                            .filter(Boolean)
+                                            .map((button, idx) => (
+                                                <button
+                                                    key={`${button}-${idx}`}
+                                                    type="button"
+                                                    className="w-full text-center text-xs text-teal-700 font-medium border border-teal-100 rounded-lg py-1.5 bg-teal-50"
+                                                >
+                                                    {button}
+                                                </button>
+                                            ))}
+                                    </div>
+                                )}
+                                {buttonMode === 'CALL_TO_ACTION' && ctaType !== 'NONE' && ctaText.trim() && (
+                                    <button
+                                        type="button"
+                                        className="w-full text-center text-xs text-teal-700 font-medium border border-teal-100 rounded-lg py-1.5 bg-teal-50"
+                                    >
+                                        {ctaText}
+                                    </button>
+                                )}
+                            </div>
+                            <div className="mt-3 text-center text-[10px] text-slate-500">Business template preview</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            )}
+
+            {activeTab === 'send' && (
+                <div className="grid grid-cols-1 xl:grid-cols-[1.45fr_1fr] gap-4">
+                    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
+                        <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                            <Send size={15} className="text-green-600" />
+                            Send Template Message
+                        </h2>
+                        <p className="text-xs text-slate-500 mt-1">
+                            Select recipient, template, then fill required placeholders/media inputs.
+                        </p>
+
+                        <form onSubmit={handleSendTemplate} className="space-y-4 mt-4">
+                            <div className="space-y-2">
+                                <label className="text-xs font-medium text-slate-500">Template</label>
+                                <Dropdown
+                                    value={selectedTemplateId}
+                                    onChange={setSelectedTemplateId}
+                                    options={templateOptions}
+                                    placeholder="Choose template"
+                                />
+                            </div>
+
+                            <div className="space-y-2">
+                                <label className="text-xs font-medium text-slate-500">Recipient (name or phone)</label>
+                                <div className="relative">
+                                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                    <input
+                                        value={recipientQuery}
+                                        onChange={(e) => {
+                                            setRecipientQuery(e.target.value);
+                                            setSelectedUser(null);
+                                            setShowRecipientSuggestions(true);
+                                        }}
+                                        onFocus={() => setShowRecipientSuggestions(true)}
+                                        onBlur={() => {
+                                            window.setTimeout(() => setShowRecipientSuggestions(false), 120);
+                                        }}
+                                        placeholder="Type name or 10-digit phone number"
+                                        className="w-full pl-8 px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                    />
+                                    {showRecipientSuggestions && (userLoading || userResults.length > 0) && (
+                                        <div className="absolute z-20 mt-1 w-full max-h-52 overflow-y-auto border border-slate-100 rounded-lg bg-white shadow-sm">
+                                            {userLoading ? (
+                                                <p className="px-3 py-2 text-xs text-slate-400">Searching…</p>
+                                            ) : (
+                                                userResults.map((user) => (
+                                                    <button
+                                                        key={user.id}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setSelectedUser(user);
+                                                            setRecipientQuery(user.name);
+                                                            setShowRecipientSuggestions(false);
+                                                        }}
+                                                        className={`w-full px-3 py-2 text-left text-sm border-b border-slate-100 last:border-0 ${
+                                                            selectedUser?.id === user.id ? 'bg-teal-50 text-teal-700' : 'hover:bg-slate-50'
+                                                        }`}
+                                                    >
+                                                        {user.name} · {user.phoneNumber}
+                                                    </button>
+                                                ))
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                                <p className="text-[11px] text-slate-400">Live search runs after 1s pause. If no user match, entered 10-digit number is sent with default India code.</p>
+                            </div>
+
+                            {selectedTemplateHasMediaHeader && (
+                                <div className="space-y-2">
+                                    <label className="text-xs font-medium text-slate-500">Header media URL</label>
+                                    <input
+                                        value={headerMediaLink}
+                                        onChange={(e) => setHeaderMediaLink(e.target.value)}
+                                        placeholder="https://..."
+                                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                    />
+                                </div>
+                            )}
+
+                            {sendVariables.length > 0 && (
+                                <div className="space-y-2">
+                                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Template Inputs</p>
+                                    {sendVariables.map((variable) => (
+                                        <input
+                                            key={variable.key}
+                                            value={templateValues[variable.key] || ''}
+                                            onChange={(e) =>
+                                                setTemplateValues((prev) => ({ ...prev, [variable.key]: e.target.value }))
+                                            }
+                                            placeholder={variable.label}
+                                            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                        />
+                                    ))}
+                                </div>
+                            )}
+
+                            <div className="flex items-center gap-3">
+                                <button
+                                    type="submit"
+                                    disabled={sendLoading}
+                                    className="px-4 py-2 rounded-lg bg-green-600 text-white text-sm font-semibold hover:bg-green-700 disabled:opacity-50"
+                                >
+                                    {sendLoading ? 'Sending…' : 'Send Template Message'}
+                                </button>
+                                {sendError && <p className="text-xs text-red-600">{sendError}</p>}
+                                {sendSuccess && <p className="text-xs text-green-700">{sendSuccess}</p>}
+                            </div>
+                        </form>
+                    </div>
+
+                    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
+                        <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                            <Smartphone size={15} className="text-slate-600" />
+                            Send Preview
+                        </h3>
+                        <p className="text-xs text-slate-500 mt-1">
+                            Recipient: {selectedPhone || 'Not selected'}
+                        </p>
+                        <div className="mt-4 bg-slate-900 rounded-[24px] p-3 max-w-xs mx-auto">
+                            <div className="bg-[#efeae2] rounded-[20px] p-3 min-h-[420px]">
+                                <div className="bg-white rounded-xl shadow-sm p-3 space-y-2">
+                                    <p className="text-[11px] text-slate-500">
+                                        {selectedTemplate ? selectedTemplate.name : 'Select a template'}
+                                    </p>
+                                    <p className="text-sm text-slate-800">
+                                        {sendVariables.length ? 'Dynamic template values will be injected before send.' : 'No dynamic placeholders required.'}
+                                    </p>
+                                    {selectedTemplateHasMediaHeader && (
+                                        <p className="text-xs text-slate-500">Media: {headerMediaLink || 'Not provided'}</p>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {activeTab === 'templates' && (
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+                {error && <div className="px-5 py-3 text-sm text-red-700 bg-red-50 border-b border-red-100">{error}</div>}
+                {loading ? (
+                    <div className="px-5 py-8 text-sm text-slate-400">Loading templates…</div>
+                ) : sortedTemplates.length === 0 ? (
+                    <div className="px-5 py-8 text-sm text-slate-400">No templates found.</div>
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                            <thead>
+                                <tr className="border-b border-slate-100 bg-slate-50/70">
+                                    <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Name</th>
+                                    <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
+                                    <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Category</th>
+                                    <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Language</th>
+                                    <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Template ID</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-50">
+                                {sortedTemplates.map((template) => (
+                                    <tr key={template.id} className="hover:bg-slate-50/60">
+                                        <td className="px-5 py-3 font-medium text-slate-800">{template.name}</td>
+                                        <td className="px-4 py-3">
+                                            <StatusBadge status={template.status} />
+                                        </td>
+                                        <td className="px-4 py-3 text-slate-600">{template.category}</td>
+                                        <td className="px-4 py-3 text-slate-600">{template.language}</td>
+                                        <td className="px-4 py-3 text-xs text-slate-400 font-mono">{template.id}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+            )}
+        </div>
+    );
+}
