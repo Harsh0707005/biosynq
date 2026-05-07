@@ -8,7 +8,8 @@ type TemplateStatus = string;
 type HeaderFormat = 'NONE' | 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT';
 type ButtonMode = 'NONE' | 'QUICK_REPLY' | 'CALL_TO_ACTION';
 type CtaType = 'NONE' | 'URL' | 'PHONE_NUMBER';
-export type ActiveTab = 'templates' | 'send';
+export type ActiveTab = 'templates' | 'send' | 'chat';
+export type WhatsAppTab = ActiveTab;
 
 interface TemplateParamText {
     type: 'text';
@@ -44,6 +45,32 @@ interface AdminUserLite {
     phoneNumber: string;
 }
 
+interface ChatMessage {
+    id: string;
+    direction: 'INBOUND' | 'OUTBOUND' | string;
+    messageType: string;
+    contentText: string | null;
+    templateName?: string | null;
+    templateLanguage?: string | null;
+    mediaUrl?: string | null;
+    status: string;
+    createdAt: string;
+}
+
+interface ChatConversationItem {
+    id: string;
+    waPhoneNumber: string;
+    user: { id: string; name: string; phoneNumber: string } | null;
+    latestMessage: {
+        id: string;
+        direction: string;
+        contentText: string | null;
+        messageType: string;
+        createdAt: string;
+    } | null;
+    updatedAt: string;
+}
+
 const CATEGORY_OPTIONS = ['MARKETING', 'UTILITY', 'AUTHENTICATION'] as const;
 const HEADER_FORMAT_OPTIONS: HeaderFormat[] = ['NONE', 'TEXT', 'IMAGE', 'VIDEO', 'DOCUMENT'];
 const BUTTON_MODE_OPTIONS: ButtonMode[] = ['NONE', 'QUICK_REPLY', 'CALL_TO_ACTION'];
@@ -52,6 +79,7 @@ const DEFAULT_ALLOW_CATEGORY_CHANGE = true;
 const WHATSAPP_TAB_OPTIONS = [
     { value: 'templates', label: 'Templates' },
     { value: 'send', label: 'Send Message' },
+    { value: 'chat', label: 'Chat' },
 ];
 const STATUS_COLORS: Record<string, string> = {
     APPROVED: 'bg-green-100 text-green-700',
@@ -76,8 +104,8 @@ export default function AdminWhatsAppTemplatesPage() {
     return <WhatsAppAdminScreen forcedTab="templates" />;
 }
 
-export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: ActiveTab }) {
-    const [activeTab, setActiveTab] = useState<ActiveTab>(forcedTab ?? 'templates');
+export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) {
+    const [activeTab, setActiveTab] = useState<WhatsAppTab>((forcedTab ?? 'templates') as WhatsAppTab);
     const [templates, setTemplates] = useState<WhatsAppTemplate[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -109,6 +137,13 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: ActiveTab }) {
     const [sendLoading, setSendLoading] = useState(false);
     const [sendError, setSendError] = useState<string | null>(null);
     const [sendSuccess, setSendSuccess] = useState<string | null>(null);
+    const [chatSearch, setChatSearch] = useState('');
+    const [chatLoading, setChatLoading] = useState(false);
+    const [chatConversations, setChatConversations] = useState<ChatConversationItem[]>([]);
+    const [activeChatId, setActiveChatId] = useState<string | null>(null);
+    const [chatMessagesLoading, setChatMessagesLoading] = useState(false);
+    const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+    const [chatHeader, setChatHeader] = useState<{ name: string; phone: string } | null>(null);
 
     const fetchTemplates = useCallback(async () => {
         setLoading(true);
@@ -133,6 +168,44 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: ActiveTab }) {
     useEffect(() => {
         if (forcedTab) setActiveTab(forcedTab);
     }, [forcedTab]);
+
+    const fetchChats = useCallback(async (search = '') => {
+        setChatLoading(true);
+        try {
+            const qs = new URLSearchParams();
+            if (search.trim()) qs.set('search', search.trim());
+            const res = await fetch(`/api/admin/whatsapp/chats${qs.toString() ? `?${qs}` : ''}`);
+            const data = await res.json();
+            setChatConversations((data.conversations || []) as ChatConversationItem[]);
+        } finally {
+            setChatLoading(false);
+        }
+    }, []);
+
+    const fetchChatMessages = useCallback(async (conversationId: string) => {
+        setChatMessagesLoading(true);
+        try {
+            const res = await fetch(`/api/admin/whatsapp/chats/${conversationId}/messages`);
+            const data = await res.json();
+            const conversation = data.conversation;
+            setChatMessages((conversation?.messages || []) as ChatMessage[]);
+            setChatHeader(
+                conversation
+                    ? {
+                          name: conversation.user?.name || 'Unknown User',
+                          phone: conversation.user?.phoneNumber || conversation.waPhoneNumber,
+                      }
+                    : null
+            );
+        } finally {
+            setChatMessagesLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        if (activeTab !== 'chat') return;
+        fetchChats(chatSearch);
+    }, [activeTab, fetchChats, chatSearch]);
 
     const sortedTemplates = useMemo(() => {
         return [...templates].sort((a, b) => a.name.localeCompare(b.name));
@@ -433,7 +506,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: ActiveTab }) {
                 <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-3">
                     <Dropdown
                         value={activeTab}
-                        onChange={(value) => setActiveTab(value as ActiveTab)}
+                        onChange={(value) => setActiveTab(value as WhatsAppTab)}
                         options={WHATSAPP_TAB_OPTIONS}
                         className="w-56"
                     />
@@ -774,6 +847,105 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: ActiveTab }) {
                                 </div>
                             </div>
                         </div>
+                    </div>
+                </div>
+            )}
+
+            {activeTab === 'chat' && (
+                <div className="grid grid-cols-1 xl:grid-cols-[360px_1fr] gap-4 min-h-[600px]">
+                    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+                        <div className="p-4 border-b border-slate-100">
+                            <div className="relative">
+                                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                <input
+                                    value={chatSearch}
+                                    onChange={(e) => setChatSearch(e.target.value)}
+                                    placeholder="Search by name or phone"
+                                    className="w-full pl-8 px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                />
+                            </div>
+                        </div>
+                        <div className="max-h-[560px] overflow-y-auto">
+                            {chatLoading ? (
+                                <p className="px-4 py-4 text-sm text-slate-400">Loading chats…</p>
+                            ) : chatConversations.length === 0 ? (
+                                <p className="px-4 py-4 text-sm text-slate-400">No conversations found.</p>
+                            ) : (
+                                chatConversations.map((conversation) => (
+                                    <button
+                                        key={conversation.id}
+                                        type="button"
+                                        onClick={() => {
+                                            setActiveChatId(conversation.id);
+                                            fetchChatMessages(conversation.id);
+                                        }}
+                                        className={`w-full text-left px-4 py-3 border-b border-slate-100 hover:bg-slate-50 ${
+                                            activeChatId === conversation.id ? 'bg-teal-50/60' : ''
+                                        }`}
+                                    >
+                                        <p className="text-sm font-medium text-slate-800">
+                                            {conversation.user?.name || conversation.waPhoneNumber}
+                                        </p>
+                                        <p className="text-xs text-slate-400">{conversation.user?.phoneNumber || conversation.waPhoneNumber}</p>
+                                        {conversation.latestMessage && (
+                                            <p className="text-xs text-slate-500 mt-1 truncate">
+                                                {conversation.latestMessage.direction === 'OUTBOUND' ? 'You: ' : 'User: '}
+                                                {conversation.latestMessage.contentText || `[${conversation.latestMessage.messageType}]`}
+                                            </p>
+                                        )}
+                                    </button>
+                                ))
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col">
+                        {activeChatId ? (
+                            <>
+                                <div className="px-5 py-3 border-b border-slate-100">
+                                    <p className="text-sm font-semibold text-slate-900">{chatHeader?.name || 'Conversation'}</p>
+                                    <p className="text-xs text-slate-400">{chatHeader?.phone || ''}</p>
+                                </div>
+                                <div className="flex-1 p-4 bg-slate-50 space-y-3 overflow-y-auto">
+                                    {chatMessagesLoading ? (
+                                        <p className="text-sm text-slate-400">Loading messages…</p>
+                                    ) : chatMessages.length === 0 ? (
+                                        <p className="text-sm text-slate-400">No messages in this conversation.</p>
+                                    ) : (
+                                        chatMessages.map((message) => (
+                                            <div
+                                                key={message.id}
+                                                className={`max-w-[75%] rounded-xl px-3 py-2 text-sm ${
+                                                    message.direction === 'OUTBOUND'
+                                                        ? 'ml-auto bg-teal-500 text-white'
+                                                        : 'mr-auto bg-white text-slate-800 border border-slate-200'
+                                                }`}
+                                            >
+                                                <p>{message.contentText || `[${message.messageType}]`}</p>
+                                                {(message.templateName || message.mediaUrl) && (
+                                                    <p className={`text-[10px] mt-1 ${message.direction === 'OUTBOUND' ? 'text-teal-100' : 'text-slate-500'}`}>
+                                                        {message.templateName ? `Template: ${message.templateName}` : ''}
+                                                        {message.mediaUrl ? `${message.templateName ? ' · ' : ''}Media` : ''}
+                                                    </p>
+                                                )}
+                                                <p className={`text-[10px] mt-1 ${message.direction === 'OUTBOUND' ? 'text-teal-100' : 'text-slate-400'}`}>
+                                                    {new Date(message.createdAt).toLocaleString('en-IN', {
+                                                        day: 'numeric',
+                                                        month: 'short',
+                                                        hour: '2-digit',
+                                                        minute: '2-digit',
+                                                    })}
+                                                </p>
+                                            </div>
+                                        ))
+                                    )}
+                                </div>
+                            </>
+                        ) : (
+                            <div className="flex-1 flex items-center justify-center text-sm text-slate-400">
+                                Select a conversation to view chat history.
+                            </div>
+                        )}
                     </div>
                 </div>
             )}
