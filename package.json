@@ -23,7 +23,8 @@
     "razorpay": "^2.9.6",
     "react": "19.2.0",
     "react-dom": "19.2.0",
-    "react-google-recaptcha": "^3.1.0"
+    "react-google-recaptcha": "^3.1.0",
+    "exceljs": "^4.4.0"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^0.94.0",
@@ -35,7 +36,6 @@
     "docx2pdf-converter": "^2.1.1",
     "eslint": "^9",
     "eslint-config-next": "16.0.7",
-    "exceljs": "^4.4.0",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.7",
     "md-to-pdf": "^5.2.5",
