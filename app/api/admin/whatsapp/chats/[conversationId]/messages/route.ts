@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSession } from '@/lib/auth/adminSession';
 import { prisma } from '@/lib/prisma/db';
+import { publishWhatsAppEvent } from '@/lib/whatsapp/realtime';
 
 export async function GET(
     _req: NextRequest,
@@ -100,4 +101,44 @@ export async function GET(
     }
 
     return NextResponse.json({ conversation });
+}
+
+export async function DELETE(
+    _req: NextRequest,
+    { params }: { params: Promise<{ conversationId: string }> }
+) {
+    const isAuthed = await getAdminSession();
+    if (!isAuthed) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const { conversationId } = await params;
+    if (!conversationId) {
+        return NextResponse.json({ error: 'Conversation id is required' }, { status: 400 });
+    }
+
+    const existing = await prisma.whatsAppConversation.findUnique({
+        where: { id: conversationId },
+        select: { id: true },
+    });
+    if (!existing) {
+        return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
+    }
+
+    const result = await prisma.whatsAppMessage.deleteMany({
+        where: { conversationId },
+    });
+
+    await prisma.whatsAppConversation.update({
+        where: { id: conversationId },
+        data: { updatedAt: new Date() },
+    });
+
+    publishWhatsAppEvent({
+        type: 'message.logged',
+        conversationId,
+        at: new Date().toISOString(),
+    });
+
+    return NextResponse.json({ deletedCount: result.count });
 }

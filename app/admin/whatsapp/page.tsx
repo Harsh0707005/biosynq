@@ -5,11 +5,13 @@ import {
     ChevronLeft,
     FileSpreadsheet,
     MessageCircle,
+    MoreVertical,
     Plus,
     RefreshCw,
     Search,
     Send,
     Smartphone,
+    Trash2,
     Upload,
     UserPlus,
     X,
@@ -185,7 +187,18 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     const [bulkImportError, setBulkImportError] = useState<string | null>(null);
     const [importSummary, setImportSummary] = useState<string | null>(null);
 
+    const [chatListMenuOpenId, setChatListMenuOpenId] = useState<string | null>(null);
+    const [pendingClearConversation, setPendingClearConversation] = useState<ChatConversationItem | null>(null);
+    const [clearingConversation, setClearingConversation] = useState(false);
+    const [pendingDeleteMessage, setPendingDeleteMessage] = useState<{
+        id: string;
+        preview: string;
+        conversationId: string;
+    } | null>(null);
+    const [deletingMessageId, setDeletingMessageId] = useState<string | null>(null);
+
     const messagesEndRef = useRef<HTMLDivElement>(null);
+    const chatListMenuRef = useRef<HTMLDivElement>(null);
     const activeChatIdRef = useRef<string | null>(null);
     const chatSearchRef = useRef('');
     activeChatIdRef.current = activeChatId;
@@ -461,6 +474,62 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             setBulkImportError(err instanceof Error ? err.message : 'Import failed');
         } finally {
             setBulkImportLoading(false);
+        }
+    }
+
+    useEffect(() => {
+        if (!chatListMenuOpenId) return;
+        const onPointerDown = (e: PointerEvent) => {
+            if (chatListMenuRef.current && !chatListMenuRef.current.contains(e.target as Node)) {
+                setChatListMenuOpenId(null);
+            }
+        };
+        document.addEventListener('pointerdown', onPointerDown);
+        return () => document.removeEventListener('pointerdown', onPointerDown);
+    }, [chatListMenuOpenId]);
+
+    async function handleClearConversation() {
+        if (!pendingClearConversation) return;
+        const convId = pendingClearConversation.id;
+        setClearingConversation(true);
+        try {
+            const res = await fetch(`/api/admin/whatsapp/chats/${convId}/messages`, {
+                method: 'DELETE',
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data?.error || 'Failed to clear conversation');
+            setPendingClearConversation(null);
+            setChatListMenuOpenId(null);
+            await fetchChats(chatSearch);
+            if (activeChatId === convId) {
+                await fetchChatMessages(convId);
+            }
+        } catch (err) {
+            console.error(err);
+        } finally {
+            setClearingConversation(false);
+        }
+    }
+
+    async function handleDeleteOneMessage() {
+        if (!pendingDeleteMessage) return;
+        const { id: messageId, conversationId } = pendingDeleteMessage;
+        setDeletingMessageId(messageId);
+        try {
+            const res = await fetch(`/api/admin/whatsapp/chats/${conversationId}/messages/${messageId}`, {
+                method: 'DELETE',
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data?.error || 'Failed to delete message');
+            setPendingDeleteMessage(null);
+            if (activeChatId === conversationId) {
+                await fetchChatMessages(conversationId);
+            }
+            await fetchChats(chatSearch);
+        } catch (err) {
+            console.error(err);
+        } finally {
+            setDeletingMessageId(null);
         }
     }
 
@@ -741,6 +810,98 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
 
     return (
         <div className={`space-y-6 max-w-7xl ${activeTab === 'chat' ? 'h-full overflow-hidden' : ''}`}>
+            {pendingClearConversation && (
+                <div
+                    className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]"
+                    onClick={() => {
+                        if (!clearingConversation) setPendingClearConversation(null);
+                    }}
+                >
+                    <div
+                        className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-xl p-5"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-start gap-3">
+                            <div className="mt-0.5 p-2 rounded-full bg-red-50 text-red-600">
+                                <Trash2 size={16} />
+                            </div>
+                            <div>
+                                <h3 className="text-base font-semibold text-slate-900">Clear conversation?</h3>
+                                <p className="text-sm text-slate-500 mt-1">
+                                    All messages for{' '}
+                                    <span className="font-medium text-slate-700">
+                                        {pendingClearConversation.user?.name || pendingClearConversation.waPhoneNumber}
+                                    </span>{' '}
+                                    will be removed from this admin chat history.
+                                </p>
+                            </div>
+                        </div>
+                        <div className="mt-5 flex items-center justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (!clearingConversation) setPendingClearConversation(null);
+                                }}
+                                disabled={clearingConversation}
+                                className="px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => void handleClearConversation()}
+                                disabled={clearingConversation}
+                                className="px-3.5 py-2 text-sm font-medium text-white bg-red-600 rounded-xl hover:bg-red-700 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                            >
+                                {clearingConversation ? 'Clearing…' : 'Clear conversation'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+            {pendingDeleteMessage && (
+                <div
+                    className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]"
+                    onClick={() => {
+                        if (!deletingMessageId) setPendingDeleteMessage(null);
+                    }}
+                >
+                    <div
+                        className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-xl p-5"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-start gap-3">
+                            <div className="mt-0.5 p-2 rounded-full bg-red-50 text-red-600">
+                                <Trash2 size={16} />
+                            </div>
+                            <div>
+                                <h3 className="text-base font-semibold text-slate-900">Delete this message?</h3>
+                                <p className="text-sm text-slate-500 mt-1 line-clamp-3">{pendingDeleteMessage.preview}</p>
+                            </div>
+                        </div>
+                        <div className="mt-5 flex items-center justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (!deletingMessageId) setPendingDeleteMessage(null);
+                                }}
+                                disabled={Boolean(deletingMessageId)}
+                                className="px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => void handleDeleteOneMessage()}
+                                disabled={Boolean(deletingMessageId)}
+                                className="px-3.5 py-2 text-sm font-medium text-white bg-red-600 rounded-xl hover:bg-red-700 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                            >
+                                {deletingMessageId ? 'Deleting…' : 'Delete message'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
             <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
@@ -1140,28 +1301,65 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                 <p className="px-4 py-4 text-sm text-slate-400">No conversations found.</p>
                             ) : (
                                 chatConversations.map((conversation) => (
-                                    <button
+                                    <div
                                         key={conversation.id}
-                                        type="button"
-                                        onClick={() => {
-                                            setActiveChatId(conversation.id);
-                                            fetchChatMessages(conversation.id);
-                                        }}
-                                        className={`w-full text-left px-4 py-3 border-b border-slate-100 transition-colors duration-150 hover:bg-slate-50 ${
+                                        className={`flex items-stretch border-b border-slate-100 transition-colors duration-150 hover:bg-slate-50 ${
                                             activeChatId === conversation.id ? 'bg-teal-50/60' : ''
                                         }`}
                                     >
-                                        <p className="text-sm font-medium text-slate-800">
-                                            {conversation.user?.name || conversation.waPhoneNumber}
-                                        </p>
-                                        <p className="text-xs text-slate-400">{conversation.user?.phoneNumber || conversation.waPhoneNumber}</p>
-                                        {conversation.latestMessage && (
-                                            <p className="text-xs text-slate-500 mt-1 truncate">
-                                                {conversation.latestMessage.direction === 'OUTBOUND' ? 'You: ' : 'User: '}
-                                                {getChatMessagePreview(conversation.latestMessage)}
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setActiveChatId(conversation.id);
+                                                fetchChatMessages(conversation.id);
+                                            }}
+                                            className="flex-1 min-w-0 text-left px-4 py-3"
+                                        >
+                                            <p className="text-sm font-medium text-slate-800">
+                                                {conversation.user?.name || conversation.waPhoneNumber}
                                             </p>
-                                        )}
-                                    </button>
+                                            <p className="text-xs text-slate-400">{conversation.user?.phoneNumber || conversation.waPhoneNumber}</p>
+                                            {conversation.latestMessage && (
+                                                <p className="text-xs text-slate-500 mt-1 truncate">
+                                                    {conversation.latestMessage.direction === 'OUTBOUND' ? 'You: ' : 'User: '}
+                                                    {getChatMessagePreview(conversation.latestMessage)}
+                                                </p>
+                                            )}
+                                        </button>
+                                        <div
+                                            className="relative shrink-0 flex items-start pt-2 pr-2"
+                                            ref={chatListMenuOpenId === conversation.id ? chatListMenuRef : undefined}
+                                        >
+                                            <button
+                                                type="button"
+                                                aria-label="Conversation actions"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setChatListMenuOpenId((prev) =>
+                                                        prev === conversation.id ? null : conversation.id
+                                                    );
+                                                }}
+                                                className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                                            >
+                                                <MoreVertical size={18} />
+                                            </button>
+                                            {chatListMenuOpenId === conversation.id && (
+                                                <div className="absolute right-2 top-full mt-1 z-40 min-w-[180px] rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setChatListMenuOpenId(null);
+                                                            setPendingClearConversation(conversation);
+                                                        }}
+                                                        className="w-full px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50"
+                                                    >
+                                                        Clear conversation
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
                                 ))
                             )}
                         </div>
@@ -1185,32 +1383,61 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                     ) : chatMessages.length === 0 ? (
                                         <p className="text-sm text-slate-400">No messages in this conversation.</p>
                                     ) : (
-                                        chatMessages.map((message) => (
-                                            <div
-                                                key={message.id}
-                                                className={`max-w-[75%] rounded-xl px-3 py-2 text-sm transition-all duration-200 ease-out ${
-                                                    message.direction === 'OUTBOUND'
-                                                        ? 'ml-auto bg-teal-500 text-white'
-                                                        : 'mr-auto bg-white text-slate-800 border border-slate-200'
-                                                }`}
-                                            >
-                                                <p>{getChatMessagePreview(message)}</p>
-                                                {(message.templateName || message.mediaUrl) && (
-                                                    <p className={`text-[10px] mt-1 ${message.direction === 'OUTBOUND' ? 'text-teal-100' : 'text-slate-500'}`}>
-                                                        {message.templateName ? `Template: ${message.templateName}` : ''}
-                                                        {message.mediaUrl ? `${message.templateName ? ' · ' : ''}Media` : ''}
-                                                    </p>
-                                                )}
-                                                <p className={`text-[10px] mt-1 ${message.direction === 'OUTBOUND' ? 'text-teal-100' : 'text-slate-400'}`}>
-                                                    {new Date(message.createdAt).toLocaleString('en-IN', {
-                                                        day: 'numeric',
-                                                        month: 'short',
-                                                        hour: '2-digit',
-                                                        minute: '2-digit',
-                                                    })}
-                                                </p>
-                                            </div>
-                                        ))
+                                        chatMessages.map((message) => {
+                                            const outbound = message.direction === 'OUTBOUND';
+                                            const canDeleteFromDb = !message.id.startsWith('context-');
+                                            return (
+                                                <div
+                                                    key={message.id}
+                                                    className={`flex gap-1.5 items-end max-w-[min(85%,28rem)] group ${
+                                                        outbound ? 'ml-auto flex-row-reverse' : 'mr-auto'
+                                                    }`}
+                                                >
+                                                    {canDeleteFromDb && (
+                                                        <button
+                                                            type="button"
+                                                            aria-label="Delete message"
+                                                            onClick={() => {
+                                                                if (!activeChatId) return;
+                                                                setPendingDeleteMessage({
+                                                                    id: message.id,
+                                                                    preview: getChatMessagePreview(message),
+                                                                    conversationId: activeChatId,
+                                                                });
+                                                            }}
+                                                            className="shrink-0 mb-1 h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 opacity-40 hover:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:hover:!opacity-100 transition-opacity"
+                                                        >
+                                                            <Trash2 size={16} />
+                                                        </button>
+                                                    )}
+                                                    <div
+                                                        className={`min-w-0 rounded-xl px-3 py-2 text-sm transition-all duration-200 ease-out ${
+                                                            outbound
+                                                                ? 'bg-teal-500 text-white'
+                                                                : 'bg-white text-slate-800 border border-slate-200'
+                                                        }`}
+                                                    >
+                                                        <p>{getChatMessagePreview(message)}</p>
+                                                        {(message.templateName || message.mediaUrl) && (
+                                                            <p
+                                                                className={`text-[10px] mt-1 ${outbound ? 'text-teal-100' : 'text-slate-500'}`}
+                                                            >
+                                                                {message.templateName ? `Template: ${message.templateName}` : ''}
+                                                                {message.mediaUrl ? `${message.templateName ? ' · ' : ''}Media` : ''}
+                                                            </p>
+                                                        )}
+                                                        <p className={`text-[10px] mt-1 ${outbound ? 'text-teal-100' : 'text-slate-400'}`}>
+                                                            {new Date(message.createdAt).toLocaleString('en-IN', {
+                                                                day: 'numeric',
+                                                                month: 'short',
+                                                                hour: '2-digit',
+                                                                minute: '2-digit',
+                                                            })}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })
                                     )}
                                     <div ref={messagesEndRef} />
                                 </div>
