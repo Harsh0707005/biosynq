@@ -1,7 +1,19 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MessageCircle, Plus, RefreshCw, Search, Send, Smartphone, X } from 'lucide-react';
+import {
+    ChevronLeft,
+    FileSpreadsheet,
+    MessageCircle,
+    Plus,
+    RefreshCw,
+    Search,
+    Send,
+    Smartphone,
+    Upload,
+    UserPlus,
+    X,
+} from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 
 type TemplateStatus = string;
@@ -161,11 +173,17 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     const [chatSending, setChatSending] = useState(false);
     const [chatSendError, setChatSendError] = useState<string | null>(null);
     const [automationPausedForActiveChat, setAutomationPausedForActiveChat] = useState(false);
-    const [showNewChat, setShowNewChat] = useState(false);
-    const [newChatName, setNewChatName] = useState('');
-    const [newChatPhone, setNewChatPhone] = useState('');
-    const [newChatLoading, setNewChatLoading] = useState(false);
-    const [newChatError, setNewChatError] = useState<string | null>(null);
+    const [showAddChatModal, setShowAddChatModal] = useState(false);
+    type AddChatModalView = 'menu' | 'manual' | 'bulk';
+    const [addChatModalView, setAddChatModalView] = useState<AddChatModalView>('menu');
+    const [manualRows, setManualRows] = useState(() => [
+        { id: crypto.randomUUID(), name: '', phone: '' },
+    ]);
+    const [manualSubmitLoading, setManualSubmitLoading] = useState(false);
+    const [manualSubmitError, setManualSubmitError] = useState<string | null>(null);
+    const [bulkImportLoading, setBulkImportLoading] = useState(false);
+    const [bulkImportError, setBulkImportError] = useState<string | null>(null);
+    const [importSummary, setImportSummary] = useState<string | null>(null);
 
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const activeChatIdRef = useRef<string | null>(null);
@@ -338,32 +356,111 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         }
     }
 
-    async function handleStartNewChat(e: React.FormEvent) {
-        e.preventDefault();
-        setNewChatError(null);
-        setNewChatLoading(true);
+    function openAddChatModal() {
+        setAddChatModalView('menu');
+        setManualRows([{ id: crypto.randomUUID(), name: '', phone: '' }]);
+        setManualSubmitError(null);
+        setBulkImportError(null);
+        setImportSummary(null);
+        setShowAddChatModal(true);
+    }
+
+    function closeAddChatModal() {
+        setShowAddChatModal(false);
+        setAddChatModalView('menu');
+        setManualSubmitError(null);
+        setBulkImportError(null);
+        setImportSummary(null);
+    }
+
+    async function downloadImportTemplate() {
+        setBulkImportError(null);
         try {
-            const res = await fetch('/api/admin/whatsapp/chats/start', {
+            const res = await fetch('/api/admin/whatsapp/chats/import-template');
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                throw new Error(data?.error || 'Failed to download template');
+            }
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'whatsapp-users-import-template.xlsx';
+            a.click();
+            URL.revokeObjectURL(url);
+        } catch (err) {
+            setBulkImportError(err instanceof Error ? err.message : 'Download failed');
+        }
+    }
+
+    async function handleManualBulkSubmit(e: React.FormEvent) {
+        e.preventDefault();
+        setManualSubmitError(null);
+        const users = manualRows
+            .map((row) => ({ name: row.name.trim(), phone: row.phone.trim() }))
+            .filter((row) => row.phone);
+        if (!users.length) {
+            setManualSubmitError('Enter at least one phone number.');
+            return;
+        }
+
+        setManualSubmitLoading(true);
+        try {
+            const res = await fetch('/api/admin/whatsapp/chats/start/bulk', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: newChatName, phone: newChatPhone }),
+                body: JSON.stringify({ users }),
             });
             const data = await res.json();
-            if (!res.ok) throw new Error(data?.error || 'Failed to start chat');
+            if (!res.ok) throw new Error(data?.error || 'Import failed');
 
-            const conversationId = String(data?.conversationId || '');
-            if (!conversationId) throw new Error('Conversation could not be created');
-
+            const s = data.summary as {
+                created?: number;
+                existing?: number;
+                skipped?: number;
+                errors?: number;
+            };
+            setImportSummary(
+                `Done: ${s.created ?? 0} new, ${s.existing ?? 0} already in list, ${s.skipped ?? 0} skipped, ${s.errors ?? 0} errors.`
+            );
             await fetchChats(chatSearch);
-            setActiveChatId(conversationId);
-            await fetchChatMessages(conversationId);
-            setShowNewChat(false);
-            setNewChatName('');
-            setNewChatPhone('');
         } catch (err) {
-            setNewChatError(err instanceof Error ? err.message : 'Failed to start chat');
+            setManualSubmitError(err instanceof Error ? err.message : 'Import failed');
         } finally {
-            setNewChatLoading(false);
+            setManualSubmitLoading(false);
+        }
+    }
+
+    async function handleBulkFileChange(fileList: FileList | null) {
+        const file = fileList?.[0];
+        if (!file) return;
+        setBulkImportError(null);
+        setImportSummary(null);
+        setBulkImportLoading(true);
+        try {
+            const fd = new FormData();
+            fd.append('file', file);
+            const res = await fetch('/api/admin/whatsapp/chats/import', {
+                method: 'POST',
+                body: fd,
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data?.error || 'Import failed');
+
+            const s = data.summary as {
+                created?: number;
+                existing?: number;
+                skipped?: number;
+                errors?: number;
+            };
+            setImportSummary(
+                `Done: ${s.created ?? 0} new, ${s.existing ?? 0} already in list, ${s.skipped ?? 0} skipped, ${s.errors ?? 0} errors.`
+            );
+            await fetchChats(chatSearch);
+        } catch (err) {
+            setBulkImportError(err instanceof Error ? err.message : 'Import failed');
+        } finally {
+            setBulkImportLoading(false);
         }
     }
 
@@ -1012,6 +1109,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             )}
 
             {activeTab === 'chat' && (
+                <>
                 <div className="grid grid-cols-1 xl:grid-cols-[360px_1fr] gap-4 h-[calc(100vh-220px)] min-h-[520px] overflow-hidden">
                     <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden min-h-0 flex flex-col">
                         <div className="p-4 border-b border-slate-100">
@@ -1027,42 +1125,13 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                 </div>
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        setShowNewChat((prev) => !prev);
-                                        setNewChatError(null);
-                                    }}
+                                    onClick={openAddChatModal}
                                     className="shrink-0 h-9 w-9 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center justify-center"
-                                    title="Start new chat"
+                                    title="Add users"
                                 >
-                                    {showNewChat ? <X size={14} /> : <Plus size={14} />}
+                                    <Plus size={14} />
                                 </button>
                             </div>
-                            {showNewChat && (
-                                <form onSubmit={handleStartNewChat} className="mt-2 space-y-2">
-                                    <input
-                                        value={newChatName}
-                                        onChange={(e) => setNewChatName(e.target.value)}
-                                        placeholder="Name (optional)"
-                                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
-                                    />
-                                    <div className="flex gap-2">
-                                    <input
-                                        value={newChatPhone}
-                                        onChange={(e) => setNewChatPhone(e.target.value)}
-                                        placeholder="Enter 10-digit number"
-                                        className="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
-                                    />
-                                    <button
-                                        type="submit"
-                                        disabled={newChatLoading || !newChatPhone.trim()}
-                                        className="px-3 py-2 rounded-lg bg-teal-600 text-white text-sm font-medium disabled:opacity-50"
-                                    >
-                                        {newChatLoading ? 'Creating…' : 'Open'}
-                                    </button>
-                                    </div>
-                                </form>
-                            )}
-                            {showNewChat && newChatError && <p className="text-xs text-red-600 mt-1">{newChatError}</p>}
                         </div>
                         <div className="flex-1 min-h-0 overflow-y-auto">
                             {chatLoading ? (
@@ -1171,6 +1240,226 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                         )}
                     </div>
                 </div>
+
+                {showAddChatModal && (
+                    <div
+                        className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 backdrop-blur-[2px] p-4"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="add-chat-modal-title"
+                        onClick={(e) => {
+                            if (e.target === e.currentTarget) closeAddChatModal();
+                        }}
+                    >
+                        <div
+                            className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+                                <h2 id="add-chat-modal-title" className="text-base font-semibold text-slate-900">
+                                    {addChatModalView === 'menu' && 'Add users'}
+                                    {addChatModalView === 'manual' && 'Add users manually'}
+                                    {addChatModalView === 'bulk' && 'Bulk import'}
+                                </h2>
+                                <button
+                                    type="button"
+                                    onClick={closeAddChatModal}
+                                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                                    aria-label="Close"
+                                >
+                                    <X size={18} />
+                                </button>
+                            </div>
+
+                            <div className="p-5 space-y-4">
+                                {importSummary ? (
+                                    <div className="space-y-4">
+                                        <p className="text-sm text-slate-700">{importSummary}</p>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                closeAddChatModal();
+                                            }}
+                                            className="w-full py-2.5 rounded-lg bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700"
+                                        >
+                                            Close
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <>
+                                        {addChatModalView === 'menu' && (
+                                            <div className="grid gap-3">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setAddChatModalView('manual')}
+                                                    className="flex items-center gap-3 w-full text-left px-4 py-3 rounded-xl border border-slate-200 hover:border-teal-300 hover:bg-teal-50/50 transition"
+                                                >
+                                                    <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-teal-100 text-teal-700">
+                                                        <UserPlus size={20} />
+                                                    </span>
+                                                    <span>
+                                                        <span className="block text-sm font-semibold text-slate-900">Add users manually</span>
+                                                        <span className="block text-xs text-slate-500 mt-0.5">
+                                                            Enter name and phone for one or more users (10-digit numbers without +91).
+                                                        </span>
+                                                    </span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setAddChatModalView('bulk')}
+                                                    className="flex items-center gap-3 w-full text-left px-4 py-3 rounded-xl border border-slate-200 hover:border-teal-300 hover:bg-teal-50/50 transition"
+                                                >
+                                                    <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-100 text-slate-700">
+                                                        <FileSpreadsheet size={20} />
+                                                    </span>
+                                                    <span>
+                                                        <span className="block text-sm font-semibold text-slate-900">Bulk import</span>
+                                                        <span className="block text-xs text-slate-500 mt-0.5">
+                                                            Download the Excel template and upload a filled file.
+                                                        </span>
+                                                    </span>
+                                                </button>
+                                            </div>
+                                        )}
+
+                                        {addChatModalView === 'manual' && (
+                                            <form onSubmit={handleManualBulkSubmit} className="space-y-4">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setAddChatModalView('menu');
+                                                        setManualSubmitError(null);
+                                                    }}
+                                                    className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:text-teal-800"
+                                                >
+                                                    <ChevronLeft size={14} />
+                                                    Back
+                                                </button>
+                                                <p className="text-xs text-slate-500">
+                                                    Phone numbers can be 10 digits without country code; they are stored as +91…
+                                                </p>
+                                                <div className="space-y-3 max-h-[min(360px,50vh)] overflow-y-auto pr-1">
+                                                    {manualRows.map((row) => (
+                                                        <div
+                                                            key={row.id}
+                                                            className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-end"
+                                                        >
+                                                            <div>
+                                                                <label className="text-[11px] font-medium text-slate-500">Name (optional)</label>
+                                                                <input
+                                                                    value={row.name}
+                                                                    onChange={(e) =>
+                                                                        setManualRows((prev) =>
+                                                                            prev.map((r) =>
+                                                                                r.id === row.id ? { ...r, name: e.target.value } : r
+                                                                            )
+                                                                        )
+                                                                    }
+                                                                    placeholder="Name"
+                                                                    className="mt-0.5 w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                                                />
+                                                            </div>
+                                                            <div>
+                                                                <label className="text-[11px] font-medium text-slate-500">Phone</label>
+                                                                <input
+                                                                    value={row.phone}
+                                                                    onChange={(e) =>
+                                                                        setManualRows((prev) =>
+                                                                            prev.map((r) =>
+                                                                                r.id === row.id ? { ...r, phone: e.target.value } : r
+                                                                            )
+                                                                        )
+                                                                    }
+                                                                    placeholder="9876543210"
+                                                                    inputMode="tel"
+                                                                    className="mt-0.5 w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                                                />
+                                                            </div>
+                                                            <button
+                                                                type="button"
+                                                                disabled={manualRows.length <= 1}
+                                                                onClick={() =>
+                                                                    setManualRows((prev) => prev.filter((r) => r.id !== row.id))
+                                                                }
+                                                                className="sm:mb-0.5 px-2 py-2 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 text-xs"
+                                                            >
+                                                                Remove
+                                                            </button>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setManualRows((prev) => [...prev, { id: crypto.randomUUID(), name: '', phone: '' }])
+                                                    }
+                                                    className="text-xs font-medium text-teal-700 hover:text-teal-800"
+                                                >
+                                                    + Add another user
+                                                </button>
+                                                {manualSubmitError && (
+                                                    <p className="text-xs text-red-600">{manualSubmitError}</p>
+                                                )}
+                                                <button
+                                                    type="submit"
+                                                    disabled={manualSubmitLoading}
+                                                    className="w-full py-2.5 rounded-lg bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 disabled:opacity-50"
+                                                >
+                                                    {manualSubmitLoading ? 'Importing…' : 'Import users'}
+                                                </button>
+                                            </form>
+                                        )}
+
+                                        {addChatModalView === 'bulk' && (
+                                            <div className="space-y-4">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setAddChatModalView('menu');
+                                                        setBulkImportError(null);
+                                                    }}
+                                                    className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:text-teal-800"
+                                                >
+                                                    <ChevronLeft size={14} />
+                                                    Back
+                                                </button>
+                                                <p className="text-xs text-slate-500">
+                                                    Use two columns: Name and Phone. Phone values should be 10-digit numbers without +91.
+                                                </p>
+                                                <div className="flex flex-col sm:flex-row gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={downloadImportTemplate}
+                                                        className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                                                    >
+                                                        <FileSpreadsheet size={16} />
+                                                        Download format
+                                                    </button>
+                                                    <label className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 cursor-pointer disabled:opacity-50">
+                                                        <Upload size={16} />
+                                                        {bulkImportLoading ? 'Importing…' : 'Upload import'}
+                                                        <input
+                                                            type="file"
+                                                            accept=".xlsx,.xls"
+                                                            className="sr-only"
+                                                            disabled={bulkImportLoading}
+                                                            onChange={(e) => {
+                                                                void handleBulkFileChange(e.target.files);
+                                                                e.target.value = '';
+                                                            }}
+                                                        />
+                                                    </label>
+                                                </div>
+                                                {bulkImportError && <p className="text-xs text-red-600">{bulkImportError}</p>}
+                                            </div>
+                                        )}
+                                    </>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+                </>
             )}
 
             {activeTab === 'templates' && (
