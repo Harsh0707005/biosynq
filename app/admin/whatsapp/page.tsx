@@ -175,6 +175,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     const [chatSending, setChatSending] = useState(false);
     const [chatSendError, setChatSendError] = useState<string | null>(null);
     const [automationPausedForActiveChat, setAutomationPausedForActiveChat] = useState(false);
+    const [openChatMenu, setOpenChatMenu] = useState<{ id: string; placement: 'above' | 'below' } | null>(null);
     const [showAddChatModal, setShowAddChatModal] = useState(false);
     type AddChatModalView = 'menu' | 'manual' | 'bulk';
     const [addChatModalView, setAddChatModalView] = useState<AddChatModalView>('menu');
@@ -187,7 +188,6 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     const [bulkImportError, setBulkImportError] = useState<string | null>(null);
     const [importSummary, setImportSummary] = useState<string | null>(null);
 
-    const [chatListMenuOpenId, setChatListMenuOpenId] = useState<string | null>(null);
     const [pendingClearConversation, setPendingClearConversation] = useState<ChatConversationItem | null>(null);
     const [clearingConversation, setClearingConversation] = useState(false);
     const [pendingDeleteMessage, setPendingDeleteMessage] = useState<{
@@ -198,9 +198,9 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     const [deletingMessageId, setDeletingMessageId] = useState<string | null>(null);
 
     const messagesEndRef = useRef<HTMLDivElement>(null);
-    const chatListMenuRef = useRef<HTMLDivElement>(null);
     const activeChatIdRef = useRef<string | null>(null);
     const chatSearchRef = useRef('');
+    const deletingMessageIdsRef = useRef<Set<string>>(new Set());
     activeChatIdRef.current = activeChatId;
     chatSearchRef.current = chatSearch;
 
@@ -252,7 +252,10 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             const res = await fetch(`/api/admin/whatsapp/chats/${conversationId}/messages`);
             const data = await res.json();
             const conversation = data.conversation;
-            const newMessages = (conversation?.messages || []) as ChatMessage[];
+            const deletingIds = deletingMessageIdsRef.current;
+            const newMessages = ((conversation?.messages || []) as ChatMessage[]).filter(
+                (message) => !deletingIds.has(message.id)
+            );
             setChatMessages(prev => {
                 const lastPrev = prev[prev.length - 1]?.id;
                 const lastNew = newMessages[newMessages.length - 1]?.id;
@@ -342,6 +345,20 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             fetch(`/api/admin/whatsapp/chats/${activeChatId}/presence`, { method: 'DELETE' }).catch(() => {});
         };
     }, [activeTab, activeChatId]);
+
+    useEffect(() => {
+        setOpenChatMenu(null);
+    }, [activeChatId, chatSearch]);
+
+    function toConversationPreviewMessage(message: ChatMessage): ChatConversationItem['latestMessage'] {
+        return {
+            id: message.id,
+            direction: message.direction,
+            contentText: message.contentText,
+            messageType: message.messageType,
+            createdAt: message.createdAt,
+        };
+    }
 
     async function handleSendChatMessage(e: React.FormEvent) {
         e.preventDefault();
@@ -477,35 +494,39 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         }
     }
 
-    useEffect(() => {
-        if (!chatListMenuOpenId) return;
-        const onPointerDown = (e: PointerEvent) => {
-            if (chatListMenuRef.current && !chatListMenuRef.current.contains(e.target as Node)) {
-                setChatListMenuOpenId(null);
-            }
-        };
-        document.addEventListener('pointerdown', onPointerDown);
-        return () => document.removeEventListener('pointerdown', onPointerDown);
-    }, [chatListMenuOpenId]);
-
     async function handleClearConversation() {
         if (!pendingClearConversation) return;
         const convId = pendingClearConversation.id;
+        const previousMessages = chatMessages;
+        const previousConversations = chatConversations;
+
         setClearingConversation(true);
+        setChatSendError(null);
+        setPendingClearConversation(null);
+        setOpenChatMenu(null);
+        setChatConversations((prev) =>
+            prev.map((conversation) =>
+                conversation.id === convId ? { ...conversation, latestMessage: null } : conversation
+            )
+        );
+        if (activeChatId === convId) {
+            setChatMessages([]);
+        }
+
         try {
             const res = await fetch(`/api/admin/whatsapp/chats/${convId}/messages`, {
                 method: 'DELETE',
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(data?.error || 'Failed to clear conversation');
-            setPendingClearConversation(null);
-            setChatListMenuOpenId(null);
-            await fetchChats(chatSearch);
+            await fetchChats(chatSearch, true);
             if (activeChatId === convId) {
-                await fetchChatMessages(convId);
+                await fetchChatMessages(convId, true);
             }
         } catch (err) {
-            console.error(err);
+            setChatMessages(previousMessages);
+            setChatConversations(previousConversations);
+            setChatSendError(err instanceof Error ? err.message : 'Failed to clear conversation');
         } finally {
             setClearingConversation(false);
         }
@@ -514,21 +535,44 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     async function handleDeleteOneMessage() {
         if (!pendingDeleteMessage) return;
         const { id: messageId, conversationId } = pendingDeleteMessage;
+        const previousMessages = chatMessages;
+        const previousConversations = chatConversations;
+        const nextMessages = chatMessages.filter((message) => message.id !== messageId);
+        const nextLatestMessage = nextMessages.length ? toConversationPreviewMessage(nextMessages[nextMessages.length - 1]) : null;
+
         setDeletingMessageId(messageId);
+        deletingMessageIdsRef.current = new Set(deletingMessageIdsRef.current).add(messageId);
+        setChatSendError(null);
+        setPendingDeleteMessage(null);
+        if (activeChatId === conversationId) {
+            setChatMessages(nextMessages);
+        }
+        setChatConversations((prev) =>
+            prev.map((conversation) =>
+                conversation.id === conversationId
+                    ? { ...conversation, latestMessage: nextLatestMessage }
+                    : conversation
+            )
+        );
+
         try {
             const res = await fetch(`/api/admin/whatsapp/chats/${conversationId}/messages/${messageId}`, {
                 method: 'DELETE',
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(data?.error || 'Failed to delete message');
-            setPendingDeleteMessage(null);
             if (activeChatId === conversationId) {
-                await fetchChatMessages(conversationId);
+                await fetchChatMessages(conversationId, true);
             }
-            await fetchChats(chatSearch);
+            await fetchChats(chatSearch, true);
         } catch (err) {
-            console.error(err);
+            setChatMessages(previousMessages);
+            setChatConversations(previousConversations);
+            setChatSendError(err instanceof Error ? err.message : 'Failed to delete message');
         } finally {
+            const nextDeletingIds = new Set(deletingMessageIdsRef.current);
+            nextDeletingIds.delete(messageId);
+            deletingMessageIdsRef.current = nextDeletingIds;
             setDeletingMessageId(null);
         }
     }
@@ -1303,7 +1347,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                 chatConversations.map((conversation) => (
                                     <div
                                         key={conversation.id}
-                                        className={`flex items-stretch border-b border-slate-100 transition-colors duration-150 hover:bg-slate-50 ${
+                                        className={`relative border-b border-slate-100 transition-colors duration-150 hover:bg-slate-50 ${
                                             activeChatId === conversation.id ? 'bg-teal-50/60' : ''
                                         }`}
                                     >
@@ -1313,7 +1357,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                                 setActiveChatId(conversation.id);
                                                 fetchChatMessages(conversation.id);
                                             }}
-                                            className="flex-1 min-w-0 text-left px-4 py-3"
+                                            className="w-full text-left px-4 py-3 pr-12"
                                         >
                                             <p className="text-sm font-medium text-slate-800">
                                                 {conversation.user?.name || conversation.waPhoneNumber}
@@ -1326,39 +1370,47 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                                 </p>
                                             )}
                                         </button>
-                                        <div
-                                            className="relative shrink-0 flex items-start pt-2 pr-2"
-                                            ref={chatListMenuOpenId === conversation.id ? chatListMenuRef : undefined}
+                                        <button
+                                            type="button"
+                                            onClick={(event) => {
+                                                event.stopPropagation();
+                                                const hasRoomBelow = window.innerHeight - event.currentTarget.getBoundingClientRect().bottom > 96;
+                                                setOpenChatMenu((current) =>
+                                                    current?.id === conversation.id
+                                                        ? null
+                                                        : { id: conversation.id, placement: hasRoomBelow ? 'below' : 'above' }
+                                                );
+                                            }}
+                                            className="absolute right-3 top-3 h-8 w-8 rounded-full text-slate-400 hover:bg-white hover:text-slate-700 flex items-center justify-center"
+                                            aria-haspopup="menu"
+                                            aria-expanded={openChatMenu?.id === conversation.id}
+                                            aria-label="Conversation actions"
                                         >
-                                            <button
-                                                type="button"
-                                                aria-label="Conversation actions"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    setChatListMenuOpenId((prev) =>
-                                                        prev === conversation.id ? null : conversation.id
-                                                    );
-                                                }}
-                                                className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                                            <MoreVertical size={16} />
+                                        </button>
+                                        {openChatMenu?.id === conversation.id && (
+                                            <div
+                                                role="menu"
+                                                className={`absolute right-3 z-20 w-40 rounded-xl border border-slate-200 bg-white p-1 shadow-lg ${
+                                                    openChatMenu.placement === 'above' ? 'bottom-11' : 'top-11'
+                                                }`}
+                                                onClick={(event) => event.stopPropagation()}
                                             >
-                                                <MoreVertical size={18} />
-                                            </button>
-                                            {chatListMenuOpenId === conversation.id && (
-                                                <div className="absolute right-2 top-full mt-1 z-40 min-w-[180px] rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            setChatListMenuOpenId(null);
-                                                            setPendingClearConversation(conversation);
-                                                        }}
-                                                        className="w-full px-3 py-2 text-left text-sm text-red-700 hover:bg-red-50"
-                                                    >
-                                                        Clear conversation
-                                                    </button>
-                                                </div>
-                                            )}
-                                        </div>
+                                                <button
+                                                    type="button"
+                                                    role="menuitem"
+                                                    disabled={clearingConversation}
+                                                    onClick={() => {
+                                                        setOpenChatMenu(null);
+                                                        setPendingClearConversation(conversation);
+                                                    }}
+                                                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+                                                >
+                                                    <Trash2 size={14} />
+                                                    Clear conversation
+                                                </button>
+                                            </div>
+                                        )}
                                     </div>
                                 ))
                             )}
@@ -1405,7 +1457,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                                                     conversationId: activeChatId,
                                                                 });
                                                             }}
-                                                            className="shrink-0 mb-1 h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 opacity-40 hover:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:hover:!opacity-100 transition-opacity"
+                                                            className="shrink-0 mb-1 h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-opacity"
                                                         >
                                                             <Trash2 size={16} />
                                                         </button>
