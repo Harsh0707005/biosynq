@@ -59,6 +59,13 @@ interface AdminUserLite {
     phoneNumber: string;
 }
 
+interface TemplateRecipientChip {
+    key: string;
+    userId?: string;
+    displayName: string;
+    phone: string;
+}
+
 interface ChatMessage {
     id: string;
     direction: 'INBOUND' | 'OUTBOUND' | string;
@@ -153,10 +160,11 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     const [ctaUrl, setCtaUrl] = useState('');
     const [ctaPhone, setCtaPhone] = useState('');
 
-    const [recipientQuery, setRecipientQuery] = useState('');
+    const [recipientChips, setRecipientChips] = useState<TemplateRecipientChip[]>([]);
+    const [recipientDraft, setRecipientDraft] = useState('');
+    const [recipientCommitHint, setRecipientCommitHint] = useState<string | null>(null);
     const [userLoading, setUserLoading] = useState(false);
     const [userResults, setUserResults] = useState<AdminUserLite[]>([]);
-    const [selectedUser, setSelectedUser] = useState<AdminUserLite | null>(null);
     const [showRecipientSuggestions, setShowRecipientSuggestions] = useState(false);
     const [selectedTemplateId, setSelectedTemplateId] = useState('');
     const [templateValues, setTemplateValues] = useState<Record<string, string>>({});
@@ -686,10 +694,17 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         return `+${digits}`;
     }, []);
 
-    const selectedPhone = selectedUser?.phoneNumber || normalizePhoneInput(recipientQuery);
+    const recipientPreviewSummary = useMemo(() => {
+        const lines = recipientChips.map((c) => `${c.displayName} (${c.phone})`);
+        const pending = normalizePhoneInput(recipientDraft);
+        if (recipientDraft.trim() && pending && !recipientChips.some((c) => c.phone === pending)) {
+            lines.push(`${pending} (not confirmed — press comma or Send)`);
+        }
+        return lines;
+    }, [recipientChips, recipientDraft, normalizePhoneInput]);
 
     const fetchUserSearch = useCallback(async () => {
-        const query = recipientQuery.trim();
+        const query = recipientDraft.trim();
         if (!query) {
             setUserResults([]);
             return;
@@ -703,10 +718,10 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         } finally {
             setUserLoading(false);
         }
-    }, [recipientQuery]);
+    }, [recipientDraft]);
 
     useEffect(() => {
-        const query = recipientQuery.trim();
+        const query = recipientDraft.trim();
         if (!query || query.length < 2) {
             setUserResults([]);
             return;
@@ -715,7 +730,62 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             fetchUserSearch();
         }, 1000);
         return () => clearTimeout(timer);
-    }, [recipientQuery, fetchUserSearch]);
+    }, [recipientDraft, fetchUserSearch]);
+
+    const commitRecipientDraft = useCallback(() => {
+        const trimmed = recipientDraft.trim();
+        if (!trimmed) {
+            setRecipientCommitHint(null);
+            return;
+        }
+        const phone = normalizePhoneInput(trimmed);
+        if (!phone) {
+            setRecipientCommitHint('Enter a valid phone number or choose someone from search.');
+            return;
+        }
+        setRecipientCommitHint(null);
+        setRecipientChips((prev) => {
+            if (prev.some((c) => c.phone === phone)) {
+                return prev;
+            }
+            return [
+                ...prev,
+                {
+                    key: `manual-${phone}-${crypto.randomUUID()}`,
+                    displayName: phone,
+                    phone,
+                },
+            ];
+        });
+        setRecipientDraft('');
+    }, [recipientDraft, normalizePhoneInput]);
+
+    const addRecipientFromUser = useCallback((user: AdminUserLite) => {
+        const phone = normalizePhoneInput(user.phoneNumber) || user.phoneNumber.trim();
+        if (!phone) return;
+        setRecipientCommitHint(null);
+        setRecipientChips((prev) => {
+            if (prev.some((c) => c.phone === phone)) {
+                return prev;
+            }
+            return [
+                ...prev,
+                {
+                    key: `user-${user.id}`,
+                    userId: user.id,
+                    displayName: user.name,
+                    phone,
+                },
+            ];
+        });
+        setRecipientDraft('');
+        setUserResults([]);
+        setShowRecipientSuggestions(false);
+    }, [normalizePhoneInput]);
+
+    const removeRecipientChip = useCallback((key: string) => {
+        setRecipientChips((prev) => prev.filter((c) => c.key !== key));
+    }, []);
 
     async function handleSendTemplate(e: React.FormEvent) {
         e.preventDefault();
@@ -726,10 +796,13 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             setSendError('Choose a template first.');
             return;
         }
-        const hasSelectedUser = Boolean(selectedUser);
-        const normalizedPhone = normalizePhoneInput(recipientQuery);
-        if (!hasSelectedUser && !normalizedPhone) {
-            setSendError('Search user by name/phone or enter a valid phone number.');
+        const draftPhone = normalizePhoneInput(recipientDraft);
+        const phones = recipientChips.map((c) => c.phone);
+        if (draftPhone && !phones.includes(draftPhone)) {
+            phones.push(draftPhone);
+        }
+        if (!phones.length) {
+            setSendError('Add at least one recipient — pick from search or type a phone number and press comma.');
             return;
         }
         if (selectedTemplateHasMediaHeader && !headerMediaLink.trim()) {
@@ -795,15 +868,36 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    to: selectedPhone,
+                    to: phones.length === 1 ? phones[0] : phones,
                     templateName: selectedTemplate.name,
                     languageCode: selectedTemplate.language || 'en_US',
                     components: componentsToSend.length ? componentsToSend : undefined,
                 }),
             });
             const data = await res.json();
-            if (!res.ok) throw new Error(data?.error || 'Failed to send template');
-            setSendSuccess(`Template sent successfully${data?.messageId ? ` (ID: ${data.messageId})` : ''}.`);
+            if (!res.ok) throw new Error(data?.error || data?.detail || 'Failed to send template');
+
+            type SendRow = { to: string; success: boolean; messageId?: string; error?: string };
+            const rows = (data?.results as SendRow[] | undefined) ?? [];
+            if (rows.length > 0) {
+                const succeeded = rows.filter((r) => r.success);
+                const failed = rows.filter((r) => !r.success);
+                if (failed.length === 0) {
+                    setSendError(null);
+                    setSendSuccess(
+                        succeeded.length === 1
+                            ? `Template sent successfully${succeeded[0]?.messageId ? ` (ID: ${succeeded[0].messageId})` : ''}.`
+                            : `Template sent to ${succeeded.length} recipients.`
+                    );
+                } else if (succeeded.length > 0) {
+                    setSendSuccess(`Sent to ${succeeded.length} of ${rows.length} recipients.`);
+                    setSendError(failed.map((f) => `${f.to}: ${f.error || 'failed'}`).join(' · '));
+                } else {
+                    setSendError(rows.map((r) => `${r.to}: ${r.error || 'failed'}`).join(' · '));
+                }
+            } else {
+                setSendSuccess(`Template sent successfully${data?.messageId ? ` (ID: ${data.messageId})` : ''}.`);
+            }
         } catch (err) {
             setSendError(err instanceof Error ? err.message : 'Failed to send template');
         } finally {
@@ -1183,7 +1277,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                             Send Template Message
                         </h2>
                         <p className="text-xs text-slate-500 mt-1">
-                            Select recipient, template, then fill required placeholders/media inputs.
+                            Add one or more recipients (search or phone + comma), choose a template, then fill placeholders.
                         </p>
 
                         <form onSubmit={handleSendTemplate} className="space-y-4 mt-4">
@@ -1198,22 +1292,30 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                             </div>
 
                             <div className="space-y-2">
-                                <label className="text-xs font-medium text-slate-500">Recipient (name or phone)</label>
+                                <label className="text-xs font-medium text-slate-500">Recipients</label>
                                 <div className="relative">
-                                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                                     <input
-                                        value={recipientQuery}
+                                        value={recipientDraft}
                                         onChange={(e) => {
-                                            setRecipientQuery(e.target.value);
-                                            setSelectedUser(null);
+                                            setRecipientDraft(e.target.value);
+                                            setRecipientCommitHint(null);
                                             setShowRecipientSuggestions(true);
+                                        }}
+                                        onKeyDown={(e) => {
+                                            if (e.key === ',' || (e.key === 'Enter' && recipientDraft.trim())) {
+                                                e.preventDefault();
+                                                commitRecipientDraft();
+                                            }
                                         }}
                                         onFocus={() => setShowRecipientSuggestions(true)}
                                         onBlur={() => {
                                             window.setTimeout(() => setShowRecipientSuggestions(false), 120);
                                         }}
-                                        placeholder="Type name or 10-digit phone number"
-                                        className="w-full pl-8 px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                        placeholder={
+                                            recipientChips.length ? 'Add another name or phone…' : 'Search name or phone, comma to add'
+                                        }
+                                        className="w-full pl-8 px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400 focus:ring-1 focus:ring-teal-400/30"
                                     />
                                     {showRecipientSuggestions && (userLoading || userResults.length > 0) && (
                                         <div className="absolute z-20 mt-1 w-full max-h-52 overflow-y-auto border border-slate-100 rounded-lg bg-white shadow-sm">
@@ -1224,13 +1326,11 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                                     <button
                                                         key={user.id}
                                                         type="button"
-                                                        onClick={() => {
-                                                            setSelectedUser(user);
-                                                            setRecipientQuery(user.name);
-                                                            setShowRecipientSuggestions(false);
-                                                        }}
+                                                        onClick={() => addRecipientFromUser(user)}
                                                         className={`w-full px-3 py-2 text-left text-sm border-b border-slate-100 last:border-0 ${
-                                                            selectedUser?.id === user.id ? 'bg-teal-50 text-teal-700' : 'hover:bg-slate-50'
+                                                            recipientChips.some((c) => c.userId === user.id)
+                                                                ? 'bg-teal-50 text-teal-700'
+                                                                : 'hover:bg-slate-50'
                                                         }`}
                                                     >
                                                         {user.name} · {user.phoneNumber}
@@ -1240,7 +1340,36 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                         </div>
                                     )}
                                 </div>
-                                <p className="text-[11px] text-slate-400">Live search runs after 1s pause. If no user match, entered 10-digit number is sent with default India code.</p>
+                                {recipientChips.length > 0 && (
+                                    <div className="flex flex-wrap gap-2">
+                                        {recipientChips.map((chip) => (
+                                            <span
+                                                key={chip.key}
+                                                className="inline-flex items-center gap-2 max-w-full pl-2.5 pr-1 py-1 rounded-lg bg-teal-50 border border-teal-100 text-teal-900 text-xs"
+                                            >
+                                                <span className="flex min-w-0 flex-col gap-0 sm:flex-row sm:items-center sm:gap-1.5">
+                                                    <span className="truncate font-medium">{chip.displayName}</span>
+                                                    <span className="text-teal-700/90 shrink-0 tabular-nums">{chip.phone}</span>
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeRecipientChip(chip.key)}
+                                                    className="shrink-0 p-1 rounded-md hover:bg-teal-100 text-teal-800"
+                                                    aria-label={`Remove ${chip.displayName}`}
+                                                >
+                                                    <X size={14} strokeWidth={2.25} />
+                                                </button>
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
+                                {recipientCommitHint && (
+                                    <p className="text-[11px] text-amber-700">{recipientCommitHint}</p>
+                                )}
+                                <p className="text-[11px] text-slate-400">
+                                    Live search after 1s pause. Pick a user to add them, or type a phone and press comma. Remove
+                                    recipients with the remove button on each row.
+                                </p>
                             </div>
 
                             {selectedTemplateHasMediaHeader && (
@@ -1292,7 +1421,17 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                             Send Preview
                         </h3>
                         <p className="text-xs text-slate-500 mt-1">
-                            Recipient: {selectedPhone || 'Not selected'}
+                            {recipientPreviewSummary.length ? (
+                                <span className="block space-y-0.5">
+                                    {recipientPreviewSummary.map((line, idx) => (
+                                        <span key={`${idx}-${line.slice(0, 24)}`} className="block">
+                                            {line}
+                                        </span>
+                                    ))}
+                                </span>
+                            ) : (
+                                'Recipients: none yet'
+                            )}
                         </p>
                         <div className="mt-4 bg-slate-900 rounded-[24px] p-3 max-w-xs mx-auto">
                             <div className="bg-[#efeae2] rounded-[20px] p-3 min-h-[420px]">
