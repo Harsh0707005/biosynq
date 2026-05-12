@@ -2,11 +2,27 @@ import { createHmac, timingSafeEqual } from 'crypto';
 import { spawn } from 'child_process';
 import { NextRequest, NextResponse } from 'next/server';
 
-/** GitHub push → deploy branch only; verify with repo Webhook secret. */
+/** GitHub push → main only; verify with repo Webhook secret. */
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const DEPLOY_REF = 'refs/heads/deploy';
+const DEPLOY_REF = 'refs/heads/main';
+
+/** GitHub can send JSON as raw body or as URL-encoded `payload=...` (repo webhook setting). */
+function parseGitHubPushPayload(rawBody: string, contentType: string | null): { ref?: string } {
+    const ct = (contentType ?? '').toLowerCase();
+    const trimmed = rawBody.trimStart();
+    if (ct.includes('application/x-www-form-urlencoded') || trimmed.startsWith('payload=')) {
+        const params = new URLSearchParams(rawBody);
+        const encoded = params.get('payload');
+        if (!encoded) {
+            throw new SyntaxError('Missing payload in form-encoded webhook body');
+        }
+        return JSON.parse(encoded) as { ref?: string };
+    }
+    const withoutBom = trimmed.startsWith('\ufeff') ? trimmed.slice(1) : rawBody;
+    return JSON.parse(withoutBom) as { ref?: string };
+}
 
 function verifyGitHubSignature(rawBody: string, signatureHeader: string | null, secret: string): boolean {
     if (!signatureHeader?.startsWith('sha256=')) {
@@ -42,9 +58,12 @@ export async function POST(request: NextRequest) {
 
     let payload: { ref?: string };
     try {
-        payload = JSON.parse(rawBody) as { ref?: string };
+        payload = parseGitHubPushPayload(rawBody, request.headers.get('content-type'));
     } catch {
-        return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
+        return NextResponse.json(
+            { error: 'Invalid webhook payload (use Content-Type application/json, or form payload= JSON)' },
+            { status: 400 },
+        );
     }
 
     if (payload.ref !== DEPLOY_REF) {
