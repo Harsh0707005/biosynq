@@ -178,3 +178,101 @@ export async function createWhatsAppTemplate(input: CreateWhatsAppTemplateInput)
         return { success: false, error };
     }
 }
+
+function graphDelete(url: string): Promise<Response> {
+    return fetch(url, {
+        method: 'DELETE',
+        headers: {
+            Authorization: `Bearer ${process.env.WHATSAPP_ACCESS_TOKEN}`,
+        },
+        cache: 'no-store',
+    });
+}
+
+/**
+ * Delete via WABA `message_templates` edge — Meta documents `hsm_id` together with `name`
+ * when deleting a specific template variant.
+ */
+async function deleteTemplateViaWabaEdge(hsmId: string, name: string): Promise<{ ok: boolean; response: Response; data: unknown }> {
+    const url = new URL(buildTemplatesUrl());
+    url.searchParams.set('hsm_id', hsmId);
+    url.searchParams.set('name', name);
+    const response = await graphDelete(url.toString());
+    const data = await response.json().catch(() => ({}));
+    return { ok: response.ok, response, data };
+}
+
+async function deleteTemplateViaWabaEdgeHsmOnly(hsmId: string): Promise<{ ok: boolean; response: Response; data: unknown }> {
+    const url = new URL(buildTemplatesUrl());
+    url.searchParams.set('hsm_id', hsmId);
+    const response = await graphDelete(url.toString());
+    const data = await response.json().catch(() => ({}));
+    return { ok: response.ok, response, data };
+}
+
+/**
+ * Fallback: some accounts accept deleting the HSM object by ID.
+ * @see https://developers.facebook.com/docs/graph-api/reference/whats-app-business-hsm/
+ */
+async function deleteTemplateViaNodeId(hsmId: string): Promise<{ ok: boolean; response: Response; data: unknown }> {
+    const url = `https://graph.facebook.com/${DEFAULT_GRAPH_VERSION}/${encodeURIComponent(hsmId)}`;
+    const response = await graphDelete(url);
+    const data = await response.json().catch(() => ({}));
+    return { ok: response.ok, response, data };
+}
+
+/** Meta requires `name` together with `hsm_id` when deleting a specific template by ID. */
+export async function deleteWhatsAppTemplate(input: {
+    hsmId: string;
+    name?: string;
+}): Promise<{ success: boolean; error?: unknown; httpStatus?: number }> {
+    const id = String(input.hsmId ?? '').trim();
+    if (!id) {
+        return { success: false, error: new Error('Template ID is required') };
+    }
+
+    const name = String(input.name ?? '').trim();
+
+    if (shouldSimulate()) {
+        return { success: true };
+    }
+
+    if (!name) {
+        return {
+            success: false,
+            error: {
+                error: {
+                    message: 'Template name is required. Meta requires both hsm_id and name to delete a specific template.',
+                },
+            },
+            httpStatus: 400,
+        };
+    }
+
+    try {
+        const primary = await deleteTemplateViaWabaEdge(id, name);
+        if (primary.ok) {
+            return { success: true };
+        }
+
+        const byIdOnly = await deleteTemplateViaWabaEdgeHsmOnly(id);
+        if (byIdOnly.ok) {
+            return { success: true };
+        }
+
+        // Some setups accept deleting the HSM object by ID when the edge call fails.
+        const fallback = await deleteTemplateViaNodeId(id);
+        if (fallback.ok) {
+            return { success: true };
+        }
+
+        const data = primary.data;
+        return {
+            success: false,
+            error: data,
+            httpStatus: primary.response.status >= 400 ? primary.response.status : undefined,
+        };
+    } catch (error) {
+        return { success: false, error };
+    }
+}

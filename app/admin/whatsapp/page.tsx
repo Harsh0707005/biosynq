@@ -204,6 +204,8 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         conversationId: string;
     } | null>(null);
     const [deletingMessageId, setDeletingMessageId] = useState<string | null>(null);
+    const [pendingDeleteTemplate, setPendingDeleteTemplate] = useState<WhatsAppTemplate | null>(null);
+    const [deletingTemplateId, setDeletingTemplateId] = useState<string | null>(null);
 
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const activeChatIdRef = useRef<string | null>(null);
@@ -946,6 +948,38 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         }
     }
 
+    async function handleDeleteTemplate() {
+        if (!pendingDeleteTemplate) return;
+        setDeletingTemplateId(pendingDeleteTemplate.id);
+        setError(null);
+        try {
+            const nameQs = pendingDeleteTemplate.name
+                ? `?name=${encodeURIComponent(pendingDeleteTemplate.name)}`
+                : '';
+            const res = await fetch(
+                `/api/admin/whatsapp/templates/${encodeURIComponent(pendingDeleteTemplate.id)}${nameQs}`,
+                { method: 'DELETE' }
+            );
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                const msg =
+                    typeof data?.error === 'string'
+                        ? data.error
+                        : 'Failed to delete template';
+                throw new Error(msg);
+            }
+            if (selectedTemplateId === pendingDeleteTemplate.id) {
+                setSelectedTemplateId('');
+            }
+            setPendingDeleteTemplate(null);
+            await fetchTemplates();
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to delete template');
+        } finally {
+            setDeletingTemplateId(null);
+        }
+    }
+
     return (
         <div className={`space-y-6 max-w-7xl ${activeTab === 'chat' ? 'h-full overflow-hidden' : ''}`}>
             {pendingClearConversation && (
@@ -1035,6 +1069,54 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                 className="px-3.5 py-2 text-sm font-medium text-white bg-red-600 rounded-xl hover:bg-red-700 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                             >
                                 {deletingMessageId ? 'Deleting…' : 'Delete message'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+            {pendingDeleteTemplate && (
+                <div
+                    className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]"
+                    onClick={() => {
+                        if (!deletingTemplateId) setPendingDeleteTemplate(null);
+                    }}
+                >
+                    <div
+                        className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-xl p-5"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-start gap-3">
+                            <div className="mt-0.5 p-2 rounded-full bg-red-50 text-red-600">
+                                <Trash2 size={16} />
+                            </div>
+                            <div>
+                                <h3 className="text-base font-semibold text-slate-900">Delete template?</h3>
+                                <p className="text-sm text-slate-500 mt-1">
+                                    This removes{' '}
+                                    <span className="font-medium text-slate-700">{pendingDeleteTemplate.name}</span>{' '}
+                                    ({pendingDeleteTemplate.language}) from your WhatsApp Business Account. This cannot be
+                                    undone.
+                                </p>
+                            </div>
+                        </div>
+                        <div className="mt-5 flex items-center justify-end gap-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (!deletingTemplateId) setPendingDeleteTemplate(null);
+                                }}
+                                disabled={Boolean(deletingTemplateId)}
+                                className="px-3.5 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => void handleDeleteTemplate()}
+                                disabled={Boolean(deletingTemplateId)}
+                                className="px-3.5 py-2 text-sm font-medium text-white bg-red-600 rounded-xl hover:bg-red-700 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                            >
+                                {deletingTemplateId ? 'Deleting…' : 'Delete template'}
                             </button>
                         </div>
                     </div>
@@ -1897,6 +1979,9 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                     <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Category</th>
                                     <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Language</th>
                                     <th className="text-left px-4 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Template ID</th>
+                                    <th className="text-right px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                        Actions
+                                    </th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-50">
@@ -1909,6 +1994,17 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                         <td className="px-4 py-3 text-slate-600">{template.category}</td>
                                         <td className="px-4 py-3 text-slate-600">{template.language}</td>
                                         <td className="px-4 py-3 text-xs text-slate-400 font-mono">{template.id}</td>
+                                        <td className="px-5 py-3 text-right">
+                                            <button
+                                                type="button"
+                                                onClick={() => setPendingDeleteTemplate(template)}
+                                                disabled={Boolean(deletingTemplateId)}
+                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 bg-red-50 border border-red-100 rounded-lg hover:bg-red-100/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                            >
+                                                <Trash2 size={13} />
+                                                Delete
+                                            </button>
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>
