@@ -1,6 +1,30 @@
 import { createHmac, timingSafeEqual } from 'crypto';
+import { closeSync, mkdirSync, openSync, writeSync } from 'fs';
+import { dirname } from 'path';
 import { spawn } from 'child_process';
 import { NextRequest, NextResponse } from 'next/server';
+
+const LOG_PREFIX = '[deploy-webhook]';
+
+function deployLog(message: string, meta?: Record<string, string | undefined>) {
+    const extra = meta ? ` ${JSON.stringify(meta)}` : '';
+    console.error(`${LOG_PREFIX} ${message}${extra}`);
+}
+
+/** Optional path for deploy.sh stdout/stderr. File is truncated on each deploy, then script output is written. */
+function openDeployScriptLogFd(): 'ignore' | number {
+    const logPath = process.env.DEPLOY_LOG_PATH?.trim();
+    if (!logPath) {
+        return 'ignore';
+    }
+    try {
+        mkdirSync(dirname(logPath), { recursive: true });
+        return openSync(logPath, 'w');
+    } catch (e) {
+        deployLog('failed to open DEPLOY_LOG_PATH', { path: logPath, error: String(e) });
+        return 'ignore';
+    }
+}
 
 /** GitHub push → main only; verify with repo Webhook secret. */
 export const runtime = 'nodejs';
@@ -62,15 +86,18 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
     }
 
+    const delivery = request.headers.get('x-github-delivery') ?? undefined;
     const event = request.headers.get('x-github-event');
     if (event !== 'push') {
+        deployLog('ignored non-push event', { delivery, event: event ?? '' });
         return NextResponse.json({ ok: true, ignored: true });
     }
 
     let payload: { ref?: string };
     try {
         payload = parseGitHubPushPayload(rawBody, request.headers.get('content-type'));
-    } catch {
+    } catch (e) {
+        deployLog('payload parse failed', { delivery, error: String(e) });
         return NextResponse.json(
             { error: 'Invalid webhook payload (use Content-Type application/json, or form payload= JSON)' },
             { status: 400 },
@@ -78,16 +105,33 @@ export async function POST(request: NextRequest) {
     }
 
     if (payload.ref !== DEPLOY_REF) {
+        deployLog('ignored ref (not main)', { delivery, ref: payload.ref ?? '' });
         return NextResponse.json({ ok: true, ignored: true });
     }
 
     const scriptPath = process.env.DEPLOY_SCRIPT_PATH ?? '/home/ubuntu/uveraa/deploy.sh';
+    const logFd = openDeployScriptLogFd();
+    const out = logFd === 'ignore' ? 'ignore' : logFd;
+    if (typeof logFd === 'number') {
+        const banner = `\n--- ${new Date().toISOString()} webhook → ${scriptPath} delivery=${delivery ?? '?'}\n`;
+        writeSync(logFd, banner);
+    }
     const child = spawn('bash', [scriptPath], {
         detached: true,
-        stdio: 'ignore',
+        stdio: ['ignore', out, out],
         env: process.env,
     });
+    if (typeof logFd === 'number') {
+        closeSync(logFd);
+    }
+    child.on('error', (err) => {
+        deployLog('spawn failed', { delivery, scriptPath, error: String(err) });
+    });
+    child.on('spawn', () => {
+        deployLog('deploy script spawned', { delivery, scriptPath, pid: String(child.pid ?? '') });
+    });
+
     child.unref();
 
-    return NextResponse.json({ ok: true, queued: true });
+    return NextResponse.json({ ok: true, queued: true, delivery });
 }
