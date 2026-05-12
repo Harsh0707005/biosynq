@@ -3,9 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     ChevronLeft,
+    Eye,
     FileSpreadsheet,
+    Loader2,
     MessageCircle,
     MoreVertical,
+    Pencil,
     Plus,
     RefreshCw,
     Search,
@@ -51,7 +54,10 @@ interface WhatsAppTemplate {
     category: string;
     status: TemplateStatus;
     components?: TemplateComponent[];
+    previousCategory?: string;
 }
+
+type WhatsAppTemplateDetail = WhatsAppTemplate;
 
 interface AdminUserLite {
     id: string;
@@ -125,12 +131,328 @@ const STATUS_COLORS: Record<string, string> = {
     PENDING_DELETION: 'bg-orange-100 text-orange-700',
 };
 
+function normalizeTemplateCategory(cat: string): (typeof CATEGORY_OPTIONS)[number] {
+    const u = String(cat || '')
+        .trim()
+        .toUpperCase();
+    if (CATEGORY_OPTIONS.includes(u as (typeof CATEGORY_OPTIONS)[number])) {
+        return u as (typeof CATEGORY_OPTIONS)[number];
+    }
+    return 'UTILITY';
+}
+
+function buildWhatsAppTemplateComponentsPayload(opts: {
+    headerFormat: HeaderFormat;
+    headerText: string;
+    bodyText: string;
+    footerText: string;
+    buttonMode: ButtonMode;
+    quickReplyButtons: string[];
+    ctaType: CtaType;
+    ctaText: string;
+    ctaUrl: string;
+    ctaPhone: string;
+}): Array<Record<string, unknown>> {
+    const {
+        headerFormat,
+        headerText,
+        bodyText,
+        footerText,
+        buttonMode,
+        quickReplyButtons,
+        ctaType,
+        ctaText,
+        ctaUrl,
+        ctaPhone,
+    } = opts;
+    const components: Array<Record<string, unknown>> = [];
+
+    if (headerFormat === 'TEXT' && headerText.trim()) {
+        components.push({ type: 'HEADER', format: 'TEXT', text: headerText.trim() });
+    } else if (['IMAGE', 'VIDEO', 'DOCUMENT'].includes(headerFormat)) {
+        components.push({ type: 'HEADER', format: headerFormat });
+    }
+
+    components.push({ type: 'BODY', text: bodyText.trim() });
+
+    if (footerText.trim()) {
+        components.push({ type: 'FOOTER', text: footerText.trim() });
+    }
+
+    if (buttonMode === 'QUICK_REPLY') {
+        const cleaned = quickReplyButtons.map((b) => b.trim()).filter(Boolean).slice(0, 3);
+        if (cleaned.length) {
+            components.push({
+                type: 'BUTTONS',
+                buttons: cleaned.map((text) => ({ type: 'QUICK_REPLY', text })),
+            });
+        }
+    }
+
+    if (buttonMode === 'CALL_TO_ACTION') {
+        if (ctaType === 'URL' && ctaText.trim() && ctaUrl.trim()) {
+            components.push({
+                type: 'BUTTONS',
+                buttons: [{ type: 'URL', text: ctaText.trim(), url: ctaUrl.trim() }],
+            });
+        }
+        if (ctaType === 'PHONE_NUMBER' && ctaText.trim() && ctaPhone.trim()) {
+            components.push({
+                type: 'BUTTONS',
+                buttons: [{ type: 'PHONE_NUMBER', text: ctaText.trim(), phone_number: ctaPhone.trim() }],
+            });
+        }
+    }
+
+    return components;
+}
+
+function parseTemplateForEditForm(template: WhatsAppTemplate): {
+    category: (typeof CATEGORY_OPTIONS)[number];
+    headerFormat: HeaderFormat;
+    headerText: string;
+    bodyText: string;
+    footerText: string;
+    buttonMode: ButtonMode;
+    quickReplyButtons: string[];
+    ctaType: CtaType;
+    ctaText: string;
+    ctaUrl: string;
+    ctaPhone: string;
+} {
+    let headerFormat: HeaderFormat = 'NONE';
+    let headerText = '';
+    let bodyText = '';
+    let footerText = '';
+    let buttonMode: ButtonMode = 'NONE';
+    let quickReplyButtons: string[] = [''];
+    let ctaType: CtaType = 'NONE';
+    let ctaText = '';
+    let ctaUrl = '';
+    let ctaPhone = '';
+
+    const raw = template.components as TemplateComponent[] | undefined;
+    if (Array.isArray(raw)) {
+        for (const comp of raw) {
+            if (!comp || typeof comp !== 'object') continue;
+            const type = String(comp.type || '').toUpperCase();
+            if (type === 'HEADER') {
+                const fmt = String(comp.format || 'TEXT').toUpperCase();
+                if (fmt === 'TEXT') {
+                    headerFormat = 'TEXT';
+                    headerText = comp.text?.trim() ?? '';
+                } else if (fmt === 'IMAGE' || fmt === 'VIDEO' || fmt === 'DOCUMENT') {
+                    headerFormat = fmt as HeaderFormat;
+                }
+            }
+            if (type === 'BODY') {
+                bodyText = comp.text?.trim() ?? '';
+            }
+            if (type === 'FOOTER') {
+                footerText = comp.text?.trim() ?? '';
+            }
+            if (type === 'BUTTONS' && Array.isArray(comp.buttons)) {
+                const btns = comp.buttons;
+                const types = btns.map((b) => String(b.type || '').toUpperCase());
+                const allQuick = types.length > 0 && types.every((t) => t === 'QUICK_REPLY');
+                if (allQuick) {
+                    buttonMode = 'QUICK_REPLY';
+                    const texts = btns.map((b) => (b.text || '').trim()).filter(Boolean).slice(0, 3);
+                    quickReplyButtons = texts.length ? [...texts, ''] : [''];
+                } else if (btns[0]) {
+                    buttonMode = 'CALL_TO_ACTION';
+                    const b = btns[0];
+                    const bt = String(b.type || '').toUpperCase();
+                    if (bt === 'URL') {
+                        ctaType = 'URL';
+                        ctaText = (b.text || '').trim();
+                        ctaUrl = (b.url || '').trim();
+                    } else if (bt === 'PHONE_NUMBER') {
+                        ctaType = 'PHONE_NUMBER';
+                        ctaText = (b.text || '').trim();
+                        ctaPhone = (b.phone_number || '').trim();
+                    }
+                }
+            }
+        }
+    }
+
+    return {
+        category: normalizeTemplateCategory(template.category),
+        headerFormat,
+        headerText,
+        bodyText,
+        footerText,
+        buttonMode,
+        quickReplyButtons,
+        ctaType,
+        ctaText,
+        ctaUrl,
+        ctaPhone,
+    };
+}
+
 function StatusBadge({ status }: { status: string }) {
     const colorClass = STATUS_COLORS[status] || 'bg-slate-100 text-slate-700';
     return (
         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${colorClass}`}>
             {status.replace(/_/g, ' ')}
         </span>
+    );
+}
+
+function headerSectionTitle(format: string): string {
+    const f = format.toUpperCase();
+    if (f === 'TEXT') return 'Header';
+    if (f === 'IMAGE') return 'Image at top';
+    if (f === 'VIDEO') return 'Video at top';
+    if (f === 'DOCUMENT') return 'Document at top';
+    if (f === 'LOCATION') return 'Location map';
+    if (f === 'GIF') return 'GIF at top';
+    return 'Header';
+}
+
+function describeTemplateButton(btn: Record<string, unknown>, idx: number): string {
+    const type = String(btn.type || '').toUpperCase();
+    const label = String(btn.text || '').trim() || `Button ${idx + 1}`;
+    if (type === 'QUICK_REPLY') return `Tap option: “${label}”`;
+    if (type === 'URL') {
+        const url = String(btn.url || '').trim();
+        return url ? `Opens website “${label}” → ${url}` : `Website button: “${label}”`;
+    }
+    if (type === 'PHONE_NUMBER') {
+        const phone = String(btn.phone_number || '').trim();
+        return phone ? `Calls “${label}” → ${phone}` : `Call button: “${label}”`;
+    }
+    if (type === 'OTP') return `Login code button: “${label}”`;
+    return `${label}${type && type !== 'BUTTON' ? ` (${type.replace(/_/g, ' ').toLowerCase()})` : ''}`;
+}
+
+function TemplateViewComponentSection({ component, index }: { component: unknown; index: number }) {
+    if (component === null || component === undefined) {
+        return null;
+    }
+    if (typeof component !== 'object') {
+        return (
+            <div className="rounded-xl border border-slate-100 bg-slate-50/80 px-4 py-3 text-sm text-slate-600">
+                Section {index + 1}: unsupported format
+            </div>
+        );
+    }
+
+    const c = component as Record<string, unknown>;
+    const type = String(c.type || '').toUpperCase();
+
+    if (type === 'HEADER') {
+        const format = String(c.format || 'TEXT').toUpperCase();
+        const title = headerSectionTitle(format);
+        const text = c.text != null ? String(c.text) : '';
+        return (
+            <section className="rounded-xl border border-slate-100 bg-gradient-to-b from-white to-slate-50/80 px-4 py-3 shadow-sm">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-teal-700">{title}</p>
+                {format === 'TEXT' && text ? (
+                    <p className="mt-2 text-sm font-medium text-slate-900 whitespace-pre-wrap leading-relaxed">{text}</p>
+                ) : format !== 'TEXT' ? (
+                    <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                        A {format.toLowerCase().replace(/_/g, ' ')} will appear at the top of the WhatsApp message (your
+                        system sends the actual file when messaging).
+                    </p>
+                ) : (
+                    <p className="mt-2 text-sm text-slate-500 italic">No header text.</p>
+                )}
+            </section>
+        );
+    }
+
+    if (type === 'BODY') {
+        const text = c.text != null ? String(c.text) : '';
+        return (
+            <section className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Main message</p>
+                {text ? (
+                    <p className="mt-2 text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">{text}</p>
+                ) : (
+                    <p className="mt-2 text-sm text-slate-500 italic">No body text.</p>
+                )}
+            </section>
+        );
+    }
+
+    if (type === 'FOOTER') {
+        const text = c.text != null ? String(c.text) : '';
+        return (
+            <section className="rounded-xl border border-slate-100 bg-slate-50/90 px-4 py-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Small print</p>
+                {text ? (
+                    <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">{text}</p>
+                ) : (
+                    <p className="mt-1.5 text-xs text-slate-500 italic">No footer.</p>
+                )}
+            </section>
+        );
+    }
+
+    if (type === 'BUTTONS') {
+        const buttons = Array.isArray(c.buttons) ? (c.buttons as Record<string, unknown>[]) : [];
+        return (
+            <section className="rounded-xl border border-slate-100 bg-white px-4 py-3 shadow-sm">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Buttons</p>
+                {buttons.length ? (
+                    <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-slate-800 leading-snug marker:text-teal-600">
+                        {buttons.map((btn, bi) => (
+                            <li key={bi}>{describeTemplateButton(btn, bi)}</li>
+                        ))}
+                    </ul>
+                ) : (
+                    <p className="mt-2 text-sm text-slate-500 italic">No buttons.</p>
+                )}
+            </section>
+        );
+    }
+
+    if (type === 'CAROUSEL' || type === 'ALBUM' || type === 'LIMITED_TIME_OFFER') {
+        return (
+            <section className="rounded-xl border border-amber-100 bg-amber-50/50 px-4 py-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-900">
+                    {type.replace(/_/g, ' ')}
+                </p>
+                <p className="mt-2 text-sm text-slate-700 leading-relaxed">
+                    This template uses an interactive or promotional layout managed in Meta. Customers see cards or
+                    special content defined there—not plain text only.
+                </p>
+            </section>
+        );
+    }
+
+    return (
+        <section className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                {type ? type.replace(/_/g, ' ') : `Section ${index + 1}`}
+            </p>
+            <p className="mt-2 text-xs text-slate-600 leading-relaxed">
+                This part uses an advanced WhatsApp layout. For full control, open this template in Meta Business Suite.
+            </p>
+        </section>
+    );
+}
+
+function TemplateViewComponentsPresentation({ components }: { components: unknown }) {
+    const list = Array.isArray(components) ? components : [];
+    if (list.length === 0) {
+        return (
+            <div className="mt-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-6 text-center text-sm text-slate-500">
+                No message sections were returned. Try refreshing the template list above, or open this template in Meta
+                Business Suite if it was just created.
+            </div>
+        );
+    }
+
+    return (
+        <div className="mt-2 space-y-3">
+            {list.map((comp, i) => (
+                <TemplateViewComponentSection key={i} component={comp} index={i} />
+            ))}
+        </div>
     );
 }
 
@@ -206,6 +528,30 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     const [deletingMessageId, setDeletingMessageId] = useState<string | null>(null);
     const [pendingDeleteTemplate, setPendingDeleteTemplate] = useState<WhatsAppTemplate | null>(null);
     const [deletingTemplateId, setDeletingTemplateId] = useState<string | null>(null);
+
+    const [templateViewOpen, setTemplateViewOpen] = useState(false);
+    const [templateViewLoading, setTemplateViewLoading] = useState(false);
+    const [templateViewDetail, setTemplateViewDetail] = useState<WhatsAppTemplateDetail | null>(null);
+    const [templateViewError, setTemplateViewError] = useState<string | null>(null);
+
+    const [templateEditOpen, setTemplateEditOpen] = useState(false);
+    const [templateEditBootLoading, setTemplateEditBootLoading] = useState(false);
+    const [templateEditLoadError, setTemplateEditLoadError] = useState<string | null>(null);
+    const [editingTemplateRow, setEditingTemplateRow] = useState<WhatsAppTemplateDetail | null>(null);
+    const [editCategory, setEditCategory] = useState<(typeof CATEGORY_OPTIONS)[number]>('UTILITY');
+    const [editHeaderFormat, setEditHeaderFormat] = useState<HeaderFormat>('NONE');
+    const [editHeaderText, setEditHeaderText] = useState('');
+    const [editBodyText, setEditBodyText] = useState('');
+    const [editFooterText, setEditFooterText] = useState('');
+    const [editButtonMode, setEditButtonMode] = useState<ButtonMode>('NONE');
+    const [editQuickReplyButtons, setEditQuickReplyButtons] = useState<string[]>(['']);
+    const [editCtaType, setEditCtaType] = useState<CtaType>('NONE');
+    const [editCtaText, setEditCtaText] = useState('');
+    const [editCtaUrl, setEditCtaUrl] = useState('');
+    const [editCtaPhone, setEditCtaPhone] = useState('');
+    const [editSaving, setEditSaving] = useState(false);
+    const [editSubmitError, setEditSubmitError] = useState<string | null>(null);
+    const [editSubmitSuccess, setEditSubmitSuccess] = useState<string | null>(null);
 
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const activeChatIdRef = useRef<string | null>(null);
@@ -607,46 +953,18 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     const previewHeaderText = useMemo(() => headerText || 'Header text preview', [headerText]);
 
     function buildComponentsPayload() {
-        const components: Array<Record<string, unknown>> = [];
-
-        if (headerFormat === 'TEXT' && headerText.trim()) {
-            components.push({ type: 'HEADER', format: 'TEXT', text: headerText.trim() });
-        } else if (['IMAGE', 'VIDEO', 'DOCUMENT'].includes(headerFormat)) {
-            components.push({ type: 'HEADER', format: headerFormat });
-        }
-
-        components.push({ type: 'BODY', text: bodyText.trim() });
-
-        if (footerText.trim()) {
-            components.push({ type: 'FOOTER', text: footerText.trim() });
-        }
-
-        if (buttonMode === 'QUICK_REPLY') {
-            const cleaned = quickReplyButtons.map((b) => b.trim()).filter(Boolean).slice(0, 3);
-            if (cleaned.length) {
-                components.push({
-                    type: 'BUTTONS',
-                    buttons: cleaned.map((text) => ({ type: 'QUICK_REPLY', text })),
-                });
-            }
-        }
-
-        if (buttonMode === 'CALL_TO_ACTION') {
-            if (ctaType === 'URL' && ctaText.trim() && ctaUrl.trim()) {
-                components.push({
-                    type: 'BUTTONS',
-                    buttons: [{ type: 'URL', text: ctaText.trim(), url: ctaUrl.trim() }],
-                });
-            }
-            if (ctaType === 'PHONE_NUMBER' && ctaText.trim() && ctaPhone.trim()) {
-                components.push({
-                    type: 'BUTTONS',
-                    buttons: [{ type: 'PHONE_NUMBER', text: ctaText.trim(), phone_number: ctaPhone.trim() }],
-                });
-            }
-        }
-
-        return components;
+        return buildWhatsAppTemplateComponentsPayload({
+            headerFormat,
+            headerText,
+            bodyText,
+            footerText,
+            buttonMode,
+            quickReplyButtons,
+            ctaType,
+            ctaText,
+            ctaUrl,
+            ctaPhone,
+        });
     }
 
     const sendVariables = useMemo(() => {
@@ -980,6 +1298,121 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         }
     }
 
+    async function openTemplateView(row: WhatsAppTemplate) {
+        setTemplateViewOpen(true);
+        setTemplateViewError(null);
+        setTemplateViewDetail({ ...row });
+        setTemplateViewLoading(true);
+        try {
+            const res = await fetch(`/api/admin/whatsapp/templates/${encodeURIComponent(row.id)}`);
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(typeof data?.error === 'string' ? data.error : 'Failed to load template');
+            }
+            if (data.template) {
+                setTemplateViewDetail(data.template as WhatsAppTemplateDetail);
+            }
+        } catch (e) {
+            setTemplateViewError(e instanceof Error ? e.message : 'Failed to load template');
+        } finally {
+            setTemplateViewLoading(false);
+        }
+    }
+
+    function closeTemplateView() {
+        setTemplateViewOpen(false);
+        setTemplateViewDetail(null);
+        setTemplateViewError(null);
+    }
+
+    async function openTemplateEdit(row: WhatsAppTemplate) {
+        setTemplateEditOpen(true);
+        setTemplateEditLoadError(null);
+        setEditSubmitError(null);
+        setEditSubmitSuccess(null);
+        setEditingTemplateRow(null);
+        setTemplateEditBootLoading(true);
+        try {
+            const res = await fetch(`/api/admin/whatsapp/templates/${encodeURIComponent(row.id)}`);
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(typeof data?.error === 'string' ? data.error : 'Failed to load template');
+            }
+            const detail = data.template as WhatsAppTemplateDetail;
+            setEditingTemplateRow(detail);
+            const p = parseTemplateForEditForm(detail);
+            setEditCategory(p.category);
+            setEditHeaderFormat(p.headerFormat);
+            setEditHeaderText(p.headerText);
+            setEditBodyText(p.bodyText);
+            setEditFooterText(p.footerText);
+            setEditButtonMode(p.buttonMode);
+            setEditQuickReplyButtons(p.quickReplyButtons);
+            setEditCtaType(p.ctaType);
+            setEditCtaText(p.ctaText);
+            setEditCtaUrl(p.ctaUrl);
+            setEditCtaPhone(p.ctaPhone);
+        } catch (e) {
+            setTemplateEditLoadError(e instanceof Error ? e.message : 'Failed to load template');
+        } finally {
+            setTemplateEditBootLoading(false);
+        }
+    }
+
+    function closeTemplateEdit() {
+        if (editSaving) return;
+        setTemplateEditOpen(false);
+        setEditingTemplateRow(null);
+        setTemplateEditLoadError(null);
+        setEditSubmitError(null);
+        setEditSubmitSuccess(null);
+    }
+
+    async function handleTemplateEditSubmit(e: React.FormEvent) {
+        e.preventDefault();
+        if (!editingTemplateRow) return;
+        setEditSubmitError(null);
+        setEditSubmitSuccess(null);
+        const components = buildWhatsAppTemplateComponentsPayload({
+            headerFormat: editHeaderFormat,
+            headerText: editHeaderText,
+            bodyText: editBodyText,
+            footerText: editFooterText,
+            buttonMode: editButtonMode,
+            quickReplyButtons: editQuickReplyButtons,
+            ctaType: editCtaType,
+            ctaText: editCtaText,
+            ctaUrl: editCtaUrl,
+            ctaPhone: editCtaPhone,
+        });
+        if (!editBodyText.trim()) {
+            setEditSubmitError('Body text is required.');
+            return;
+        }
+        if (!components.length) {
+            setEditSubmitError('Add at least one valid component (e.g. body).');
+            return;
+        }
+        setEditSaving(true);
+        try {
+            const res = await fetch(`/api/admin/whatsapp/templates/${encodeURIComponent(editingTemplateRow.id)}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ category: editCategory, components }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(typeof data?.error === 'string' ? data.error : 'Failed to update template');
+            }
+            setEditSubmitSuccess('Template update submitted to Meta.');
+            await fetchTemplates();
+        } catch (err) {
+            setEditSubmitError(err instanceof Error ? err.message : 'Failed to update');
+        } finally {
+            setEditSaving(false);
+        }
+    }
+
     return (
         <div className={`space-y-6 max-w-7xl ${activeTab === 'chat' ? 'h-full overflow-hidden' : ''}`}>
             {pendingClearConversation && (
@@ -1118,6 +1551,275 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                             >
                                 {deletingTemplateId ? 'Deleting…' : 'Delete template'}
                             </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+            {templateViewOpen && (
+                <div
+                    className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]"
+                    onClick={() => closeTemplateView()}
+                >
+                    <div
+                        className="w-full max-w-xl max-h-[85vh] overflow-hidden flex flex-col rounded-2xl bg-white border border-slate-200 shadow-xl"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100">
+                            <h3 className="text-base font-semibold text-slate-900">Template details</h3>
+                            <button
+                                type="button"
+                                onClick={() => closeTemplateView()}
+                                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 transition-colors"
+                                aria-label="Close"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className="overflow-y-auto px-5 py-4 space-y-4">
+                            {templateViewLoading && (
+                                <div className="flex items-center gap-2 text-sm text-slate-500">
+                                    <Loader2 size={16} className="animate-spin text-teal-600" />
+                                    Loading latest from Meta…
+                                </div>
+                            )}
+                            {templateViewError && (
+                                <p className="text-sm text-red-600">{templateViewError}</p>
+                            )}
+                            {templateViewDetail && (
+                                <>
+                                    <dl className="grid grid-cols-[112px_1fr] gap-x-3 gap-y-2 text-sm">
+                                        <dt className="text-slate-500">Name</dt>
+                                        <dd className="font-medium text-slate-900">{templateViewDetail.name}</dd>
+                                        <dt className="text-slate-500">Template ID</dt>
+                                        <dd className="font-mono text-xs text-slate-700 break-all">{templateViewDetail.id}</dd>
+                                        <dt className="text-slate-500">Language</dt>
+                                        <dd className="text-slate-800">{templateViewDetail.language}</dd>
+                                        <dt className="text-slate-500">Status</dt>
+                                        <dd>
+                                            <StatusBadge status={templateViewDetail.status} />
+                                        </dd>
+                                        <dt className="text-slate-500">Category</dt>
+                                        <dd className="text-slate-800">{templateViewDetail.category}</dd>
+                                        {templateViewDetail.previousCategory ? (
+                                            <>
+                                                <dt className="text-slate-500">Prev. category</dt>
+                                                <dd className="text-slate-800">{templateViewDetail.previousCategory}</dd>
+                                            </>
+                                        ) : null}
+                                    </dl>
+                                    <div>
+                                        <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                            What customers see
+                                        </p>
+                                        <TemplateViewComponentsPresentation components={templateViewDetail.components} />
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+            {templateEditOpen && (
+                <div
+                    className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]"
+                    onClick={() => closeTemplateEdit()}
+                >
+                    <div
+                        className="w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col rounded-2xl bg-white border border-slate-200 shadow-xl"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100">
+                            <h3 className="text-base font-semibold text-slate-900">Edit template</h3>
+                            <button
+                                type="button"
+                                onClick={() => closeTemplateEdit()}
+                                disabled={editSaving}
+                                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 transition-colors disabled:opacity-50"
+                                aria-label="Close"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+                        <div className="overflow-y-auto px-5 py-4">
+                            {templateEditBootLoading && (
+                                <div className="flex items-center gap-2 text-sm text-slate-500 py-8 justify-center">
+                                    <Loader2 size={18} className="animate-spin text-teal-600" />
+                                    Loading template…
+                                </div>
+                            )}
+                            {!templateEditBootLoading && templateEditLoadError && (
+                                <p className="text-sm text-red-600 py-4">{templateEditLoadError}</p>
+                            )}
+                            {!templateEditBootLoading && editingTemplateRow && (
+                                <form onSubmit={(e) => void handleTemplateEditSubmit(e)} className="space-y-5">
+                                    <p className="text-xs text-slate-500">
+                                        Name and language are fixed for this template variant. Updates are sent to Meta for
+                                        review when required.
+                                    </p>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                                        <div>
+                                            <label className="text-xs font-medium text-slate-500">Template name</label>
+                                            <p className="mt-1 font-medium text-slate-900">{editingTemplateRow.name}</p>
+                                        </div>
+                                        <div>
+                                            <label className="text-xs font-medium text-slate-500">Language</label>
+                                            <p className="mt-1 font-medium text-slate-900">{editingTemplateRow.language}</p>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="text-xs font-medium text-slate-500 block mb-1">Category</label>
+                                        <Dropdown
+                                            value={editCategory}
+                                            onChange={(value) => setEditCategory(value as (typeof CATEGORY_OPTIONS)[number])}
+                                            options={CATEGORY_OPTIONS.map((option) => ({ value: option, label: option }))}
+                                        />
+                                    </div>
+                                    <section className="space-y-3">
+                                        <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                            Content
+                                        </p>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                            <Dropdown
+                                                value={editHeaderFormat}
+                                                onChange={(value) => setEditHeaderFormat(value as HeaderFormat)}
+                                                options={HEADER_FORMAT_OPTIONS.map((option) => ({
+                                                    value: option,
+                                                    label: `Header: ${option}`,
+                                                }))}
+                                            />
+                                            {editHeaderFormat === 'TEXT' && (
+                                                <input
+                                                    value={editHeaderText}
+                                                    onChange={(e) => setEditHeaderText(e.target.value)}
+                                                    placeholder="Header text"
+                                                    className="px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                                />
+                                            )}
+                                        </div>
+                                        <textarea
+                                            value={editBodyText}
+                                            onChange={(e) => setEditBodyText(e.target.value)}
+                                            placeholder="Body (supports {{1}}, {{2}}, …)"
+                                            rows={5}
+                                            required
+                                            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm resize-none focus:outline-none focus:border-teal-400"
+                                        />
+                                        <input
+                                            value={editFooterText}
+                                            onChange={(e) => setEditFooterText(e.target.value)}
+                                            placeholder="Footer (optional)"
+                                            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                        />
+                                    </section>
+                                    <section className="space-y-3">
+                                        <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                            Buttons
+                                        </p>
+                                        <Dropdown
+                                            value={editButtonMode}
+                                            onChange={(value) => setEditButtonMode(value as ButtonMode)}
+                                            options={BUTTON_MODE_OPTIONS.map((option) => ({
+                                                value: option,
+                                                label:
+                                                    option === 'NONE'
+                                                        ? 'No buttons'
+                                                        : option === 'QUICK_REPLY'
+                                                          ? 'Quick replies'
+                                                          : 'Call to action',
+                                            }))}
+                                        />
+                                        {editButtonMode === 'QUICK_REPLY' && (
+                                            <div className="space-y-2">
+                                                {editQuickReplyButtons.map((button, idx) => (
+                                                    <input
+                                                        key={`edit-qr-${idx}`}
+                                                        value={button}
+                                                        onChange={(e) =>
+                                                            setEditQuickReplyButtons((prev) =>
+                                                                prev.map((b, i) => (i === idx ? e.target.value : b))
+                                                            )
+                                                        }
+                                                        placeholder={`Quick reply ${idx + 1}`}
+                                                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                                    />
+                                                ))}
+                                                {editQuickReplyButtons.length < 3 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setEditQuickReplyButtons((prev) => [...prev, ''])
+                                                        }
+                                                        className="text-xs text-teal-700 font-medium"
+                                                    >
+                                                        + Add quick reply
+                                                    </button>
+                                                )}
+                                            </div>
+                                        )}
+                                        {editButtonMode === 'CALL_TO_ACTION' && (
+                                            <div className="space-y-2">
+                                                <Dropdown
+                                                    value={editCtaType}
+                                                    onChange={(value) => setEditCtaType(value as CtaType)}
+                                                    options={[
+                                                        { value: 'NONE', label: 'Choose CTA type' },
+                                                        { value: 'URL', label: 'Visit Website' },
+                                                        { value: 'PHONE_NUMBER', label: 'Call Phone Number' },
+                                                    ]}
+                                                />
+                                                {editCtaType !== 'NONE' && (
+                                                    <>
+                                                        <input
+                                                            value={editCtaText}
+                                                            onChange={(e) => setEditCtaText(e.target.value)}
+                                                            placeholder="Button text"
+                                                            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                                        />
+                                                        {editCtaType === 'URL' ? (
+                                                            <input
+                                                                value={editCtaUrl}
+                                                                onChange={(e) => setEditCtaUrl(e.target.value)}
+                                                                placeholder="https://example.com"
+                                                                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                                            />
+                                                        ) : (
+                                                            <input
+                                                                value={editCtaPhone}
+                                                                onChange={(e) => setEditCtaPhone(e.target.value)}
+                                                                placeholder="+919999999999"
+                                                                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                                            />
+                                                        )}
+                                                    </>
+                                                )}
+                                            </div>
+                                        )}
+                                    </section>
+                                    <div className="flex flex-wrap items-center gap-3 pt-2">
+                                        <button
+                                            type="submit"
+                                            disabled={editSaving}
+                                            className="px-4 py-2 rounded-lg bg-green-600 text-white text-sm font-semibold hover:bg-green-700 disabled:opacity-50 transition"
+                                        >
+                                            {editSaving ? 'Saving…' : 'Save changes'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => closeTemplateEdit()}
+                                            disabled={editSaving}
+                                            className="px-4 py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                                        >
+                                            Cancel
+                                        </button>
+                                        {editSubmitError && (
+                                            <p className="text-xs text-red-600 w-full">{editSubmitError}</p>
+                                        )}
+                                        {editSubmitSuccess && (
+                                            <p className="text-xs text-green-700 w-full">{editSubmitSuccess}</p>
+                                        )}
+                                    </div>
+                                </form>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -1994,16 +2696,35 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                         <td className="px-4 py-3 text-slate-600">{template.category}</td>
                                         <td className="px-4 py-3 text-slate-600">{template.language}</td>
                                         <td className="px-4 py-3 text-xs text-slate-400 font-mono">{template.id}</td>
-                                        <td className="px-5 py-3 text-right">
-                                            <button
-                                                type="button"
-                                                onClick={() => setPendingDeleteTemplate(template)}
-                                                disabled={Boolean(deletingTemplateId)}
-                                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 bg-red-50 border border-red-100 rounded-lg hover:bg-red-100/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                                            >
-                                                <Trash2 size={13} />
-                                                Delete
-                                            </button>
+                                        <td className="px-5 py-3">
+                                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void openTemplateView(template)}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
+                                                >
+                                                    <Eye size={13} />
+                                                    View
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void openTemplateEdit(template)}
+                                                    disabled={Boolean(editSaving)}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-100 rounded-lg hover:bg-teal-100/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                >
+                                                    <Pencil size={13} />
+                                                    Edit
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setPendingDeleteTemplate(template)}
+                                                    disabled={Boolean(deletingTemplateId)}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 bg-red-50 border border-red-100 rounded-lg hover:bg-red-100/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                >
+                                                    <Trash2 size={13} />
+                                                    Delete
+                                                </button>
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

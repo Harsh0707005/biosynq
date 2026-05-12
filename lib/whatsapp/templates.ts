@@ -39,6 +39,13 @@ export interface CreateWhatsAppTemplateInput {
     >;
 }
 
+export type WhatsAppTemplateComponents = CreateWhatsAppTemplateInput['components'];
+
+export interface UpdateWhatsAppTemplateInput {
+    category: 'MARKETING' | 'UTILITY' | 'AUTHENTICATION';
+    components: WhatsAppTemplateComponents;
+}
+
 const DEFAULT_GRAPH_VERSION = process.env.WHATSAPP_GRAPH_VERSION || 'v17.0';
 
 const getWabaId = (): string | undefined => process.env.WHATSAPP_BUSINESS_ACCOUNT_ID;
@@ -171,6 +178,128 @@ export async function createWhatsAppTemplate(input: CreateWhatsAppTemplateInput)
             category: input.category,
             status: data?.status ?? 'PENDING',
             components: payload.components,
+        });
+
+        return { success: true, template };
+    } catch (error) {
+        return { success: false, error };
+    }
+}
+
+export async function getWhatsAppTemplateById(hsmId: string): Promise<{
+    success: boolean;
+    template?: WhatsAppTemplateSummary;
+    error?: unknown;
+    httpStatus?: number;
+}> {
+    const id = String(hsmId ?? '').trim();
+    if (!id) {
+        return { success: false, error: new Error('Template ID is required'), httpStatus: 400 };
+    }
+
+    if (shouldSimulate()) {
+        return {
+            success: true,
+            template: normalizeTemplate({
+                id,
+                name: 'tracker_reminder',
+                language: 'en_US',
+                category: 'UTILITY',
+                status: 'APPROVED',
+                components: [{ type: 'BODY', text: 'Hello {{1}}, this is a simulated template.' }],
+            }),
+        };
+    }
+
+    const fields = [
+        'id',
+        'name',
+        'language',
+        'status',
+        'category',
+        'previous_category',
+        'components',
+    ].join(',');
+
+    try {
+        const url = `https://graph.facebook.com/${DEFAULT_GRAPH_VERSION}/${encodeURIComponent(id)}?fields=${encodeURIComponent(fields)}`;
+        const response = await fetch(url, {
+            method: 'GET',
+            headers: {
+                Authorization: `Bearer ${process.env.WHATSAPP_ACCESS_TOKEN}`,
+                'Content-Type': 'application/json',
+            },
+            cache: 'no-store',
+        });
+
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            return { success: false, error: data, httpStatus: response.status };
+        }
+
+        const template = normalizeTemplate(data as MetaTemplateRaw);
+        return { success: true, template };
+    } catch (error) {
+        return { success: false, error };
+    }
+}
+
+export async function updateWhatsAppTemplate(
+    hsmId: string,
+    input: UpdateWhatsAppTemplateInput
+): Promise<{
+    success: boolean;
+    template?: WhatsAppTemplateSummary;
+    error?: unknown;
+    httpStatus?: number;
+}> {
+    const id = String(hsmId ?? '').trim();
+    if (!id) {
+        return { success: false, error: new Error('Template ID is required'), httpStatus: 400 };
+    }
+
+    if (shouldSimulate()) {
+        return {
+            success: true,
+            template: normalizeTemplate({
+                id,
+                name: 'tracker_reminder',
+                language: 'en_US',
+                category: input.category,
+                status: 'PENDING',
+                components: input.components as unknown[],
+            }),
+        };
+    }
+
+    const payload = {
+        category: input.category,
+        components: input.components,
+    };
+
+    try {
+        const url = `https://graph.facebook.com/${DEFAULT_GRAPH_VERSION}/${encodeURIComponent(id)}`;
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${process.env.WHATSAPP_ACCESS_TOKEN}`,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(payload),
+        });
+
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            return { success: false, error: data, httpStatus: response.status };
+        }
+
+        const template = normalizeTemplate({
+            id: data?.id ?? id,
+            name: data?.name,
+            language: data?.language,
+            category: data?.category ?? input.category,
+            status: data?.status ?? 'PENDING',
+            components: (data?.components as unknown[]) ?? (input.components as unknown[]),
         });
 
         return { success: true, template };
