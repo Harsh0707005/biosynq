@@ -450,6 +450,11 @@ const handleAuthenticatedConversation = async (options: {
         select: { name: true },
     });
 
+    const conversationRow = await prisma.whatsAppConversation.findUnique({
+        where: { id: options.conversationId },
+        select: { context: true },
+    });
+
     if (isCatalogIntent(options.incomingText)) {
         const catalogId = process.env.WHATSAPP_CATALOG_ID;
         const retailerId = process.env.WHATSAPP_DEFAULT_PRODUCT_RETAILER_ID;
@@ -480,6 +485,7 @@ const handleAuthenticatedConversation = async (options: {
     const aiReply = await generateAssistantReply({
         userMessage: options.incomingText,
         userName: user?.name,
+        conversationContext: conversationRow?.context,
     });
 
     const fallbackReply =

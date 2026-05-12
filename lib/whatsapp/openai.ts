@@ -151,13 +151,58 @@ export const mapAnswerToOptionWithAi = async (
     return options.includes(option) ? option : null;
 };
 
+type ConversationTurn = { role: 'user' | 'assistant'; content: string };
+
+const buildTurnsFromStoredContext = (context: unknown): ConversationTurn[] => {
+    if (!Array.isArray(context)) {
+        return [];
+    }
+    const turns: ConversationTurn[] = [];
+    for (const entry of context) {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+            continue;
+        }
+        const role = (entry as { role?: unknown }).role;
+        const text = (entry as { text?: unknown }).text;
+        if (role !== 'user' && role !== 'assistant') {
+            continue;
+        }
+        if (typeof text !== 'string' || !text.trim()) {
+            continue;
+        }
+        turns.push({ role, content: text.trim() });
+    }
+    return turns.slice(-16);
+};
+
 export const generateAssistantReply = async (options: {
     userMessage: string;
     userName?: string | null;
+    /** Recent turns from WhatsAppConversation.context (already includes the latest user message). */
+    conversationContext?: unknown;
 }): Promise<string | null> => {
     if (!hasOpenAiKey()) {
         return null;
     }
+
+    const turnsFromDb = buildTurnsFromStoredContext(options.conversationContext);
+    const hasPriorExchange = turnsFromDb.length > 1;
+
+    const systemParts = [
+        'You are Uveraa WhatsApp health assistant.',
+        `The customer's name is ${options.userName?.trim() || 'User'}; use it when natural.`,
+        'Keep replies short (max 3-4 lines), practical, and safe.',
+        'Do not provide medical diagnosis. Suggest professional consultation for severe symptoms.',
+    ];
+    if (hasPriorExchange) {
+        systemParts.push(
+            'There is already an ongoing conversation below. Do not repeat your full introduction or list every capability again unless they explicitly ask who you are or what you can do.',
+            'For short greetings like "hi" or "hello", reply with a brief friendly line and ask how you can help—no re-onboarding spiel.'
+        );
+    }
+
+    const messagesPayload: ConversationTurn[] =
+        turnsFromDb.length > 0 ? turnsFromDb : [{ role: 'user', content: options.userMessage.trim() }];
 
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
@@ -170,16 +215,9 @@ export const generateAssistantReply = async (options: {
             messages: [
                 {
                     role: 'system',
-                    content: [
-                        'You are Uveraa WhatsApp health assistant.',
-                        'Keep replies short (max 3-4 lines), practical, and safe.',
-                        'Do not provide medical diagnosis. Suggest professional consultation for severe symptoms.',
-                    ].join(' '),
+                    content: systemParts.join(' '),
                 },
-                {
-                    role: 'user',
-                    content: `User name: ${options.userName || 'User'}\nMessage: ${options.userMessage}`,
-                },
+                ...messagesPayload,
             ],
         }),
     });
