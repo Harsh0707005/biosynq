@@ -8,17 +8,28 @@ export const dynamic = 'force-dynamic';
 
 const DEPLOY_REF = 'refs/heads/main';
 
-/** GitHub can send JSON as raw body or as URL-encoded `payload=...` (repo webhook setting). */
+/**
+ * GitHub sends either raw JSON or `application/x-www-form-urlencoded` with `payload=<urlencoded json>`
+ * (sometimes prefixed with `utf8=%E2%9C%93&`). Do not use URLSearchParams for `payload`: it mishandles
+ * `+` and can break on large bodies; split on `&` and decode the payload segment only.
+ */
+function parseGitHubFormPayload(rawBody: string): { ref?: string } {
+    const segments = rawBody.split('&');
+    for (const seg of segments) {
+        if (seg.startsWith('payload=')) {
+            const encoded = seg.slice('payload='.length);
+            const json = decodeURIComponent(encoded.replace(/\+/g, ' '));
+            return JSON.parse(json) as { ref?: string };
+        }
+    }
+    throw new SyntaxError('Missing payload in form-encoded webhook body');
+}
+
 function parseGitHubPushPayload(rawBody: string, contentType: string | null): { ref?: string } {
     const ct = (contentType ?? '').toLowerCase();
     const trimmed = rawBody.trimStart();
     if (ct.includes('application/x-www-form-urlencoded') || trimmed.startsWith('payload=')) {
-        const params = new URLSearchParams(rawBody);
-        const encoded = params.get('payload');
-        if (!encoded) {
-            throw new SyntaxError('Missing payload in form-encoded webhook body');
-        }
-        return JSON.parse(encoded) as { ref?: string };
+        return parseGitHubFormPayload(rawBody);
     }
     const withoutBom = trimmed.startsWith('\ufeff') ? trimmed.slice(1) : rawBody;
     return JSON.parse(withoutBom) as { ref?: string };
