@@ -11,8 +11,17 @@ export const FOUNDING_WELCOME_TEMPLATE_META_ID = '998511869363173';
 export const FOUNDING_WELCOME_TEMPLATE_NAME =
     process.env.WHATSAPP_FOUNDING_WELCOME_TEMPLATE_NAME || 'welcome_3_080526';
 
+/** First language tried; we fall back to others if Meta rejects (wrong locale is very common). */
 export const FOUNDING_WELCOME_TEMPLATE_LANG =
-    process.env.WHATSAPP_FOUNDING_WELCOME_TEMPLATE_LANG || 'en';
+    process.env.WHATSAPP_FOUNDING_WELCOME_TEMPLATE_LANG || 'en_US';
+
+function welcomeTemplateLanguageCandidates(): string[] {
+    const env = process.env.WHATSAPP_FOUNDING_WELCOME_TEMPLATE_LANG?.trim();
+    // Match typical Meta locales; template must exist for at least one of these in Business Manager.
+    const fallbacks = ['en_US', 'en', 'hi_IN', 'hi'];
+    const ordered = env ? [env, ...fallbacks] : fallbacks;
+    return [...new Set(ordered)];
+}
 
 const BENEFITS_BODY = `As a founding member, you get all of this:
 1. 10% discount for three months on your supplement purchase
@@ -144,15 +153,33 @@ export async function tryHandleFoundingCohortFlow(input: {
 
     /** First contact: welcome template only (ignore other triggers this turn). */
     if (!conv.foundingWelcomeSentAt) {
-        const sendRes = await sendWhatsAppTemplateMessage(waPhoneNumber, {
-            templateName: FOUNDING_WELCOME_TEMPLATE_NAME,
-            languageCode: FOUNDING_WELCOME_TEMPLATE_LANG,
-        });
+        let sendOk = false;
+        let lastError: unknown;
+        for (const languageCode of welcomeTemplateLanguageCandidates()) {
+            const sendRes = await sendWhatsAppTemplateMessage(waPhoneNumber, {
+                templateName: FOUNDING_WELCOME_TEMPLATE_NAME,
+                languageCode,
+            });
+            if (sendRes.success) {
+                sendOk = true;
+                break;
+            }
+            lastError = sendRes.error;
+            console.error('[Founding welcome] Template send failed', {
+                templateName: FOUNDING_WELCOME_TEMPLATE_NAME,
+                languageCode,
+                error: sendRes.error,
+            });
+        }
 
-        if (!sendRes.success) {
+        if (!sendOk) {
+            console.error('[Founding welcome] Exhausted language candidates', {
+                templateName: FOUNDING_WELCOME_TEMPLATE_NAME,
+                lastError,
+            });
             await sendWhatsAppTextMessage(
                 waPhoneNumber,
-                'We could not send the welcome message right now. Please try again in a moment.'
+                'We could not send the welcome template from Meta. Please try again shortly. If this keeps happening, the template language in Meta must match the app (often en_US) — your team can set WHATSAPP_FOUNDING_WELCOME_TEMPLATE_LANG.'
             );
             return true;
         }

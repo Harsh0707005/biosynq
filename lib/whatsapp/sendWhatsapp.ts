@@ -290,6 +290,9 @@ export const sendWhatsAppTemplateMessage = async (
         }>;
     }
 ): Promise<WhatsAppSendResult> => {
+    const lang = options.languageCode || DEFAULT_LANGUAGE_CODE;
+    const hasComponents = Boolean(options.components && options.components.length > 0);
+
     const payload: WhatsAppPayload = {
         messaging_product: 'whatsapp',
         recipient_type: 'individual',
@@ -297,8 +300,8 @@ export const sendWhatsAppTemplateMessage = async (
         type: 'template',
         template: {
             name: options.templateName,
-            language: { code: options.languageCode || DEFAULT_LANGUAGE_CODE },
-            components: options.components,
+            language: { code: lang },
+            ...(hasComponents ? { components: options.components } : {}),
         },
     };
 
