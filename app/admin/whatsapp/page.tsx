@@ -114,31 +114,32 @@ function getChatMessagePreview(message: {
     return `[${message.messageType || 'message'}]`;
 }
 
+/** Renders beside the bubble on the chat pane (slate background), not inside the teal bubble. */
 function OutboundDeliveryTicks({ status }: { status: string }) {
     const s = (status || 'SENT').toUpperCase();
     if (s === 'FAILED') {
         return (
-            <span className="inline-flex shrink-0 text-red-200" title="Failed to send" aria-label="Failed to send">
+            <span className="inline-flex shrink-0 text-red-600" title="Failed to send" aria-label="Failed to send">
                 <AlertCircle className="w-3.5 h-3.5" strokeWidth={2.25} />
             </span>
         );
     }
     if (s === 'READ') {
         return (
-            <span className="inline-flex shrink-0 text-[#53BDEB]" title="Read" aria-label="Read">
+            <span className="inline-flex shrink-0 text-sky-600" title="Read" aria-label="Read">
                 <CheckCheck className="w-4 h-4" strokeWidth={2.5} />
             </span>
         );
     }
     if (s === 'DELIVERED') {
         return (
-            <span className="inline-flex shrink-0 text-slate-200/95" title="Delivered" aria-label="Delivered">
+            <span className="inline-flex shrink-0 text-slate-500" title="Delivered" aria-label="Delivered">
                 <CheckCheck className="w-4 h-4" strokeWidth={2.5} />
             </span>
         );
     }
     return (
-        <span className="inline-flex shrink-0 text-slate-200/85" title="Sent" aria-label="Sent">
+        <span className="inline-flex shrink-0 text-slate-400" title="Sent" aria-label="Sent">
             <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
         </span>
     );
@@ -2417,6 +2418,11 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                                             <Trash2 size={16} />
                                                         </button>
                                                     )}
+                                                    {outbound && (
+                                                        <div className="shrink-0 flex items-end pb-1 pr-0.5">
+                                                            <OutboundDeliveryTicks status={message.status} />
+                                                        </div>
+                                                    )}
                                                     <div
                                                         className={`min-w-0 rounded-xl px-3 py-2 text-sm transition-all duration-200 ease-out ${
                                                             outbound
@@ -2433,23 +2439,16 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                                                 {message.mediaUrl ? `${message.templateName ? ' · ' : ''}Media` : ''}
                                                             </p>
                                                         )}
-                                                        <div
-                                                            className={`flex items-center gap-1 mt-1 ${
-                                                                outbound ? 'justify-end' : ''
-                                                            }`}
+                                                        <p
+                                                            className={`text-[10px] mt-1 ${outbound ? 'text-teal-100/90 text-right' : 'text-slate-400'}`}
                                                         >
-                                                            <p
-                                                                className={`text-[10px] ${outbound ? 'text-teal-100/90' : 'text-slate-400'}`}
-                                                            >
-                                                                {new Date(message.createdAt).toLocaleString('en-IN', {
-                                                                    day: 'numeric',
-                                                                    month: 'short',
-                                                                    hour: '2-digit',
-                                                                    minute: '2-digit',
-                                                                })}
-                                                            </p>
-                                                            {outbound && <OutboundDeliveryTicks status={message.status} />}
-                                                        </div>
+                                                            {new Date(message.createdAt).toLocaleString('en-IN', {
+                                                                day: 'numeric',
+                                                                month: 'short',
+                                                                hour: '2-digit',
+                                                                minute: '2-digit',
+                                                            })}
+                                                        </p>
                                                     </div>
                                                 </div>
                                             );
