@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+    AlertCircle,
+    Check,
+    CheckCheck,
     ChevronLeft,
     Eye,
     FileSpreadsheet,
@@ -109,6 +112,36 @@ function getChatMessagePreview(message: {
     if (message.mediaUrl) return 'Media message';
     if (message.messageType === 'interactive') return 'Interactive message';
     return `[${message.messageType || 'message'}]`;
+}
+
+function OutboundDeliveryTicks({ status }: { status: string }) {
+    const s = (status || 'SENT').toUpperCase();
+    if (s === 'FAILED') {
+        return (
+            <span className="inline-flex shrink-0 text-red-200" title="Failed to send" aria-label="Failed to send">
+                <AlertCircle className="w-3.5 h-3.5" strokeWidth={2.25} />
+            </span>
+        );
+    }
+    if (s === 'READ') {
+        return (
+            <span className="inline-flex shrink-0 text-[#53BDEB]" title="Read" aria-label="Read">
+                <CheckCheck className="w-4 h-4" strokeWidth={2.5} />
+            </span>
+        );
+    }
+    if (s === 'DELIVERED') {
+        return (
+            <span className="inline-flex shrink-0 text-slate-200/95" title="Delivered" aria-label="Delivered">
+                <CheckCheck className="w-4 h-4" strokeWidth={2.5} />
+            </span>
+        );
+    }
+    return (
+        <span className="inline-flex shrink-0 text-slate-200/85" title="Sent" aria-label="Sent">
+            <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
+        </span>
+    );
 }
 
 const CATEGORY_OPTIONS = ['MARKETING', 'UTILITY', 'AUTHENTICATION'] as const;
@@ -612,10 +645,9 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             const newMessages = ((conversation?.messages || []) as ChatMessage[]).filter(
                 (message) => !deletingIds.has(message.id)
             );
-            setChatMessages(prev => {
-                const lastPrev = prev[prev.length - 1]?.id;
-                const lastNew = newMessages[newMessages.length - 1]?.id;
-                if (newMessages.length === prev.length && lastPrev === lastNew) return prev;
+            setChatMessages((prev) => {
+                const sig = (msgs: ChatMessage[]) => msgs.map((m) => `${m.id}:${m.status}`).join('|');
+                if (prev.length === newMessages.length && sig(prev) === sig(newMessages)) return prev;
                 return newMessages;
             });
             setChatHeader(
@@ -2401,14 +2433,23 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                                                 {message.mediaUrl ? `${message.templateName ? ' · ' : ''}Media` : ''}
                                                             </p>
                                                         )}
-                                                        <p className={`text-[10px] mt-1 ${outbound ? 'text-teal-100' : 'text-slate-400'}`}>
-                                                            {new Date(message.createdAt).toLocaleString('en-IN', {
-                                                                day: 'numeric',
-                                                                month: 'short',
-                                                                hour: '2-digit',
-                                                                minute: '2-digit',
-                                                            })}
-                                                        </p>
+                                                        <div
+                                                            className={`flex items-center gap-1 mt-1 ${
+                                                                outbound ? 'justify-end' : ''
+                                                            }`}
+                                                        >
+                                                            <p
+                                                                className={`text-[10px] ${outbound ? 'text-teal-100/90' : 'text-slate-400'}`}
+                                                            >
+                                                                {new Date(message.createdAt).toLocaleString('en-IN', {
+                                                                    day: 'numeric',
+                                                                    month: 'short',
+                                                                    hour: '2-digit',
+                                                                    minute: '2-digit',
+                                                                })}
+                                                            </p>
+                                                            {outbound && <OutboundDeliveryTicks status={message.status} />}
+                                                        </div>
                                                     </div>
                                                 </div>
                                             );

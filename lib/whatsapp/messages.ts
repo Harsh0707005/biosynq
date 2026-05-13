@@ -12,7 +12,7 @@ type OutboundLogInput = {
     templateName?: string;
     templateLanguage?: string;
     mediaUrl?: string;
-    status?: 'SENT' | 'FAILED';
+    status?: 'SENT' | 'FAILED' | 'DELIVERED' | 'READ';
     errorText?: string;
 };
 
@@ -26,6 +26,63 @@ type InboundLogInput = {
 
 function toPrismaJson(value: unknown): Prisma.InputJsonValue {
     return JSON.parse(JSON.stringify(value ?? null)) as Prisma.InputJsonValue;
+}
+
+const DELIVERY_STATUS_PRIORITY: Record<string, number> = {
+    FAILED: 0,
+    SENT: 1,
+    DELIVERED: 2,
+    READ: 3,
+};
+
+function mergeDeliveryStatus(current: string | null | undefined, incoming: string): string {
+    const a = DELIVERY_STATUS_PRIORITY[current || 'SENT'] ?? 1;
+    const b = DELIVERY_STATUS_PRIORITY[incoming] ?? 1;
+    if (incoming === 'FAILED') return 'FAILED';
+    return b >= a ? incoming : current || 'SENT';
+}
+
+/**
+ * Applies Meta Cloud API message status webhooks (sent / delivered / read / failed)
+ * to our outbound rows (matched by WhatsApp message id / wamid).
+ */
+export async function applyWhatsAppDeliveryStatus(externalMessageId: string, rawStatus: string) {
+    if (!externalMessageId?.trim()) return;
+    const key = rawStatus.trim().toLowerCase();
+    const mapped =
+        key === 'sent'
+            ? 'SENT'
+            : key === 'delivered'
+              ? 'DELIVERED'
+              : key === 'read'
+                ? 'READ'
+                : key === 'failed'
+                  ? 'FAILED'
+                  : null;
+    if (!mapped) return;
+
+    try {
+        const existing = await prisma.whatsAppMessage.findUnique({
+            where: { externalMessageId },
+            select: { id: true, conversationId: true, direction: true, status: true },
+        });
+        if (!existing || existing.direction !== 'OUTBOUND') return;
+
+        const next = mergeDeliveryStatus(existing.status, mapped);
+        if (next === existing.status) return;
+
+        await prisma.whatsAppMessage.update({
+            where: { externalMessageId },
+            data: { status: next },
+        });
+        publishWhatsAppEvent({
+            type: 'message.logged',
+            conversationId: existing.conversationId,
+            at: new Date().toISOString(),
+        });
+    } catch (error) {
+        console.error('Failed to apply WhatsApp delivery status', { externalMessageId, rawStatus }, error);
+    }
 }
 
 async function getOrCreateConversationByPhone(phoneInput: string) {
@@ -90,6 +147,13 @@ export async function logOutboundWhatsAppMessage(input: OutboundLogInput) {
     try {
         const conversation = await getOrCreateConversationByPhone(input.to);
         const uniqueFallbackId = input.messageId || `outbound-${conversation.id}-${Date.now()}`;
+        const incomingStatus = input.status || 'SENT';
+        const existingForMerge = await prisma.whatsAppMessage.findUnique({
+            where: { externalMessageId: uniqueFallbackId },
+            select: { status: true },
+        });
+        const mergedStatus = mergeDeliveryStatus(existingForMerge?.status, incomingStatus);
+
         await prisma.whatsAppMessage.upsert({
             where: { externalMessageId: uniqueFallbackId },
             create: {
@@ -103,11 +167,11 @@ export async function logOutboundWhatsAppMessage(input: OutboundLogInput) {
                 mediaUrl: input.mediaUrl || null,
                 externalMessageId: uniqueFallbackId,
                 rawPayload: toPrismaJson(input.payload),
-                status: input.status || 'SENT',
+                status: incomingStatus,
                 errorText: input.errorText || null,
             },
             update: {
-                status: input.status || 'SENT',
+                status: mergedStatus,
                 errorText: input.errorText || null,
             },
         });

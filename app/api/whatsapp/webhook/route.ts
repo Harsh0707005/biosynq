@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { handleIncomingWhatsAppMessage, IncomingWhatsappMessage } from '@/lib/whatsapp/conversation';
-import { logInboundWhatsAppMessage } from '@/lib/whatsapp/messages';
+import { applyWhatsAppDeliveryStatus, logInboundWhatsAppMessage } from '@/lib/whatsapp/messages';
 
 interface MetaWebhookMessage {
     from?: string;
@@ -88,6 +88,37 @@ const extractIncomingMessages = (payload: unknown): IncomingWhatsappMessage[] =>
     return collected;
 };
 
+interface MetaWebhookStatus {
+    id?: string;
+    status?: string;
+}
+
+const extractStatusUpdates = (payload: unknown): MetaWebhookStatus[] => {
+    const collected: MetaWebhookStatus[] = [];
+    const payloadRecord = asRecord(payload);
+    const entries = payloadRecord && Array.isArray(payloadRecord.entry) ? payloadRecord.entry : [];
+
+    for (const entry of entries) {
+        const entryRecord = asRecord(entry);
+        const changes = entryRecord && Array.isArray(entryRecord.changes) ? entryRecord.changes : [];
+        for (const change of changes) {
+            const changeRecord = asRecord(change);
+            const valueRecord = asRecord(changeRecord?.value);
+            const statuses =
+                valueRecord && Array.isArray(valueRecord.statuses)
+                    ? (valueRecord.statuses as MetaWebhookStatus[])
+                    : [];
+            for (const s of statuses) {
+                if (s?.id && s?.status) {
+                    collected.push({ id: s.id, status: s.status });
+                }
+            }
+        }
+    }
+
+    return collected;
+};
+
 export async function GET(req: NextRequest) {
     const mode = req.nextUrl.searchParams.get('hub.mode');
     const token = req.nextUrl.searchParams.get('hub.verify_token');
@@ -103,6 +134,13 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
     try {
         const body = await req.json();
+        const statusUpdates = extractStatusUpdates(body);
+        for (const s of statusUpdates) {
+            if (s.id && s.status) {
+                await applyWhatsAppDeliveryStatus(s.id, s.status);
+            }
+        }
+
         const incomingMessages = extractIncomingMessages(body);
 
         for (const incoming of incomingMessages) {
