@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { logAppError } from '@/lib/logging/appErrorLog';
 import { handleIncomingWhatsAppMessage, IncomingWhatsappMessage } from '@/lib/whatsapp/conversation';
 import { applyWhatsAppDeliveryStatus, logInboundWhatsAppMessage } from '@/lib/whatsapp/messages';
 
@@ -154,13 +155,13 @@ export async function POST(req: NextRequest) {
                 });
                 await handleIncomingWhatsAppMessage(incoming);
             } catch (error) {
-                console.error('Failed to process WhatsApp message:', incoming, error);
+                logAppError('whatsapp.webhook.message', error, { incoming });
             }
         }
 
         return NextResponse.json({ success: true });
     } catch (error) {
-        console.error('WhatsApp webhook error:', error);
+        logAppError('whatsapp.webhook.POST', error);
         return NextResponse.json({ error: 'Invalid webhook payload' }, { status: 400 });
     }
 }

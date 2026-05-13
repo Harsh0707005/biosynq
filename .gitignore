@@ -42,3 +42,6 @@ next-env.d.ts
 
 /app/generated/prisma
 
+# Runtime error log (recreated on each server boot / deploy hook)
+logs/app-errors.log
+

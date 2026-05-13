@@ -1,3 +1,4 @@
+import { logAppError } from '@/lib/logging/appErrorLog';
 import { logOutboundWhatsAppMessage } from '@/lib/whatsapp/messages';
 
 type WhatsAppPayload =
@@ -195,7 +196,10 @@ const sendWhatsAppPayload = async (payload: WhatsAppPayload): Promise<WhatsAppSe
 
         const data = await response.json();
         if (!response.ok) {
-            console.error('WhatsApp API Error:', data);
+            logAppError('whatsapp.send.api', new Error(`HTTP ${response.status}`), {
+                status: response.status,
+                metaResponse: data,
+            });
             await logOutboundWhatsAppMessage({
                 to: payload.to,
                 payload,
@@ -223,7 +227,7 @@ const sendWhatsAppPayload = async (payload: WhatsAppPayload): Promise<WhatsAppSe
             messageId,
         };
     } catch (error) {
-        console.error('WhatsApp Send Error:', error);
+        logAppError('whatsapp.send.fetch', error);
         await logOutboundWhatsAppMessage({
             to: payload.to,
             payload,

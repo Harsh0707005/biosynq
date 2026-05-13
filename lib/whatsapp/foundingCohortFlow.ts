@@ -1,3 +1,4 @@
+import { logAppError } from '@/lib/logging/appErrorLog';
 import { prisma } from '@/lib/prisma/db';
 import {
     sendWhatsAppReplyButtons,
@@ -170,10 +171,19 @@ export async function tryHandleFoundingCohortFlow(input: {
                 languageCode,
                 error: sendRes.error,
             });
+            logAppError('whatsapp.founding_welcome_template', new Error('Template send failed'), {
+                templateName: FOUNDING_WELCOME_TEMPLATE_NAME,
+                languageCode,
+                metaResponse: sendRes.error,
+            });
         }
 
         if (!sendOk) {
             console.error('[Founding welcome] Exhausted language candidates', {
+                templateName: FOUNDING_WELCOME_TEMPLATE_NAME,
+                lastError,
+            });
+            logAppError('whatsapp.founding_welcome_exhausted', new Error('All template language attempts failed'), {
                 templateName: FOUNDING_WELCOME_TEMPLATE_NAME,
                 lastError,
             });

@@ -3,6 +3,7 @@ import { closeSync, mkdirSync, openSync, writeSync } from 'fs';
 import { dirname } from 'path';
 import { spawn } from 'child_process';
 import { NextRequest, NextResponse } from 'next/server';
+import { logAppError, resetAppErrorLogFile } from '@/lib/logging/appErrorLog';
 
 const LOG_PREFIX = '[deploy-webhook]';
 
@@ -98,6 +99,7 @@ export async function POST(request: NextRequest) {
         payload = parseGitHubPushPayload(rawBody, request.headers.get('content-type'));
     } catch (e) {
         deployLog('payload parse failed', { delivery, error: String(e) });
+        logAppError('deploy-webhook.payload_parse', e, { delivery });
         return NextResponse.json(
             { error: 'Invalid webhook payload (use Content-Type application/json, or form payload= JSON)' },
             { status: 400 },
@@ -108,6 +110,8 @@ export async function POST(request: NextRequest) {
         deployLog('ignored ref (not main)', { delivery, ref: payload.ref ?? '' });
         return NextResponse.json({ ok: true, ignored: true });
     }
+
+    resetAppErrorLogFile('github_deploy_webhook');
 
     const scriptPath = process.env.DEPLOY_SCRIPT_PATH ?? '/home/ubuntu/uveraa/deploy.sh';
     const logFd = openDeployScriptLogFd();
@@ -126,6 +130,7 @@ export async function POST(request: NextRequest) {
     }
     child.on('error', (err) => {
         deployLog('spawn failed', { delivery, scriptPath, error: String(err) });
+        logAppError('deploy-webhook.spawn', err, { delivery, scriptPath });
     });
     child.on('spawn', () => {
         deployLog('deploy script spawned', { delivery, scriptPath, pid: String(child.pid ?? '') });

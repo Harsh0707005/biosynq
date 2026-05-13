@@ -1,3 +1,4 @@
+import { logAppError } from '@/lib/logging/appErrorLog';
 import { prisma } from '@/lib/prisma/db';
 import { buildPhoneCandidates, normalizePhoneToE164 } from '@/lib/whatsapp/phone';
 import { Prisma } from '@prisma/client';
@@ -81,7 +82,7 @@ export async function applyWhatsAppDeliveryStatus(externalMessageId: string, raw
             at: new Date().toISOString(),
         });
     } catch (error) {
-        console.error('Failed to apply WhatsApp delivery status', { externalMessageId, rawStatus }, error);
+        logAppError('whatsapp.delivery_status', error, { externalMessageId, rawStatus });
     }
 }
 
@@ -139,7 +140,7 @@ export async function logInboundWhatsAppMessage(input: InboundLogInput) {
             at: new Date().toISOString(),
         });
     } catch (error) {
-        console.error('Failed to log inbound WhatsApp message', error);
+        logAppError('whatsapp.log_inbound', error);
     }
 }
 
@@ -181,6 +182,6 @@ export async function logOutboundWhatsAppMessage(input: OutboundLogInput) {
             at: new Date().toISOString(),
         });
     } catch (error) {
-        console.error('Failed to log outbound WhatsApp message', error);
+        logAppError('whatsapp.log_outbound', error);
     }
 }
