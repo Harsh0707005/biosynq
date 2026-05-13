@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
+import { deleteWaitlistPhoneSideEffectsTx } from '@/lib/waitlist/deleteWaitlistPhoneSideEffects';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 
@@ -75,12 +76,17 @@ export async function DELETE(req: NextRequest) {
         return NextResponse.json({ error: 'Waitlist user not found' }, { status: 404 });
     }
 
-    await prisma.waitlistUser.delete({
-        where: { id: waitlistId },
+    const deletedRelated = await prisma.$transaction(async (tx) => {
+        const related = await deleteWaitlistPhoneSideEffectsTx(tx, existing.phoneNumber);
+        await tx.waitlistUser.delete({
+            where: { id: waitlistId },
+        });
+        return related;
     });
 
     return NextResponse.json({
         success: true,
         deletedWaitlistUser: existing,
+        deletedRelated,
     });
 }

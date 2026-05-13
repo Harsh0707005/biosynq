@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
+import { deleteWaitlistPhoneSideEffectsTx } from '@/lib/waitlist/deleteWaitlistPhoneSideEffects';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 
@@ -111,11 +112,10 @@ export async function DELETE(req: NextRequest) {
     }
 
     const deletedCounts = await prisma.$transaction(async (tx) => {
-        const [deletedWaitlist, deletedOtps, deletedAssessments, deletedConversations] = await Promise.all([
+        const phoneCleanup = await deleteWaitlistPhoneSideEffectsTx(tx, existing.phoneNumber);
+
+        const [deletedWaitlist, deletedAssessments, deletedConversations] = await Promise.all([
             tx.waitlistUser.deleteMany({
-                where: { phoneNumber: existing.phoneNumber },
-            }),
-            tx.authOtp.deleteMany({
                 where: { phoneNumber: existing.phoneNumber },
             }),
             tx.userAssessment.deleteMany({
@@ -133,9 +133,9 @@ export async function DELETE(req: NextRequest) {
 
         return {
             waitlist: deletedWaitlist.count,
-            authOtps: deletedOtps.count,
+            authOtps: phoneCleanup.authOtps,
             userAssessments: deletedAssessments.count,
-            whatsAppConversations: deletedConversations.count,
+            whatsAppConversations: phoneCleanup.whatsAppConversations + deletedConversations.count,
         };
     });
 
