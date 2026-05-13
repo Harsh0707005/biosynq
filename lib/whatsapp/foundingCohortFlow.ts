@@ -138,10 +138,10 @@ export async function tryHandleFoundingCohortFlow(input: {
 
     const foundingEnrolled = Boolean(waitlistRow?.foundingCohortReservedAt);
 
-    /** Completed cohort signup — only this branch + benefits replay. */
+    /** Completed cohort signup — only this branch + benefits replay (no confirm CTA). */
     if (foundingEnrolled) {
         if (matchesBenefitsIntent(text, replyId)) {
-            await sendBenefitsWithConfirmCta(waPhoneNumber);
+            await sendWhatsAppTextMessage(waPhoneNumber, BENEFITS_BODY);
             return true;
         }
         await sendWhatsAppReplyButtons(
