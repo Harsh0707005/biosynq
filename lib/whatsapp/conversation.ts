@@ -17,6 +17,7 @@ import {
     sendWhatsAppTextMessage,
 } from '@/lib/whatsapp/sendWhatsapp';
 import { isAutomationPausedForConversation } from '@/lib/whatsapp/adminPresence';
+import { tryHandleFoundingCohortFlow } from '@/lib/whatsapp/foundingCohortFlow';
 
 export interface IncomingWhatsappMessage {
     from: string;
@@ -178,6 +179,11 @@ const sendCompletionMessage = async (to: string, name?: string | null) => {
 };
 
 const resetConversation = async (waPhoneNumber: string) => {
+    const enrolled = await prisma.waitlistUser.findFirst({
+        where: { phoneNumber: waPhoneNumber, foundingCohortReservedAt: { not: null } },
+        select: { id: true },
+    });
+
     await prisma.whatsAppConversation.upsert({
         where: { waPhoneNumber },
         create: {
@@ -197,6 +203,20 @@ const resetConversation = async (waPhoneNumber: string) => {
             userId: null,
             context: [],
             lastInboundAt: new Date(),
+            ...(enrolled
+                ? {
+                      foundingFlowStep: 'waitlist_done',
+                      foundingDraftName: null,
+                      foundingDraftGender: null,
+                      foundingDraftAge: null,
+                  }
+                : {
+                      foundingWelcomeSentAt: null,
+                      foundingFlowStep: null,
+                      foundingDraftName: null,
+                      foundingDraftGender: null,
+                      foundingDraftAge: null,
+                  }),
         },
     });
 };
@@ -576,7 +596,6 @@ export const handleIncomingWhatsAppMessage = async (incoming: IncomingWhatsappMe
     if (isRestartCommand(incomingText)) {
         await resetConversation(waPhoneNumber);
         await sendWhatsAppTextMessage(waPhoneNumber, 'Conversation restarted.');
-        await sendAuthPrompt(waPhoneNumber);
         return;
     }
 
@@ -594,6 +613,17 @@ export const handleIncomingWhatsAppMessage = async (incoming: IncomingWhatsappMe
     });
 
     if (isAutomationPausedForConversation(conversation.id)) {
+        return;
+    }
+
+    const foundingHandled = await tryHandleFoundingCohortFlow({
+        conversationId: conversation.id,
+        waPhoneNumber,
+        incomingText,
+        interactiveReplyId: incoming.interactiveReplyId,
+        interactiveReplyTitle: incoming.interactiveReplyTitle,
+    });
+    if (foundingHandled) {
         return;
     }
 

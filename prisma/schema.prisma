@@ -172,6 +172,13 @@ model WhatsAppConversation {
   context              Json?
   userId               String?
   lastInboundAt        DateTime?
+  /// First outbound: Meta template welcome (founding cohort). Null = not sent yet.
+  foundingWelcomeSentAt DateTime?
+  /// welcome_sent | benefits_shown | awaiting_name | awaiting_gender | awaiting_age | waitlist_done
+  foundingFlowStep     String?
+  foundingDraftName    String?
+  foundingDraftGender  String?
+  foundingDraftAge     Int?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
@@ -322,6 +329,8 @@ model WaitlistUser {
   age         Int
   phoneNumber String   @unique
   email       String?  @unique
+  /// Set when user completes WhatsApp founding-cohort reserve flow.
+  foundingCohortReservedAt DateTime?
   createdAt   DateTime @default(now())
 
   @@index([phoneNumber])
