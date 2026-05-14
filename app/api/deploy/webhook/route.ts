@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'crypto';
 import { closeSync, mkdirSync, openSync, writeSync } from 'fs';
-import { dirname } from 'path';
+import { dirname, isAbsolute, resolve } from 'path';
 import { spawn } from 'child_process';
 import { NextRequest, NextResponse } from 'next/server';
 import { logAppError, resetAppErrorLogFile } from '@/lib/logging/appErrorLog';
@@ -113,17 +113,20 @@ export async function POST(request: NextRequest) {
 
     resetAppErrorLogFile('github_deploy_webhook');
 
-    const scriptPath = process.env.DEPLOY_SCRIPT_PATH ?? '/home/ubuntu/uveraa/deploy.sh';
+    const rawScript = process.env.DEPLOY_SCRIPT_PATH?.trim() || '/home/ubuntu/uveraa/deploy.sh';
+    const scriptPath = isAbsolute(rawScript) ? resolve(rawScript) : resolve(process.cwd(), rawScript);
+    const deployCwd = dirname(scriptPath);
     const logFd = openDeployScriptLogFd();
     const out = logFd === 'ignore' ? 'ignore' : logFd;
     if (typeof logFd === 'number') {
-        const banner = `\n--- ${new Date().toISOString()} webhook → ${scriptPath} delivery=${delivery ?? '?'}\n`;
+        const banner = `\n--- ${new Date().toISOString()} webhook → ${scriptPath} cwd=${deployCwd} delivery=${delivery ?? '?'}\n`;
         writeSync(logFd, banner);
     }
     const child = spawn('bash', [scriptPath], {
         detached: true,
         stdio: ['ignore', out, out],
         env: process.env,
+        cwd: deployCwd,
     });
     if (typeof logFd === 'number') {
         closeSync(logFd);
