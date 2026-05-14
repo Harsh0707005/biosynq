@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
-import { ChevronLeft, ChevronRight, RefreshCw, Users, Search, Download, Trash2 } from 'lucide-react';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { ChevronLeft, ChevronRight, RefreshCw, Users, Search, Download, Trash2, Upload, FileSpreadsheet, Loader2 } from 'lucide-react';
 import { formatResonanceForDisplay } from '@/lib/waitlist-resonance';
 
 interface WaitlistUser {
@@ -42,12 +42,15 @@ export default function AdminWaitlistPage() {
     const [deletingId, setDeletingId] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
     const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+    const [bulkImporting, setBulkImporting] = useState(false);
+    const [waitlistSampleDownloading, setWaitlistSampleDownloading] = useState(false);
+    const waitlistImportFileRef = useRef<HTMLInputElement>(null);
 
     const fetchUsers = useCallback(async () => {
         setLoading(true);
         const params = new URLSearchParams({ page: String(page), limit: '50' });
         if (search) params.set('search', search);
-        const res = await fetch(`/api/admin/waitlist?${params}`);
+        const res = await fetch(`/api/admin/waitlist?${params}`, { credentials: 'include' });
         const data = await res.json();
         setUsers(data.users || []);
         setPagination(data.pagination || null);
@@ -83,6 +86,75 @@ export default function AdminWaitlistPage() {
         URL.revokeObjectURL(url);
     }
 
+    async function downloadWaitlistImportSample() {
+        setActionError(null);
+        setWaitlistSampleDownloading(true);
+        try {
+            const res = await fetch('/api/admin/waitlist/import-sample', { credentials: 'include' });
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                throw new Error(typeof data?.error === 'string' ? data.error : 'Failed to download sample');
+            }
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'waitlist-import-sample.xlsx';
+            a.click();
+            URL.revokeObjectURL(url);
+        } catch (err: unknown) {
+            setActionError(err instanceof Error ? err.message : 'Failed to download sample');
+        } finally {
+            setWaitlistSampleDownloading(false);
+        }
+    }
+
+    async function handleWaitlistBulkImport(e: React.ChangeEvent<HTMLInputElement>) {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setActionError(null);
+        setActionSuccess(null);
+        setBulkImporting(true);
+        try {
+            const fd = new FormData();
+            fd.append('file', file);
+            const res = await fetch('/api/admin/waitlist/import', {
+                method: 'POST',
+                body: fd,
+                credentials: 'include',
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(typeof data?.error === 'string' ? data.error : 'Import failed');
+            }
+            const s = data.summary as {
+                created: number;
+                skippedWaitlistFull: number;
+                skippedDuplicateDb: number;
+                skippedDuplicateFile: number;
+                parseSkipped: number;
+                parseErrors: number;
+                importErrors: number;
+            };
+            const parts: string[] = [];
+            if (s?.created != null) parts.push(`${s.created} created`);
+            if (s?.skippedDuplicateDb) parts.push(`${s.skippedDuplicateDb} skipped (already on waitlist)`);
+            if (s?.skippedWaitlistFull) parts.push(`${s.skippedWaitlistFull} skipped (200-member limit)`);
+            if (s?.skippedDuplicateFile) parts.push(`${s.skippedDuplicateFile} duplicate rows in file ignored`);
+            if (s?.parseErrors) parts.push(`${s.parseErrors} invalid rows in file`);
+            if (s?.parseSkipped) parts.push(`${s.parseSkipped} blank rows ignored`);
+            if (s?.importErrors) parts.push(`${s.importErrors} database errors`);
+            setActionSuccess(parts.length ? `Import finished: ${parts.join(' · ')}.` : 'Import finished.');
+            setPage(1);
+            await fetchUsers();
+        } catch (err: unknown) {
+            setActionError(err instanceof Error ? err.message : 'Import failed');
+        } finally {
+            setBulkImporting(false);
+            if (waitlistImportFileRef.current) waitlistImportFileRef.current.value = '';
+        }
+    }
+
     async function handleDeleteWaitlistUser() {
         if (!deleteTarget) return;
         setActionError(null);
@@ -91,6 +163,7 @@ export default function AdminWaitlistPage() {
         try {
             const res = await fetch(`/api/admin/waitlist?id=${encodeURIComponent(deleteTarget.id)}`, {
                 method: 'DELETE',
+                credentials: 'include',
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) {
@@ -213,10 +286,54 @@ export default function AdminWaitlistPage() {
                         <Download size={13} />
                         Export CSV
                     </button>
+                    <input
+                        ref={waitlistImportFileRef}
+                        type="file"
+                        accept=".csv,.xlsx,.xlsm,text/csv,text/plain,application/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                        className="sr-only"
+                        aria-label="Upload waitlist CSV or Excel"
+                        onChange={handleWaitlistBulkImport}
+                    />
+                    <button
+                        type="button"
+                        onClick={() => waitlistImportFileRef.current?.click()}
+                        disabled={bulkImporting || waitlistSampleDownloading}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-xl transition-colors"
+                    >
+                        {bulkImporting ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+                        {bulkImporting ? 'Importing…' : 'Bulk import'}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={downloadWaitlistImportSample}
+                        disabled={bulkImporting || waitlistSampleDownloading}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-teal-800 bg-teal-50 border border-teal-200 hover:bg-teal-100 disabled:opacity-50 rounded-xl transition-colors"
+                    >
+                        {waitlistSampleDownloading ? (
+                            <Loader2 size={14} className="animate-spin" />
+                        ) : (
+                            <FileSpreadsheet size={14} />
+                        )}
+                        {waitlistSampleDownloading ? 'Downloading…' : 'Sample Excel'}
+                    </button>
                     <button onClick={fetchUsers} className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors">
                         <RefreshCw size={14} />
                     </button>
                 </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-100 bg-white shadow-sm p-4 max-w-5xl">
+                <p className="text-sm font-semibold text-slate-800">Bulk import</p>
+                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    Upload a <span className="font-medium text-slate-600">.csv</span> or{' '}
+                    <span className="font-medium text-slate-600">.xlsx</span> whose first row contains these headers (names and
+                    casing must match exactly):{' '}
+                    <span className="font-mono text-slate-600">Name, Gender, Age, Phone, Email, Resonance</span>. Phone is stored as
+                    digits only (10+ digits). Gender: male, female, or other (short forms m / f / o allowed). Email may be left
+                    blank. Resonance: use option numbers <span className="font-mono">1</span>–<span className="font-mono">6</span>{' '}
+                    separated by <span className="font-mono">;</span> or <span className="font-mono">|</span>, or the full option text;
+                    leave empty to default to option 6. Imports stop at the same 200-member cap as public signup.
+                </p>
             </div>
 
             {/* Stats row */}
