@@ -17,42 +17,7 @@ send_deploy_complete_email() {
   fi
   export DEPLOY_NOTIFY_TS
   DEPLOY_NOTIFY_TS="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-  if ! python3 - <<'PY'; then
-import json, os, sys, urllib.error, urllib.request
-
-key = os.environ.get("RESEND_API_KEY", "")
-ts = os.environ.get("DEPLOY_NOTIFY_TS", "")
-if not key:
-    sys.exit(0)
-
-payload = {
-    "from": "info@uveraa.com",
-    "to": ["harshmaster07705@gmail.com"],
-    "subject": "Uveraa deployment completed",
-    "text": f"Production deployment finished successfully at {ts}.",
-}
-req = urllib.request.Request(
-    "https://api.resend.com/emails",
-    data=json.dumps(payload).encode(),
-    headers={
-        "Authorization": f"Bearer {key}",
-        "Content-Type": "application/json",
-    },
-    method="POST",
-)
-try:
-    with urllib.request.urlopen(req, timeout=30) as r:
-        body = r.read().decode()
-        if r.status not in (200, 201):
-            print(f"deploy.sh: Resend HTTP {r.status}: {body}", file=sys.stderr)
-            sys.exit(1)
-except urllib.error.HTTPError as e:
-    print(f"deploy.sh: Resend HTTP {e.code}: {e.read().decode()}", file=sys.stderr)
-    sys.exit(1)
-except Exception as e:
-    print(f"deploy.sh: Resend request failed: {e}", file=sys.stderr)
-    sys.exit(1)
-PY
+  if ! python3 scripts/deploy-resend-notify.py; then
     echo "deploy.sh: completion email step reported an error (deploy still succeeded)" >&2
   fi
   return 0

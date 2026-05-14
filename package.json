@@ -10,7 +10,8 @@
     "lint": "eslint",
     "seed:quiz": "tsx scripts/seed-quiz-funnel.ts",
     "anthropic:delete-all-files": "tsx scripts/delete-all-anthropic-files.ts",
-    "upload:anthropic-files": "tsx scripts/upload-anthropic-files.ts"
+    "upload:anthropic-files": "tsx scripts/upload-anthropic-files.ts",
+    "test:resend": "python3 scripts/test-resend.py"
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",

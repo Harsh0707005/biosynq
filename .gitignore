@@ -45,3 +45,4 @@ next-env.d.ts
 # Runtime error log (recreated on each server boot / deploy hook)
 logs/app-errors.log
 
+__pycache__
