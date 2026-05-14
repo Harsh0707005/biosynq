@@ -23,6 +23,7 @@ import {
     X,
 } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
+import { normalizePhoneForWhatsApp } from '@/lib/whatsapp/phoneNormalize';
 
 type TemplateStatus = string;
 type HeaderFormat = 'NONE' | 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT';
@@ -528,6 +529,12 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     const [sendLoading, setSendLoading] = useState(false);
     const [sendError, setSendError] = useState<string | null>(null);
     const [sendSuccess, setSendSuccess] = useState<string | null>(null);
+    const [bulkSendPhones, setBulkSendPhones] = useState<string[]>([]);
+    const [bulkSendFileLabel, setBulkSendFileLabel] = useState<string | null>(null);
+    const [bulkSendParsing, setBulkSendParsing] = useState(false);
+    const [bulkSendParseError, setBulkSendParseError] = useState<string | null>(null);
+    const [bulkSendInvalidRows, setBulkSendInvalidRows] = useState(0);
+    const phoneListFileInputRef = useRef<HTMLInputElement>(null);
     const [chatSearch, setChatSearch] = useState('');
     const [chatLoading, setChatLoading] = useState(false);
     const [chatConversations, setChatConversations] = useState<ChatConversationItem[]>([]);
@@ -1035,17 +1042,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         );
     }, [selectedTemplate]);
 
-    const normalizePhoneInput = useCallback((value: string): string => {
-        const raw = value.trim();
-        if (!raw) return '';
-        const hasPlus = raw.startsWith('+');
-        const digits = raw.replace(/\D/g, '');
-        if (!digits) return '';
-        if (hasPlus) return `+${digits}`;
-        if (digits.startsWith('91') && digits.length >= 12) return `+${digits}`;
-        if (digits.length === 10) return `+91${digits}`;
-        return `+${digits}`;
-    }, []);
+    const normalizePhoneInput = useCallback((value: string): string => normalizePhoneForWhatsApp(value), []);
 
     const recipientPreviewSummary = useMemo(() => {
         const lines = recipientChips.map((c) => `${c.displayName} (${c.phone})`);
@@ -1053,8 +1050,58 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         if (recipientDraft.trim() && pending && !recipientChips.some((c) => c.phone === pending)) {
             lines.push(`${pending} (not confirmed — press comma or Send)`);
         }
+        if (bulkSendPhones.length > 0) {
+            lines.push(
+                `${bulkSendPhones.length} number${bulkSendPhones.length === 1 ? '' : 's'} from upload${
+                    bulkSendFileLabel ? ` (${bulkSendFileLabel})` : ''
+                }`
+            );
+        }
         return lines;
-    }, [recipientChips, recipientDraft, normalizePhoneInput]);
+    }, [recipientChips, recipientDraft, normalizePhoneInput, bulkSendPhones, bulkSendFileLabel]);
+
+    const clearBulkSendPhones = useCallback(() => {
+        setBulkSendPhones([]);
+        setBulkSendFileLabel(null);
+        setBulkSendParseError(null);
+        setBulkSendInvalidRows(0);
+        if (phoneListFileInputRef.current) {
+            phoneListFileInputRef.current.value = '';
+        }
+    }, []);
+
+    const handlePhoneListUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        setBulkSendParseError(null);
+        if (!file) return;
+        setBulkSendParsing(true);
+        try {
+            const fd = new FormData();
+            fd.append('file', file);
+            const res = await fetch('/api/admin/whatsapp/send-parse-phones', {
+                method: 'POST',
+                body: fd,
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(typeof data?.error === 'string' ? data.error : 'Could not read file');
+            }
+            const phones = Array.isArray(data?.phones) ? (data.phones as string[]) : [];
+            setBulkSendPhones(phones);
+            setBulkSendFileLabel(file.name);
+            setBulkSendInvalidRows(typeof data?.invalidRows === 'number' ? data.invalidRows : 0);
+        } catch (err) {
+            setBulkSendPhones([]);
+            setBulkSendFileLabel(null);
+            setBulkSendInvalidRows(0);
+            setBulkSendParseError(err instanceof Error ? err.message : 'Upload failed');
+        } finally {
+            setBulkSendParsing(false);
+            if (phoneListFileInputRef.current) {
+                phoneListFileInputRef.current.value = '';
+            }
+        }
+    }, []);
 
     const fetchUserSearch = useCallback(async () => {
         const query = recipientDraft.trim();
@@ -1150,12 +1197,15 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             return;
         }
         const draftPhone = normalizePhoneInput(recipientDraft);
-        const phones = recipientChips.map((c) => c.phone);
-        if (draftPhone && !phones.includes(draftPhone)) {
-            phones.push(draftPhone);
-        }
+        const phoneSet = new Set<string>();
+        for (const c of recipientChips) phoneSet.add(c.phone);
+        if (draftPhone) phoneSet.add(draftPhone);
+        for (const p of bulkSendPhones) phoneSet.add(p);
+        const phones = [...phoneSet];
         if (!phones.length) {
-            setSendError('Add at least one recipient — pick from search or type a phone number and press comma.');
+            setSendError(
+                'Add at least one recipient — upload a .csv/.xlsx with a Phone column, pick from search, or type a number and press comma.'
+            );
             return;
         }
         if (selectedTemplateHasMediaHeader && !headerMediaLink.trim()) {
@@ -1217,24 +1267,44 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
 
         setSendLoading(true);
         try {
-            const res = await fetch('/api/admin/whatsapp/send-template', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    to: phones.length === 1 ? phones[0] : phones,
-                    templateName: selectedTemplate.name,
-                    languageCode: selectedTemplate.language || 'en_US',
-                    components: componentsToSend.length ? componentsToSend : undefined,
-                }),
-            });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data?.error || data?.detail || 'Failed to send template');
-
             type SendRow = { to: string; success: boolean; messageId?: string; error?: string };
-            const rows = (data?.results as SendRow[] | undefined) ?? [];
-            if (rows.length > 0) {
-                const succeeded = rows.filter((r) => r.success);
-                const failed = rows.filter((r) => !r.success);
+            const SEND_BATCH = 45;
+            const allRows: SendRow[] = [];
+            const payloadBase = {
+                templateName: selectedTemplate.name,
+                languageCode: selectedTemplate.language || 'en_US',
+                components: componentsToSend.length ? componentsToSend : undefined,
+            };
+
+            for (let i = 0; i < phones.length; i += SEND_BATCH) {
+                const slice = phones.slice(i, i + SEND_BATCH);
+                const res = await fetch('/api/admin/whatsapp/send-template', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        ...payloadBase,
+                        to: slice.length === 1 ? slice[0] : slice,
+                    }),
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    throw new Error(data?.error || data?.detail || 'Failed to send template');
+                }
+                const rows = (data?.results as SendRow[] | undefined) ?? [];
+                if (rows.length > 0) {
+                    allRows.push(...rows);
+                } else if (slice.length === 1) {
+                    allRows.push({
+                        to: slice[0],
+                        success: true,
+                        messageId: typeof data?.messageId === 'string' ? data.messageId : undefined,
+                    });
+                }
+            }
+
+            if (allRows.length > 0) {
+                const succeeded = allRows.filter((r) => r.success);
+                const failed = allRows.filter((r) => !r.success);
                 if (failed.length === 0) {
                     setSendError(null);
                     setSendSuccess(
@@ -1243,13 +1313,13 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                             : `Template sent to ${succeeded.length} recipients.`
                     );
                 } else if (succeeded.length > 0) {
-                    setSendSuccess(`Sent to ${succeeded.length} of ${rows.length} recipients.`);
+                    setSendSuccess(`Sent to ${succeeded.length} of ${allRows.length} recipients.`);
                     setSendError(failed.map((f) => `${f.to}: ${f.error || 'failed'}`).join(' · '));
                 } else {
-                    setSendError(rows.map((r) => `${r.to}: ${r.error || 'failed'}`).join(' · '));
+                    setSendError(allRows.map((r) => `${r.to}: ${r.error || 'failed'}`).join(' · '));
                 }
             } else {
-                setSendSuccess(`Template sent successfully${data?.messageId ? ` (ID: ${data.messageId})` : ''}.`);
+                setSendSuccess('Template send completed.');
             }
         } catch (err) {
             setSendError(err instanceof Error ? err.message : 'Failed to send template');
@@ -2094,7 +2164,9 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                             Send Template Message
                         </h2>
                         <p className="text-xs text-slate-500 mt-1">
-                            Add one or more recipients (search or phone + comma), choose a template, then fill placeholders.
+                            Add recipients by uploading a list (.csv or .xlsx), search, or type a phone and press comma. The file must
+                            include a column named exactly <span className="font-mono text-slate-600">Phone</span> (other columns are
+                            ignored). Numbers without a country code default to +91; values with + keep their country prefix.
                         </p>
 
                         <form onSubmit={handleSendTemplate} className="space-y-4 mt-4">
@@ -2110,6 +2182,46 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
 
                             <div className="space-y-2">
                                 <label className="text-xs font-medium text-slate-500">Recipients</label>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <input
+                                        ref={phoneListFileInputRef}
+                                        type="file"
+                                        accept=".csv,.xlsx,.xlsm,text/csv,text/plain,application/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                                        className="sr-only"
+                                        aria-label="Upload phone list"
+                                        onChange={handlePhoneListUpload}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => phoneListFileInputRef.current?.click()}
+                                        disabled={bulkSendParsing || sendLoading}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                    >
+                                        {bulkSendParsing ? (
+                                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                        ) : (
+                                            <Upload className="w-3.5 h-3.5" />
+                                        )}
+                                        {bulkSendParsing ? 'Reading file…' : 'Upload CSV or Excel'}
+                                    </button>
+                                    {bulkSendPhones.length > 0 && (
+                                        <span className="text-xs text-slate-600">
+                                            {bulkSendPhones.length} loaded
+                                            {bulkSendFileLabel ? ` · ${bulkSendFileLabel}` : ''}
+                                            {bulkSendInvalidRows > 0 ? ` · ${bulkSendInvalidRows} empty/invalid row(s) skipped` : ''}
+                                        </span>
+                                    )}
+                                    {bulkSendPhones.length > 0 && (
+                                        <button
+                                            type="button"
+                                            onClick={clearBulkSendPhones}
+                                            className="text-xs text-red-600 hover:underline"
+                                        >
+                                            Clear upload
+                                        </button>
+                                    )}
+                                </div>
+                                {bulkSendParseError && <p className="text-[11px] text-red-600">{bulkSendParseError}</p>}
                                 <div className="relative">
                                     <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                                     <input
@@ -2184,8 +2296,8 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                     <p className="text-[11px] text-amber-700">{recipientCommitHint}</p>
                                 )}
                                 <p className="text-[11px] text-slate-400">
-                                    Live search after 1s pause. Pick a user to add them, or type a phone and press comma. Remove
-                                    recipients with the remove button on each row.
+                                    Live search after 1s pause. Pick a user to add them, type a phone and press comma, or upload a file
+                                    with a <span className="font-mono">Phone</span> column. Remove chips with the × on each row.
                                 </p>
                             </div>
 
