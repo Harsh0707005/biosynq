@@ -1,10 +1,11 @@
 import ExcelJS from 'exceljs';
 import { RESONANCE_OPTION_VALUES } from '@/lib/waitlist-resonance';
 
-const HEADERS = ['Name', 'Gender', 'Age', 'Phone', 'Email', 'Resonance'] as const;
+const HEADERS = ['Name', 'Gender', 'Age', 'Phone', 'Email'] as const;
 type HeaderKey = (typeof HEADERS)[number];
 
-const allowedResonance = new Set<string>(RESONANCE_OPTION_VALUES);
+/** Stored resonance for every bulk-imported row (file does not supply resonance). */
+const BULK_IMPORT_RESONANCE: string[] = [RESONANCE_OPTION_VALUES[5]];
 
 function parseCsvLine(line: string): string[] {
     const out: string[] = [];
@@ -102,47 +103,6 @@ function detectUploadKind(buf: Buffer, filename: string, mimeType?: string): 'cs
     return null;
 }
 
-/** Parse Resonance cell: semicolon/pipe-separated 1–6 codes and/or full allowed strings. Empty → option 6. */
-export function parseResonanceCell(raw: string): string[] | null {
-    const s = raw.trim();
-    if (!s) {
-        return [RESONANCE_OPTION_VALUES[5]];
-    }
-    const parts = s
-        .split(/[;|]/)
-        .map((p) => p.trim())
-        .filter(Boolean);
-    if (!parts.length) {
-        return [RESONANCE_OPTION_VALUES[5]];
-    }
-    const out: string[] = [];
-    for (const p of parts) {
-        if (/^[1-6]$/.test(p)) {
-            const v = RESONANCE_OPTION_VALUES[parseInt(p, 10) - 1];
-            if (!out.includes(v)) out.push(v);
-            continue;
-        }
-        if (allowedResonance.has(p)) {
-            if (!out.includes(p)) out.push(p);
-            continue;
-        }
-        const lower = p.toLowerCase();
-        let hit: string | null = null;
-        for (const v of RESONANCE_OPTION_VALUES) {
-            if (v.toLowerCase() === lower) {
-                hit = v;
-                break;
-            }
-        }
-        if (hit) {
-            if (!out.includes(hit)) out.push(hit);
-            continue;
-        }
-        return null;
-    }
-    return out.length ? out : null;
-}
-
 function normalizeGender(raw: string): string | null {
     const g = raw.trim().toLowerCase();
     if (g === 'male' || g === 'm') return 'male';
@@ -196,7 +156,6 @@ function rowFromCells(
     const ageRaw = (cells[indices.Age] ?? '').trim();
     const phoneRaw = (cells[indices.Phone] ?? '').trim();
     const emailRaw = (cells[indices.Email] ?? '').trim();
-    const resonanceRaw = (cells[indices.Resonance] ?? '').trim();
 
     if (!name) return { error: 'Name is empty' };
     const gender = normalizeGender(genderRaw);
@@ -213,9 +172,6 @@ function rowFromCells(
         email = emailRaw.toLowerCase();
     }
 
-    const resonance = parseResonanceCell(resonanceRaw);
-    if (!resonance) return { error: `Invalid resonance "${resonanceRaw}"` };
-
     return {
         ok: {
             sheetRow,
@@ -224,7 +180,7 @@ function rowFromCells(
             age,
             phoneNumber,
             email,
-            resonance,
+            resonance: [...BULK_IMPORT_RESONANCE],
         },
     };
 }

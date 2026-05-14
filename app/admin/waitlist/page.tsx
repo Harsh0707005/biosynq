@@ -322,20 +322,6 @@ export default function AdminWaitlistPage() {
                 </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-100 bg-white shadow-sm p-4 max-w-5xl">
-                <p className="text-sm font-semibold text-slate-800">Bulk import</p>
-                <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                    Upload a <span className="font-medium text-slate-600">.csv</span> or{' '}
-                    <span className="font-medium text-slate-600">.xlsx</span> whose first row contains these headers (names and
-                    casing must match exactly):{' '}
-                    <span className="font-mono text-slate-600">Name, Gender, Age, Phone, Email, Resonance</span>. Phone is stored as
-                    digits only (10+ digits). Gender: male, female, or other (short forms m / f / o allowed). Email may be left
-                    blank. Resonance: use option numbers <span className="font-mono">1</span>–<span className="font-mono">6</span>{' '}
-                    separated by <span className="font-mono">;</span> or <span className="font-mono">|</span>, or the full option text;
-                    leave empty to default to option 6. Imports stop at the same 200-member cap as public signup.
-                </p>
-            </div>
-
             {/* Stats row */}
             {!loading && users.length > 0 && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

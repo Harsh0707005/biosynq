@@ -3,7 +3,7 @@ import ExcelJS from 'exceljs';
 
 /**
  * Public sample for bulk waitlist import (no secrets). Headers must match
- * lib/waitlist/parseWaitlistImportUpload.ts exactly.
+ * lib/waitlist/parseWaitlistImportUpload.ts (Name, Gender, Age, Phone, Email only).
  */
 export async function GET() {
     const workbook = new ExcelJS.Workbook();
@@ -14,7 +14,6 @@ export async function GET() {
         { header: 'Age', key: 'age', width: 6 },
         { header: 'Phone', key: 'phone', width: 14 },
         { header: 'Email', key: 'email', width: 28 },
-        { header: 'Resonance', key: 'resonance', width: 36 },
     ];
     sheet.addRow({
         name: 'Example User',
@@ -22,7 +21,6 @@ export async function GET() {
         age: 32,
         phone: '9876543210',
         email: 'example@yourdomain.com',
-        resonance: '6',
     });
     sheet.addRow({
         name: 'Second User',
@@ -30,7 +28,6 @@ export async function GET() {
         age: 41,
         phone: '9123456789',
         email: '',
-        resonance: '2;5',
     });
 
     const buffer = await workbook.xlsx.writeBuffer();
