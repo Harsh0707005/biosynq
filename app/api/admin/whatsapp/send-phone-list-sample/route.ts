@@ -1,14 +1,12 @@
 import { NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
-import { getAdminSession } from '@/lib/auth/adminSession';
 
-/** Sample workbook for bulk send: column header must be exactly `Phone` (see parsePhoneColumnFromUpload). */
+/**
+ * Sample workbook for bulk send: column header must be exactly `Phone` (see parsePhoneColumnFromUpload).
+ * Intentionally unauthenticated — file is a generic template only; admin cookie reads were causing 401s
+ * for some browsers/deployments when downloading via fetch/blob.
+ */
 export async function GET() {
-    const isAuthed = await getAdminSession();
-    if (!isAuthed) {
-        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Recipients');
     sheet.columns = [{ header: 'Phone', key: 'phone', width: 20 }];

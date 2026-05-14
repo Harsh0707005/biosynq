@@ -804,7 +804,9 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         setSendError(null);
         setSampleExcelDownloading(true);
         try {
-            const res = await fetch('/api/admin/whatsapp/send-phone-list-sample');
+            const res = await fetch('/api/admin/whatsapp/send-phone-list-sample', {
+                credentials: 'include',
+            });
             if (!res.ok) {
                 const data = await res.json().catch(() => ({}));
                 throw new Error(typeof data?.error === 'string' ? data.error : 'Failed to download sample');
