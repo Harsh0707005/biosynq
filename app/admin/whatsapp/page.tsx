@@ -534,6 +534,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     const [bulkSendParsing, setBulkSendParsing] = useState(false);
     const [bulkSendParseError, setBulkSendParseError] = useState<string | null>(null);
     const [bulkSendInvalidRows, setBulkSendInvalidRows] = useState(0);
+    const [sampleExcelDownloading, setSampleExcelDownloading] = useState(false);
     const phoneListFileInputRef = useRef<HTMLInputElement>(null);
     const [chatSearch, setChatSearch] = useState('');
     const [chatLoading, setChatLoading] = useState(false);
@@ -797,6 +798,29 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         setManualSubmitError(null);
         setBulkImportError(null);
         setImportSummary(null);
+    }
+
+    async function downloadSendPhoneListSample() {
+        setSendError(null);
+        setSampleExcelDownloading(true);
+        try {
+            const res = await fetch('/api/admin/whatsapp/send-phone-list-sample');
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                throw new Error(typeof data?.error === 'string' ? data.error : 'Failed to download sample');
+            }
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'whatsapp-send-recipients-sample.xlsx';
+            a.click();
+            URL.revokeObjectURL(url);
+        } catch (err) {
+            setSendError(err instanceof Error ? err.message : 'Failed to download sample');
+        } finally {
+            setSampleExcelDownloading(false);
+        }
     }
 
     async function downloadImportTemplate() {
@@ -2194,7 +2218,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                     <button
                                         type="button"
                                         onClick={() => phoneListFileInputRef.current?.click()}
-                                        disabled={bulkSendParsing || sendLoading}
+                                        disabled={bulkSendParsing || sendLoading || sampleExcelDownloading}
                                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                                     >
                                         {bulkSendParsing ? (
@@ -2203,6 +2227,19 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                             <Upload className="w-3.5 h-3.5" />
                                         )}
                                         {bulkSendParsing ? 'Reading file…' : 'Upload CSV or Excel'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={downloadSendPhoneListSample}
+                                        disabled={bulkSendParsing || sendLoading || sampleExcelDownloading}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-teal-200 bg-teal-50 text-xs font-medium text-teal-800 hover:bg-teal-100 disabled:opacity-50"
+                                    >
+                                        {sampleExcelDownloading ? (
+                                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                        ) : (
+                                            <FileSpreadsheet className="w-3.5 h-3.5" />
+                                        )}
+                                        {sampleExcelDownloading ? 'Downloading…' : 'Sample Excel'}
                                     </button>
                                     {bulkSendPhones.length > 0 && (
                                         <span className="text-xs text-slate-600">
