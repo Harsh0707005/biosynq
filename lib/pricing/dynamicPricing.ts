@@ -240,3 +240,41 @@ export function calculateDynamicPricing(
     resetAdvantage,
   };
 }
+
+/**
+ * Merge stack-engine / LLM pricing metadata with the deterministic 8-step engine output
+ * so admin PDF (`IPDDocumentView` sec 10) always has cogs, operationalCost, minPrice, etc.
+ * OpenAI stack JSON uses cogsMonthly/price; the UI expects DynamicPricingResult field names.
+ */
+export function mergeLlmPricingWithDynamicBreakdown(
+  stack: { mandatory: unknown[]; optional: unknown[] },
+  llmPricing: Record<string, unknown> | null,
+): Record<string, unknown> {
+  const items = [...(stack.mandatory ?? []), ...(stack.optional ?? [])] as DynamicStackItem[];
+  if (items.length === 0) {
+    return { ...(llmPricing ?? {}) };
+  }
+  const dyn = calculateDynamicPricing(items);
+  const p = llmPricing ?? {};
+  return {
+    ...p,
+    cogs: dyn.cogs,
+    operationalCost: dyn.operationalCost,
+    cbv: dyn.cbv,
+    minPrice: dyn.minPrice,
+    maxPrice: dyn.maxPrice,
+    internalPrice: dyn.internalPrice,
+    marketPrice: dyn.marketPrice,
+    candidatePrice: dyn.candidatePrice,
+    grossMargin: dyn.grossMargin,
+    constraintConflict: dyn.constraintConflict,
+    pricingLogic: dyn.pricingLogic,
+    comparisonItems: dyn.comparisonItems,
+    totalSeparatePrice: dyn.totalSeparatePrice,
+    savingsPercent: dyn.savingsPercent,
+    resetAdvantage: dyn.resetAdvantage,
+    warnings: dyn.warnings,
+    finalMRP: dyn.finalMRP,
+    price: dyn.finalMRP,
+  };
+}

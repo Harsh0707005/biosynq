@@ -3,7 +3,11 @@ import { generateIPD } from '@/lib/ipd/generateIPD';
 import { generateIPDClaude } from '@/lib/ipd/generateIPDClaude';
 import { runStackAndPricingEngine } from '@/lib/stack-generation/llmStackAndPricing';
 import { buildFallbackStackFromNutrients } from '@/lib/stack-generation/fallbackStack';
-import { calculateDynamicPricing, type DynamicStackItem } from '@/lib/pricing/dynamicPricing';
+import {
+    calculateDynamicPricing,
+    mergeLlmPricingWithDynamicBreakdown,
+    type DynamicStackItem,
+} from '@/lib/pricing/dynamicPricing';
 import { Prisma } from '@prisma/client';
 
 export interface AdminRegenerateResult {
@@ -113,6 +117,10 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
         if (allSkus.length > 0) {
             pricing = calculateDynamicPricing(allSkus) as unknown as Record<string, unknown>;
         }
+    }
+
+    if (stack?.mandatory?.length && pricing) {
+        pricing = mergeLlmPricingWithDynamicBreakdown(stack, pricing);
     }
 
     // Pre-flight: validate all critical data before calling LLM

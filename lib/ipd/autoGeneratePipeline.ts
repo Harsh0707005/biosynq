@@ -19,6 +19,7 @@ import { generateIPD } from '@/lib/ipd/generateIPD';
 import { generateNutrientPlan } from '@/lib/nutrients/generatePlan';
 import type { BloodMarkers } from '@/lib/plan-generation/evaluatePlan';
 import { enrichQuestionnaireSnapshot } from '@/lib/quiz/questionnaireProfile';
+import { mergeLlmPricingWithDynamicBreakdown } from '@/lib/pricing/dynamicPricing';
 
 export interface PipelineResult {
     success: boolean;
@@ -250,6 +251,8 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
                 error: 'Stack engine returned no pricing object. Check the PRICING_RULEBOOK file in OpenAI.',
             };
         }
+
+        pricing = mergeLlmPricingWithDynamicBreakdown(stackResult.stack, pricing);
 
         const updatedNutrientPlan = {
             ...(ipdRecord.nutrientPlan as Record<string, unknown> ?? {}),

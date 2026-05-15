@@ -1,9 +1,10 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRef, useMemo } from 'react';
 import { Download } from 'lucide-react';
 import { formatQuestionnaireValue } from '@/lib/quiz/formatAnswer';
 import { extractQuestionnaireProfile } from '@/lib/quiz/questionnaireProfile';
+import { mergeLlmPricingWithDynamicBreakdown } from '@/lib/pricing/dynamicPricing';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export interface IPDDocumentData {
@@ -289,7 +290,24 @@ export default function IPDDocumentView({ ipd }: { ipd: IPDDocumentData }) {
     const safetyFlags = asObj(ce?.safetyFlags ?? ce?.safety);
     const activeModes = asArr(ipdMeta?.activeModes ?? ce?.activeModes);
     const allModes = asArr(ipdMeta?.allModes ?? ce?.allModes);
-    const pricing = asObj(ipd.pricing);
+    const pricing = useMemo(() => {
+        const pr = asObj(ipd.pricing);
+        if (!pr) return null;
+        if (pr.minPrice != null && pr.operationalCost != null) return pr;
+        const clinical = asObj(ipd.clinicalEvaluation);
+        const st = asObj(clinical?.stack);
+        const mandatorySkus = asArr(st?.mandatory);
+        const optionalSkus = asArr(st?.optional);
+        if (mandatorySkus.length === 0 && optionalSkus.length === 0) return pr;
+        return (
+            asObj(
+                mergeLlmPricingWithDynamicBreakdown(
+                    { mandatory: mandatorySkus, optional: optionalSkus },
+                    pr as Record<string, unknown>,
+                ),
+            ) ?? pr
+        );
+    }, [ipd.pricing, ipd.clinicalEvaluation]);
     const resetAdv = asObj(pricing?.resetAdvantage);
     const compItems = asArr(pricing?.comparisonItems);
     const q = asObj(ipd.questionnaire);
