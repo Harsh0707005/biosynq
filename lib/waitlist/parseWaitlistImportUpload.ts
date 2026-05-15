@@ -120,8 +120,8 @@ function normalizePhoneDigits(raw: string): string | null {
 export type ParsedWaitlistRow = {
     sheetRow: number;
     name: string;
-    gender: string;
-    age: number;
+    gender: string | null;
+    age: number | null;
     phoneNumber: string;
     email: string | null;
     resonance: string[];
@@ -158,10 +158,20 @@ function rowFromCells(
     const emailRaw = (cells[indices.Email] ?? '').trim();
 
     if (!name) return { error: 'Name is empty' };
-    const gender = normalizeGender(genderRaw);
-    if (!gender) return { error: `Invalid gender "${genderRaw}" (use male, female, or other)` };
-    const age = parseInt(ageRaw, 10);
-    if (!Number.isFinite(age) || age < 1 || age > 150) return { error: `Invalid age "${ageRaw}"` };
+
+    let gender: string | null = null;
+    if (genderRaw) {
+        const g = normalizeGender(genderRaw);
+        if (!g) return { error: `Invalid gender "${genderRaw}" (use male, female, or other)` };
+        gender = g;
+    }
+
+    let age: number | null = null;
+    if (ageRaw) {
+        const n = parseInt(ageRaw, 10);
+        if (!Number.isFinite(n) || n < 1 || n > 150) return { error: `Invalid age "${ageRaw}"` };
+        age = n;
+    }
     const phoneNumber = normalizePhoneDigits(phoneRaw);
     if (!phoneNumber) return { error: `Invalid phone "${phoneRaw}"` };
 
@@ -263,7 +273,17 @@ export async function parseWaitlistImportFromUpload(
     }
 
     if (!rows.some((x) => x.kind === 'ok')) {
-        return { rows: [], error: 'No valid data rows found below the header.' };
+        const issues = rows
+            .filter((x): x is Extract<WaitlistImportParseRow, { kind: 'error' | 'skip' }> =>
+                x.kind === 'error' || x.kind === 'skip'
+            )
+            .slice(0, 5)
+            .map((x) => (x.kind === 'skip' ? `Row ${x.sheetRow}: ${x.reason}` : `Row ${x.sheetRow}: ${x.reason}`));
+        const detail =
+            issues.length > 0
+                ? ` ${issues.join(' ')}`
+                : ' Each data row needs at least Name and Phone (10+ digits). Gender and Age are optional.';
+        return { rows: [], error: `No valid data rows found below the header.${detail}` };
     }
 
     return { rows };
