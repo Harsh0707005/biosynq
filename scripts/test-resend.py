@@ -73,7 +73,7 @@ def main() -> int:
         "from": args.from_addr,
         "to": [args.to_addr],
         "subject": args.subject,
-        "text": "Resend test",
+        "text": "Resend test from scripts/test-resend.py — if you received this, the API call succeeded.",
     }
 
     if args.dry_run:
