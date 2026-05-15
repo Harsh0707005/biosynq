@@ -18,6 +18,7 @@ import { runStackAndPricingEngine } from '@/lib/stack-generation/llmStackAndPric
 import { generateIPD } from '@/lib/ipd/generateIPD';
 import { generateNutrientPlan } from '@/lib/nutrients/generatePlan';
 import type { BloodMarkers } from '@/lib/plan-generation/evaluatePlan';
+import { enrichQuestionnaireSnapshot } from '@/lib/quiz/questionnaireProfile';
 
 export interface PipelineResult {
     success: boolean;
@@ -72,6 +73,7 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
             where: { id: userId },
             include: {
                 quizResponses: { where: { section: 'lifestyle' } },
+                questionnaireResponse: true,
                 secondaryQuizResponses: true,
                 bloodReports: {
                     where: { status: { in: ['completed', 'analyzed'] } },
@@ -95,15 +97,22 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
         // ── STEP 1: Final Plan Generation (LLM) ────────────────────────
         console.log(tag, 'Step 1: Final plan generation...');
 
-        const quizResponses: Record<string, unknown> = {};
+        const quizResponsesRaw: Record<string, unknown> = {};
         user.quizResponses.forEach(r => {
-            quizResponses[r.questionId] = r.answer;
+            quizResponsesRaw[r.questionId] = r.answer;
         });
 
         const secondaryResponses: Record<string, Record<string, unknown>> = {};
         user.secondaryQuizResponses.forEach(r => {
             if (!secondaryResponses[r.category]) secondaryResponses[r.category] = {};
             secondaryResponses[r.category][r.questionId] = r.answer;
+        });
+
+        const severityIndicesEarly = (assessment.severityIndices ?? {}) as Record<string, number>;
+        const quizResponses = enrichQuestionnaireSnapshot(quizResponsesRaw, {
+            secondaryQuestionnaire: secondaryResponses,
+            severityIndices: severityIndicesEarly,
+            questionnaireResponse: user.questionnaireResponse?.responses,
         });
 
         let bloodMarkers: BloodMarkers | undefined;

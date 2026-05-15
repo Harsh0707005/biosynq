@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
+import { enrichQuestionnaireSnapshot } from '@/lib/quiz/questionnaireProfile';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 
@@ -22,10 +23,31 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
     const ipd = await prisma.iPD.findUnique({
         where: { id },
-        include: { user: { select: { id: true, name: true, age: true, gender: true, phoneNumber: true } } },
+        include: {
+            user: {
+                select: {
+                    id: true,
+                    name: true,
+                    age: true,
+                    gender: true,
+                    phoneNumber: true,
+                    questionnaireResponse: { select: { responses: true } },
+                },
+            },
+        },
     });
 
     if (!ipd) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+
+    const ce = ipd.clinicalEvaluation as Record<string, unknown> | null;
+    const severityIndices = (ce?.severityIndices ?? (ipd.bodyScores as Record<string, unknown> | null)?.severityIndices) as
+        | Record<string, number>
+        | undefined;
+    const enrichedQuestionnaire = enrichQuestionnaireSnapshot(ipd.questionnaire, {
+        secondaryQuestionnaire: ipd.secondaryQuestionnaire,
+        severityIndices: severityIndices ?? null,
+        questionnaireResponse: ipd.user.questionnaireResponse?.responses,
+    });
 
     const [changeLogs, bloodReports, activeJob, allVersions] = await Promise.all([
         prisma.iPDChangeLog.findMany({
@@ -94,7 +116,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         reportType: ipd.reportType,
         createdAt: ipd.createdAt,
         updatedAt: ipd.updatedAt,
-        questionnaire: ipd.questionnaire,
+        questionnaire: enrichedQuestionnaire,
         secondaryQuestionnaire: ipd.secondaryQuestionnaire,
         labs: ipd.labs,
         bodyScores: ipd.bodyScores,

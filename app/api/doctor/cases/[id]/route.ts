@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getAuthenticatedDoctor } from '@/lib/auth/doctorSession';
+import { enrichQuestionnaireSnapshot } from '@/lib/quiz/questionnaireProfile';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     const doctor = await getAuthenticatedDoctor();
@@ -12,7 +13,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const ipd = await prisma.iPD.findUnique({
         where: { id },
         include: {
-            user: { select: { id: true, name: true, age: true, gender: true } },
+            user: {
+                select: {
+                    id: true,
+                    name: true,
+                    age: true,
+                    gender: true,
+                    questionnaireResponse: { select: { responses: true } },
+                },
+            },
         },
     });
 
@@ -61,6 +70,17 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const doctorReportOverrides = ce.doctorReportOverrides ?? null;
 
+    const severityIndices = (ce.severityIndices ??
+        (ipd.bodyScores as Record<string, unknown> | null)?.severityIndices ??
+        assessment?.severityIndices ??
+        {}) as Record<string, number>;
+
+    const enrichedQuestionnaire = enrichQuestionnaireSnapshot(ipd.questionnaire, {
+        secondaryQuestionnaire: ipd.secondaryQuestionnaire,
+        severityIndices,
+        questionnaireResponse: ipd.user.questionnaireResponse?.responses,
+    });
+
     // Fetch change logs
     const changeLogs = await prisma.iPDChangeLog.findMany({
         where: { ipdId: id },
@@ -91,7 +111,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         // Preliminary assessment — from clinicalEval (stored by regenerate) OR directly from UserAssessment
         deficiencies: ce.deficiencies ?? assessment?.deficiencies ?? [],
         planCategories: ce.planCategories ?? assessment?.planCategories ?? [],
-        severityIndices: ce.severityIndices ?? (ipd.bodyScores as Record<string, unknown> | null)?.severityIndices ?? assessment?.severityIndices ?? {},
+        severityIndices,
         domainScores: ce.domainScores ?? assessment?.domainScores ?? {},
         bodyScore: ce.bodyScore ?? assessment?.bodyScore ?? null,
         preliminaryLlmPack: ce.preliminaryLlmPack ?? assessment?.preliminaryLlmPack ?? null,
@@ -108,7 +128,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         escalationPending: ipd.state === 'ESCALATION_PENDING' || ce.escalationPending === true,
 
         // Questionnaire (for drug interaction check)
-        questionnaire: ipd.questionnaire,
+        questionnaire: enrichedQuestionnaire,
         secondaryQuestionnaire: ipd.secondaryQuestionnaire,
 
         doctorReportOverrides,

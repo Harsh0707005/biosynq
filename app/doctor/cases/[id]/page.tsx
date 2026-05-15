@@ -1399,6 +1399,7 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
                         severityIndices: caseData.severityIndices,
                         labs: caseData.labs,
                         questionnaire: caseData.questionnaire,
+                        secondaryQuestionnaire: caseData.secondaryQuestionnaire,
                         stack: caseData.stack,
                         ipdSections: caseData.ipdSections,
                         ipdMetadata: caseData.ipdMetadata,

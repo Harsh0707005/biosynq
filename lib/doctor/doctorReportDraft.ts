@@ -1,4 +1,5 @@
 import { formatQuestionnaireValue } from '@/lib/quiz/formatAnswer';
+import { extractQuestionnaireProfile } from '@/lib/quiz/questionnaireProfile';
 
 /** Subset of fields needed to build / merge the editable doctor report draft */
 export type DoctorReportSourceData = {
@@ -8,6 +9,8 @@ export type DoctorReportSourceData = {
     bodyScore: number | null;
     domainScores: unknown;
     questionnaire: unknown;
+    secondaryQuestionnaire?: unknown;
+    severityIndices?: Record<string, number> | null;
     stack: unknown;
     ipdMetadata: unknown;
     labs: unknown;
@@ -87,22 +90,44 @@ export function buildDoctorReportDraft(data: DoctorReportSourceData): DoctorRepo
     const ipdMeta = asObj(data.ipdMetadata);
     const qv = (...keys: string[]) => qf(q, ...keys);
 
-    const bmi = qv('bmi', 'BMI');
-    const waist = qv('waist', 'waistCircumference');
-    const bmiWaist = [bmi !== '—' ? `${bmi} kg/m²` : null, waist !== '—' ? `${waist} cm` : null].filter(Boolean).join(' · ') || '—';
+    const profile = extractQuestionnaireProfile(q, {
+        secondaryQuestionnaire: data.secondaryQuestionnaire,
+        severityIndices: data.severityIndices,
+    });
+    const disp = (v: string | null, fallback = '—') => v ?? fallback;
+
+    const bmiWaist = [
+        profile.bmi ? `${profile.bmi} kg/m²` : null,
+        profile.waist ? `${profile.waist} cm` : null,
+    ].filter(Boolean).join(' · ') || '—';
     const ageGender = [data.userAge ? `${data.userAge} yrs` : qv('age'), data.userGender ? data.userGender.charAt(0).toUpperCase() + data.userGender.slice(1) : qv('gender', 'sex')].filter(v => v !== '—').join(' · ') || '—';
     const planTier = sv(ipdMeta?.tier ?? ipdMeta?.assignedTier, mandatory.length > 0 ? `Full Plan · ${mandatory.length} SKUs` : '—');
     const totalScore = data.bodyScore;
 
+    const heightCm = profile.height ?? qv('height', 'heightCm');
+    const weightKg = profile.weight ?? qv('weight', 'weightKg');
+
     const profileRows: Array<{ label: string; value: string }> = [
-        { label: 'Height / Weight', value: `${qv('height', 'heightCm')} cm / ${qv('weight', 'weightKg')} kg` },
-        { label: 'Diet Type', value: qv('diet', 'dietType', 'dietaryPreference', 'dietaryType') },
-        { label: 'Occupation / Activity', value: qv('occupation', 'activityLevel', 'activity', 'exerciseFrequency') },
-        { label: 'Sleep / Stress', value: `${qv('sleep', 'sleepHours', 'sleepDuration')} · Stress: ${qv('stressBand', 'stressLevel', 'stress')}` },
-        { label: 'Primary Goals', value: [qv('primaryGoal', 'goal', 'goals'), qv('secondaryGoal', 'secondGoal')].filter(v => v !== '—').join(' · ') || '—' },
+        {
+            label: 'Height / Weight',
+            value: `${heightCm !== '—' ? `${heightCm} cm` : '—'} / ${weightKg !== '—' ? `${weightKg} kg` : '—'}`,
+        },
+        { label: 'Diet Type', value: disp(profile.diet) },
+        { label: 'Occupation / Activity', value: disp(profile.occupationActivity) },
+        {
+            label: 'Sleep / Stress',
+            value: `${disp(profile.sleep)} · Stress: ${disp(profile.stressBand)}`,
+        },
+        {
+            label: 'Primary Goals',
+            value: [disp(profile.primaryGoal), disp(profile.secondaryGoal)].filter(v => v !== '—').join(' · ') || '—',
+        },
         { label: 'Compliance Likelihood', value: `${qv('complianceLikelihood', 'compliance', 'tabletTolerance')} · Tablet tolerance: ≤${qv('tabletCount', 'maxTablets', sv(mandatory.length || '—'))}/day` },
-        { label: 'Alcohol / Smoking', value: `Alcohol: ${qv('alcohol', 'alcoholConsumption')} · Smoking: ${qv('smoking', 'smokingStatus')}` },
-        { label: 'Medications', value: qv('medications', 'meds', 'currentMedications') },
+        {
+            label: 'Alcohol / Smoking',
+            value: `Alcohol: ${disp(profile.alcohol)} · Smoking: ${disp(profile.smoking)}`,
+        },
+        { label: 'Medications', value: disp(profile.medications) },
     ];
 
     const DOMAIN_ORDER = ['Energy', 'Nutrient', 'Inflammation', 'Sleep', 'Metabolic', 'Gut', 'Hormonal', 'Immune'];

@@ -3,6 +3,7 @@
 import { useRef } from 'react';
 import { Download } from 'lucide-react';
 import { formatQuestionnaireValue } from '@/lib/quiz/formatAnswer';
+import { extractQuestionnaireProfile } from '@/lib/quiz/questionnaireProfile';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export interface IPDDocumentData {
@@ -304,6 +305,12 @@ export default function IPDDocumentView({ ipd }: { ipd: IPDDocumentData }) {
     const qv = (...keys: string[]) => qf(q, ...keys);
     const sqv = (...keys: string[]) => qf(sq, ...keys);
 
+    const profile = extractQuestionnaireProfile(q, {
+        secondaryQuestionnaire: sq,
+        severityIndices: sevIdx as Record<string, number> | null,
+    });
+    const pv = (field: keyof typeof profile, fallback?: string) => profile[field] ?? fallback ?? '—';
+
     // Get LLM section by number
     function getLlmSec(num: number) {
         return asObj(ipdSections.find((s) => asObj(s)?.sectionNumber === num));
@@ -377,13 +384,16 @@ ${innerHTML}
     // ── Patient strip data ────────────────────────────────────────────────────
     const patientName = ipd.userName || qv('name', 'fullName', 'patientName');
     const ageGender = [ipd.userAge ? `${ipd.userAge}Y` : qv('age'), ipd.userGender ? ipd.userGender.charAt(0).toUpperCase() + ipd.userGender.slice(1) : qv('gender', 'sex')].filter(v => v !== '—').join(' / ') || '—';
-    const bmi = qv('bmi', 'BMI');
-    const waist = qv('waist', 'waistCircumference');
-    const bmiWaist = [bmi !== '—' ? bmi : null, waist !== '—' ? waist + 'cm' : null].filter(Boolean).join(' / ') || '—';
-    const city = qv('city', 'location');
-    const diet = qv('diet', 'dietType', 'dietaryPreference');
+    const bmi = pv('bmi');
+    const waist = pv('waist');
+    const bmiWaist = [
+        bmi !== '—' ? `${bmi} kg/m²` : null,
+        waist !== '—' ? `${waist} cm` : null,
+    ].filter(Boolean).join(' / ') || '—';
+    const city = pv('city');
+    const diet = pv('diet');
     const cityDiet = [city !== '—' ? city : null, diet !== '—' ? diet : null].filter(Boolean).join(' / ') || '—';
-    const primaryGoal = qv('primaryGoal', 'goal', 'goals');
+    const primaryGoal = pv('primaryGoal');
     const labDate = qv('labDate', 'labCollectionDate', 'collectionDate');
 
     const secStyle: React.CSSProperties = { marginTop: '16px' };
@@ -451,20 +461,20 @@ ${innerHTML}
                             {[
                                 ['AGE', qv('age') !== '—' ? qv('age') : (ipd.userAge ? `${ipd.userAge} years` : '—')],
                                 ['GENDER', ipd.userGender ?? qv('gender', 'sex')],
-                                ['HEIGHT', qv('height', 'heightCm')],
-                                ['WEIGHT', qv('weight', 'weightKg')],
-                                ['BMI', qv('bmi', 'BMI')],
-                                ['WAIST', qv('waist', 'waistCircumference')],
-                                ['CITY', qv('city', 'location', 'state')],
-                                ['DIET', qv('diet', 'dietType', 'dietaryPreference', 'dietaryType')],
-                                ['OCCUPATION / ACTIVITY', qv('occupation', 'activityLevel', 'activity', 'exerciseFrequency')],
-                                ['SLEEP', qv('sleep', 'sleepHours', 'sleepDuration')],
-                                ['STRESS BAND', qv('stressBand', 'stressLevel', 'stress')],
-                                ['ALCOHOL', qv('alcohol', 'alcoholConsumption')],
-                                ['SMOKING', qv('smoking', 'smokingStatus')],
-                                ['MEDICATIONS', qv('medications', 'meds', 'currentMedications')],
-                                ['PRIMARY GOAL', qv('primaryGoal', 'goal', 'goals'), 'hi'],
-                                ['SECONDARY GOAL', qv('secondaryGoal', 'secondGoal'), 'hi'],
+                                ['HEIGHT', pv('height') !== '—' ? `${pv('height')} cm` : qv('height', 'heightCm')],
+                                ['WEIGHT', pv('weight') !== '—' ? `${pv('weight')} kg` : qv('weight', 'weightKg')],
+                                ['BMI', pv('bmi')],
+                                ['WAIST', pv('waist') !== '—' ? `${pv('waist')} cm` : '—'],
+                                ['CITY', pv('city')],
+                                ['DIET', pv('diet')],
+                                ['OCCUPATION / ACTIVITY', pv('occupationActivity')],
+                                ['SLEEP', pv('sleep')],
+                                ['STRESS BAND', pv('stressBand')],
+                                ['ALCOHOL', pv('alcohol')],
+                                ['SMOKING', pv('smoking')],
+                                ['MEDICATIONS', pv('medications')],
+                                ['PRIMARY GOAL', pv('primaryGoal'), 'hi'],
+                                ['SECONDARY GOAL', pv('secondaryGoal'), 'hi'],
                             ].map(([label, value, variant], i) => (
                                 <KV key={i} label={label as string} value={value as string} variant={variant as 'hi' | undefined} odd={i % 2 !== 0} />
                             ))}

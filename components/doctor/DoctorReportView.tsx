@@ -24,6 +24,7 @@ export interface DoctorReportData {
     severityIndices: unknown;
     labs: unknown;
     questionnaire: unknown;
+    secondaryQuestionnaire?: unknown;
     stack: unknown;
     ipdSections: unknown[];
     ipdMetadata: unknown;
@@ -437,6 +438,8 @@ export default function DoctorReportView({
             bodyScore: data.bodyScore,
             domainScores: data.domainScores,
             questionnaire: data.questionnaire,
+            secondaryQuestionnaire: data.secondaryQuestionnaire,
+            severityIndices: asObj(data.severityIndices) as Record<string, number> | null,
             stack: data.stack,
             ipdMetadata: data.ipdMetadata,
             labs: data.labs,
@@ -465,6 +468,8 @@ export default function DoctorReportView({
                 bodyScore: data.bodyScore,
                 domainScores: data.domainScores,
                 questionnaire: data.questionnaire,
+                secondaryQuestionnaire: data.secondaryQuestionnaire,
+                severityIndices: asObj(data.severityIndices) as Record<string, number> | null,
                 stack: data.stack,
                 ipdMetadata: data.ipdMetadata,
                 labs: data.labs,
