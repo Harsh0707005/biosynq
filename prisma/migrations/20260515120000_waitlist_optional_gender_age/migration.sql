@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "WaitlistUser" ALTER COLUMN "gender" DROP NOT NULL;
+ALTER TABLE "WaitlistUser" ALTER COLUMN "age" DROP NOT NULL;

@@ -36,8 +36,6 @@ const FOUNDING_STEP = {
     welcomeSent: 'welcome_sent',
     benefitsShown: 'benefits_shown',
     awaitingName: 'awaiting_name',
-    awaitingGender: 'awaiting_gender',
-    awaitingAge: 'awaiting_age',
     waitlistDone: 'waitlist_done',
 } as const;
 
@@ -72,39 +70,36 @@ const isValidWaitlistName = (name: string): boolean => {
     return /^[a-zA-Z][a-zA-Z\s.'-]*$/.test(trimmed);
 };
 
-const parseGenderFromInteractive = (replyId?: string): string | null => {
-    if (replyId === 'founding:gender_male') return 'Male';
-    if (replyId === 'founding:gender_female') return 'Female';
-    if (replyId === 'founding:gender_other') return 'Other';
-    return null;
-};
-
-const parseGenderFromText = (text: string): string | null => {
-    const n = normalize(text);
-    if (n === 'm' || n === 'male' || n === 'man') return 'Male';
-    if (n === 'f' || n === 'female' || n === 'woman') return 'Female';
-    if (n === 'other' || n.includes('prefer not')) return 'Other';
-    return null;
-};
-
-const parseAge = (text: string): number | null => {
-    const m = text.match(/\b(\d{1,3})\b/);
-    if (!m) return null;
-    const v = Number(m[1]);
-    if (Number.isNaN(v) || v < 13 || v > 120) return null;
-    return v;
-};
-
 async function sendBenefitsWithConfirmCta(to: string) {
     await sendWhatsAppReplyButtons(to, BENEFITS_BODY, [{ id: 'founding:confirm_spot', title: 'Confirm my spot' }]);
 }
 
-async function sendGenderQuestion(to: string) {
-    await sendWhatsAppReplyButtons(to, 'What is your gender?', [
-        { id: 'founding:gender_male', title: 'Male' },
-        { id: 'founding:gender_female', title: 'Female' },
-        { id: 'founding:gender_other', title: 'Other' },
+async function completeFoundingReservation(conversationId: string, waPhoneNumber: string, name: string) {
+    await prisma.$transaction([
+        prisma.waitlistUser.upsert({
+            where: { phoneNumber: waPhoneNumber },
+            create: {
+                phoneNumber: waPhoneNumber,
+                name,
+                resonance: [],
+                foundingCohortReservedAt: new Date(),
+            },
+            update: {
+                name,
+                foundingCohortReservedAt: new Date(),
+            },
+        }),
+        prisma.whatsAppConversation.update({
+            where: { id: conversationId },
+            data: {
+                foundingFlowStep: FOUNDING_STEP.waitlistDone,
+                foundingDraftName: null,
+                foundingDraftGender: null,
+                foundingDraftAge: null,
+            },
+        }),
     ]);
+    await sendWhatsAppTextMessage(waPhoneNumber, RESERVED_BODY);
 }
 
 export async function tryHandleFoundingCohortFlow(input: {
@@ -129,8 +124,6 @@ export async function tryHandleFoundingCohortFlow(input: {
                 foundingWelcomeSentAt: true,
                 foundingFlowStep: true,
                 foundingDraftName: true,
-                foundingDraftGender: true,
-                foundingDraftAge: true,
             },
         }),
     ]);
@@ -281,109 +274,37 @@ export async function tryHandleFoundingCohortFlow(input: {
         return true;
     }
 
-    if (activeStep === FOUNDING_STEP.awaitingName) {
-        if (!text) {
+    if (
+        activeStep === FOUNDING_STEP.awaitingName ||
+        activeStep === 'awaiting_gender' ||
+        activeStep === 'awaiting_age'
+    ) {
+        const draftName = conv.foundingDraftName?.trim();
+        const nameToSave = isValidWaitlistName(text) ? text.trim() : draftName && isValidWaitlistName(draftName) ? draftName : null;
+
+        if (!text && !draftName) {
             await sendWhatsAppTextMessage(
                 waPhoneNumber,
                 'Please reply with your full name as text (letters and spaces, 2–60 characters).'
             );
             return true;
         }
-        if (!isValidWaitlistName(text)) {
+
+        if (!nameToSave) {
             await sendWhatsAppTextMessage(
                 waPhoneNumber,
                 'That name does not look valid. Please send your full name using letters and spaces only (2–60 characters).'
             );
-            return true;
-        }
-        await prisma.whatsAppConversation.update({
-            where: { id: conversationId },
-            data: {
-                foundingDraftName: text.trim(),
-                foundingFlowStep: FOUNDING_STEP.awaitingGender,
-            },
-        });
-        await sendGenderQuestion(waPhoneNumber);
-        return true;
-    }
-
-    if (activeStep === FOUNDING_STEP.awaitingGender) {
-        const g = parseGenderFromInteractive(replyId) || parseGenderFromText(text);
-        if (!g) {
-            await sendWhatsAppTextMessage(
-                waPhoneNumber,
-                'Please tap Male, Female, or Other — or reply with exactly one of those words.'
-            );
-            await sendGenderQuestion(waPhoneNumber);
-            return true;
-        }
-        await prisma.whatsAppConversation.update({
-            where: { id: conversationId },
-            data: {
-                foundingDraftGender: g,
-                foundingFlowStep: FOUNDING_STEP.awaitingAge,
-            },
-        });
-        await sendWhatsAppTextMessage(
-            waPhoneNumber,
-            'What is your age? Reply with a whole number (for example, 28).'
-        );
-        return true;
-    }
-
-    if (activeStep === FOUNDING_STEP.awaitingAge) {
-        const age = parseAge(text);
-        if (age === null) {
-            await sendWhatsAppTextMessage(
-                waPhoneNumber,
-                'I did not catch a valid age. Please reply with your age as a whole number between 13 and 120 (for example, 28).'
-            );
-            return true;
-        }
-        const name = conv.foundingDraftName?.trim();
-        const gender = conv.foundingDraftGender;
-        if (!name || !gender) {
-            await sendWhatsAppTextMessage(
-                waPhoneNumber,
-                'Something was missing from your details. Let us restart from your name — what is your full name?'
-            );
-            await prisma.whatsAppConversation.update({
-                where: { id: conversationId },
-                data: { foundingFlowStep: FOUNDING_STEP.awaitingName, foundingDraftGender: null, foundingDraftAge: null },
-            });
+            if (activeStep !== FOUNDING_STEP.awaitingName) {
+                await prisma.whatsAppConversation.update({
+                    where: { id: conversationId },
+                    data: { foundingFlowStep: FOUNDING_STEP.awaitingName },
+                });
+            }
             return true;
         }
 
-        await prisma.$transaction([
-            prisma.waitlistUser.upsert({
-                where: { phoneNumber: waPhoneNumber },
-                create: {
-                    phoneNumber: waPhoneNumber,
-                    name,
-                    gender,
-                    age,
-                    resonance: [],
-                    foundingCohortReservedAt: new Date(),
-                },
-                update: {
-                    name,
-                    gender,
-                    age,
-                    foundingCohortReservedAt: new Date(),
-                },
-            }),
-            prisma.whatsAppConversation.update({
-                where: { id: conversationId },
-                data: {
-                    foundingFlowStep: FOUNDING_STEP.waitlistDone,
-                    foundingDraftName: null,
-                    foundingDraftGender: null,
-                    foundingDraftAge: null,
-                },
-            }),
-        ]);
-
-        await sendWhatsAppTextMessage(waPhoneNumber, RESERVED_BODY);
+        await completeFoundingReservation(conversationId, waPhoneNumber, nameToSave);
         return true;
     }
 

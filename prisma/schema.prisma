@@ -174,7 +174,7 @@ model WhatsAppConversation {
   lastInboundAt        DateTime?
   /// First outbound: Meta template welcome (founding cohort). Null = not sent yet.
   foundingWelcomeSentAt DateTime?
-  /// welcome_sent | benefits_shown | awaiting_name | awaiting_gender | awaiting_age | waitlist_done
+  /// welcome_sent | benefits_shown | awaiting_name | waitlist_done
   foundingFlowStep     String?
   foundingDraftName    String?
   foundingDraftGender  String?
@@ -323,10 +323,10 @@ model UserAssessment {
 model WaitlistUser {
   id          String   @id @default(cuid())
   name        String
-  gender      String
+  gender      String?
   /// Selected “what resonates” options (JSON string[])
   resonance   Json     @default("[]")
-  age         Int
+  age         Int?
   phoneNumber String   @unique
   email       String?  @unique
   /// Set when user completes WhatsApp founding-cohort reserve flow.
