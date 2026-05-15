@@ -18,7 +18,6 @@ export const FOUNDING_WELCOME_TEMPLATE_LANG =
 
 function welcomeTemplateLanguageCandidates(): string[] {
     const env = process.env.WHATSAPP_FOUNDING_WELCOME_TEMPLATE_LANG?.trim();
-    // Match typical Meta locales; template must exist for at least one of these in Business Manager.
     const fallbacks = ['en_US', 'en', 'hi_IN', 'hi'];
     const ordered = env ? [env, ...fallbacks] : fallbacks;
     return [...new Set(ordered)];
@@ -26,7 +25,7 @@ function welcomeTemplateLanguageCandidates(): string[] {
 
 const BENEFITS_BODY = `As a founding member, you get all of this:
 1. 10% discount for three months on your supplement purchase
-2. Redeemable blood work costs against the first month supplements plan (₹1200)
+2. Redeemable blood work costs
 3. Uveraa welcome kit
 4. Meaningful say in building Uveraa.`;
 
@@ -35,16 +34,18 @@ const RESERVED_BODY = 'Your spot in the Uveraa founding cohort is reserved.';
 const FOUNDING_STEP = {
     welcomeSent: 'welcome_sent',
     benefitsShown: 'benefits_shown',
-    awaitingName: 'awaiting_name',
     waitlistDone: 'waitlist_done',
 } as const;
-
-type FoundingStep = (typeof FOUNDING_STEP)[keyof typeof FOUNDING_STEP];
 
 const normalize = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
 const matchesBenefitsIntent = (text: string, replyId?: string) => {
+    if (replyId === 'founding:confirm_spot') return false;
     if (replyId === 'founding:view_benefits') return true;
+    if (replyId) {
+        const payload = normalize(replyId);
+        if (payload.includes('benefit') || payload.includes('know my benefits')) return true;
+    }
     const n = normalize(text);
     return /\bbenefits\b/.test(n) || /\bbenefit\b/.test(n) || n.includes('know my benefits');
 };
@@ -55,22 +56,60 @@ const matchesConfirmIntent = (text: string, replyId?: string) => {
     if (n.includes('confirm my spot')) return true;
     if (n.includes('reserve my spot')) return true;
     if (n.includes('confirm spot')) return true;
-    if (/\breserve\b/.test(n)) return true;
-    if (/\bconfirm\b/.test(n)) return true;
+    if (n === 'reserve' || /\breserve\b/.test(n)) return true;
+    if (n === 'confirm' || /\bconfirm\b/.test(n)) return true;
     return false;
-};
-
-const isValidWaitlistName = (name: string): boolean => {
-    const trimmed = name.trim();
-    if (trimmed.length < 2 || trimmed.length > 60) return false;
-    return /^[a-zA-Z][a-zA-Z\s.'-]*$/.test(trimmed);
 };
 
 async function sendBenefitsWithConfirmCta(to: string) {
     await sendWhatsAppReplyButtons(to, BENEFITS_BODY, [{ id: 'founding:confirm_spot', title: 'Confirm my spot' }]);
 }
 
-async function completeFoundingReservation(conversationId: string, waPhoneNumber: string, name: string) {
+async function sendFoundingWelcomeTemplate(waPhoneNumber: string): Promise<boolean> {
+    let lastError: unknown;
+    for (const languageCode of welcomeTemplateLanguageCandidates()) {
+        const sendRes = await sendWhatsAppTemplateMessage(waPhoneNumber, {
+            templateName: FOUNDING_WELCOME_TEMPLATE_NAME,
+            languageCode,
+        });
+        if (sendRes.success) {
+            return true;
+        }
+        lastError = sendRes.error;
+        console.error('[Founding welcome] Template send failed', {
+            templateName: FOUNDING_WELCOME_TEMPLATE_NAME,
+            languageCode,
+            error: sendRes.error,
+        });
+        logAppError('whatsapp.founding_welcome_template', new Error('Template send failed'), {
+            templateName: FOUNDING_WELCOME_TEMPLATE_NAME,
+            languageCode,
+            metaResponse: sendRes.error,
+        });
+    }
+
+    console.error('[Founding welcome] Exhausted language candidates', {
+        templateName: FOUNDING_WELCOME_TEMPLATE_NAME,
+        lastError,
+    });
+    logAppError('whatsapp.founding_welcome_exhausted', new Error('All template language attempts failed'), {
+        templateName: FOUNDING_WELCOME_TEMPLATE_NAME,
+        lastError,
+    });
+    await sendWhatsAppTextMessage(
+        waPhoneNumber,
+        'We could not send the welcome template from Meta. Please try again shortly. If this keeps happening, the template language in Meta must match the app (often en_US) — your team can set WHATSAPP_FOUNDING_WELCOME_TEMPLATE_LANG.'
+    );
+    return false;
+}
+
+async function completeFoundingReservation(conversationId: string, waPhoneNumber: string) {
+    const existing = await prisma.waitlistUser.findUnique({
+        where: { phoneNumber: waPhoneNumber },
+        select: { name: true },
+    });
+    const name = existing?.name?.trim() || 'Founding Member';
+
     await prisma.$transaction([
         prisma.waitlistUser.upsert({
             where: { phoneNumber: waPhoneNumber },
@@ -81,7 +120,6 @@ async function completeFoundingReservation(conversationId: string, waPhoneNumber
                 foundingCohortReservedAt: new Date(),
             },
             update: {
-                name,
                 foundingCohortReservedAt: new Date(),
             },
         }),
@@ -107,22 +145,18 @@ export async function tryHandleFoundingCohortFlow(input: {
 }): Promise<boolean> {
     const { conversationId, waPhoneNumber } = input;
     const replyId = input.interactiveReplyId;
-    const text =
-        input.incomingText.trim() ||
-        input.interactiveReplyTitle?.trim() ||
-        (replyId ? '' : '');
+    const text = input.incomingText.trim() || input.interactiveReplyTitle?.trim() || '';
 
     const [waitlistRow, conv] = await Promise.all([
         prisma.waitlistUser.findUnique({
             where: { phoneNumber: waPhoneNumber },
-            select: { foundingCohortReservedAt: true },
+            select: { foundingCohortReservedAt: true, name: true },
         }),
         prisma.whatsAppConversation.findUnique({
             where: { id: conversationId },
             select: {
                 foundingWelcomeSentAt: true,
                 foundingFlowStep: true,
-                foundingDraftName: true,
             },
         }),
     ]);
@@ -131,7 +165,6 @@ export async function tryHandleFoundingCohortFlow(input: {
 
     const foundingEnrolled = Boolean(waitlistRow?.foundingCohortReservedAt);
 
-    /** Completed cohort signup — only this branch + benefits replay (no confirm CTA). */
     if (foundingEnrolled) {
         if (matchesBenefitsIntent(text, replyId)) {
             await sendWhatsAppTextMessage(waPhoneNumber, BENEFITS_BODY);
@@ -145,61 +178,30 @@ export async function tryHandleFoundingCohortFlow(input: {
         return true;
     }
 
-    /** First contact: welcome template only (ignore other triggers this turn). */
+    /** First contact: always send founder welcome template (any message). */
     if (!conv.foundingWelcomeSentAt) {
-        let sendOk = false;
-        let lastError: unknown;
-        for (const languageCode of welcomeTemplateLanguageCandidates()) {
-            const sendRes = await sendWhatsAppTemplateMessage(waPhoneNumber, {
-                templateName: FOUNDING_WELCOME_TEMPLATE_NAME,
-                languageCode,
-            });
-            if (sendRes.success) {
-                sendOk = true;
-                break;
-            }
-            lastError = sendRes.error;
-            console.error('[Founding welcome] Template send failed', {
-                templateName: FOUNDING_WELCOME_TEMPLATE_NAME,
-                languageCode,
-                error: sendRes.error,
-            });
-            logAppError('whatsapp.founding_welcome_template', new Error('Template send failed'), {
-                templateName: FOUNDING_WELCOME_TEMPLATE_NAME,
-                languageCode,
-                metaResponse: sendRes.error,
-            });
-        }
-
-        if (!sendOk) {
-            console.error('[Founding welcome] Exhausted language candidates', {
-                templateName: FOUNDING_WELCOME_TEMPLATE_NAME,
-                lastError,
-            });
-            logAppError('whatsapp.founding_welcome_exhausted', new Error('All template language attempts failed'), {
-                templateName: FOUNDING_WELCOME_TEMPLATE_NAME,
-                lastError,
-            });
-            await sendWhatsAppTextMessage(
-                waPhoneNumber,
-                'We could not send the welcome template from Meta. Please try again shortly. If this keeps happening, the template language in Meta must match the app (often en_US) — your team can set WHATSAPP_FOUNDING_WELCOME_TEMPLATE_LANG.'
-            );
-            return true;
-        }
-
-        await prisma.whatsAppConversation.update({
-            where: { id: conversationId },
+        const claimed = await prisma.whatsAppConversation.updateMany({
+            where: { id: conversationId, foundingWelcomeSentAt: null },
             data: {
                 foundingWelcomeSentAt: new Date(),
                 foundingFlowStep: FOUNDING_STEP.welcomeSent,
             },
         });
-        return true;
+
+        if (claimed.count > 0) {
+            const sent = await sendFoundingWelcomeTemplate(waPhoneNumber);
+            if (!sent) {
+                await prisma.whatsAppConversation.update({
+                    where: { id: conversationId },
+                    data: { foundingWelcomeSentAt: null, foundingFlowStep: null },
+                });
+            }
+            return true;
+        }
     }
 
-    const activeStep = (conv.foundingFlowStep || FOUNDING_STEP.welcomeSent) as FoundingStep;
+    const activeStep = conv.foundingFlowStep || FOUNDING_STEP.welcomeSent;
 
-    /** Funnel steps */
     if (activeStep === FOUNDING_STEP.welcomeSent) {
         if (matchesBenefitsIntent(text, replyId)) {
             await sendBenefitsWithConfirmCta(waPhoneNumber);
@@ -216,24 +218,16 @@ export async function tryHandleFoundingCohortFlow(input: {
             );
             return true;
         }
-        await sendBenefitsWithConfirmCta(waPhoneNumber);
-        await prisma.whatsAppConversation.update({
-            where: { id: conversationId },
-            data: { foundingFlowStep: FOUNDING_STEP.benefitsShown },
-        });
+        await sendWhatsAppTextMessage(
+            waPhoneNumber,
+            `Thanks for reaching out. Reply "benefits" to see founding member perks, or "confirm" / "reserve" when you are ready to hold your spot.`
+        );
         return true;
     }
 
     if (activeStep === FOUNDING_STEP.benefitsShown) {
         if (matchesConfirmIntent(text, replyId)) {
-            await sendWhatsAppTextMessage(
-                waPhoneNumber,
-                'What is your full name? (letters and spaces only, 2–60 characters)'
-            );
-            await prisma.whatsAppConversation.update({
-                where: { id: conversationId },
-                data: { foundingFlowStep: FOUNDING_STEP.awaitingName },
-            });
+            await completeFoundingReservation(conversationId, waPhoneNumber);
             return true;
         }
         if (matchesBenefitsIntent(text, replyId)) {
@@ -242,38 +236,35 @@ export async function tryHandleFoundingCohortFlow(input: {
         }
         await sendWhatsAppTextMessage(
             waPhoneNumber,
-            'To reserve your founding-member spot, reply "confirm" or "reserve", or tap "Confirm my spot" on the benefits message. If you meant something else, reply with one short sentence describing what you want.'
+            'To reserve your founding-member spot, reply "confirm" or "reserve", or tap "Confirm my spot" on the benefits message.'
         );
         return true;
     }
 
-    if (activeStep === FOUNDING_STEP.awaitingName) {
-        const draftName = conv.foundingDraftName?.trim();
-        const nameToSave = isValidWaitlistName(text) ? text.trim() : draftName && isValidWaitlistName(draftName) ? draftName : null;
-
-        if (!text && !draftName) {
-            await sendWhatsAppTextMessage(
-                waPhoneNumber,
-                'Please reply with your full name as text (letters and spaces, 2–60 characters).'
-            );
+    /** Legacy rows from older name/gender/age steps. */
+    if (activeStep === 'awaiting_name' || activeStep === 'awaiting_gender' || activeStep === 'awaiting_age') {
+        if (matchesBenefitsIntent(text, replyId)) {
+            await sendBenefitsWithConfirmCta(waPhoneNumber);
+            await prisma.whatsAppConversation.update({
+                where: { id: conversationId },
+                data: { foundingFlowStep: FOUNDING_STEP.benefitsShown },
+            });
             return true;
         }
-
-        if (!nameToSave) {
-            await sendWhatsAppTextMessage(
-                waPhoneNumber,
-                'That name does not look valid. Please send your full name using letters and spaces only (2–60 characters).'
-            );
+        if (matchesConfirmIntent(text, replyId)) {
+            await completeFoundingReservation(conversationId, waPhoneNumber);
             return true;
         }
-
-        await completeFoundingReservation(conversationId, waPhoneNumber, nameToSave);
+        await sendWhatsAppTextMessage(
+            waPhoneNumber,
+            'Reply "benefits" to see founding member perks, or "confirm" / "reserve" to hold your spot.'
+        );
         return true;
     }
 
     await sendWhatsAppTextMessage(
         waPhoneNumber,
-        'I am not sure where you are in the founding-member flow. Reply "benefits" to see perks, "confirm" or "reserve" to hold a spot, or send one short sentence describing what you need.'
+        'Reply "benefits" to see founding member perks, or "confirm" / "reserve" to hold your spot.'
     );
     return true;
 }
