@@ -246,11 +246,7 @@ export async function tryHandleFoundingCohortFlow(input: {
         return true;
     }
 
-    if (
-        activeStep === FOUNDING_STEP.awaitingName ||
-        activeStep === 'awaiting_gender' ||
-        activeStep === 'awaiting_age'
-    ) {
+    if (activeStep === FOUNDING_STEP.awaitingName) {
         const draftName = conv.foundingDraftName?.trim();
         const nameToSave = isValidWaitlistName(text) ? text.trim() : draftName && isValidWaitlistName(draftName) ? draftName : null;
 
@@ -267,12 +263,6 @@ export async function tryHandleFoundingCohortFlow(input: {
                 waPhoneNumber,
                 'That name does not look valid. Please send your full name using letters and spaces only (2–60 characters).'
             );
-            if (activeStep !== FOUNDING_STEP.awaitingName) {
-                await prisma.whatsAppConversation.update({
-                    where: { id: conversationId },
-                    data: { foundingFlowStep: FOUNDING_STEP.awaitingName },
-                });
-            }
             return true;
         }
 
