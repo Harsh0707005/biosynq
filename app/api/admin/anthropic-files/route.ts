@@ -2,13 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 import { prisma } from '@/lib/prisma/db';
-import type { OpenAiFileType } from '@prisma/client';
+import {
+  ANTHROPIC_ENV_FILE_MAP,
+  ANTHROPIC_FILES_BETA,
+  ANTHROPIC_FILES_URL,
+  ANTHROPIC_VERSION,
+  inferAnthropicFileType,
+} from '@/lib/anthropic/fileConfig';
+import { anthropicFileExists } from '@/lib/anthropic/resolveFile';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
-const ANTHROPIC_FILES_URL = 'https://api.anthropic.com/v1/files';
-const ANTHROPIC_VERSION = '2023-06-01';
-const ANTHROPIC_FILES_BETA = 'files-api-2025-04-14';
 
 interface AnthropicFile {
   id: string;
@@ -18,33 +22,12 @@ interface AnthropicFile {
   status?: string;
 }
 
-function normalizeFilename(value: string): string {
-  return value.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
-}
-
 function isAdminAuthed(token: string | undefined): boolean {
   if (!token) return false;
   const expected = createHash('sha256')
     .update(ADMIN_PASSWORD + (process.env.NEXTAUTH_SECRET || 'uveraa-secret'))
     .digest('hex');
   return token === expected;
-}
-
-function inferFileType(filename: string): OpenAiFileType | null {
-  const n = normalizeFilename(filename);
-  if (n.includes('QUESTIONNAIRE_SCORING_MAP')) return 'QUESTIONNAIRE_SCORING_MAP';
-  if (n.includes('BODY_SCORE_ENGINE')) return 'BODY_SCORE_ENGINE';
-  if (n.includes('LAB_INTERPRETATION') && n.includes('NORMALIZATION')) return 'LAB_RULEBOOK';
-  if (n.includes('LAB_RULEBOOK')) return 'LAB_RULEBOOK';
-  if (n.includes('CLINICAL_RULEBOOK')) return 'CLINICAL_RULEBOOK';
-  if (n.includes('PRICING_RULEBOOK')) return 'PRICING_RULEBOOK';
-  if (n.includes('DIETARY_RULEBOOK')) return 'DIETARY_RULEBOOK';
-  if (n.includes('SKU_MASTER') && n.includes('LIST')) return 'SKU_MASTER_LIST';
-  if (n.includes('MASTER_QUESTIONNAIRE')) return 'MASTER_QUESTIONNAIRE';
-  if (n.includes('REPORTING_GOVERNANCE')) return 'REPORTING_GOVERNANCE';
-  if (n.includes('IPD_REPORT_SKILL')) return 'IPD_REPORT_SKILL';
-  if (n.includes('DOCTOR_REPORT_SKILL')) return 'DOCTOR_REPORT_SKILL';
-  return null;
 }
 
 async function syncDbFromAnthropic(apiKey: string): Promise<void> {
@@ -68,6 +51,12 @@ async function syncDbFromAnthropic(apiKey: string): Promise<void> {
 
     if (!response.ok) {
       const details = await response.text();
+      // Pagination can 404 if after_id is stale — keep files synced so far
+      if (response.status === 404 && files.length > 0) {
+        console.warn('[admin/anthropic-files] list pagination 404 — stopping sync with partial results');
+        hasMore = false;
+        break;
+      }
       throw new Error(`[Anthropic files] status ${response.status}: ${details.slice(0, 300)}`);
     }
 
@@ -78,7 +67,7 @@ async function syncDbFromAnthropic(apiKey: string): Promise<void> {
     await Promise.all(
       chunk
         .map((f) => {
-          const fileType = inferFileType(f.filename);
+          const fileType = inferAnthropicFileType(f.filename);
           if (!fileType) return null;
           return prisma.anthropicFile.upsert({
             where: { anthropicFileId: f.id },
@@ -109,27 +98,25 @@ async function syncDbFromAnthropic(apiKey: string): Promise<void> {
   files.sort((a, b) => b.created_at - a.created_at);
 }
 
-// Mapping from env var name → { fileType, filename }
-const ENV_FILE_MAP: Array<{ envKey: string; fileType: OpenAiFileType; filename: string }> = [
-  { envKey: 'ANTHROPIC_DOCTOR_REPORT_SKILL_FILE_ID', fileType: 'DOCTOR_REPORT_SKILL', filename: 'UVERAA_DOCTOR_REPORT_SKILL.md' },
-  { envKey: 'ANTHROPIC_IPD_SKILL_FILE_ID', fileType: 'IPD_REPORT_SKILL', filename: 'UVERAA_IPD_REPORT_SKILL.md' },
-  { envKey: 'ANTHROPIC_REPORTING_GOVERNANCE_FILE_ID', fileType: 'REPORTING_GOVERNANCE', filename: 'UVERAA_-_REPORTING_GOVERNANCE_V1_1.docx' },
-  { envKey: 'ANTHROPIC_MASTER_QUESTIONNAIRE_FILE_ID', fileType: 'MASTER_QUESTIONNAIRE', filename: 'UVERAA_MASTER_QUESTIONNAIRE_V2.docx' },
-  { envKey: 'ANTHROPIC_SKU_MASTER_FILE_ID', fileType: 'SKU_MASTER_LIST', filename: 'Uveraa_SKU_Master_List.xlsx' },
-  { envKey: 'ANTHROPIC_DIETARY_RULEBOOK_FILE_ID', fileType: 'DIETARY_RULEBOOK', filename: 'UVERAA_-_DIETARY_RULEBOOK_V1_1.docx' },
-  { envKey: 'ANTHROPIC_PRICING_RULEBOOK_FILE_ID', fileType: 'PRICING_RULEBOOK', filename: 'UVERAA_PRICING_RULEBOOK_V11.docx' },
-  { envKey: 'ANTHROPIC_CLINICAL_RULEBOOK_FILE_ID', fileType: 'CLINICAL_RULEBOOK', filename: 'UVERAA_CLINICAL_RULEBOOK_V1_2.docx' },
-  { envKey: 'ANTHROPIC_LAB_RULEBOOK_FILE_ID', fileType: 'LAB_RULEBOOK', filename: 'UVERAA LAB INTERPRETATION & NORMALIZATION RULEBOOK.docx' },
-  { envKey: 'ANTHROPIC_BSE_FILE_ID', fileType: 'BODY_SCORE_ENGINE', filename: 'UVERAA_-_BODY_SCORE_ENGINE_V1_1.docx' },
-  { envKey: 'ANTHROPIC_QSM_FILE_ID', fileType: 'QUESTIONNAIRE_SCORING_MAP', filename: 'UVERAA_QUESTIONNAIRE_SCORING_MAP_V2_1.docx' },
-];
-
-async function seedFromEnv(): Promise<void> {
+async function seedFromEnv(apiKey?: string): Promise<void> {
   await Promise.all(
-    ENV_FILE_MAP
+    ANTHROPIC_ENV_FILE_MAP
       .map(({ envKey, fileType, filename }) => {
         const fileId = process.env[envKey];
         if (!fileId) return null;
+        if (apiKey) {
+          return anthropicFileExists(apiKey, fileId).then((ok) => {
+            if (!ok) {
+              console.warn(`[admin/anthropic-files] Env file ID invalid for ${fileType}: ${fileId}`);
+              return null;
+            }
+            return prisma.anthropicFile.upsert({
+              where: { anthropicFileId: fileId },
+              update: { name: filename, fileType },
+              create: { anthropicFileId: fileId, name: filename, fileType },
+            });
+          });
+        }
         return prisma.anthropicFile.upsert({
           where: { anthropicFileId: fileId },
           update: { name: filename, fileType },
@@ -152,7 +139,7 @@ export async function GET(req: NextRequest) {
 
   if (syncRequested) {
     // Always seed env-defined IDs first (no-op if already present)
-    await seedFromEnv();
+    await seedFromEnv(apiKey);
 
     if (apiKey) {
       try {
@@ -167,7 +154,7 @@ export async function GET(req: NextRequest) {
   // On first load (no sync), seed from env if DB is empty
   const count = await prisma.anthropicFile.count();
   if (count === 0) {
-    await seedFromEnv();
+    await seedFromEnv(apiKey);
   }
 
   const dbFiles = await prisma.anthropicFile.findMany({

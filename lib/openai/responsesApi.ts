@@ -11,6 +11,8 @@ export interface ResponsesApiOptions {
   instructions: string;       // System-level instructions
   userText: string;            // The main user message text
   fileIds?: string[];          // Uploaded file IDs (rulebooks, SKU master, etc.)
+  /** Request valid JSON object output (Responses API text.format). */
+  jsonObject?: boolean;
 }
 
 const RESPONSES_API_URL = 'https://api.openai.com/v1/responses';
@@ -48,7 +50,10 @@ export async function callResponsesApi(opts: ResponsesApiOptions): Promise<strin
     if (fid) userContent.push({ type: 'input_file', file_id: fid });
   }
 
-  userContent.push({ type: 'input_text', text: opts.userText });
+  const userText = opts.jsonObject
+    ? `${opts.userText}\n\nRespond with a single valid json object only. No markdown or commentary outside the json.`
+    : opts.userText;
+  userContent.push({ type: 'input_text', text: userText });
 
   const body: Record<string, unknown> = {
     model: opts.model,
@@ -60,6 +65,10 @@ export async function callResponsesApi(opts: ResponsesApiOptions): Promise<strin
       },
     ],
   };
+
+  if (opts.jsonObject) {
+    body.text = { format: { type: 'json_object' } };
+  }
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt += 1) {
     const controller = new AbortController();

@@ -49,7 +49,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         questionnaireResponse: ipd.user.questionnaireResponse?.responses,
     });
 
-    const [changeLogs, bloodReports, activeJob, allVersions] = await Promise.all([
+    const [changeLogs, bloodReports, activeJob, recentJob, allVersions] = await Promise.all([
         prisma.iPDChangeLog.findMany({
             where: {
                 ipd: {
@@ -75,6 +75,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         }),
         prisma.iPDGenerationJob.findFirst({
             where: { userId: ipd.userId, status: { in: ['PENDING', 'PROCESSING'] } },
+            orderBy: { startedAt: 'desc' },
+        }),
+        prisma.iPDGenerationJob.findFirst({
+            where: { userId: ipd.userId, status: { in: ['FAILED', 'DONE'] } },
             orderBy: { startedAt: 'desc' },
         }),
         prisma.iPD.findMany({
@@ -128,7 +132,22 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         bloodReports,
         versions,
         generationJob: activeJob
-            ? { jobId: activeJob.id, status: activeJob.status, triggeredBy: activeJob.triggeredBy, startedAt: activeJob.startedAt }
-            : null,
+            ? {
+                jobId: activeJob.id,
+                status: activeJob.status,
+                triggeredBy: activeJob.triggeredBy,
+                startedAt: activeJob.startedAt,
+                error: activeJob.error,
+            }
+            : recentJob
+              ? {
+                  jobId: recentJob.id,
+                  status: recentJob.status,
+                  triggeredBy: recentJob.triggeredBy,
+                  startedAt: recentJob.startedAt,
+                  completedAt: recentJob.completedAt,
+                  error: recentJob.error,
+              }
+              : null,
     });
 }

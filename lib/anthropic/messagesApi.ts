@@ -12,12 +12,22 @@ const REQUEST_TIMEOUT_MS = 300_000;
 const MAX_RETRIES = 3;
 const RETRYABLE_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504]);
 
+/** @see https://platform.claude.com/docs/en/build-with-claude/structured-outputs */
+export type AnthropicJsonSchemaOutputConfig = {
+  format: {
+    type: 'json_schema';
+    schema: Record<string, unknown>;
+  };
+};
+
 export interface AnthropicMessagesOptions {
   model: string;
   system: string;
   userText: string;
   fileIds?: string[];
   maxTokens?: number;
+  /** When set, constrains the assistant message to valid JSON matching the schema (no markdown fences). */
+  outputConfig?: AnthropicJsonSchemaOutputConfig;
 }
 
 const sleep = async (ms: number): Promise<void> =>
@@ -51,12 +61,16 @@ export async function callAnthropicMessages(opts: AnthropicMessagesOptions): Pro
 
   userContent.push({ type: 'text', text: opts.userText });
 
-  const body = {
+  const body: Record<string, unknown> = {
     model: opts.model,
     max_tokens: opts.maxTokens ?? 8192,
     system: opts.system,
     messages: [{ role: 'user', content: userContent }],
   };
+
+  if (opts.outputConfig) {
+    body.output_config = opts.outputConfig;
+  }
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
     const controller = new AbortController();
@@ -88,10 +102,25 @@ export async function callAnthropicMessages(opts: AnthropicMessagesOptions): Pro
         return null;
       }
 
-      const data = await response.json();
-      const text = data?.content?.[0]?.text;
-      if (typeof text !== 'string') {
-        console.error('[AnthropicMessages] Unexpected response shape:', JSON.stringify(data).slice(0, 800));
+      const data = (await response.json()) as {
+        content?: Array<{ type?: string; text?: string }>;
+        stop_reason?: string;
+      };
+      if (data.stop_reason && data.stop_reason !== 'end_turn') {
+        console.warn('[AnthropicMessages] stop_reason:', data.stop_reason);
+        if (data.stop_reason === 'max_tokens') {
+          console.error('[AnthropicMessages] Output truncated (max_tokens). Increase maxTokens or shorten prompts.');
+        }
+      }
+      const parts: string[] = [];
+      for (const block of data.content ?? []) {
+        if (block?.type === 'text' && typeof block.text === 'string') {
+          parts.push(block.text);
+        }
+      }
+      const text = parts.join('');
+      if (!text) {
+        console.error('[AnthropicMessages] No text in response:', JSON.stringify(data).slice(0, 800));
         return null;
       }
 

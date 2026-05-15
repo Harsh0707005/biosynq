@@ -4,23 +4,44 @@
  * Mirrors the parallel batch architecture of generateIPD.ts but uses
  * the Anthropic Messages API with Anthropic-hosted file IDs.
  *
+ * JSON responses use structured outputs (output_config.format.json_schema)
+ * so the model emits schema-valid JSON instead of markdown-wrapped text.
+ *
  * Batch A (sections 01-04): Clinical assessment
  * Batch B (sections 05,06,08,09): Supplement & lifestyle
  * Batch C (sections 07,10-17): Journey, commercial & ESI
  */
 
 import { callAnthropicMessages } from '@/lib/anthropic/messagesApi';
+import {
+  IPD_CLAUDE_SCHEMA_BATCH_A,
+  IPD_CLAUDE_SCHEMA_BATCH_B,
+  IPD_CLAUDE_SCHEMA_BATCH_C,
+} from '@/lib/anthropic/ipdStructuredSchemas';
 import { getLatestAnthropicFileIdsOrNull } from '@/lib/anthropic/latestFile';
+import { parseJsonFromLlm } from '@/lib/llm/parseJsonFromLlm';
 import type { IPDInput, IPDOutput, IPDSection } from '@/lib/ipd/generateIPD';
 
 const CLAUDE_IPD_MODEL = 'claude-haiku-4-5-20251001';
+/** Large HTML sections + JSON schema constraint; raise if logs show max_tokens / truncation. */
+const CLAUDE_MAX_TOKENS = 32_768;
 
-const parseJsonSafely = <T>(value: string): T | null => {
-  try { return JSON.parse(value) as T; } catch {}
-  const block = value.match(/\{[\s\S]*\}/);
-  if (!block) return null;
-  try { return JSON.parse(block[0]) as T; } catch { return null; }
-};
+/** Expected section counts per batch (schema cannot encode exact lengths — Anthropic limits minItems/maxItems on arrays). */
+const SECTION_COUNT_BATCH_A = 4;
+const SECTION_COUNT_BATCH_B = 4;
+const SECTION_COUNT_BATCH_C = 9;
+
+function parseClaudeJson<T>(raw: string, label: string): T | null {
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    const parsed = parseJsonFromLlm<T>(raw);
+    if (!parsed) {
+      console.error(`[${label}] JSON parse failed. Response preview:`, raw.slice(0, 500));
+    }
+    return parsed;
+  }
+}
 
 // ─── BATCH A: Sections 01-04 — Clinical Assessment ──────────────────────────
 async function batchA(input: IPDInput): Promise<{ sections: IPDSection[]; metadata: IPDOutput['metadata'] } | null> {
@@ -105,10 +126,28 @@ OUTPUT — strict JSON only, no markdown:
     pricing: input.pricing ? { price: (input.pricing as any).price ?? (input.pricing as any).finalMRP ?? null } : null,
   };
 
-  const raw = await callAnthropicMessages({ model: CLAUDE_IPD_MODEL, system, userText: JSON.stringify(data), fileIds });
+  const raw = await callAnthropicMessages({
+    model: CLAUDE_IPD_MODEL,
+    system,
+    userText: `${JSON.stringify(data)}\n\nReturn only JSON matching the schema (sections + metadata).`,
+    fileIds,
+    maxTokens: CLAUDE_MAX_TOKENS,
+    outputConfig: {
+      format: {
+        type: 'json_schema',
+        schema: { ...IPD_CLAUDE_SCHEMA_BATCH_A },
+      },
+    },
+  });
   if (!raw) { console.error(`[IPD-Claude Batch A] ✗ null response (${Date.now() - t0}ms)`); return null; }
-  const parsed = parseJsonSafely<{ sections: IPDSection[]; metadata: IPDOutput['metadata'] }>(raw);
+  const parsed = parseClaudeJson<{ sections: IPDSection[]; metadata: IPDOutput['metadata'] }>(raw, 'IPD-Claude Batch A');
   if (!parsed?.sections?.length) { console.error(`[IPD-Claude Batch A] ✗ JSON parse failed (${Date.now() - t0}ms)`); return null; }
+  if (parsed.sections.length !== SECTION_COUNT_BATCH_A) {
+    console.error(
+      `[IPD-Claude Batch A] ✗ Expected ${SECTION_COUNT_BATCH_A} sections, got ${parsed.sections.length} (${Date.now() - t0}ms)`,
+    );
+    return null;
+  }
   console.log(`[IPD-Claude Batch A] ✓ Done — ${parsed.sections.length} sections (${Date.now() - t0}ms)`);
   return parsed;
 }
@@ -183,10 +222,28 @@ OUTPUT — strict JSON only:
     } : null,
   };
 
-  const raw = await callAnthropicMessages({ model: CLAUDE_IPD_MODEL, system, userText: JSON.stringify(data), fileIds });
+  const raw = await callAnthropicMessages({
+    model: CLAUDE_IPD_MODEL,
+    system,
+    userText: `${JSON.stringify(data)}\n\nReturn only JSON matching the schema (sections array).`,
+    fileIds,
+    maxTokens: CLAUDE_MAX_TOKENS,
+    outputConfig: {
+      format: {
+        type: 'json_schema',
+        schema: { ...IPD_CLAUDE_SCHEMA_BATCH_B },
+      },
+    },
+  });
   if (!raw) { console.error(`[IPD-Claude Batch B] ✗ null response (${Date.now() - t0}ms)`); return null; }
-  const parsed = parseJsonSafely<{ sections: IPDSection[] }>(raw);
+  const parsed = parseClaudeJson<{ sections: IPDSection[] }>(raw, 'IPD-Claude Batch B');
   if (!parsed?.sections?.length) { console.error(`[IPD-Claude Batch B] ✗ JSON parse failed (${Date.now() - t0}ms)`); return null; }
+  if (parsed.sections.length !== SECTION_COUNT_BATCH_B) {
+    console.error(
+      `[IPD-Claude Batch B] ✗ Expected ${SECTION_COUNT_BATCH_B} sections, got ${parsed.sections.length} (${Date.now() - t0}ms)`,
+    );
+    return null;
+  }
   console.log(`[IPD-Claude Batch B] ✓ Done — ${parsed.sections.length} sections (${Date.now() - t0}ms)`);
   return parsed.sections;
 }
@@ -278,10 +335,28 @@ OUTPUT — strict JSON only:
     },
   };
 
-  const raw = await callAnthropicMessages({ model: CLAUDE_IPD_MODEL, system, userText: JSON.stringify(data), fileIds });
+  const raw = await callAnthropicMessages({
+    model: CLAUDE_IPD_MODEL,
+    system,
+    userText: `${JSON.stringify(data)}\n\nReturn only JSON matching the schema (sections array).`,
+    fileIds,
+    maxTokens: CLAUDE_MAX_TOKENS,
+    outputConfig: {
+      format: {
+        type: 'json_schema',
+        schema: { ...IPD_CLAUDE_SCHEMA_BATCH_C },
+      },
+    },
+  });
   if (!raw) { console.error(`[IPD-Claude Batch C] ✗ null response (${Date.now() - t0}ms)`); return null; }
-  const parsed = parseJsonSafely<{ sections: IPDSection[] }>(raw);
+  const parsed = parseClaudeJson<{ sections: IPDSection[] }>(raw, 'IPD-Claude Batch C');
   if (!parsed?.sections?.length) { console.error(`[IPD-Claude Batch C] ✗ JSON parse failed (${Date.now() - t0}ms)`); return null; }
+  if (parsed.sections.length !== SECTION_COUNT_BATCH_C) {
+    console.error(
+      `[IPD-Claude Batch C] ✗ Expected ${SECTION_COUNT_BATCH_C} sections, got ${parsed.sections.length} (${Date.now() - t0}ms)`,
+    );
+    return null;
+  }
   console.log(`[IPD-Claude Batch C] ✓ Done — ${parsed.sections.length} sections (${Date.now() - t0}ms)`);
   return parsed.sections;
 }

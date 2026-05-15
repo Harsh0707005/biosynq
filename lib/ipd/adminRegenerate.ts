@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma/db';
 import { generateIPD } from '@/lib/ipd/generateIPD';
 import { generateIPDClaude } from '@/lib/ipd/generateIPDClaude';
 import { runStackAndPricingEngine } from '@/lib/stack-generation/llmStackAndPricing';
+import { buildFallbackStackFromNutrients } from '@/lib/stack-generation/fallbackStack';
 import { calculateDynamicPricing, type DynamicStackItem } from '@/lib/pricing/dynamicPricing';
 import { Prisma } from '@prisma/client';
 
@@ -78,24 +79,33 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
 
     const stackMandatoryCount = (stack?.mandatory?.length ?? 0);
     if (!stack || stackMandatoryCount === 0) {
-        // Stack is missing from the old IPD — re-run the full LLM stack & pricing engine
-        console.log('[IPD AdminRegenerate] Stack missing from IPD — re-running stack & pricing LLM engine...');
-        const stackResult = await runStackAndPricingEngine({
+        // Stack is missing — always uses OpenAI stack engine (even when IPD provider is Claude)
+        console.log(`[IPD AdminRegenerate] Stack missing from IPD — re-running stack & pricing LLM engine (OpenAI; IPD provider=${provider})...`);
+        let stackResult = await runStackAndPricingEngine({
             questionnaire: questionnaire as any,
             secondaryQuestionnaire: (ipd.secondaryQuestionnaire ?? {}) as Record<string, any>,
             labs,
             bodyScores: bodyScores as Record<string, any>,
         });
+
+        if (!stackResult && recommendedNutrients.length > 0) {
+            console.warn('[IPD AdminRegenerate] OpenAI stack engine failed — trying fallback from recommendedNutrients...');
+            stackResult = buildFallbackStackFromNutrients(recommendedNutrients);
+        }
+
         if (!stackResult) {
+            const providerNote = provider === 'claude'
+                ? ' Claude IPD generation still requires a supplement stack first (built via OpenAI rulebooks).'
+                : '';
             return {
                 success: false,
-                error: 'Stack & pricing generation failed — check OpenAI API key and that all required file IDs (CLINICAL_RULEBOOK, SKU_MASTER_LIST, PRICING_RULEBOOK, etc.) are uploaded in the admin panel. Cannot generate IPD without a supplement stack.',
+                error: `Stack & pricing generation failed — OpenAI could not produce valid JSON, and no SKUs could be mapped from recommended nutrients.${providerNote} Check OPENAI_API_KEY and upload all rulebook files in Admin → OpenAI Files.`,
             };
         }
         stack = stackResult.stack;
         pricing = { ...stackResult.pricing, finalMRP: stackResult.pricing.price };
         if (stackResult.diet) dietGuidance = stackResult.diet as unknown as Record<string, unknown>;
-        console.log('[IPD AdminRegenerate] Stack re-run done —', stack.mandatory.length, 'mandatory,', stack.optional.length, 'optional SKUs. MRP:', (pricing as any).finalMRP ?? 'N/A');
+        console.log('[IPD AdminRegenerate] Stack resolved —', stack.mandatory.length, 'mandatory,', stack.optional.length, 'optional SKUs. MRP:', (pricing as any).finalMRP ?? 'N/A');
     } else if (!pricing) {
         // Stack exists but pricing is missing — recalculate locally as fallback
         console.log('[IPD AdminRegenerate] Pricing missing — recalculating via local engine...');
@@ -145,7 +155,10 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
     });
 
     if (!ipdResult) {
-        return { success: false, error: 'IPD generation failed — check OpenAI config and file IDs' };
+        const hint = provider === 'claude'
+            ? 'Check ANTHROPIC_API_KEY and upload all rulebook files in Admin → Anthropic Files (sync from env IDs).'
+            : 'Check OPENAI_API_KEY and file IDs in Admin → OpenAI Files.';
+        return { success: false, error: `IPD generation failed (${provider}) — ${hint}` };
     }
 
     const updatedClinical: Prisma.InputJsonValue = JSON.parse(JSON.stringify({

@@ -27,6 +27,8 @@ interface GenerationJob {
     status: string;
     triggeredBy: string;
     startedAt: string;
+    completedAt?: string;
+    error?: string | null;
 }
 
 interface IPDVersionSummary {
@@ -324,6 +326,11 @@ function IPDViewer({ ipdId, onBack }: { ipdId: string; onBack: () => void }) {
             const job = data.generationJob;
             if (!job || !['PENDING', 'PROCESSING'].includes(job.status)) {
                 clearInterval(interval);
+                if (job?.status === 'FAILED' && job.error) {
+                    setRegenMsg({ ok: false, text: job.error });
+                } else if (job?.status === 'DONE') {
+                    setRegenMsg({ ok: true, text: 'IPD generation completed.' });
+                }
             }
         }, 4000);
         return () => clearInterval(interval);

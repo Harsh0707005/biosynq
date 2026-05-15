@@ -1,6 +1,7 @@
 import { QuizResponses } from '@/lib/types/quiz';
 import { callResponsesApi } from '@/lib/openai/responsesApi';
 import { getLatestOpenAiFileIdsOrNull } from '@/lib/openai/latestFile';
+import { parseJsonFromLlm } from '@/lib/llm/parseJsonFromLlm';
 import type { OpenAiFileType } from '@prisma/client';
 
 const STACK_MODEL = process.env.OPENAI_STACK_MODEL || 'gpt-5-mini-2025-08-07';
@@ -40,20 +41,6 @@ export type StackAndPricingResult = {
 };
 
 const hasOpenAiKey = (): boolean => !!process.env.OPENAI_API_KEY;
-
-const parseJsonSafely = <T>(value: string): T | null => {
-  try {
-    return JSON.parse(value) as T;
-  } catch {
-    const jsonBlock = value.match(/\{[\s\S]*\}/);
-    if (!jsonBlock) return null;
-    try {
-      return JSON.parse(jsonBlock[0]) as T;
-    } catch {
-      return null;
-    }
-  }
-};
 
 export async function runStackAndPricingEngine(options: {
   questionnaire: QuizResponses;
@@ -184,6 +171,7 @@ export async function runStackAndPricingEngine(options: {
     instructions: systemPrompt,
     userText: userPrompt,
     fileIds: latestFileIds,
+    jsonObject: true,
   });
 
   if (!content) {
@@ -191,9 +179,12 @@ export async function runStackAndPricingEngine(options: {
     return null;
   }
 
-  const parsed = parseJsonSafely<StackAndPricingResult>(content);
-  if (!parsed) {
-    console.error(`[StackPricing] ✗ JSON parse failed (${Date.now() - t0}ms)`);
+  const parsed = parseJsonFromLlm<StackAndPricingResult>(content);
+  if (!parsed?.stack?.mandatory) {
+    console.error(
+      `[StackPricing] ✗ JSON parse failed (${Date.now() - t0}ms). Response preview:`,
+      content.slice(0, 400),
+    );
     return null;
   }
   console.log(`[StackPricing] ✓ Done — mandatory=${parsed.stack?.mandatory?.length ?? 0} SKUs, optional=${parsed.stack?.optional?.length ?? 0} SKUs, price=₹${parsed.pricing?.price ?? 'N/A'}, tier=${parsed.pricing?.finalTier ?? 'N/A'} (${Date.now() - t0}ms)`);
