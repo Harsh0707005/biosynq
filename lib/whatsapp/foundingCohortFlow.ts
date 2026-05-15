@@ -47,6 +47,10 @@ const normalize = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
 const matchesBenefitsIntent = (text: string, replyId?: string) => {
     if (replyId === 'founding:view_benefits') return true;
+    if (replyId) {
+        const payload = normalize(replyId);
+        if (payload.includes('benefit') || payload.includes('know my benefits')) return true;
+    }
     const n = normalize(text);
     return /\bbenefits\b/.test(n) || /\bbenefit\b/.test(n) || n.includes('know my benefits');
 };
@@ -112,10 +116,7 @@ export async function tryHandleFoundingCohortFlow(input: {
 }): Promise<boolean> {
     const { conversationId, waPhoneNumber } = input;
     const replyId = input.interactiveReplyId;
-    const text =
-        input.incomingText.trim() ||
-        input.interactiveReplyTitle?.trim() ||
-        (replyId ? '' : '');
+    const text = input.incomingText.trim() || input.interactiveReplyTitle?.trim() || '';
 
     const [waitlistRow, conv] = await Promise.all([
         prisma.waitlistUser.findUnique({
@@ -152,8 +153,35 @@ export async function tryHandleFoundingCohortFlow(input: {
         return true;
     }
 
-    /** First contact: welcome template only (ignore other triggers this turn). */
+    /** First contact: send welcome once; honor Benefits/confirm taps instead of replaying welcome. */
     if (!conv.foundingWelcomeSentAt) {
+        if (matchesBenefitsIntent(text, replyId)) {
+            await sendBenefitsWithConfirmCta(waPhoneNumber);
+            await prisma.whatsAppConversation.update({
+                where: { id: conversationId },
+                data: {
+                    foundingWelcomeSentAt: new Date(),
+                    foundingFlowStep: FOUNDING_STEP.benefitsShown,
+                },
+            });
+            return true;
+        }
+
+        if (matchesConfirmIntent(text, replyId)) {
+            await sendWhatsAppTextMessage(
+                waPhoneNumber,
+                'Have you already read the founding member benefits? Reply "benefits" to see them, or say "confirm" again after you have read them if you want to reserve your spot.'
+            );
+            await prisma.whatsAppConversation.update({
+                where: { id: conversationId },
+                data: {
+                    foundingWelcomeSentAt: new Date(),
+                    foundingFlowStep: FOUNDING_STEP.welcomeSent,
+                },
+            });
+            return true;
+        }
+
         let sendOk = false;
         let lastError: unknown;
         for (const languageCode of welcomeTemplateLanguageCandidates()) {
