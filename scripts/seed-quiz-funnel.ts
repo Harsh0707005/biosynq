@@ -57,6 +57,9 @@ function isVisible(q: QuizQuestion, responses: Record<string, unknown>): boolean
         }
         return value.includes(dependentValue as string);
     }
+    if (Array.isArray(dependentValue)) {
+        return dependentValue.includes(value);
+    }
     return dependentValue === value;
 }
 

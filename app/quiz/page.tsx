@@ -201,6 +201,9 @@ export default function QuizPage() {
             }
             return value.includes(dependentValue);
         }
+        if (Array.isArray(dependentValue)) {
+            return dependentValue.includes(value);
+        }
         if (question.id === 'medicationDetails') {
             // Do not ask medication details when no diagnosed condition is selected.
             const hasAnyCondition = evaluateSpecialConditional(

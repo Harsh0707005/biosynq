@@ -65,12 +65,18 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
         };
     }, [showConditionPopup]);
 
-    const hasMaleHormonalSymptoms = userGender === 'Male' && (
-        quizResponses.male_hormonal_symptoms && 
-        Array.isArray(quizResponses.male_hormonal_symptoms) && 
-        quizResponses.male_hormonal_symptoms.length > 0 &&
-        !quizResponses.male_hormonal_symptoms.includes('None of these')
-    );
+    const maleHormonalSymptoms = Array.isArray(quizResponses.maleHormonalSymptoms)
+        ? quizResponses.maleHormonalSymptoms
+        : Array.isArray(quizResponses.male_hormonal_symptoms)
+            ? quizResponses.male_hormonal_symptoms
+            : [];
+
+    const hasMaleHormonalSymptoms = userGender === 'Male' &&
+        maleHormonalSymptoms.length > 0 &&
+        !maleHormonalSymptoms.includes('None of these');
+
+    const hasSexualPerformanceConcern = hasMaleHormonalSymptoms &&
+        maleHormonalSymptoms.includes('Decreased confidence in sexual performance');
 
     const hasFemaleHormonalSymptoms = userGender === 'Female' && (
         quizResponses.periods_regular === 'No' ||
@@ -313,7 +319,7 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
             {hasMaleHormonalSymptoms && (
                 <div className="bg-purple-50 border-2 border-purple-200 rounded-xl p-6 space-y-4">
                     <p className="font-semibold text-purple-900 mb-4">
-                        Since you mentioned sexual performance changes, a few details will help us personalize your support.
+                        A few details about the changes you mentioned will help us personalize your support.
                     </p>
                     
                     <div>
@@ -335,6 +341,12 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                             ))}
                         </div>
                     </div>
+
+                    {hasSexualPerformanceConcern && (
+                    <>
+                    <p className="font-semibold text-purple-900">
+                        Since you mentioned sexual performance changes, these details help us tailor your plan.
+                    </p>
 
                     <div>
                         <label className="block text-sm font-medium text-slate-700 mb-3">
@@ -375,6 +387,8 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                             ))}
                         </div>
                     </div>
+                    </>
+                    )}
                 </div>
             )}
 

@@ -438,14 +438,20 @@ export const QUIZ_SCREENS: QuizScreen[] = [
                 question: 'Do you experience morning erections regularly?',
                 type: 'single',
                 options: ['Yes', 'Sometimes', 'Rarely'],
-                conditional: { dependsOn: 'maleHormonalSymptoms', value: '__any_concern__' },
+                conditional: {
+                    dependsOn: 'maleHormonalSymptoms',
+                    value: ['Decreased confidence in sexual performance'],
+                },
             },
             {
                 id: 'sexualDrive',
                 question: 'How would you describe your sexual drive?',
                 type: 'single',
                 options: ['Low', 'Moderate', 'Normal'],
-                conditional: { dependsOn: 'maleHormonalSymptoms', value: '__any_concern__' },
+                conditional: {
+                    dependsOn: 'maleHormonalSymptoms',
+                    value: ['Decreased confidence in sexual performance'],
+                },
             },
         ],
         microPrompt: 'Your hormonal profile heavily influences your nutrient needs.',
