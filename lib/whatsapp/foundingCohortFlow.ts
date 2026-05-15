@@ -216,10 +216,11 @@ export async function tryHandleFoundingCohortFlow(input: {
             );
             return true;
         }
-        await sendWhatsAppTextMessage(
-            waPhoneNumber,
-            `I'm not sure what you meant. Do you want to see founding member benefits? Reply with the word "benefits". If you already read the welcome message and want to reserve a spot, say "confirm" or "reserve".`
-        );
+        await sendBenefitsWithConfirmCta(waPhoneNumber);
+        await prisma.whatsAppConversation.update({
+            where: { id: conversationId },
+            data: { foundingFlowStep: FOUNDING_STEP.benefitsShown },
+        });
         return true;
     }
 
