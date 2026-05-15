@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { QuizQuestion } from '@/lib/types/quiz';
+import { normalizeMultiSelectAnswer } from '@/lib/quiz/formatAnswer';
 import { Check, Info } from 'lucide-react';
 import CustomDropdown from './CustomDropdown';
 
@@ -19,7 +20,7 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
     };
 
     const handleMultiSelect = (option: string) => {
-        const currentValues = Array.isArray(value) ? value : [];
+        const currentValues = normalizeMultiSelectAnswer(value);
 
         if (option === 'None of the above' || option === 'None of these') {
             // Clear all other selections
@@ -434,7 +435,7 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
             {question.type === 'multi' && question.options && (
                 <div className="grid grid-cols-1 gap-3">
                     {question.options.map(option => {
-                        const isSelected = Array.isArray(value) && value.includes(option);
+                        const isSelected = normalizeMultiSelectAnswer(value).includes(option);
                         return (
                             <button
                                 key={option}

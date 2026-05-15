@@ -156,8 +156,8 @@ export const QUIZ_SCREENS: QuizScreen[] = [
             },
             {
                 id: 'sleepAffector',
-                question: 'What affects your sleep the most?',
-                type: 'single',
+                question: 'What affects your sleep the most? (Select all that apply)',
+                type: 'multi',
                 options: ['Overthinking', 'Irregular routine', 'Screen time', 'Late meals', 'Not sure'],
                 conditional: { dependsOn: 'sleepQuality', value: ['Poor', 'Okay'] },
             },

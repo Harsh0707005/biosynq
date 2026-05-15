@@ -1,3 +1,5 @@
+import { formatQuestionnaireValue } from '@/lib/quiz/formatAnswer';
+
 /** Subset of fields needed to build / merge the editable doctor report draft */
 export type DoctorReportSourceData = {
     userName: string;
@@ -28,16 +30,8 @@ function sv(v: unknown, fallback = '—'): string {
 function qf(q: Record<string, unknown> | null, ...keys: string[]): string {
     if (!q) return '—';
     for (const k of keys) {
-        const val = q[k];
-        if (val == null || val === '') continue;
-        // Handle height object: { value, unit, heightInCm }
-        if (typeof val === 'object' && !Array.isArray(val)) {
-            const vo = val as Record<string, unknown>;
-            const cm = vo.heightInCm ?? vo.value;
-            if (cm != null) return String(Math.round(Number(cm)));
-            continue;
-        }
-        return String(val);
+        const formatted = formatQuestionnaireValue(q[k]);
+        if (formatted) return formatted;
     }
     return '—';
 }

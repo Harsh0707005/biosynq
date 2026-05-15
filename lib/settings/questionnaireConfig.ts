@@ -104,6 +104,7 @@ function normalizeToWebsiteFlow(candidate: QuizScreen[]): QuizScreen[] {
         return {
           ...baseQuestion,
           question: configured.question,
+          type: isValidQuestionType(configured.type) ? configured.type : baseQuestion.type,
           options: configured.options ?? baseQuestion.options,
           placeholder: configured.placeholder ?? baseQuestion.placeholder,
           microPrompt: configured.microPrompt ?? baseQuestion.microPrompt,
