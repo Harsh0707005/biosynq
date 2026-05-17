@@ -32,7 +32,12 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  if (pathname === "/waitlist" || pathname.startsWith("/waitlist/")) {
+  if (
+    pathname === "/waitlist" ||
+    pathname.startsWith("/waitlist/") ||
+    pathname === "/waitlist-v2" ||
+    pathname.startsWith("/waitlist-v2/")
+  ) {
     return NextResponse.next();
   }
 

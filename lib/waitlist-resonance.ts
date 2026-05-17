@@ -7,6 +7,11 @@ export const RESONANCE_OPTION_VALUES = [
   "I don't know if my supplements are even working",
   "All of the above",
   "Just here out of curiosity",
+  "Energy & focus",
+  "Sleep & recovery",
+  "Metabolic / weight",
+  "Hair, skin & nails",
+  "General wellness",
 ] as const;
 
 export type ResonanceValue = (typeof RESONANCE_OPTION_VALUES)[number];

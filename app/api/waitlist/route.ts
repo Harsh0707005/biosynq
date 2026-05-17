@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const { name, gender, resonance, age, phoneNumber, email, captchaToken } = body;
 
-  if (!name || !gender || !age || !phoneNumber || !email) {
+  if (!name || !phoneNumber || !email) {
     return NextResponse.json({ error: "All fields are required" }, { status: 400 });
   }
 
@@ -66,8 +66,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "This email is already on the waitlist!" }, { status: 409 });
   }
 
+  const parsedAge = age != null && age !== "" ? parseInt(String(age), 10) : null;
+  if (parsedAge != null && Number.isNaN(parsedAge)) {
+    return NextResponse.json({ error: "Invalid age" }, { status: 400 });
+  }
+
   const user = await prisma.waitlistUser.create({
-    data: { name, gender, resonance: resonanceList, age: parseInt(age, 10), phoneNumber: phone, email: email.toLowerCase() },
+    data: {
+      name,
+      gender: gender || null,
+      resonance: resonanceList,
+      age: parsedAge,
+      phoneNumber: phone,
+      email: email.toLowerCase(),
+    },
   });
 
   return NextResponse.json({ success: true, user: { id: user.id, name: user.name } });
