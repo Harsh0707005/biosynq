@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
-import IPDDocumentView from '@/components/admin/IPDDocumentView';
+import IPDDocumentView, { type IPDPreviewOverrides } from '@/components/admin/IPDDocumentView';
 import IPDChatPanel, { type IPDChatMessage } from '@/components/admin/IPDChatPanel';
 import HumanReadableQuestionnaire from '@/components/admin/HumanReadableQuestionnaire';
 import FunnelDeficiencyReportView from '@/components/funnel/FunnelDeficiencyReportView';
@@ -296,9 +296,27 @@ const MODEL_OPTIONS = [
     { value: 'claude', label: 'Claude' },
 ];
 
-function sectionsFingerprint(sections: unknown[]): string {
+interface IPDDraft {
+    sections: unknown[];
+    stack: { mandatory: unknown[]; optional: unknown[] };
+    pricing: Record<string, unknown> | null;
+}
+
+function draftFingerprint(draft: IPDDraft): string {
     try {
-        return JSON.stringify(sections);
+        return JSON.stringify(draft);
+    } catch {
+        return '';
+    }
+}
+
+function savedStateFingerprint(
+    sections: unknown[],
+    stack: { mandatory: unknown[]; optional: unknown[] },
+    pricing: unknown,
+): string {
+    try {
+        return JSON.stringify({ sections, stack, pricing });
     } catch {
         return '';
     }
@@ -313,7 +331,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
     const [activeTab, setActiveTab] = useState<
         'ipd' | 'questionnaire' | 'blood' | 'preliminary' | 'audit'
     >('ipd');
-    const [draftSections, setDraftSections] = useState<unknown[] | null>(null);
+    const [draft, setDraft] = useState<IPDDraft | null>(null);
     const [chatMessages, setChatMessages] = useState<IPDChatMessage[]>([]);
     const [chatProvider, setChatProvider] = useState<'openai' | 'claude'>('openai');
     const [chatLoading, setChatLoading] = useState(false);
@@ -333,7 +351,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
     useEffect(() => { fetchIPD(); }, [fetchIPD]);
 
     useEffect(() => {
-        setDraftSections(null);
+        setDraft(null);
         setChatMessages([]);
         setChatError(null);
         setLastEditSummary(null);
@@ -363,7 +381,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
 
     async function handleRegenerate() {
         setRegenMsg(null);
-        setDraftSections(null);
+        setDraft(null);
         setChatMessages([]);
         setChatError(null);
         const res = await fetch(`/api/admin/ipd/${ipdId}/regenerate`, {
@@ -390,13 +408,31 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
 
     const ce = asObj(ipd.clinicalEvaluation);
     const savedIpdSections = asArr(ce?.ipdSections);
-    const ipdSections = draftSections ?? savedIpdSections;
+    const savedStack = (asObj(ce?.stack) ?? { mandatory: [], optional: [] }) as {
+        mandatory: unknown[];
+        optional: unknown[];
+    };
+    const savedMandatory = asArr(savedStack.mandatory);
+    const savedOptional = asArr(savedStack.optional);
+    const ipdSections = draft?.sections ?? savedIpdSections;
     const ipdMeta = asObj(ce?.ipdMetadata);
 
     const hasUnsavedDraft =
-        draftSections != null &&
+        draft != null &&
         savedIpdSections.length > 0 &&
-        sectionsFingerprint(draftSections) !== sectionsFingerprint(savedIpdSections);
+        draftFingerprint(draft) !==
+            savedStateFingerprint(savedIpdSections, {
+                mandatory: savedMandatory,
+                optional: savedOptional,
+            }, ipd.pricing);
+
+    const previewOverrides: IPDPreviewOverrides | null = draft
+        ? {
+              sections: draft.sections,
+              stack: draft.stack,
+              pricing: draft.pricing,
+          }
+        : null;
 
     async function handleChatSend(message: string) {
         if (!ipd || chatLoading) return;
@@ -406,7 +442,12 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
         setChatLoading(true);
         setLastUserMessage(message);
 
-        const currentSections = (draftSections ?? savedIpdSections) as unknown[];
+        const currentSections = (draft?.sections ?? savedIpdSections) as unknown[];
+        const currentStack = draft?.stack ?? {
+            mandatory: savedMandatory,
+            optional: savedOptional,
+        };
+        const currentPricing = (draft?.pricing ?? ipd.pricing) as Record<string, unknown> | null;
         const history = [...chatMessages, userMsg].map((m) => ({ role: m.role, content: m.content }));
 
         try {
@@ -418,6 +459,8 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                     provider: chatProvider,
                     history,
                     sections: currentSections,
+                    stack: currentStack,
+                    pricing: currentPricing,
                 }),
             });
             const data = await res.json();
@@ -425,14 +468,29 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                 setChatError(data.error || 'Failed to modify IPD');
                 return;
             }
-            setDraftSections(data.sections);
+            setDraft({
+                sections: data.sections,
+                stack: data.stack ?? currentStack,
+                pricing: data.pricing ?? currentPricing,
+            });
             setLastEditSummary(data.summary ?? null);
+            const changeNote = [
+                data.stackChanged ? 'stack updated' : null,
+                data.pricingChanged ? 'pricing recalculated' : null,
+                data.sectionsChanged ? 'sections updated' : null,
+            ]
+                .filter(Boolean)
+                .join(', ');
             setChatMessages((prev) => [
                 ...prev,
                 {
                     id: `a-${Date.now()}`,
                     role: 'assistant',
-                    content: data.summary || 'IPD updated. Review the document and save when ready.',
+                    content:
+                        data.summary ||
+                        (changeNote
+                            ? `IPD updated (${changeNote}). Review and save when ready.`
+                            : 'IPD updated. Review the document and save when ready.'),
                 },
             ]);
         } catch {
@@ -443,7 +501,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
     }
 
     async function handleSaveDraft() {
-        if (!draftSections?.length || saveLoading) return;
+        if (!draft?.sections?.length || saveLoading) return;
         setSaveLoading(true);
         setChatError(null);
         try {
@@ -451,7 +509,9 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    sections: draftSections,
+                    sections: draft.sections,
+                    stack: draft.stack,
+                    pricing: draft.pricing ?? undefined,
                     summary: lastEditSummary ?? undefined,
                     lastUserMessage: lastUserMessage ?? undefined,
                 }),
@@ -461,7 +521,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                 setChatError(data.error || 'Failed to save version');
                 return;
             }
-            setDraftSections(null);
+            setDraft(null);
             setChatMessages([]);
             setLastEditSummary(null);
             setLastUserMessage(null);
@@ -481,7 +541,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
     }
 
     function handleDiscardDraft() {
-        setDraftSections(null);
+        setDraft(null);
         setChatMessages([]);
         setChatError(null);
         setLastEditSummary(null);
@@ -651,7 +711,11 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                 ipdSections.length > 0 || ipd.labs != null || ipd.bodyScores != null ? (
                     <div className="flex flex-col lg:flex-row gap-4 items-stretch">
                         <div className="flex-1 min-w-0">
-                            <IPDDocumentView ipd={ipd} sectionsOverride={draftSections} />
+                            <IPDDocumentView
+                                key={draft ? draftFingerprint(draft) : 'saved'}
+                                ipd={ipd}
+                                previewOverrides={previewOverrides}
+                            />
                         </div>
                         <div className="w-full lg:w-80 shrink-0">
                             <IPDChatPanel

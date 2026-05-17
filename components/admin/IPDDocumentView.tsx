@@ -272,15 +272,29 @@ function labFlagType(status: string): FlagType {
     return 'gray';
 }
 
+export interface IPDPreviewOverrides {
+    sections?: unknown[] | null;
+    stack?: { mandatory: unknown[]; optional: unknown[] } | null;
+    pricing?: unknown | null;
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
-export default function IPDDocumentView({ ipd }: { ipd: IPDDocumentData }) {
+export default function IPDDocumentView({
+    ipd,
+    previewOverrides,
+}: {
+    ipd: IPDDocumentData;
+    previewOverrides?: IPDPreviewOverrides | null;
+}) {
     const docRef = useRef<HTMLDivElement>(null);
 
     // ── Parse all data ──────────────────────────────────────────────────────────
     const ce = asObj(ipd.clinicalEvaluation);
-    const ipdSections = asArr(ce?.ipdSections);
+    const ipdSections =
+        previewOverrides?.sections != null ? previewOverrides.sections : asArr(ce?.ipdSections);
     const ipdMeta = asObj(ce?.ipdMetadata);
-    const stackData = asObj(ce?.stack);
+    const stackData =
+        previewOverrides?.stack != null ? previewOverrides.stack : asObj(ce?.stack);
     const mandatory = asArr(stackData?.mandatory);
     const bodyScores = asObj(ipd.bodyScores);
     const overallScore = (ce?.bodyScore ?? bodyScores?.overallScore ?? bodyScores?.bodyScore ?? bodyScores?.overall) as number | null;
@@ -291,11 +305,10 @@ export default function IPDDocumentView({ ipd }: { ipd: IPDDocumentData }) {
     const activeModes = asArr(ipdMeta?.activeModes ?? ce?.activeModes);
     const allModes = asArr(ipdMeta?.allModes ?? ce?.allModes);
     const pricing = useMemo(() => {
-        const pr = asObj(ipd.pricing);
+        const pr = asObj(previewOverrides?.pricing ?? ipd.pricing);
         if (!pr) return null;
         if (pr.minPrice != null && pr.operationalCost != null) return pr;
-        const clinical = asObj(ipd.clinicalEvaluation);
-        const st = asObj(clinical?.stack);
+        const st = stackData;
         const mandatorySkus = asArr(st?.mandatory);
         const optionalSkus = asArr(st?.optional);
         if (mandatorySkus.length === 0 && optionalSkus.length === 0) return pr;
@@ -307,7 +320,7 @@ export default function IPDDocumentView({ ipd }: { ipd: IPDDocumentData }) {
                 ),
             ) ?? pr
         );
-    }, [ipd.pricing, ipd.clinicalEvaluation]);
+    }, [ipd.pricing, previewOverrides?.pricing, stackData]);
     const resetAdv = asObj(pricing?.resetAdvantage);
     const compItems = asArr(pricing?.comparisonItems);
     const q = asObj(ipd.questionnaire);
