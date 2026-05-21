@@ -219,6 +219,13 @@ export const QUIZ_SCREENS: QuizScreen[] = [
                 options: ['Never', 'Sometimes', 'Often'],
             },
             {
+                id: 'bloatingTiming',
+                question: 'When do you experience bloating most?',
+                type: 'single',
+                options: ['After heavy meals', 'After most meals', 'Random', 'Rarely'],
+                conditional: { dependsOn: 'bloating', value: ['Sometimes', 'Often'] },
+            },
+            {
                 id: 'acidity',
                 question: 'Do you experience acidity or acid reflux?',
                 type: 'single',
@@ -229,13 +236,6 @@ export const QUIZ_SCREENS: QuizScreen[] = [
                 question: 'How regular are your bowel movements?',
                 type: 'single',
                 options: ['Very regular', 'Sometimes irregular', 'Frequently irregular'],
-            },
-            {
-                id: 'bloatingTiming',
-                question: 'When do you experience bloating most?',
-                type: 'single',
-                options: ['After heavy meals', 'After most meals', 'Random', 'Rarely'],
-                conditional: { dependsOn: 'bloating', value: ['Sometimes', 'Often'] },
             },
             {
                 id: 'bowelPatterns',
@@ -380,14 +380,20 @@ export const QUIZ_SCREENS: QuizScreen[] = [
                 question: 'Are your periods usually heavy or painful?',
                 type: 'single',
                 options: ['Yes', 'No'],
-                conditional: { dependsOn: 'gender', value: 'Female' },
+                conditional: {
+                    dependsOn: 'periodsRegular',
+                    value: ['Yes — mostly regular (25–32 day cycle)', 'No — irregular or skipped periods'],
+                },
             },
             {
                 id: 'pmsSeverity',
                 question: 'How severe are your PMS symptoms?',
                 type: 'single',
                 options: ['Mild or none', 'Moderate', 'Severe'],
-                conditional: { dependsOn: 'gender', value: 'Female' },
+                conditional: {
+                    dependsOn: 'periodsRegular',
+                    value: ['Yes — mostly regular (25–32 day cycle)', 'No — irregular or skipped periods'],
+                },
             },
             {
                 id: 'pcosDiagnosed',
@@ -528,6 +534,10 @@ export const QUIZ_SCREENS: QuizScreen[] = [
                 question: 'How many days per week do you exercise?',
                 type: 'single',
                 options: ['0 days', '1–2 days', '3–4 days', '5 or more days'],
+                conditional: {
+                    dependsOn: 'exerciseType',
+                    value: ['Yes — strength training', 'Yes — cardio', 'Yes — both'],
+                },
             },
         ],
         microPrompt: 'Movement levels influence energy, recovery and nutrient depletion.',
@@ -718,12 +728,6 @@ export const QUIZ_SCREENS: QuizScreen[] = [
                 question: 'When do you prefer to take supplements?',
                 type: 'single',
                 options: ['Morning', 'Evening', 'Split — morning and evening', 'No preference'],
-            },
-            {
-                id: 'swallowingDifficulty',
-                question: 'Do you have any difficulty swallowing capsules or tablets?',
-                type: 'single',
-                options: ['No — no problem', 'Sometimes', 'Yes — I prefer powder or liquid forms'],
             },
         ],
         microPrompt: 'Your preferences shape a routine you will actually stick to.',

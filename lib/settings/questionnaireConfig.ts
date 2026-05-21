@@ -3,7 +3,7 @@ import { QUIZ_SCREENS } from '@/lib/data/quizQuestions';
 import type { QuizQuestion, QuizScreen } from '@/lib/types/quiz';
 
 const QUESTIONNAIRE_CONFIG_KEY = 'quiz_questionnaire_config_v1';
-const ALWAYS_SKIPPED_QUESTION_IDS = new Set(['whatsapp', 'goals']);
+const ALWAYS_SKIPPED_QUESTION_IDS = new Set(['whatsapp', 'goals', 'swallowingDifficulty']);
 
 async function ensureSettingsTable() {
   await prisma.$executeRawUnsafe(`
