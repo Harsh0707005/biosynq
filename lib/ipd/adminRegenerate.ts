@@ -9,6 +9,7 @@ import {
     type DynamicStackItem,
 } from '@/lib/pricing/dynamicPricing';
 import { Prisma } from '@prisma/client';
+import { resetAdminApprovalFields } from '@/lib/ipd/adminApproval';
 
 export interface AdminRegenerateResult {
     success: boolean;
@@ -169,19 +170,21 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
         return { success: false, error: `IPD generation failed (${provider}) — ${hint}` };
     }
 
-    const updatedClinical: Prisma.InputJsonValue = JSON.parse(JSON.stringify({
-        ...clinicalEval,
-        // Always write the resolved stack (may have been re-run by LLM above)
-        stack,
-        ipdSections: ipdResult.sections,
-        ipdMetadata: ipdResult.metadata,
-        deficiencies,
-        planCategories,
-        preliminaryLlmPack: preliminaryLlmPack ?? null,
-        severityIndices,
-        domainScores,
-        bodyScore,
-    }));
+    const updatedClinical: Prisma.InputJsonValue = JSON.parse(JSON.stringify(
+        resetAdminApprovalFields({
+            ...clinicalEval,
+            // Always write the resolved stack (may have been re-run by LLM above)
+            stack,
+            ipdSections: ipdResult.sections,
+            ipdMetadata: ipdResult.metadata,
+            deficiencies,
+            planCategories,
+            preliminaryLlmPack: preliminaryLlmPack ?? null,
+            severityIndices,
+            domainScores,
+            bodyScore,
+        }),
+    ));
 
     const latestVersionRow = await prisma.iPD.findFirst({
         where: { userId: ipd.userId },

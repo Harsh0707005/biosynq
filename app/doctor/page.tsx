@@ -215,7 +215,7 @@ export default function DoctorQueuePage() {
                 <div className="bg-white rounded-2xl border border-slate-100 shadow-sm flex flex-col items-center justify-center py-20 gap-3 text-slate-300">
                     <ClipboardList size={32} />
                     <p className="text-sm">No cases assigned</p>
-                    <p className="text-xs text-slate-400">New cases appear here once an IPD is generated</p>
+                    <p className="text-xs text-slate-400">Cases appear here after admin approves them for doctor review</p>
                 </div>
             )}
 

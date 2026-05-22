@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getAuthenticatedDoctor } from '@/lib/auth/doctorSession';
+import { isIpdVisibleToDoctor } from '@/lib/ipd/adminApproval';
 
 export async function GET() {
     const doctor = await getAuthenticatedDoctor();
@@ -38,8 +39,12 @@ export async function GET() {
         },
     });
 
+    const visibleCases = cases.filter((ipd) =>
+        isIpdVisibleToDoctor({ state: ipd.state, clinicalEvaluation: ipd.clinicalEvaluation }),
+    );
+
     return NextResponse.json({
-        cases: cases.map((ipd) => ({
+        cases: visibleCases.map((ipd) => ({
             id: ipd.id,
             userId: ipd.userId,
             userName: ipd.user.name,

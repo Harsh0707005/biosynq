@@ -1022,9 +1022,17 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
 
     useEffect(() => {
         fetch(`/api/doctor/cases/${id}`)
-            .then(r => r.json())
-            .then(d => { setCaseData(d); setLoading(false); })
-            .catch(() => setLoading(false));
+            .then(async (r) => {
+                const d = await r.json();
+                if (!r.ok) {
+                    setCaseData(null);
+                    setFeedback({ type: 'error', msg: d.error || 'Case not available.' });
+                    return;
+                }
+                setCaseData(d);
+            })
+            .catch(() => setFeedback({ type: 'error', msg: 'Failed to load case.' }))
+            .finally(() => setLoading(false));
     }, [id]);
 
     useEffect(() => {
@@ -1113,9 +1121,11 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
     }
     if (!caseData) {
         return (
-            <div className="flex flex-col items-center py-24 gap-3 text-slate-400">
+            <div className="flex flex-col items-center py-24 gap-3 text-slate-400 max-w-md mx-auto text-center px-4">
                 <AlertCircle size={26} />
-                <p className="text-sm">Case not found.</p>
+                <p className="text-sm text-slate-600">
+                    {feedback?.msg ?? 'Case not found or not yet available for doctor review.'}
+                </p>
                 <button onClick={() => router.back()} className="text-xs text-teal-500 hover:underline">Go back</button>
             </div>
         );

@@ -29,6 +29,7 @@ interface IPDRow {
     state: string;
     reportType: string;
     createdAt: string;
+    adminApproved?: boolean;
     clinicalEvaluation: unknown;
     labs: unknown;
     bodyScores: unknown;
@@ -140,7 +141,7 @@ export default function AdminIPDsPage() {
                     <table className="w-full text-sm">
                         <thead>
                             <tr className="border-b border-slate-100 bg-slate-50/60">
-                                {['User', 'Ver.', 'State', 'Data Present', 'Created', 'Actions'].map(h => (
+                                {['User', 'Ver.', 'State', 'Doctor access', 'Data Present', 'Created', 'Actions'].map(h => (
                                     <th key={h} className="text-left px-5 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">{h}</th>
                                 ))}
                             </tr>
@@ -148,12 +149,12 @@ export default function AdminIPDsPage() {
                         <tbody className="divide-y divide-slate-50">
                             {loading ? (
                                 Array.from({ length: 8 }).map((_, i) => (
-                                    <tr key={i}>{Array.from({ length: 6 }).map((_, j) => (
+                                    <tr key={i}>{Array.from({ length: 7 }).map((_, j) => (
                                         <td key={j} className="px-5 py-4"><div className="h-4 bg-slate-100 rounded animate-pulse" /></td>
                                     ))}</tr>
                                 ))
                             ) : ipds.length === 0 ? (
-                                <tr><td colSpan={6} className="text-center py-16">
+                                <tr><td colSpan={7} className="text-center py-16">
                                     <div className="flex flex-col items-center gap-2 text-slate-300">
                                         <ClipboardList size={28} />
                                         <p className="text-sm">No IPDs found.</p>
@@ -168,6 +169,10 @@ export default function AdminIPDsPage() {
                                 const bs = asObj(ipd.bodyScores);
                                 const overall = bs?.overallScore ?? bs?.bodyScore ?? bs?.overall;
                                 const rowGenerating = !!(ipd.generationJob && ['PENDING', 'PROCESSING'].includes(ipd.generationJob.status));
+                                const doctorReleased =
+                                    ipd.state === 'DOCTOR_APPROVED' ||
+                                    ipd.adminApproved === true ||
+                                    ce?.adminApproved === true;
 
                                 return (
                                     <tr key={ipd.id} className="hover:bg-slate-50/40 transition-colors">
@@ -194,6 +199,17 @@ export default function AdminIPDsPage() {
                                                     </span>
                                                 )}
                                             </div>
+                                        </td>
+                                        <td className="px-4 py-3.5">
+                                            <span
+                                                className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium border ${
+                                                    doctorReleased
+                                                        ? 'bg-teal-50 text-teal-700 border-teal-200'
+                                                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                                                }`}
+                                            >
+                                                {doctorReleased ? 'Released' : 'Pending approval'}
+                                            </span>
                                         </td>
                                         <td className="px-4 py-3.5">
                                             <div className="flex items-center gap-1.5 flex-wrap">

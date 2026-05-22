@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma/db';
 import { Prisma } from '@prisma/client';
 import type { IPDSection } from '@/lib/ipd/generateIPD';
 import type { IPDStackState } from '@/lib/ipd/ipdAgentEdit';
+import { resetAdminApprovalFields } from '@/lib/ipd/adminApproval';
 
 export interface SaveIPDVersionInput {
     sourceIpdId: string;
@@ -32,19 +33,21 @@ export async function saveIPDAsNewVersion(input: SaveIPDVersionInput): Promise<S
     const savedStack = (clinicalEval.stack ?? { mandatory: [], optional: [] }) as IPDStackState;
 
     const updatedClinical: Prisma.InputJsonValue = JSON.parse(
-        JSON.stringify({
-            ...clinicalEval,
-            ipdSections: input.sections,
-            stack: input.stack ?? savedStack,
-            ipdMetadata: {
-                ...ipdMeta,
-                lastChatEditAt: new Date().toISOString(),
-                lastChatEditSummary: input.summary ?? null,
-                lastChatEditMessage: input.lastUserMessage ?? null,
-                sourceIpdIdForEdit: input.sourceIpdId,
-                sourceVersionForEdit: ipd.version,
-            },
-        }),
+        JSON.stringify(
+            resetAdminApprovalFields({
+                ...clinicalEval,
+                ipdSections: input.sections,
+                stack: input.stack ?? savedStack,
+                ipdMetadata: {
+                    ...ipdMeta,
+                    lastChatEditAt: new Date().toISOString(),
+                    lastChatEditSummary: input.summary ?? null,
+                    lastChatEditMessage: input.lastUserMessage ?? null,
+                    sourceIpdIdForEdit: input.sourceIpdId,
+                    sourceVersionForEdit: ipd.version,
+                },
+            }),
+        ),
     );
 
     const latestVersionRow = await prisma.iPD.findFirst({

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
+import { getAdminApproval } from '@/lib/ipd/adminApproval';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -94,6 +95,7 @@ export async function GET(req: NextRequest) {
             const jobByIpd = activeJobsByIpdId.get(ipd.id);
             const jobByUser = activeJobsByUserId.get(ipd.userId);
             const job = jobByIpd ?? jobByUser ?? null;
+            const adminApproval = getAdminApproval(ipd.clinicalEvaluation);
             return {
                 id: ipd.id,
                 userId: ipd.userId,
@@ -104,6 +106,7 @@ export async function GET(req: NextRequest) {
                 reportType: ipd.reportType,
                 createdAt: ipd.createdAt,
                 updatedAt: ipd.updatedAt,
+                ...adminApproval,
                 questionnaire: ipd.questionnaire,
                 secondaryQuestionnaire: ipd.secondaryQuestionnaire,
                 labs: ipd.labs,

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getAuthenticatedDoctor } from '@/lib/auth/doctorSession';
+import { assertDoctorCanAccessIpd } from '@/lib/ipd/adminApproval';
 
 /** POST — persist doctor-editable report draft under clinicalEvaluation.doctorReportOverrides */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -24,6 +25,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const ipd = await prisma.iPD.findUnique({ where: { id } });
     if (!ipd) {
         return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
+
+    const access = assertDoctorCanAccessIpd(ipd);
+    if (!access.ok) {
+        return NextResponse.json({ error: access.error }, { status: access.status });
     }
 
     const ce = (ipd.clinicalEvaluation as Record<string, unknown> | null) ?? {};

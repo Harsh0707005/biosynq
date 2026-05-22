@@ -16,6 +16,7 @@ import { prisma } from '@/lib/prisma/db';
 import { runFinalPlanEngine } from '@/lib/plan-generation/llmFinalPlan';
 import { runStackAndPricingEngine } from '@/lib/stack-generation/llmStackAndPricing';
 import { generateIPD } from '@/lib/ipd/generateIPD';
+import { initialClinicalEvaluationWithAdminGate } from '@/lib/ipd/adminApproval';
 import { generateNutrientPlan } from '@/lib/nutrients/generatePlan';
 import type { BloodMarkers } from '@/lib/plan-generation/evaluatePlan';
 import { enrichQuestionnaireSnapshot } from '@/lib/quiz/questionnaireProfile';
@@ -189,13 +190,13 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
                         ...(assessment.domainScores as Record<string, unknown> ?? {}),
                     } as Prisma.InputJsonValue,
                 }),
-                clinicalEvaluation: {
+                clinicalEvaluation: initialClinicalEvaluationWithAdminGate({
                     recommendedNutrients: evaluation.recommendedNutrients,
                     contraindications: evaluation.contraindications,
                     requiresNutritionistReview: evaluation.requiresNutritionistReview,
                     reviewReason: evaluation.reviewReason,
                     safetyFlags: evaluation.safetyFlags,
-                } as unknown as Prisma.InputJsonValue,
+                }) as unknown as Prisma.InputJsonValue,
                 nutrientPlan: nutrientPlan as unknown as Prisma.InputJsonValue,
                 rulebookVersions: {
                     bodyScoreEngine: process.env.BODY_SCORE_ENGINE_VERSION ?? '1.0',
@@ -337,17 +338,19 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
         }
 
         // ── Persist final IPD ──────────────────────────────────────────
-        const finalClinical: Prisma.InputJsonValue = JSON.parse(JSON.stringify({
-            ...updatedClinical,
-            ipdSections: ipdResult.sections,
-            ipdMetadata: ipdResult.metadata,
-            deficiencies,
-            planCategories,
-            preliminaryLlmPack,
-            severityIndices,
-            domainScores,
-            bodyScore,
-        }));
+        const finalClinical: Prisma.InputJsonValue = JSON.parse(JSON.stringify(
+            initialClinicalEvaluationWithAdminGate({
+                ...updatedClinical,
+                ipdSections: ipdResult.sections,
+                ipdMetadata: ipdResult.metadata,
+                deficiencies,
+                planCategories,
+                preliminaryLlmPack,
+                severityIndices,
+                domainScores,
+                bodyScore,
+            }),
+        ));
 
         await prisma.iPD.update({
             where: { id: ipdRecord.id },

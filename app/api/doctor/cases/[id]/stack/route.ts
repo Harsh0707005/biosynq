@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma/db';
 import { calculateDynamicPricing, type DynamicStackItem } from '@/lib/pricing/dynamicPricing';
 import { Prisma } from '@prisma/client';
 import { getAuthenticatedDoctor } from '@/lib/auth/doctorSession';
+import { assertDoctorCanAccessIpd } from '@/lib/ipd/adminApproval';
 
 interface StackItem {
     skuCode: string;
@@ -31,6 +32,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const ipd = await prisma.iPD.findUnique({ where: { id } });
     if (!ipd) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+
+    const access = assertDoctorCanAccessIpd(ipd);
+    if (!access.ok) {
+        return NextResponse.json({ error: access.error }, { status: access.status });
+    }
 
     const ce = (ipd.clinicalEvaluation ?? {}) as Record<string, unknown>;
     const oldStack = (ce.stack ?? null) as { mandatory: unknown[]; optional: unknown[] } | null;

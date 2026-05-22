@@ -62,6 +62,9 @@ interface IPDRow {
     pricing: unknown;
     rulebookVersions?: unknown;
     generationJob?: GenerationJob | null;
+    adminApproved?: boolean;
+    adminApprovedAt?: string | null;
+    adminApprovedBy?: string | null;
     versions?: IPDVersionSummary[];
     changeLogs?: Array<{
         id: string;
@@ -339,6 +342,8 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
     const [chatError, setChatError] = useState<string | null>(null);
     const [lastEditSummary, setLastEditSummary] = useState<string | null>(null);
     const [lastUserMessage, setLastUserMessage] = useState<string | null>(null);
+    const [approveLoading, setApproveLoading] = useState(false);
+    const [approveMsg, setApproveMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
     const fetchIPD = useCallback(async () => {
         setLoading(true);
@@ -379,8 +384,38 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
         return () => clearInterval(interval);
     }, [isGenerating, ipdId]);
 
+    async function handleAdminApproval(action: 'approve' | 'revoke') {
+        if (!ipd || approveLoading) return;
+        setApproveLoading(true);
+        setApproveMsg(null);
+        try {
+            const res = await fetch(`/api/admin/ipd/${ipdId}/approve`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                setApproveMsg({ ok: false, text: data.error || 'Approval action failed' });
+                return;
+            }
+            setApproveMsg({
+                ok: true,
+                text: action === 'approve'
+                    ? 'Released to doctor panel for review.'
+                    : 'Doctor access revoked. Re-approve when ready.',
+            });
+            await fetchIPD();
+        } catch {
+            setApproveMsg({ ok: false, text: 'Network error during approval' });
+        } finally {
+            setApproveLoading(false);
+        }
+    }
+
     async function handleRegenerate() {
         setRegenMsg(null);
+        setApproveMsg(null);
         setDraft(null);
         setChatMessages([]);
         setChatError(null);
@@ -407,7 +442,12 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
     if (!ipd) return <p className="text-slate-400 py-12 text-center text-sm">IPD not found.</p>;
 
     const ce = asObj(ipd.clinicalEvaluation);
+    const adminApproved = ipd.adminApproved === true || ce?.adminApproved === true;
+    const adminApprovedAt = ipd.adminApprovedAt ?? (typeof ce?.adminApprovedAt === 'string' ? ce.adminApprovedAt : null);
     const savedIpdSections = asArr(ce?.ipdSections);
+    const canReleaseToDoctor =
+        savedIpdSections.length > 0 &&
+        ['STACK_GENERATED', 'ESCALATION_PENDING'].includes(ipd.state);
     const savedStack = (asObj(ce?.stack) ?? { mandatory: [], optional: [] }) as {
         mandatory: unknown[];
         optional: unknown[];
@@ -641,7 +681,33 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                     </div>
                     <p className="text-xs text-slate-400 mt-1 ml-10">{ipd.userPhone} · {fmtDateTime(ipd.createdAt)}</p>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                    {adminApproved ? (
+                        <button
+                            type="button"
+                            onClick={() => handleAdminApproval('revoke')}
+                            disabled={approveLoading || isGenerating}
+                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-amber-200 text-sm font-medium text-amber-700 bg-amber-50 hover:bg-amber-100 transition-colors disabled:opacity-50"
+                        >
+                            {approveLoading ? <Loader2 size={13} className="animate-spin" /> : null}
+                            Revoke doctor access
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={() => handleAdminApproval('approve')}
+                            disabled={approveLoading || isGenerating || !canReleaseToDoctor}
+                            title={
+                                !canReleaseToDoctor
+                                    ? 'Generate IPD sections before releasing to doctors'
+                                    : 'Make this case visible in the doctor panel'
+                            }
+                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {approveLoading ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
+                            Approve for doctor review
+                        </button>
+                    )}
                     <button onClick={() => setWaOpen(true)} className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-green-600 hover:bg-green-50 transition-colors">
                         <MessageCircle size={14} />
                     </button>
@@ -659,6 +725,51 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                     </button>
                 </div>
             </div>
+
+            <div
+                className={`flex items-start justify-between gap-3 px-4 py-3 rounded-xl text-sm border ${
+                    adminApproved
+                        ? 'bg-teal-50 border-teal-200 text-teal-800'
+                        : 'bg-amber-50 border-amber-200 text-amber-800'
+                }`}
+            >
+                <div className="flex items-start gap-2 min-w-0">
+                    {adminApproved ? (
+                        <CheckCircle2 size={16} className="text-teal-600 shrink-0 mt-0.5" />
+                    ) : (
+                        <AlertTriangle size={16} className="text-amber-600 shrink-0 mt-0.5" />
+                    )}
+                    <div>
+                        <p className="font-semibold">
+                            {adminApproved
+                                ? 'Visible to doctor panel'
+                                : 'Hidden from doctor panel — admin approval required'}
+                        </p>
+                        <p className="text-xs mt-0.5 opacity-90">
+                            {adminApproved
+                                ? adminApprovedAt
+                                    ? `Approved ${fmtDateTime(adminApprovedAt)}`
+                                    : 'Doctors can review this case in their queue.'
+                                : canReleaseToDoctor
+                                  ? 'Review the IPD, then click Approve for doctor review when ready.'
+                                  : 'Generate IPD sections first, then approve to release to doctors.'}
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            {approveMsg && (
+                <div
+                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm border ${
+                        approveMsg.ok
+                            ? 'bg-teal-50 border-teal-100 text-teal-700'
+                            : 'bg-red-50 border-red-100 text-red-600'
+                    }`}
+                >
+                    {approveMsg.ok ? <CheckCircle2 size={13} /> : <AlertTriangle size={13} />}
+                    {approveMsg.text}
+                </div>
+            )}
 
             {isGenerating && (
                 <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm border bg-amber-50 border-amber-200 text-amber-700">

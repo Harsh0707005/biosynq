@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { enrichQuestionnaireSnapshot } from '@/lib/quiz/questionnaireProfile';
+import { getAdminApproval } from '@/lib/ipd/adminApproval';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 
@@ -125,6 +126,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         labs: ipd.labs,
         bodyScores: ipd.bodyScores,
         clinicalEvaluation: ipd.clinicalEvaluation,
+        ...getAdminApproval(ipd.clinicalEvaluation),
         nutrientPlan: ipd.nutrientPlan,
         pricing: ipd.pricing,
         rulebookVersions: ipd.rulebookVersions,

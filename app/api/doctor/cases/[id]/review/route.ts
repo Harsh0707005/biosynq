@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma/db';
 import { getAuthenticatedDoctor } from '@/lib/auth/doctorSession';
+import { assertDoctorCanAccessIpd } from '@/lib/ipd/adminApproval';
 
 /** Clone JSON for Prisma Json fields — avoids non-plain values / arrays breaking updates */
 function cloneClinicalEvalJson(raw: unknown): Record<string, unknown> {
@@ -33,6 +34,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
         const ipd = await prisma.iPD.findUnique({ where: { id } });
         if (!ipd) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+
+        const access = assertDoctorCanAccessIpd(ipd);
+        if (!access.ok) {
+            return NextResponse.json({ error: access.error }, { status: access.status });
+        }
 
         const base = cloneClinicalEvalJson(ipd.clinicalEvaluation);
 

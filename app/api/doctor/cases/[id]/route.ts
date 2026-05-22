@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getAuthenticatedDoctor } from '@/lib/auth/doctorSession';
 import { enrichQuestionnaireSnapshot } from '@/lib/quiz/questionnaireProfile';
+import { assertDoctorCanAccessIpd, getAdminApproval } from '@/lib/ipd/adminApproval';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     const doctor = await getAuthenticatedDoctor();
@@ -26,6 +27,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     });
 
     if (!ipd) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+
+    const access = assertDoctorCanAccessIpd(ipd);
+    if (!access.ok) {
+        return NextResponse.json({ error: access.error }, { status: access.status });
+    }
 
     // Fetch latest UserAssessment — has the deterministic preliminary scoring
     const assessment = await prisma.userAssessment.findFirst({
@@ -120,6 +126,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         nutrientPlan: ipd.nutrientPlan,
         recommendedNutrients: ce.recommendedNutrients ?? [],
         stack: ce.stack ?? null,
+
+        // Admin release gate
+        ...getAdminApproval(ce),
 
         // Doctor action state
         doctorApproved: ce.doctorApproved ?? false,
