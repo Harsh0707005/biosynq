@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import {
     Package, Search, ChevronDown, ChevronUp, RefreshCw,
     CheckCircle2, Truck, MapPin, ClipboardCheck, Activity,
-    AlertCircle, Clock, Box, BadgeCheck, Loader2,
+    AlertCircle, Clock, Box, BadgeCheck, Loader2, Download, FileText,
 } from 'lucide-react';
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -159,6 +159,28 @@ function OrderDetail({
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const [allowedNext, setAllowedNext] = useState<string[]>([]);
+    const [downloadError, setDownloadError] = useState('');
+
+    const downloadPdf = async (type: 'pick-sheet' | 'supplement-summary') => {
+        setDownloadError('');
+        try {
+            const res = await fetch(`/api/admin/ops/orders/${order.id}/${type}`);
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                throw new Error(data.error ?? 'Download failed');
+            }
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            const prefix = type === 'pick-sheet' ? 'UVERAA_Pick_Sheet' : 'UVERAA_Supplement_Summary';
+            a.download = `${prefix}_${order.uvOrderId ?? order.id}.pdf`;
+            a.click();
+            URL.revokeObjectURL(url);
+        } catch (e) {
+            setDownloadError(e instanceof Error ? e.message : 'Download failed');
+        }
+    };
 
     // Load allowed transitions
     useEffect(() => {
@@ -308,14 +330,50 @@ function OrderDetail({
                     </div>
                 </div>
 
-                {/* Column 3 — Supplement stack */}
-                <div>
-                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Supplement Stack</p>
-                    {order.ipdStack ? (
-                        <StackSection stack={order.ipdStack} />
-                    ) : (
-                        <p className="text-xs text-slate-400 italic">No approved IPD stack found for this user.</p>
-                    )}
+                {/* Column 3 — Supplement stack & warehouse PDFs */}
+                <div className="space-y-4">
+                    <div>
+                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                            Warehouse documents
+                        </p>
+                        {order.ipdStack ? (
+                            <div className="flex flex-col gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => downloadPdf('pick-sheet')}
+                                    className="flex items-center justify-center gap-2 w-full px-3 py-2.5 rounded-lg border border-teal-200 bg-teal-50 text-teal-800 text-xs font-semibold hover:bg-teal-100 transition"
+                                >
+                                    <Download size={14} />
+                                    Pick sheet (PDF)
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => downloadPdf('supplement-summary')}
+                                    className="flex items-center justify-center gap-2 w-full px-3 py-2.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition"
+                                >
+                                    <FileText size={14} />
+                                    Supplement summary (PDF)
+                                </button>
+                            </div>
+                        ) : (
+                            <p className="text-xs text-slate-400 italic">
+                                Generate after doctor-approved IPD stack exists.
+                            </p>
+                        )}
+                        {downloadError && (
+                            <p className="text-xs text-red-600 mt-2">{downloadError}</p>
+                        )}
+                    </div>
+                    <div>
+                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                            Supplement Stack
+                        </p>
+                        {order.ipdStack ? (
+                            <StackSection stack={order.ipdStack} />
+                        ) : (
+                            <p className="text-xs text-slate-400 italic">No approved IPD stack found for this user.</p>
+                        )}
+                    </div>
                 </div>
             </div>
         </div>
