@@ -1,12 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
+import {
+    uploadBloodReportToS3,
+    validateBloodReportFile,
+} from '@/lib/storage/bloodReportUpload';
+import { isS3Configured } from '@/lib/storage/s3';
 
 export async function POST(req: NextRequest) {
     try {
         const session = await getSession();
         if (!session?.userId) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
+        if (!isS3Configured()) {
+            return NextResponse.json(
+                { error: 'File storage is not configured. Contact support.' },
+                { status: 503 },
+            );
         }
 
         const already = await prisma.bloodReport.findFirst({
@@ -23,30 +35,54 @@ export async function POST(req: NextRequest) {
         }
 
         const formData = await req.formData();
-        const file = formData.get('file');
+        const fileEntry = formData.get('file');
 
-        if (!file) {
+        if (!fileEntry || typeof fileEntry === 'string') {
             return NextResponse.json({ error: 'No file uploaded' }, { status: 400 });
         }
 
-        // In a real app, upload to S3 here.
-        // For mock/dev, we just simulate a URL.
-        const mockFileUrl = `https://mock-storage.com/reports/${session.userId}/${(file as File).name}`;
+        const file = fileEntry as File;
+        const contentType = file.type || 'application/octet-stream';
+        const bytes = Buffer.from(await file.arrayBuffer());
 
-        // Create BloodReport record
+        const validationError = validateBloodReportFile({
+            contentType,
+            size: bytes.length,
+        });
+        if (validationError) {
+            return NextResponse.json({ error: validationError }, { status: 400 });
+        }
+
         const report = await prisma.bloodReport.create({
             data: {
                 userId: session.userId,
                 reportType: 'uploaded',
-                fileUrl: mockFileUrl,
                 status: 'uploaded',
             },
+        });
+
+        let storageKey: string;
+        try {
+            storageKey = await uploadBloodReportToS3({
+                userId: session.userId,
+                reportId: report.id,
+                filename: file.name || 'blood-report',
+                contentType,
+                bytes,
+            });
+        } catch (uploadErr) {
+            await prisma.bloodReport.delete({ where: { id: report.id } }).catch(() => {});
+            throw uploadErr;
+        }
+
+        await prisma.bloodReport.update({
+            where: { id: report.id },
+            data: { fileUrl: storageKey },
         });
 
         return NextResponse.json({
             success: true,
             reportId: report.id,
-            fileUrl: mockFileUrl,
         });
 
     } catch (error) {

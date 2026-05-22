@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma/db';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 import { checkReadiness, runAutoGeneratePipeline } from '@/lib/ipd/autoGeneratePipeline';
+import { resolveStoredFileUrl } from '@/lib/storage/resolveFileUrl';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -47,8 +48,8 @@ export async function GET(req: NextRequest) {
         prisma.bloodReport.count({ where }),
     ]);
 
-    return NextResponse.json({
-        reports: reports.map((r) => ({
+    const reportsWithUrls = await Promise.all(
+        reports.map(async (r) => ({
             id: r.id,
             userId: r.userId,
             userName: r.user.name,
@@ -59,9 +60,13 @@ export async function GET(req: NextRequest) {
             appointmentDate: r.appointmentDate,
             sampleCollectedAt: r.sampleCollectedAt,
             completedAt: r.completedAt,
-            fileUrl: r.fileUrl,
+            fileUrl: await resolveStoredFileUrl(r.fileUrl),
             createdAt: r.createdAt,
         })),
+    );
+
+    return NextResponse.json({
+        reports: reportsWithUrls,
         pagination: {
             total,
             page,

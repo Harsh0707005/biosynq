@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { enrichQuestionnaireSnapshot } from '@/lib/quiz/questionnaireProfile';
 import { getAdminApproval } from '@/lib/ipd/adminApproval';
+import { resolveStoredFileUrls } from '@/lib/storage/resolveFileUrl';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 
@@ -131,7 +132,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         pricing: ipd.pricing,
         rulebookVersions: ipd.rulebookVersions,
         changeLogs,
-        bloodReports,
+        bloodReports: await resolveStoredFileUrls(bloodReports),
         versions,
         generationJob: activeJob
             ? {

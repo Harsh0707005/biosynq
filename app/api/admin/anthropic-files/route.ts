@@ -10,6 +10,7 @@ import {
   inferAnthropicFileType,
 } from '@/lib/anthropic/fileConfig';
 import { anthropicFileExists } from '@/lib/anthropic/resolveFile';
+import { enrichRowsWithS3Availability } from '@/lib/storage/enrichS3Availability';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -166,6 +167,7 @@ export async function GET(req: NextRequest) {
       bytes: true,
       anthropicCreatedAt: true,
       status: true,
+      s3Key: true,
       createdAt: true,
     },
     orderBy: [
@@ -174,5 +176,7 @@ export async function GET(req: NextRequest) {
     ],
   });
 
-  return NextResponse.json({ files: dbFiles, total: dbFiles.length });
+  const files = await enrichRowsWithS3Availability(dbFiles);
+
+  return NextResponse.json({ files, total: files.length });
 }

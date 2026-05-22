@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     ChevronDown,
     ChevronUp,
+    Download,
     Files,
     RefreshCw,
     Upload,
@@ -32,6 +33,8 @@ interface DbOpenAiFile {
     bytes: number | null;
     openaiCreatedAt: string | null;
     status: string | null;
+    s3Key: string | null;
+    s3DownloadAvailable: boolean;
     createdAt: string;
 }
 
@@ -43,6 +46,8 @@ interface DbAnthropicFile {
     bytes: number | null;
     anthropicCreatedAt: string | null;
     status: string | null;
+    s3Key: string | null;
+    s3DownloadAvailable: boolean;
     createdAt: string;
 }
 
@@ -97,6 +102,7 @@ function fileTypeLabel(value: FileTypeValue): string {
 
 interface UnifiedFile {
     key: string;
+    dbId: string;
     provider: 'openai' | 'anthropic';
     fileId: string;
     name: string;
@@ -104,12 +110,15 @@ interface UnifiedFile {
     bytes: number | null;
     providerCreatedAt: string | null;
     status: string | null;
+    s3Key: string | null;
+    s3DownloadAvailable: boolean;
     createdAt: string;
 }
 
 function toUnifiedOpenAi(f: DbOpenAiFile): UnifiedFile {
     return {
         key: `openai-${f.id}`,
+        dbId: f.id,
         provider: 'openai',
         fileId: f.openaiFileId,
         name: f.name,
@@ -117,6 +126,8 @@ function toUnifiedOpenAi(f: DbOpenAiFile): UnifiedFile {
         bytes: f.bytes,
         providerCreatedAt: f.openaiCreatedAt,
         status: f.status,
+        s3Key: f.s3Key,
+        s3DownloadAvailable: f.s3DownloadAvailable,
         createdAt: f.createdAt,
     };
 }
@@ -124,6 +135,7 @@ function toUnifiedOpenAi(f: DbOpenAiFile): UnifiedFile {
 function toUnifiedAnthropic(f: DbAnthropicFile): UnifiedFile {
     return {
         key: `anthropic-${f.id}`,
+        dbId: f.id,
         provider: 'anthropic',
         fileId: f.anthropicFileId,
         name: f.name,
@@ -131,6 +143,8 @@ function toUnifiedAnthropic(f: DbAnthropicFile): UnifiedFile {
         bytes: f.bytes,
         providerCreatedAt: f.anthropicCreatedAt,
         status: f.status,
+        s3Key: f.s3Key,
+        s3DownloadAvailable: f.s3DownloadAvailable,
         createdAt: f.createdAt,
     };
 }
@@ -164,6 +178,7 @@ export default function AdminOpenAiFilesPage() {
     const [selectedType, setSelectedType] = useState<FileTypeValue>(FILE_TYPE_OPTIONS[0]!.value);
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [fileInputResetKey, setFileInputResetKey] = useState(0);
+    const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
 
     const fetchAll = useCallback(async (sync = false) => {
         setLoading(true);
@@ -235,7 +250,11 @@ export default function AdminOpenAiFilesPage() {
             const data = await res.json();
             if (!res.ok) throw new Error(data?.error || 'Upload failed');
 
-            setUploadMessage('Uploaded to OpenAI and Anthropic.');
+            setUploadMessage(
+                data.s3Key
+                    ? 'Uploaded to OpenAI, Anthropic, and S3.'
+                    : 'Uploaded to OpenAI and Anthropic (S3 backup skipped).',
+            );
             setSelectedFile(null);
             setFileInputResetKey((k) => k + 1);
             await fetchAll();
@@ -243,6 +262,25 @@ export default function AdminOpenAiFilesPage() {
             setUploadError(err instanceof Error ? err.message : 'Upload failed');
         } finally {
             setUploading(false);
+        }
+    }
+
+    async function handleDownload(item: UnifiedFile) {
+        if (!item.s3Key || !item.s3DownloadAvailable) return;
+
+        setDownloadingKey(item.key);
+        try {
+            const params = new URLSearchParams({ s3Key: item.s3Key });
+            const res = await fetch(`/api/admin/storage/download?${params.toString()}`);
+            const data = await res.json();
+            if (!res.ok || !data?.url) {
+                throw new Error(data?.error || 'Download not available for this version');
+            }
+            window.open(data.url, '_blank', 'noopener,noreferrer');
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Download failed');
+        } finally {
+            setDownloadingKey(null);
         }
     }
 
@@ -389,7 +427,29 @@ export default function AdminOpenAiFilesPage() {
                                                                 <p className="text-xs text-slate-500 mt-0.5">
                                                                     {formatDate(item.providerCreatedAt ?? item.createdAt)} · {formatBytes(item.bytes)}
                                                                 </p>
+                                                                {item.s3Key && item.s3DownloadAvailable && (
+                                                                    <p className="text-[10px] font-mono text-slate-400 mt-0.5 truncate" title={item.s3Key}>
+                                                                        S3: {item.s3Key}
+                                                                    </p>
+                                                                )}
+                                                                {!item.s3DownloadAvailable && (
+                                                                    <p className="text-[10px] text-slate-400 mt-0.5">
+                                                                        No S3 archive for this version
+                                                                    </p>
+                                                                )}
                                                             </div>
+                                                            {item.s3DownloadAvailable && item.s3Key ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleDownload(item)}
+                                                                    disabled={downloadingKey === item.key}
+                                                                    className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-100 rounded-lg transition-colors disabled:opacity-50"
+                                                                    title="Download this version from S3"
+                                                                >
+                                                                    <Download size={12} />
+                                                                    {downloadingKey === item.key ? '…' : 'Download'}
+                                                                </button>
+                                                            ) : null}
                                                         </div>
                                                     ))}
                                                 </div>

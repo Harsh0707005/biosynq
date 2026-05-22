@@ -907,10 +907,12 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                                                 rel="noopener noreferrer"
                                                 className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-600 hover:text-teal-700"
                                             >
-                                                <ExternalLink size={14} /> View uploaded file
+                                                <ExternalLink size={14} /> View blood report
                                             </a>
+                                        ) : br.reportType === 'uploaded' ? (
+                                            <p className="text-xs text-slate-400">No file stored for this upload (re-upload may be required).</p>
                                         ) : (
-                                            <p className="text-xs text-slate-400">No file URL on this record.</p>
+                                            <p className="text-xs text-slate-400">No file for this Thyrocare request.</p>
                                         )}
                                         {br.results != null && (
                                             <div>

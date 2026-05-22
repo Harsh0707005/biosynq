@@ -434,6 +434,8 @@ model OpenAIFile {
 
   status String?
 
+  s3Key String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -456,6 +458,8 @@ model AnthropicFile {
   anthropicCreatedAt DateTime?
 
   status String?
+
+  s3Key String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

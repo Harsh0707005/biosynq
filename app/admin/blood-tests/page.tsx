@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { ChevronLeft, ChevronRight, RefreshCw, TestTube, Calendar, MessageCircle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, RefreshCw, TestTube, Calendar, MessageCircle } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
 
@@ -364,6 +364,18 @@ export default function AdminBloodTestsPage() {
                                                         {updatingId === r.id ? '…' : `→ ${next.replace(/_/g, ' ')}`}
                                                     </button>
                                                 ))}
+                                                {r.reportType === 'uploaded' && r.fileUrl && (
+                                                    <a
+                                                        href={r.fileUrl}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-100 rounded-lg transition-colors whitespace-nowrap"
+                                                        title="Open uploaded report (S3)"
+                                                    >
+                                                        <ExternalLink size={12} />
+                                                        Report
+                                                    </a>
+                                                )}
                                                 <button
                                                     onClick={() => setWaModal({ name: r.userName, phone: r.userPhone })}
                                                     className="p-1.5 text-slate-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors"

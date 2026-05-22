@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createHash } from 'crypto';
 import { prisma } from '@/lib/prisma/db';
+import {
+    buildRulebookKey,
+    isS3Configured,
+    newRulebookVersionId,
+    uploadToS3,
+} from '@/lib/storage/s3';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -66,17 +72,33 @@ export async function POST(req: NextRequest) {
 
     const file = fileEntry as unknown as Blob & { name?: string };
     const filename = (file && 'name' in file ? file.name : undefined) || 'upload';
+    const fileBytes = Buffer.from(await file.arrayBuffer());
+    const contentType = file.type || 'application/octet-stream';
+
+    const openaiBlob = new Blob([fileBytes], { type: contentType });
+    const anthropicBlob = new Blob([fileBytes], { type: contentType });
 
     // ── Upload to OpenAI ──────────────────────────────────────────────────────
     const openaiForm = new FormData();
-    openaiForm.append('file', file, filename);
+    openaiForm.append('file', openaiBlob, filename);
     openaiForm.append('purpose', 'assistants');
 
     // ── Upload to Anthropic ───────────────────────────────────────────────────
     const anthropicForm = new FormData();
-    anthropicForm.append('file', file, filename);
+    anthropicForm.append('file', anthropicBlob, filename);
 
-    const [openaiRes, anthropicRes] = await Promise.all([
+    const rulebookVersionId = newRulebookVersionId();
+    const rulebookS3Key = buildRulebookKey(fileType, rulebookVersionId, filename);
+
+    const s3UploadPromise = isS3Configured()
+        ? uploadToS3({
+            key: rulebookS3Key,
+            body: fileBytes,
+            contentType,
+        })
+        : Promise.resolve(null);
+
+    const [openaiRes, anthropicRes, s3Result] = await Promise.all([
         fetch(OPENAI_UPLOAD_URL, {
             method: 'POST',
             headers: { Authorization: `Bearer ${openaiKey}` },
@@ -93,6 +115,10 @@ export async function POST(req: NextRequest) {
                 body: anthropicForm,
             })
             : Promise.resolve(null),
+        s3UploadPromise.catch((err) => {
+            console.error('[openai-files/upload] S3 backup failed:', err);
+            return null;
+        }),
     ]);
 
     type OpenAiUploadData = { id?: string; filename?: string; bytes?: number; created_at?: number; purpose?: string; status?: string };
@@ -114,6 +140,8 @@ export async function POST(req: NextRequest) {
         ? new Date(openaiData.created_at * 1000)
         : null;
 
+    const persistedS3Key = s3Result?.key ?? null;
+
     // Persist OpenAI record
     await prisma.openAIFile.upsert({
         where: { openaiFileId: openaiData.id },
@@ -124,6 +152,7 @@ export async function POST(req: NextRequest) {
             bytes: typeof openaiData.bytes === 'number' ? openaiData.bytes : null,
             openaiCreatedAt,
             status: openaiData.status ?? null,
+            ...(persistedS3Key ? { s3Key: persistedS3Key } : {}),
         },
         create: {
             openaiFileId: openaiData.id,
@@ -133,6 +162,7 @@ export async function POST(req: NextRequest) {
             bytes: typeof openaiData.bytes === 'number' ? openaiData.bytes : null,
             openaiCreatedAt,
             status: openaiData.status ?? null,
+            s3Key: persistedS3Key,
         },
     });
 
@@ -151,6 +181,7 @@ export async function POST(req: NextRequest) {
                 bytes: typeof anthropicData.size === 'number' ? anthropicData.size : null,
                 anthropicCreatedAt,
                 status: anthropicData.status ?? null,
+                ...(persistedS3Key ? { s3Key: persistedS3Key } : {}),
             },
             create: {
                 anthropicFileId: anthropicData.id,
@@ -159,6 +190,7 @@ export async function POST(req: NextRequest) {
                 bytes: typeof anthropicData.size === 'number' ? anthropicData.size : null,
                 anthropicCreatedAt,
                 status: anthropicData.status ?? null,
+                s3Key: persistedS3Key,
             },
         });
     }
@@ -168,5 +200,7 @@ export async function POST(req: NextRequest) {
         openaiFileId: openaiData.id,
         anthropicFileId,
         anthropicSkipped: !anthropicKey,
+        s3Key: s3Result?.key ?? null,
+        s3Skipped: !isS3Configured(),
     });
 }

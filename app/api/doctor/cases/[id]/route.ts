@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma/db';
 import { getAuthenticatedDoctor } from '@/lib/auth/doctorSession';
 import { enrichQuestionnaireSnapshot } from '@/lib/quiz/questionnaireProfile';
 import { assertDoctorCanAccessIpd, getAdminApproval } from '@/lib/ipd/adminApproval';
+import { resolveStoredFileUrls } from '@/lib/storage/resolveFileUrl';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     const doctor = await getAuthenticatedDoctor();
@@ -142,7 +143,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
         doctorReportOverrides,
 
-        bloodReports,
+        bloodReports: await resolveStoredFileUrls(bloodReports),
 
         // Audit logs
         changeLogs,

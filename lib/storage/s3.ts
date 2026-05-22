@@ -1,0 +1,133 @@
+import { randomUUID } from 'crypto';
+import {
+    DeleteObjectCommand,
+    GetObjectCommand,
+    HeadObjectCommand,
+    PutObjectCommand,
+    S3Client,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+
+const DEFAULT_PRESIGN_TTL_SECONDS = 3600;
+
+let s3Client: S3Client | null = null;
+
+function requireEnv(name: string): string {
+    const value = process.env[name]?.trim();
+    if (!value) {
+        throw new Error(`${name} is not configured`);
+    }
+    return value;
+}
+
+export function isS3Configured(): boolean {
+    return Boolean(
+        process.env.AWS_S3_BUCKET?.trim()
+        && process.env.AWS_REGION?.trim()
+        && process.env.AWS_ACCESS_KEY_ID?.trim()
+        && process.env.AWS_SECRET_ACCESS_KEY?.trim(),
+    );
+}
+
+export function getS3Bucket(): string {
+    return requireEnv('AWS_S3_BUCKET');
+}
+
+export function getS3Client(): S3Client {
+    if (!s3Client) {
+        const region = requireEnv('AWS_REGION');
+        const endpoint = process.env.AWS_S3_ENDPOINT?.trim();
+        s3Client = new S3Client({
+            region,
+            ...(endpoint ? { endpoint, forcePathStyle: true } : {}),
+            credentials: {
+                accessKeyId: requireEnv('AWS_ACCESS_KEY_ID'),
+                secretAccessKey: requireEnv('AWS_SECRET_ACCESS_KEY'),
+            },
+        });
+    }
+    return s3Client;
+}
+
+export function sanitizeFilename(filename: string): string {
+    const base = filename.split(/[/\\]/).pop() || 'upload';
+    const cleaned = base.replace(/[^\w.\-()+ ]/g, '_').replace(/\s+/g, '_');
+    return cleaned.slice(0, 180) || 'upload';
+}
+
+export function buildBloodReportKey(userId: string, reportId: string, filename: string): string {
+    return `blood-reports/${userId}/${reportId}/${sanitizeFilename(filename)}`;
+}
+
+/** One UUID per admin upload — OpenAI + Anthropic rows from that upload share this key. */
+export function newRulebookVersionId(): string {
+    return randomUUID();
+}
+
+export function buildRulebookKey(fileType: string, versionId: string, filename: string): string {
+    return `rulebooks/${fileType}/versions/${versionId}/${sanitizeFilename(filename)}`;
+}
+
+export function isStoredS3Key(fileUrl: string | null | undefined): boolean {
+    if (!fileUrl) return false;
+    if (fileUrl.startsWith('http://') || fileUrl.startsWith('https://')) return false;
+    return fileUrl.startsWith('blood-reports/') || fileUrl.startsWith('rulebooks/');
+}
+
+export async function uploadToS3(params: {
+    key: string;
+    body: Buffer | Uint8Array;
+    contentType: string;
+}): Promise<{ key: string; bucket: string }> {
+    const bucket = getS3Bucket();
+    await getS3Client().send(
+        new PutObjectCommand({
+            Bucket: bucket,
+            Key: params.key,
+            Body: params.body,
+            ContentType: params.contentType,
+        }),
+    );
+    return { key: params.key, bucket };
+}
+
+export async function getPresignedDownloadUrl(key: string, expiresInSeconds?: number): Promise<string> {
+    const ttl = expiresInSeconds
+        ?? parseInt(process.env.AWS_S3_PRESIGN_TTL_SECONDS || String(DEFAULT_PRESIGN_TTL_SECONDS), 10);
+    return getSignedUrl(
+        getS3Client(),
+        new GetObjectCommand({
+            Bucket: getS3Bucket(),
+            Key: key,
+        }),
+        { expiresIn: Number.isFinite(ttl) && ttl > 0 ? ttl : DEFAULT_PRESIGN_TTL_SECONDS },
+    );
+}
+
+export async function deleteFromS3(key: string): Promise<void> {
+    await getS3Client().send(
+        new DeleteObjectCommand({
+            Bucket: getS3Bucket(),
+            Key: key,
+        }),
+    );
+}
+
+export async function s3ObjectExists(key: string): Promise<boolean> {
+    try {
+        await getS3Client().send(
+            new HeadObjectCommand({
+                Bucket: getS3Bucket(),
+                Key: key,
+            }),
+        );
+        return true;
+    } catch (err: unknown) {
+        const status = (err as { $metadata?: { httpStatusCode?: number }; name?: string })?.$metadata?.httpStatusCode;
+        const name = (err as { name?: string })?.name;
+        if (status === 404 || name === 'NotFound' || name === 'NoSuchKey') {
+            return false;
+        }
+        throw err;
+    }
+}
