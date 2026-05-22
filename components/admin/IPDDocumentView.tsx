@@ -12,6 +12,8 @@ import {
     type StackSkuTier,
 } from '@/lib/pricing/skuPricingLines';
 import { formatStackDuration } from '@/lib/stack-generation/stackDuration';
+import { formatKitQuantity, kitQuantityMeta } from '@/lib/pricing/stackKitQuantity';
+import { SKU_MASTER, findSkuByName } from '@/lib/pricing/skuMaster';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export interface IPDDocumentData {
@@ -688,11 +690,19 @@ ${innerHTML}
                             }
                         />
                         {stackDisplayRows.length > 0 ? (
-                            <Table headers={['Supplement', 'Dosage', 'Frequency', 'Duration', 'Trigger']}>
+                            <Table headers={['Supplement', 'Dosage', 'Qty', 'Frequency', 'Duration', 'Trigger']}>
                                 {stackDisplayRows.map((row, i) => {
                                     const so = row.raw;
+                                    const skuCode = sv(so.skuCode ?? so.sku);
+                                    const sku =
+                                        SKU_MASTER[skuCode] ??
+                                        findSkuByName(sv(so.name ?? so.displayName ?? skuCode));
                                     const name = sv(so.name ?? so.displayName ?? so.skuCode);
                                     const dosage = sv(so.dosagePerDay ?? so.dosage ?? so.dose);
+                                    const kitQty = sku ? kitQuantityMeta(so, sku) : null;
+                                    const qtyLabel = kitQty
+                                        ? formatKitQuantity(kitQty.qty, kitQty.qtyUnit)
+                                        : '—';
                                     const freq = sv(so.frequency ?? so.timing ?? '—');
                                     const dur = formatStackDuration(so);
                                     const trigger = sv(so.triggerFlag ?? so.reason ?? so.category ?? '—');
@@ -704,6 +714,7 @@ ${innerHTML}
                                                 <StackTierPill tier={row.tier} />
                                             </TD>
                                             <TD color={FOREST} mono>{dosage}</TD>
+                                            <TD mono style={{ fontSize: '9px' }}>{qtyLabel}</TD>
                                             <TD>{freq}</TD>
                                             <TD>{dur}</TD>
                                             <TD><Flag type={triggerType} text={trigger.length > 40 ? trigger.substring(0, 38) + '…' : trigger} /></TD>
@@ -849,7 +860,7 @@ ${innerHTML}
                                         </Table>
                                     </div>
                                     <p style={{ fontFamily: 'monospace', fontSize: '8px', color: INK_XS, marginTop: '6px', lineHeight: 1.5 }}>
-                                        Core kit Uveraa amounts sum to kit MRP (mandatory only). Optional rows show CBV only. CBV total includes all SKUs listed in section 07–08.
+                                        Qty = daily dose × protocol days (same as section 07–08). Core kit Uveraa amounts sum to kit MRP (mandatory only). Optional rows show CBV only.
                                     </p>
                                 </>
                             )}

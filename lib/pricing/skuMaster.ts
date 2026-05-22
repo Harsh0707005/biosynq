@@ -365,6 +365,48 @@ export function monthlyQuantity(sku: SkuEntry, dailyUnits: number): number {
   return Math.round(dailyUnits * DAYS_PER_MONTH);
 }
 
+/** Kit-period unit count for a given number of protocol days (see stackKitQuantity). */
+export function periodQuantity(sku: SkuEntry, dailyUnits: number, days: number): number {
+  const d = Math.max(1, Math.round(days));
+  return Math.round(dailyUnits * d);
+}
+
+/** COGS or CBV rupees for dailyUnits over `days` (not always 30). */
+export function periodAmount(
+  unitPrice: number,
+  costType: CostType,
+  dailyUnits: number,
+  days: number,
+): number {
+  const d = Math.max(1, Math.round(days));
+  if (costType === 'PER_KG') {
+    return (unitPrice / 1000) * dailyUnits * d;
+  }
+  return unitPrice * dailyUnits * d;
+}
+
+export function periodCOGSWithDailyUnits(
+  skuCode: string,
+  dailyUnits: number,
+  days: number,
+): number {
+  const sku = SKU_MASTER[skuCode];
+  if (!sku) return 0;
+  return Math.round(periodAmount(sku.costPerUnit, sku.costType, dailyUnits, days));
+}
+
+export function periodCompetitionMRPWithDailyUnits(
+  skuCode: string,
+  dailyUnits: number,
+  days: number,
+): number {
+  const sku = SKU_MASTER[skuCode];
+  if (!sku) return 0;
+  return Math.round(
+    periodAmount(sku.competitionMRPPerUnit, sku.costType, dailyUnits, days),
+  );
+}
+
 /** Monthly COGS for a SKU (our cost). */
 export function monthlyCOGS(skuCode: string): number {
   const sku = SKU_MASTER[skuCode];

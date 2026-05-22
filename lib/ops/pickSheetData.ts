@@ -1,3 +1,4 @@
+import { kitDurationLabel } from '@/lib/pricing/stackKitQuantity';
 import {
     stackItemsToPickLines,
     TIMING_SLOT_ORDER,
@@ -58,7 +59,7 @@ export function buildPickSheetData(input: {
         customerName: input.customerName,
         planMonth: input.planMonth,
         printDate: formatPrintDate(input.printDate ?? new Date()),
-        totalSkusLabel: `${skuCount} SKU${skuCount === 1 ? '' : 's'} · 30 days`,
+        totalSkusLabel: `${skuCount} SKU${skuCount === 1 ? '' : 's'} · ${kitDurationLabel(pickLines.map((l) => l.protocolDays))}`,
         pickLines,
         totalUnits,
         sachetSlots,

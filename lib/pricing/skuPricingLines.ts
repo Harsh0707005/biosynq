@@ -9,13 +9,11 @@
 import {
   SKU_MASTER,
   findSkuByName,
-  monthlyCOGSWithDailyUnits,
-  monthlyCompetitionMRPWithDailyUnits,
-  monthlyQuantity,
-  parseDailyUnitsFromDosage,
-  skuQuantityUnit,
+  periodCOGSWithDailyUnits,
+  periodCompetitionMRPWithDailyUnits,
   type SkuEntry,
 } from './skuMaster';
+import { kitQuantityMeta, type StackQtyInput } from './stackKitQuantity';
 import type { DynamicStackItem } from './dynamicPricing';
 
 /** Core kit SKUs used for patient-facing stack tables and base kit pricing (excludes optional add-ons). */
@@ -101,6 +99,12 @@ export function pricedStackItemsFromStack(
           : typeof o.dosage === 'string'
             ? o.dosage
             : undefined,
+      durationWeeks:
+        typeof o.durationWeeks === 'number'
+          ? o.durationWeeks
+          : Number(o.durationWeeks) > 0
+            ? Number(o.durationWeeks)
+            : undefined,
       tier,
     };
   };
@@ -149,13 +153,17 @@ export function buildSkuPricingLines(
     const sku = resolveSku(item);
     if (!sku) continue;
 
-    const dailyUnits = parseDailyUnitsFromDosage(
-      item.dosagePerDay,
-      sku.defaultDailyUnits,
+    const qtyInput: StackQtyInput = {
+      dosagePerDay: item.dosagePerDay,
+      durationWeeks: item.durationWeeks,
+    };
+    const { qty, qtyUnit, dailyUnits, protocolDays } = kitQuantityMeta(qtyInput, sku);
+    const cogsMonthly = periodCOGSWithDailyUnits(sku.skuCode, dailyUnits, protocolDays);
+    const cbvAmount = periodCompetitionMRPWithDailyUnits(
+      sku.skuCode,
+      dailyUnits,
+      protocolDays,
     );
-    const qty = monthlyQuantity(sku, dailyUnits);
-    const cogsMonthly = Math.round(monthlyCOGSWithDailyUnits(sku.skuCode, dailyUnits));
-    const cbvAmount = Math.round(monthlyCompetitionMRPWithDailyUnits(sku.skuCode, dailyUnits));
     const cbvPrice =
       qty > 0 ? round2(cbvAmount / qty) : unitCbvPrice(sku);
 
@@ -163,7 +171,7 @@ export function buildSkuPricingLines(
       sku,
       tier: item.tier ?? 'mandatory',
       qty,
-      qtyUnit: skuQuantityUnit(sku),
+      qtyUnit,
       cogsMonthly,
       cbvAmount,
       cbvPrice,

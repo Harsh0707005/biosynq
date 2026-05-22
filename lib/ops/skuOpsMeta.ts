@@ -1,11 +1,9 @@
+import { SKU_MASTER, findSkuByName, type SkuEntry } from '@/lib/pricing/skuMaster';
 import {
-    SKU_MASTER,
-    findSkuByName,
-    parseDailyUnitsFromDosage,
-    monthlyQuantity,
-    type SkuEntry,
-} from '@/lib/pricing/skuMaster';
-import { stackDurationDays } from '@/lib/stack-generation/stackDuration';
+    kitQuantityMeta,
+    stackProtocolDays,
+    type StackQtyInput,
+} from '@/lib/pricing/stackKitQuantity';
 
 export type TimingSlotId =
     | 'EMPTY_STOMACH'
@@ -79,7 +77,9 @@ export interface PickLineItem {
     supplement: string;
     form: string;
     qty: number;
+    qtyUnit: string;
     dailyUnits: number;
+    protocolDays: number;
     timingSlot: TimingSlotId;
     sachetLine: string;
     tier: 'mandatory' | 'optional';
@@ -171,12 +171,9 @@ export function pickSheetSupplementLabel(sku: SkuEntry, form: string): string {
 }
 
 export function buildSachetLine(sku: SkuEntry, item: OpsStackItem, form: string): string {
-    const daily = parseDailyUnitsFromDosage(
-        item.dosagePerDay ?? item.dosage,
-        sku.defaultDailyUnits,
-    );
+    const { dailyUnits } = kitQuantityMeta(item as StackQtyInput, sku);
     const label = pickSheetSupplementLabel(sku, form);
-    return `${label} ${unitShort(form, daily)}`;
+    return `${label} ${unitShort(form, dailyUnits)}`;
 }
 
 export function stackItemsToPickLines(
@@ -189,18 +186,19 @@ export function stackItemsToPickLines(
                 const sku = resolveSku(raw);
                 if (!sku) return null;
                 const form = skuPickForm(sku);
-                const daily = parseDailyUnitsFromDosage(
-                    raw.dosagePerDay ?? raw.dosage,
-                    sku.defaultDailyUnits,
+                const { qty, qtyUnit, dailyUnits, protocolDays } = kitQuantityMeta(
+                    raw as StackQtyInput,
+                    sku,
                 );
-                const qty = monthlyQuantity(sku, daily);
                 const timingSlot = inferTimingSlot(raw, sku);
                 return {
                     skuCode: sku.skuCode,
                     supplement: pickSheetSupplementLabel(sku, form),
                     form,
                     qty,
-                    dailyUnits: daily,
+                    qtyUnit,
+                    dailyUnits,
+                    protocolDays,
                     timingSlot,
                     sachetLine: buildSachetLine(sku, raw, form),
                     tier,
@@ -219,8 +217,5 @@ export function totalPickUnits(lines: PickLineItem[]): number {
 }
 
 export function summaryDurationDays(item: OpsStackItem): number {
-    return stackDurationDays({
-        durationWeeks: item.durationWeeks,
-        durationDays: item.durationDays,
-    });
+    return stackProtocolDays(item as StackQtyInput);
 }
