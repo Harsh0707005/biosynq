@@ -2,8 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { Space_Mono } from "next/font/google";
 import ReCAPTCHA from "react-google-recaptcha";
+import { WaitlistCustomSelect } from "@/components/waitlist/WaitlistCustomSelect";
+import { RESONANCE_OPTIONS } from "@/lib/waitlist-resonance";
 
 const spaceMono = Space_Mono({
   subsets: ["latin"],
@@ -14,15 +17,29 @@ const spaceMono = Space_Mono({
 
 const RECAPTCHA_SITE_KEY = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY ?? "";
 
-const GOAL_OPTIONS = [
-  "Energy & focus",
-  "Sleep & recovery",
-  "Metabolic / weight",
-  "Hair, skin & nails",
-  "General wellness",
+const COHORT_PERKS = [
+  { strong: "₹0 to reserve your spot.", rest: " No card. No obligation. Just priority access." },
+  { strong: "Blood work at just ₹1,200.", rest: " Fully redeemable when you purchase your personalised supplement plan." },
+  { strong: "10% founding cohort discount", rest: " on your subscription when you begin after your blood work report." },
+  { strong: "Dietitian and clinical team access", rest: " included throughout your journey. Real experts, not chatbots." },
+  { strong: "Curated Uveraa Welcome Kit", rest: " included with your first month's delivery." },
+  { strong: "A direct line to the founder.", rest: " Shape what we build next." },
 ] as const;
 
-type Goal = (typeof GOAL_OPTIONS)[number];
+const GENDER_OPTIONS = [
+  { value: "male", label: "Male" },
+  { value: "female", label: "Female" },
+  { value: "other", label: "Other" },
+] as const;
+
+type FormData = {
+  name: string;
+  gender: string;
+  resonance: string[];
+  age: string;
+  phoneNumber: string;
+  email: string;
+};
 
 const SYMPTOMS = [
   { src: "symptom-energy.jpg", alt: "Tired Indian man on couch", tag: "01 · Fatigue", label: "Crashing by 3 PM. Every day." },
@@ -196,9 +213,9 @@ function trackCta(location: string) {
   }
 }
 
-function trackLead(goal: string) {
+function trackLead() {
   if (typeof window !== "undefined" && window.fbq) {
-    window.fbq("track", "Lead", { content_name: "Founding Spot", goal });
+    window.fbq("track", "Lead", { content_name: "Founding Spot" });
   }
   if (typeof window !== "undefined" && window.gtag) {
     window.gtag("event", "generate_lead", { event_category: "form", value: 1 });
@@ -217,16 +234,23 @@ type CtaLinkProps = {
   cta: string;
   className?: string;
   block?: boolean;
+  onClick?: () => void;
 };
 
-function CtaLink({ cta, className = "btn", block }: CtaLinkProps) {
+function CtaLink({ cta, className = "btn", block, onClick }: CtaLinkProps) {
   const cls = block ? `${className} btn-block` : className;
   return (
     <a
-      href="#reserve"
+      href="#join"
       className={cls}
       data-cta={cta}
-      onClick={() => trackCta(cta)}
+      onClick={(e) => {
+        trackCta(cta);
+        if (onClick) {
+          e.preventDefault();
+          onClick();
+        }
+      }}
     >
       <CtaLabel />
       <CtaArrow />
@@ -275,21 +299,25 @@ function RevealSection({ idx, className = "", style, children, as = "section" }:
 }
 
 export default function WaitlistV2Page() {
+  const router = useRouter();
   const rootRef = useRef<HTMLDivElement>(null);
-  const reserveRef = useRef<HTMLElement>(null);
+  const joinRef = useRef<HTMLElement>(null);
   const recaptchaRef = useRef<ReCAPTCHA>(null);
 
   const [isFull, setIsFull] = useState(false);
   const [stickyHidden, setStickyHidden] = useState(false);
   const [faqOpen, setFaqOpen] = useState<number | null>(null);
-  const [submitted, setSubmitted] = useState(false);
+  const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
-
-  const [name, setName] = useState("");
-  const [phoneNumber, setPhoneNumber] = useState("");
-  const [email, setEmail] = useState("");
-  const [goal, setGoal] = useState<Goal | "">("");
+  const [form, setForm] = useState<FormData>({
+    name: "",
+    gender: "",
+    resonance: [],
+    age: "",
+    phoneNumber: "",
+    email: "",
+  });
 
   useEffect(() => {
     const prev = document.documentElement.style.scrollBehavior;
@@ -307,17 +335,35 @@ export default function WaitlistV2Page() {
   }, []);
 
   useEffect(() => {
-    const reserve = reserveRef.current;
-    if (!reserve) return;
+    const join = joinRef.current;
+    if (!join) return;
     const obs = new IntersectionObserver(
       ([entry]) => {
         if (entry) setStickyHidden(entry.isIntersecting);
       },
       { threshold: 0.15 },
     );
-    obs.observe(reserve);
+    obs.observe(join);
     return () => obs.disconnect();
   }, []);
+
+  const scrollToJoin = useCallback(() => {
+    document.getElementById("join")?.scrollIntoView({ behavior: "smooth" });
+  }, []);
+
+  const openForm = useCallback(() => {
+    if (!isFull) setShowForm(true);
+  }, [isFull]);
+
+  const toggleResonance = (value: string) => {
+    setForm((f) => {
+      const has = f.resonance.includes(value);
+      return {
+        ...f,
+        resonance: has ? f.resonance.filter((v) => v !== value) : [...f.resonance, value],
+      };
+    });
+  };
 
   const toggleFaq = useCallback((index: number) => {
     setFaqOpen((prev) => (prev === index ? null : index));
@@ -332,8 +378,16 @@ export default function WaitlistV2Page() {
       return;
     }
 
-    if (!goal) {
-      setFormError("Please select your primary health goal.");
+    if (!form.gender) {
+      setFormError("Please select your gender.");
+      return;
+    }
+    if (!form.age.trim()) {
+      setFormError("Please enter your age.");
+      return;
+    }
+    if (form.resonance.length === 0) {
+      setFormError("Please select at least one option.");
       return;
     }
 
@@ -348,13 +402,7 @@ export default function WaitlistV2Page() {
       const res = await fetch("/api/waitlist", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          phoneNumber,
-          email,
-          resonance: [goal],
-          captchaToken,
-        }),
+        body: JSON.stringify({ ...form, captchaToken }),
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
@@ -362,8 +410,8 @@ export default function WaitlistV2Page() {
         setFormError(data.error ?? "Something went wrong. Please try again.");
         return;
       }
-      trackLead(goal);
-      setSubmitted(true);
+      trackLead();
+      router.push("/waitlist/thank-you");
     } catch {
       recaptchaRef.current?.reset();
       setFormError("Something went wrong. Please try again.");
@@ -382,7 +430,16 @@ export default function WaitlistV2Page() {
           </a>
           <div className="nv-r">
             <span className="nv-meta">200 founding spots · India launch</span>
-            <a href="#reserve" className="nv-cta" data-cta="nav" onClick={() => trackCta("nav")}>
+            <a
+              href="#join"
+              className="nv-cta"
+              data-cta="nav"
+              onClick={(e) => {
+                trackCta("nav");
+                e.preventDefault();
+                scrollToJoin();
+              }}
+            >
               Get my plan — ₹0
             </a>
           </div>
@@ -472,7 +529,7 @@ export default function WaitlistV2Page() {
           </div>
           <div className="sym-grid">
             {SYMPTOMS.map((s) => (
-              <a key={s.src} href="#reserve" className="sym" onClick={() => trackCta("symptoms-card")}>
+              <a key={s.src} href="#join" className="sym" onClick={() => trackCta("symptoms-card")}>
                 <Image
                   src={`/waitlist-v2/images/${s.src}`}
                   alt={s.alt}
@@ -677,7 +734,7 @@ export default function WaitlistV2Page() {
                 </div>
                 <span className="save">100% OFF</span>
               </div>
-              <CtaLink cta="offer" block />
+              <CtaLink cta="offer" block onClick={scrollToJoin} />
               <div className="cta-fine">
                 <span>✓ ₹0 today</span>
                 <span className="dt" />
@@ -690,135 +747,79 @@ export default function WaitlistV2Page() {
         </div>
       </RevealSection>
 
-      <section ref={reserveRef} className="sec form-sec" id="reserve">
+      <section ref={joinRef} className="join-sec" id="join">
         <div className="ct">
-          <div className="form-grid">
-            <div>
-              <span className="eyebrow" style={{ color: "var(--carrot)" }}>
-                Reserve your spot
-              </span>
-              <h2
-                className="serif"
-                style={{
-                  fontSize: "clamp(2rem,4vw,3rem)",
-                  lineHeight: 1.05,
-                  margin: "12px 0 14px",
-                  color: "#fff",
-                  letterSpacing: "-.02em",
-                }}
-              >
+          <div className="join-layout">
+            <div className="join-left">
+              <span className="eyebrow">Founding Cohort · 200 Spots</span>
+              <h2 className="join-heading serif">
                 Stop guessing.
                 <br />
                 Start with <em>your blood.</em>
               </h2>
-              <p style={{ color: "rgba(250,247,242,.65)", maxWidth: 440, fontSize: 15, marginBottom: 20 }}>
-                No payment required. We&apos;ll reach out within 24 hours to confirm your blood work slot.
+              <p className="join-desc">
+                200 exclusive spots for those ready to upgrade and shape Uveraa with us. Early access. Early-bird
+                pricing. A direct line to our team.
               </p>
-              <div style={{ display: "flex", gap: 18, flexWrap: "wrap", color: "rgba(250,247,242,.7)", fontSize: 13 }}>
-                <div>✓ ₹0 to reserve</div>
-                <div>✓ Cancel anytime</div>
-                <div>✓ Bloodwork redeemable</div>
+              <div className="join-perks">
+                {COHORT_PERKS.map((perk) => (
+                  <div key={perk.strong} className="join-perk">
+                    <span className="join-perk-dot" />
+                    <p>
+                      <strong>{perk.strong}</strong>
+                      {perk.rest}
+                    </p>
+                  </div>
+                ))}
               </div>
             </div>
-
-            <div className="form-card">
-              {!submitted ? (
-                <div id="formBody">
-                  <h3>Claim your founding spot</h3>
-                  <div className="sub">200 spots only · No payment required</div>
-                  {isFull ? (
-                    <p style={{ color: "rgba(250,247,242,.8)", fontSize: 14, marginBottom: 16 }}>
-                      Waitlist is full. We&apos;ve reached our 200 founding member limit.
-                    </p>
-                  ) : null}
-                  <form id="reserveForm" noValidate onSubmit={handleSubmit}>
-                    <div className="fld">
-                      <label htmlFor="wl-name">Full name</label>
-                      <input
-                        id="wl-name"
-                        type="text"
-                        name="name"
-                        placeholder="Your name"
-                        required
-                        autoComplete="name"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        disabled={isFull || submitting}
-                      />
-                    </div>
-                    <div className="fld">
-                      <label htmlFor="wl-phone">Phone</label>
-                      <input
-                        id="wl-phone"
-                        type="tel"
-                        name="phone"
-                        placeholder="+91 98765 43210"
-                        required
-                        autoComplete="tel"
-                        inputMode="tel"
-                        value={phoneNumber}
-                        onChange={(e) => setPhoneNumber(e.target.value)}
-                        disabled={isFull || submitting}
-                      />
-                    </div>
-                    <div className="fld">
-                      <label htmlFor="wl-email">Email</label>
-                      <input
-                        id="wl-email"
-                        type="email"
-                        name="email"
-                        placeholder="you@email.com"
-                        required
-                        autoComplete="email"
-                        inputMode="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        disabled={isFull || submitting}
-                      />
-                    </div>
-                    <div className="fld">
-                      <label htmlFor="wl-goal">Primary health goal</label>
-                      <select
-                        id="wl-goal"
-                        name="goal"
-                        required
-                        value={goal}
-                        onChange={(e) => setGoal(e.target.value as Goal | "")}
-                        disabled={isFull || submitting}
-                      >
-                        <option value="" disabled>
-                          Select your goal
-                        </option>
-                        {GOAL_OPTIONS.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    {RECAPTCHA_SITE_KEY ? (
-                      <div style={{ marginBottom: 14 }}>
-                        <ReCAPTCHA ref={recaptchaRef} sitekey={RECAPTCHA_SITE_KEY} />
-                      </div>
-                    ) : null}
-                    {formError ? (
-                      <p style={{ color: "#fca5a5", fontSize: 13, marginBottom: 12 }}>{formError}</p>
-                    ) : null}
-                    <button type="submit" className="btn" disabled={isFull || submitting}>
-                      <span>{submitting ? "Submitting…" : <CtaLabel />}</span>
-                      {!submitting ? <CtaArrow /> : null}
-                    </button>
-                    <div className="form-fine">
-                      By submitting, you agree to be contacted about your founding spot. ₹0 today.
-                    </div>
-                  </form>
+            <div className="join-card">
+              <div className="join-card-kicker">Founding Member Pricing</div>
+              <div className="join-offer-rows">
+                <div className="join-offer-row">
+                  <span className="join-offer-label">
+                    <span>🩸</span> Blood Work (40+ biomarkers)
+                  </span>
+                  <span className="join-offer-val green">₹1,200 Redeemable</span>
                 </div>
-              ) : null}
-              <div className={`form-success${submitted ? " show" : ""}`} id="formSuccess">
-                <div className="ic">🎉</div>
-                <h4>You&apos;re in.</h4>
-                <p>We&apos;ll reach out within 24 hours to confirm your blood work slot. Check your inbox.</p>
+                <div className="join-offer-row">
+                  <span className="join-offer-label">
+                    <span>🎁</span> 10% Founding Cohort Discount
+                  </span>
+                  <span className="join-offer-val green">On Subscription</span>
+                </div>
+                <div className="join-offer-row">
+                  <span className="join-offer-label">
+                    <span>👩‍⚕️</span> Dietitian &amp; Clinical Team
+                  </span>
+                  <span className="join-offer-val inc">Inclusive</span>
+                </div>
+                <div className="join-offer-row">
+                  <span className="join-offer-label">
+                    <span>📦</span> Curated Welcome Kit
+                  </span>
+                  <span className="join-offer-val inc">Inclusive</span>
+                </div>
               </div>
+              <div className="join-price-block">
+                <div className="join-price-range">
+                  ₹2,000 – ₹3,500<span> /month</span>
+                </div>
+                <div className="join-price-note">
+                  Personalised to your blood work. No two plans are the same.
+                </div>
+              </div>
+              {isFull ? (
+                <div className="join-full">Waitlist full — 200 / 200 spots taken.</div>
+              ) : (
+                <button type="button" className="btn join-card-cta" onClick={openForm}>
+                  Claim My Founding Spot →
+                </button>
+              )}
+              <div className="join-card-fine">
+                Reserve your spot at ₹0. Pay for blood work. Redeem when you subscribe.
+              </div>
+              <div className="join-counter">🔥 Spots are filling — limited to 200 founding members</div>
             </div>
           </div>
         </div>
@@ -861,7 +862,7 @@ export default function WaitlistV2Page() {
             Find your <em>blueprint.</em>
           </h2>
           <p>40+ biomarkers. One daily sachet. Built on your blood — not someone else&apos;s body.</p>
-          <CtaLink cta="final" />
+          <CtaLink cta="final" onClick={scrollToJoin} />
           <div className="cta-fine">
             <span>200 spots only</span>
             <span className="dt" />
@@ -888,11 +889,143 @@ export default function WaitlistV2Page() {
       </footer>
 
       <div className={`sticky${stickyHidden ? " hide" : ""}`} id="sticky">
-        <a href="#reserve" className="btn" data-cta="sticky" onClick={() => trackCta("sticky")}>
+        <a
+          href="#join"
+          className="btn"
+          data-cta="sticky"
+          onClick={(e) => {
+            trackCta("sticky");
+            e.preventDefault();
+            openForm();
+          }}
+        >
           <CtaLabel />
           <CtaArrow />
         </a>
       </div>
+
+      {showForm ? (
+        <div
+          className="wl-modal-backdrop"
+          role="presentation"
+          onClick={(e) => e.target === e.currentTarget && setShowForm(false)}
+        >
+          <div className="wl-modal-panel">
+            <button
+              type="button"
+              className="wl-modal-close"
+              onClick={() => setShowForm(false)}
+              aria-label="Close"
+            >
+              ×
+            </button>
+            <h3 className="wl-modal-title serif">Join the Founding Cohort</h3>
+            <p className="wl-modal-subtitle">Quick details to reserve your spot.</p>
+            {formError ? <div className="wl-modal-error">{formError}</div> : null}
+            <form onSubmit={handleSubmit}>
+              <div className="wl-modal-field">
+                <label className="wl-modal-label" htmlFor="wl-v2-name">
+                  Full Name
+                </label>
+                <input
+                  id="wl-v2-name"
+                  className="wl-modal-input"
+                  type="text"
+                  required
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  placeholder="Your name"
+                />
+              </div>
+              <div className="wl-modal-field">
+                <label className="wl-modal-label" htmlFor="wl-v2-gender">
+                  Gender
+                </label>
+                <input id="wl-v2-gender" type="hidden" value={form.gender} required readOnly />
+                <WaitlistCustomSelect
+                  value={form.gender}
+                  onChange={(value) => setForm({ ...form, gender: value })}
+                  options={GENDER_OPTIONS}
+                  placeholder="Select gender"
+                  ariaLabel="Select gender"
+                />
+              </div>
+              <div className="wl-modal-field">
+                <label className="wl-modal-label" htmlFor="wl-v2-age">
+                  Age
+                </label>
+                <input
+                  id="wl-v2-age"
+                  className="wl-modal-input"
+                  type="number"
+                  required
+                  min={14}
+                  max={100}
+                  value={form.age}
+                  onChange={(e) => setForm({ ...form, age: e.target.value })}
+                  placeholder="Your age"
+                />
+              </div>
+              <div className="wl-modal-field">
+                <label className="wl-modal-label" htmlFor="wl-v2-email">
+                  Email Address
+                </label>
+                <input
+                  id="wl-v2-email"
+                  className="wl-modal-input"
+                  type="email"
+                  required
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                  placeholder="you@example.com"
+                />
+              </div>
+              <div className="wl-modal-field">
+                <label className="wl-modal-label" htmlFor="wl-v2-phone">
+                  WhatsApp Number
+                </label>
+                <input
+                  id="wl-v2-phone"
+                  className="wl-modal-input"
+                  type="tel"
+                  required
+                  value={form.phoneNumber}
+                  onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })}
+                  placeholder="Enter your WhatsApp number"
+                />
+              </div>
+              <div className="wl-modal-field">
+                <fieldset style={{ border: "none", margin: 0, padding: 0 }}>
+                  <legend className="wl-modal-label">What resonates with you most? 👇</legend>
+                  <div className="wl-modal-mc" role="group" aria-label="What resonates with you most">
+                    {RESONANCE_OPTIONS.map((opt) => (
+                      <label
+                        key={opt.value}
+                        className={`wl-modal-mc-opt${form.resonance.includes(opt.value) ? " sel" : ""}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={form.resonance.includes(opt.value)}
+                          onChange={() => toggleResonance(opt.value)}
+                        />
+                        <span>{opt.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              </div>
+              {RECAPTCHA_SITE_KEY ? (
+                <div className="wl-modal-captcha">
+                  <ReCAPTCHA ref={recaptchaRef} sitekey={RECAPTCHA_SITE_KEY} />
+                </div>
+              ) : null}
+              <button type="submit" className="btn wl-modal-submit" disabled={submitting}>
+                {submitting ? "Reserving your spot..." : "Reserve My Spot"}
+              </button>
+            </form>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

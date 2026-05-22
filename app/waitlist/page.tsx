@@ -8,6 +8,7 @@ import { Instrument_Serif, Outfit, Space_Mono } from "next/font/google";
 import ReCAPTCHA from "react-google-recaptcha";
 import styles from "./waitlist.module.css";
 import { WaitlistFooterLogo, WaitlistNavLogo } from "./WaitlistLogos";
+import { WaitlistCustomSelect } from "@/components/waitlist/WaitlistCustomSelect";
 import { RESONANCE_OPTIONS } from "@/lib/waitlist-resonance";
 
 const instrumentSerif = Instrument_Serif({
@@ -80,76 +81,13 @@ type FormData = {
   email: string;
 };
 
-type SelectOption = { value: string; label: string };
-
-const GENDER_OPTIONS: SelectOption[] = [
+const GENDER_OPTIONS = [
   { value: "male", label: "Male" },
   { value: "female", label: "Female" },
   { value: "other", label: "Other" },
 ];
 
 type RvKey = "problem" | "video" | "how" | "benefits" | "cohort" | "faq" | "final";
-
-function CustomSelect({
-  value,
-  onChange,
-  options,
-  placeholder,
-  ariaLabel,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  options: SelectOption[];
-  placeholder: string;
-  ariaLabel: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const selectedLabel = options.find((o) => o.value === value)?.label ?? "";
-
-  useEffect(() => {
-    const onDocClick = (e: MouseEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
-  }, []);
-
-  return (
-    <div ref={rootRef} className={styles.customSelect}>
-      <button
-        type="button"
-        className={`${styles.customSelectTrigger} ${value ? "" : styles.customSelectPlaceholder}`}
-        onClick={() => setOpen((s) => !s)}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-label={ariaLabel}
-      >
-        <span>{selectedLabel || placeholder}</span>
-        <span className={`${styles.customSelectChevron} ${open ? styles.customSelectChevronOpen : ""}`}>▾</span>
-      </button>
-      {open ? (
-        <div className={styles.customSelectMenu} role="listbox" aria-label={ariaLabel}>
-          {options.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              role="option"
-              aria-selected={value === opt.value}
-              className={`${styles.customSelectOption} ${value === opt.value ? styles.customSelectOptionActive : ""}`}
-              onClick={() => {
-                onChange(opt.value);
-                setOpen(false);
-              }}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
 
 export default function WaitlistPage() {
   const router = useRouter();
@@ -715,7 +653,7 @@ export default function WaitlistPage() {
                   Gender
                 </label>
                 <input id="wl-gender" type="hidden" value={form.gender} required readOnly />
-                <CustomSelect
+                <WaitlistCustomSelect
                   value={form.gender}
                   onChange={(value) => setForm({ ...form, gender: value })}
                   options={GENDER_OPTIONS}
