@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Script from 'next/script';
 import { PackagePlus } from 'lucide-react';
+import { formatStackDuration } from '@/lib/stack-generation/stackDuration';
 
 interface StackItem {
     skuCode: string;
@@ -291,9 +292,9 @@ export default function PlanReviewModal({
                                                         {item.dosagePerDay}
                                                     </span>
                                                 )}
-                                                {item.durationWeeks && (
+                                                {item.durationWeeks != null && item.durationWeeks > 0 && (
                                                     <span className="text-[11px] text-[#8a8a84]">
-                                                        {item.durationWeeks} {item.durationWeeks === 1 ? 'week' : 'weeks'}
+                                                        {formatStackDuration(item)}
                                                     </span>
                                                 )}
                                             </div>
@@ -415,10 +416,9 @@ export default function PlanReviewModal({
                                                                 {item.dosagePerDay}
                                                             </span>
                                                         )}
-                                                        {item.durationWeeks && (
+                                                        {item.durationWeeks != null && item.durationWeeks > 0 && (
                                                             <span className="text-[11px] text-[#8a8a84]">
-                                                                {item.durationWeeks}{' '}
-                                                                {item.durationWeeks === 1 ? 'week' : 'weeks'}
+                                                                {formatStackDuration(item)}
                                                             </span>
                                                         )}
                                                     </div>

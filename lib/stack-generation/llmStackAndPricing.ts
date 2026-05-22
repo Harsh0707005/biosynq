@@ -2,6 +2,11 @@ import { QuizResponses } from '@/lib/types/quiz';
 import { callResponsesApi } from '@/lib/openai/responsesApi';
 import { getLatestOpenAiFileIdsOrNull } from '@/lib/openai/latestFile';
 import { parseJsonFromLlm } from '@/lib/llm/parseJsonFromLlm';
+import {
+  MAX_STACK_DURATION_DAYS,
+  MAX_STACK_DURATION_WEEKS,
+  normalizeStackSkuDuration,
+} from '@/lib/stack-generation/stackDuration';
 import type { OpenAiFileType } from '@prisma/client';
 
 const STACK_MODEL = process.env.OPENAI_STACK_MODEL || 'gpt-5-mini-2025-08-07';
@@ -102,13 +107,14 @@ export async function runStackAndPricingEngine(options: {
     '   - Optimisers and performance SKUs that are safe add-ons.',
     '   - Must have userSelectable=true so front-end can present toggles.',
     '3) For all SKUs, map to actual SKU codes and names from SKU Master.',
-    '4) Compute pricing as per Pricing Rulebook V10:',
+    `4) durationWeeks per SKU: integer weeks for the initial protocol cycle only. MUST be between 1 and ${MAX_STACK_DURATION_WEEKS} (never more than ~${MAX_STACK_DURATION_DAYS} calendar days). Do NOT use months, do NOT put day counts in durationWeeks.`,
+    '5) Compute pricing as per Pricing Rulebook V10:',
     '   - Use SKU costs to compute monthly COGS.',
     '   - Determine Base Tier (COGS Tier) with CM% >= CM_FLOOR.',
     '   - Apply Severity elevation if eligible, otherwise Premium via CBV * PREMIUM_MULTIPLIER.',
     '   - Never elevate more than one tier, never exceed Critical tier.',
     '   - Indicate if compression or enrichment was applied.',
-    '5) Provide a short dietary guidance section as per Dietary Rulebook:',
+    '6) Provide a short dietary guidance section as per Dietary Rulebook:',
     '   - Protein target (grams/day) and fiber target.',
     '   - 3-5 bullet directives matched to preference, metabolic/gut/inflammation, and chosen stack.',
     '',
@@ -121,7 +127,7 @@ export async function runStackAndPricingEngine(options: {
     '        "name": "SKU Name",',
     '        "category": "foundation|correction|optimizer|performance|other",',
     '        "dosagePerDay": "string",',
-    '        "durationWeeks": number,',
+    `        "durationWeeks": number (1-${MAX_STACK_DURATION_WEEKS} only),`,
     '        "reason": "short reason",',
     '        "notes": "optional string"',
     '      }',
@@ -132,7 +138,7 @@ export async function runStackAndPricingEngine(options: {
     '        "name": "SKU Name",',
     '        "category": "foundation|correction|optimizer|performance|other",',
     '        "dosagePerDay": "string",',
-    '        "durationWeeks": number,',
+    `        "durationWeeks": number (1-${MAX_STACK_DURATION_WEEKS} only),`,
     '        "reason": "short reason",',
     '        "notes": "optional string",',
     '        "userSelectable": true',
@@ -187,6 +193,10 @@ export async function runStackAndPricingEngine(options: {
     );
     return null;
   }
+
+  parsed.stack.mandatory = (parsed.stack.mandatory ?? []).map(normalizeStackSkuDuration);
+  parsed.stack.optional = (parsed.stack.optional ?? []).map(normalizeStackSkuDuration);
+
   console.log(`[StackPricing] ✓ Done — mandatory=${parsed.stack?.mandatory?.length ?? 0} SKUs, optional=${parsed.stack?.optional?.length ?? 0} SKUs, price=₹${parsed.pricing?.price ?? 'N/A'}, tier=${parsed.pricing?.finalTier ?? 'N/A'} (${Date.now() - t0}ms)`);
   return parsed;
 }

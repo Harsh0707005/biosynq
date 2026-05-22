@@ -9,6 +9,7 @@ import {
     History, Edit3, Search, X, ClipboardList, ExternalLink,
 } from 'lucide-react';
 import DoctorReportView from '@/components/doctor/DoctorReportView';
+import { normalizeDurationWeeks } from '@/lib/stack-generation/stackDuration';
 import HumanReadableQuestionnaire from '@/components/admin/HumanReadableQuestionnaire';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -522,11 +523,11 @@ function EditableStackPanel({ stack, recommendedNutrients, nutrientPlan, caseId,
     const stackObj = asObj(stack);
     const initMandatory = asArr(stackObj?.mandatory).map(s => {
         const o = asObj(s) ?? {};
-        return { skuCode: str(o.skuCode), name: str(o.name ?? o.displayName), category: str(o.category ?? ''), dosagePerDay: str(o.dosagePerDay ?? ''), durationWeeks: Number(o.durationWeeks ?? 12), reason: str(o.reason ?? '') } as StackItemEditable;
+        return { skuCode: str(o.skuCode), name: str(o.name ?? o.displayName), category: str(o.category ?? ''), dosagePerDay: str(o.dosagePerDay ?? ''), durationWeeks: normalizeDurationWeeks(o.durationWeeks ?? 4), reason: str(o.reason ?? '') } as StackItemEditable;
     });
     const initOptional = asArr(stackObj?.optional).map(s => {
         const o = asObj(s) ?? {};
-        return { skuCode: str(o.skuCode), name: str(o.name ?? o.displayName), category: str(o.category ?? ''), dosagePerDay: str(o.dosagePerDay ?? ''), durationWeeks: Number(o.durationWeeks ?? 12), reason: str(o.reason ?? '') } as StackItemEditable;
+        return { skuCode: str(o.skuCode), name: str(o.name ?? o.displayName), category: str(o.category ?? ''), dosagePerDay: str(o.dosagePerDay ?? ''), durationWeeks: normalizeDurationWeeks(o.durationWeeks ?? 4), reason: str(o.reason ?? '') } as StackItemEditable;
     });
 
     const [editing, setEditing] = useState(false);
@@ -544,7 +545,7 @@ function EditableStackPanel({ stack, recommendedNutrients, nutrientPlan, caseId,
 
     function addSku(list: 'mandatory' | 'optional') {
         if (locked) return;
-        const empty: StackItemEditable = { skuCode: '', name: '', category: '', dosagePerDay: '1 tablet/day', durationWeeks: 12, reason: '' };
+        const empty: StackItemEditable = { skuCode: '', name: '', category: '', dosagePerDay: '1 tablet/day', durationWeeks: 4, reason: '' };
         if (list === 'mandatory') setMandatory(prev => [...prev, empty]);
         else setOptional(prev => [...prev, empty]);
     }
@@ -672,13 +673,13 @@ function EditableStackPanel({ stack, recommendedNutrients, nutrientPlan, caseId,
                             />
                         </div>
                         <div>
-                            <label className="block text-xs font-semibold text-slate-500 mb-1.5">Duration (weeks)</label>
+                            <label className="block text-xs font-semibold text-slate-500 mb-1.5">Duration (weeks, max 4 ≈ 30 days)</label>
                             <input
                                 type="number"
                                 min={1}
-                                max={52}
+                                max={4}
                                 value={item.durationWeeks}
-                                onChange={e => updateSku(list, idx, 'durationWeeks', Number(e.target.value))}
+                                onChange={e => updateSku(list, idx, 'durationWeeks', Math.min(4, Math.max(1, Number(e.target.value) || 4)))}
                                 className="w-full text-xs bg-white border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10 transition-colors"
                             />
                         </div>
@@ -1043,7 +1044,11 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
         return () => window.clearTimeout(timeout);
     }, [feedback]);
 
-    async function handleAction(action: 'approve' | 'note' | 'hold', noteOverride?: string) {
+    async function handleAction(
+        action: 'approve' | 'note' | 'hold',
+        noteOverride?: string,
+        reportOverrides?: Record<string, unknown>,
+    ) {
         if (!caseData) return;
         const isEscalatedPending =
             caseData.state === 'ESCALATION_PENDING' || caseData.escalationPending === true;
@@ -1066,7 +1071,13 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
-                body: JSON.stringify({ action, note: noteToSend || undefined }),
+                body: JSON.stringify({
+                    action,
+                    note: noteToSend || undefined,
+                    ...(action === 'approve' && reportOverrides
+                        ? { overrides: reportOverrides }
+                        : {}),
+                }),
             });
             let data: { success?: boolean; error?: string; newState?: string } = {};
             try {
@@ -1083,21 +1094,43 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
                 return;
             }
             if (data.success) {
-                setCaseData((prev) =>
-                    prev
-                        ? {
-                              ...prev,
-                              state: data.newState ?? prev.state,
-                              doctorApproved: action === 'approve' ? true : prev.doctorApproved,
-                              escalationPending: action === 'hold' ? true : (action === 'approve' ? false : prev.escalationPending),
-                          }
-                        : prev,
-                );
+                if (action === 'approve') {
+                    await fetch(`/api/doctor/cases/${id}`)
+                        .then((r) => r.json())
+                        .then((fresh) => {
+                            setCaseData(fresh);
+                        })
+                        .catch(() => {
+                            setCaseData((prev) =>
+                                prev
+                                    ? {
+                                          ...prev,
+                                          state: data.newState ?? prev.state,
+                                          doctorApproved: true,
+                                          escalationPending: false,
+                                          stack:
+                                              (data as { stack?: unknown }).stack ?? prev.stack,
+                                      }
+                                    : prev,
+                            );
+                        });
+                } else {
+                    setCaseData((prev) =>
+                        prev
+                            ? {
+                                  ...prev,
+                                  state: data.newState ?? prev.state,
+                                  doctorApproved: prev.doctorApproved,
+                                  escalationPending: action === 'hold' ? true : prev.escalationPending,
+                              }
+                            : prev,
+                    );
+                }
                 setFeedback({
                     type: 'success',
                     msg:
                         action === 'approve'
-                            ? 'Case approved.'
+                            ? 'Case approved. Stack and kit price updated for the patient checkout.'
                             : action === 'hold'
                                 ? 'Case put on hold and escalated to admin.'
                                 : 'Note saved.',
@@ -1419,7 +1452,9 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
                         doctorNote: caseData.doctorNote,
                         doctorReportOverrides: caseData.doctorReportOverrides,
                     }}
-                    onApprove={clinicalNote => handleAction('approve', clinicalNote)}
+                    onApprove={(clinicalNote, overrides) =>
+                        handleAction('approve', clinicalNote, overrides as Record<string, unknown>)
+                    }
                     onHold={() => handleAction('hold')}
                     onDraftSaved={refetchCase}
                     actionState={{

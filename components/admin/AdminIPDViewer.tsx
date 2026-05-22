@@ -445,9 +445,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
     const adminApproved = ipd.adminApproved === true || ce?.adminApproved === true;
     const adminApprovedAt = ipd.adminApprovedAt ?? (typeof ce?.adminApprovedAt === 'string' ? ce.adminApprovedAt : null);
     const savedIpdSections = asArr(ce?.ipdSections);
-    const canReleaseToDoctor =
-        savedIpdSections.length > 0 &&
-        ['STACK_GENERATED', 'ESCALATION_PENDING'].includes(ipd.state);
+    const canReleaseToDoctor = ['STACK_GENERATED', 'ESCALATION_PENDING'].includes(ipd.state);
     const savedStack = (asObj(ce?.stack) ?? { mandatory: [], optional: [] }) as {
         mandatory: unknown[];
         optional: unknown[];
@@ -505,15 +503,34 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
             });
             const data = await res.json();
             if (!res.ok) {
-                setChatError(data.error || 'Failed to modify IPD');
+                setChatError(data.error || 'Failed to get a response');
                 return;
             }
-            setDraft({
-                sections: data.sections,
-                stack: data.stack ?? currentStack,
-                pricing: data.pricing ?? currentPricing,
-            });
-            setLastEditSummary(data.summary ?? null);
+
+            if (data.mode === 'answer') {
+                setChatMessages((prev) => [
+                    ...prev,
+                    {
+                        id: `a-${Date.now()}`,
+                        role: 'assistant',
+                        content: data.reply || 'No response.',
+                    },
+                ]);
+                return;
+            }
+
+            const hasChanges =
+                data.stackChanged || data.pricingChanged || data.sectionsChanged;
+
+            if (hasChanges) {
+                setDraft({
+                    sections: data.sections,
+                    stack: data.stack ?? currentStack,
+                    pricing: data.pricing ?? currentPricing,
+                });
+                setLastEditSummary(data.summary ?? null);
+            }
+
             const changeNote = [
                 data.stackChanged ? 'stack updated' : null,
                 data.pricingChanged ? 'pricing recalculated' : null,
@@ -521,20 +538,22 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
             ]
                 .filter(Boolean)
                 .join(', ');
+
             setChatMessages((prev) => [
                 ...prev,
                 {
                     id: `a-${Date.now()}`,
                     role: 'assistant',
                     content:
+                        data.reply ||
                         data.summary ||
                         (changeNote
                             ? `IPD updated (${changeNote}). Review and save when ready.`
-                            : 'IPD updated. Review the document and save when ready.'),
+                            : 'Done. Review the document and save when ready.'),
                 },
             ]);
         } catch {
-            setChatError('Network error while modifying IPD');
+            setChatError('Network error while chatting with IPD');
         } finally {
             setChatLoading(false);
         }
@@ -699,7 +718,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                             disabled={approveLoading || isGenerating || !canReleaseToDoctor}
                             title={
                                 !canReleaseToDoctor
-                                    ? 'Generate IPD sections before releasing to doctors'
+                                    ? `Cannot release while IPD is in state ${ipd.state.replace(/_/g, ' ')}`
                                     : 'Make this case visible in the doctor panel'
                             }
                             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -751,8 +770,8 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                                     ? `Approved ${fmtDateTime(adminApprovedAt)}`
                                     : 'Doctors can review this case in their queue.'
                                 : canReleaseToDoctor
-                                  ? 'Review the IPD, then click Approve for doctor review when ready.'
-                                  : 'Generate IPD sections first, then approve to release to doctors.'}
+                                  ? 'Review the case, then click Approve for doctor review when ready.'
+                                  : `Approval is only available when the case is Stack Generated or Escalation Pending (current: ${ipd.state.replace(/_/g, ' ')}).`}
                         </p>
                     </div>
                 </div>

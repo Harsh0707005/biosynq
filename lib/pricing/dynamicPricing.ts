@@ -22,6 +22,7 @@ import {
   findSkuByName,
   type SkuEntry,
 } from './skuMaster';
+import { buildSkuPricingLines, type SkuPricingLine } from './skuPricingLines';
 
 // ── Section 3A: Operational Cost Variables ──
 const SHIPPING_COST = 70;
@@ -72,6 +73,9 @@ export interface DynamicPricingResult {
   comparisonItems: Array<{ item: string; separatePrice: number }>;
   totalSeparatePrice: number;
   savingsPercent: number;
+
+  /** Per-SKU internal pricing grid (SKU Master + stack; not LLM). */
+  skuPricingLines: SkuPricingLine[];
 
   // Reset Advantage (3-month subscription)
   resetAdvantage: {
@@ -196,6 +200,8 @@ export function calculateDynamicPricing(
   // Step 8: Round to nearest Rs.10
   finalPrice = roundToNearest10(finalPrice);
 
+  const skuPricingLines = buildSkuPricingLines(stack, finalPrice);
+
   const grossMargin = calcGrossMargin(finalPrice, oc);
 
   const totalSeparatePrice = comparisonItems.reduce((s, c) => s + c.separatePrice, 0);
@@ -236,6 +242,7 @@ export function calculateDynamicPricing(
     comparisonItems,
     totalSeparatePrice,
     savingsPercent,
+    skuPricingLines,
     warnings,
     resetAdvantage,
   };
@@ -272,6 +279,7 @@ export function mergeLlmPricingWithDynamicBreakdown(
     comparisonItems: dyn.comparisonItems,
     totalSeparatePrice: dyn.totalSeparatePrice,
     savingsPercent: dyn.savingsPercent,
+    skuPricingLines: dyn.skuPricingLines,
     resetAdvantage: dyn.resetAdvantage,
     warnings: dyn.warnings,
     finalMRP: dyn.finalMRP,

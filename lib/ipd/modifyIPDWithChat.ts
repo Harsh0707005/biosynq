@@ -18,8 +18,22 @@ export interface ModifyIPDChatInput {
     userMessage: string;
     history?: ChatHistoryMessage[];
     provider?: 'openai' | 'claude';
+    /** Optional context shown to the model (patient name, IPD state, etc.) */
+    context?: Record<string, unknown>;
 }
 
+export type IPDChatMode = 'answer' | 'edit';
+
+export interface IPDChatResult {
+    mode: IPDChatMode;
+    reply: string;
+    sections?: IPDSection[];
+    stack?: IPDStackState;
+    pricing?: Record<string, unknown> | null;
+    summary?: string;
+}
+
+/** @deprecated Use IPDChatResult */
 export interface ModifyIPDChatResult {
     sections: IPDSection[];
     stack?: IPDStackState;
@@ -42,8 +56,8 @@ const parseJsonSafely = <T>(value: string): T | null => {
     }
 };
 
-function normalizeSections(raw: unknown): IPDSection[] | null {
-    if (!Array.isArray(raw)) return null;
+function normalizeSections(raw: unknown, fallback: IPDSection[]): IPDSection[] {
+    if (!Array.isArray(raw)) return fallback;
     const out: IPDSection[] = [];
     for (const item of raw) {
         if (!item || typeof item !== 'object') continue;
@@ -61,26 +75,56 @@ function normalizeSections(raw: unknown): IPDSection[] | null {
                 : {}),
         });
     }
-    return out.length > 0 ? out.sort((a, b) => a.sectionNumber - b.sectionNumber) : null;
+    return out.length > 0 ? out.sort((a, b) => a.sectionNumber - b.sectionNumber) : fallback;
 }
 
-const SYSTEM_PROMPT = `You are the UVERAA IPD editing agent. You receive the full IPD document state and an admin instruction.
+function normalizeStack(raw: unknown, fallback: IPDStackState): IPDStackState {
+    if (!raw || typeof raw !== 'object') return fallback;
+    const s = raw as Record<string, unknown>;
+    return {
+        mandatory: Array.isArray(s.mandatory) ? s.mandatory : fallback.mandatory,
+        optional: Array.isArray(s.optional) ? s.optional : fallback.optional,
+    };
+}
 
-CRITICAL — Admin UI data sources:
-- "Personalized Supplement Stack & Dosages" (sections 07–08 in admin view) renders from stack.mandatory / stack.optional JSON — NOT from HTML alone.
-- Pricing blocks render from the pricing JSON object.
-- Patient-facing narrative sections render from ipdSections[].content HTML.
+const SYSTEM_PROMPT = `You are the UVERAA IPD assistant for admins reviewing a patient Individualized Protocol Document (IPD).
 
-When removing or adding supplements:
-1. Update stack.mandatory and/or stack.optional (remove matching SKU objects entirely).
-2. Update ALL ipdSections whose content mentions that product (stack, daily protocol, journey, plan investment, month previews, ESI).
-3. Update pricing narrative fields if present; numeric pricing may be recalculated server-side from stack.
+You support TWO modes. Choose based on the latest user message:
+
+MODE: answer
+- Use when the user asks questions, wants explanations, summaries, or lookups.
+- Examples: "What is section 5 about?", "Explain the pricing", "Which supplements are mandatory?", "What tier is this patient?"
+- Read the provided stack, pricing, and ipdSections. Answer clearly in plain language.
+- Reference section numbers and titles when relevant.
+- Do NOT change any IPD data in answer mode.
+
+MODE: edit
+- Use ONLY when the user explicitly requests a change to the IPD.
+- Examples: "Remove zinc", "Rewrite section 3 to be simpler", "Add a note about vitamin D in section 2"
+- Apply minimal, precise edits. Preserve everything not requested.
+- When editing supplements: update stack.mandatory / stack.optional (authoritative for the supplement table in admin UI, NOT HTML alone). Each SKU durationWeeks must be 1–4 (max ~30 days).
+- When removing/adding supplements: also update every ipdSection whose HTML mentions that product.
+- Return the full stack and all ipdSections after edits.
+
+DATA SOURCES (admin UI):
+- Supplement table (sections 07–08): stack.mandatory / stack.optional JSON
+- Pricing blocks: pricing JSON (finalMRP, tier, CBV, etc.)
+- Patient-facing narrative: ipdSections[].content HTML
+
+Output STRICT JSON only:
+{
+  "mode": "answer" | "edit",
+  "reply": "Message shown to the admin. Required. In answer mode: your full explanation. In edit mode: brief confirmation of what you changed.",
+  "sections": [ ... ],
+  "stack": { "mandatory": [ ... ], "optional": [ ... ] },
+  "pricing": { ... },
+  "summary": "One-line edit summary (edit mode only, optional)"
+}
 
 Rules:
-- Apply ONLY requested changes; preserve everything else.
-- Return ALL ipdSections (same sectionNumber values unless user asks to reorder).
-- Return the full updated stack object.
-- Output valid JSON only.`;
+- If the user only asks a question, mode MUST be "answer" and omit sections/stack/pricing (or leave them unchanged — they are ignored).
+- If mode is "edit", include complete sections array and full stack object.
+- When unsure, prefer "answer" over making unsolicited edits.`;
 
 function buildUserPayload(input: ModifyIPDChatInput): string {
     const historyBlock =
@@ -91,7 +135,12 @@ function buildUserPayload(input: ModifyIPDChatInput): string {
                   .join('\n')}`
             : '';
 
-    return `${historyBlock}
+    const contextBlock =
+        input.context && Object.keys(input.context).length > 0
+            ? `\n\nDocument context:\n${JSON.stringify(input.context, null, 2)}`
+            : '';
+
+    return `${historyBlock}${contextBlock}
 
 Current stack (authoritative for supplement table):
 ${JSON.stringify(input.stack, null, 2)}
@@ -102,19 +151,11 @@ ${JSON.stringify(input.pricing ?? {}, null, 2)}
 Current ipdSections:
 ${JSON.stringify(input.sections, null, 2)}
 
-Admin request:
-${input.userMessage}
-
-Respond with JSON:
-{
-  "sections": [ { "sectionNumber": 1, "title": "...", "content": "<p>...</p>", "sealedInternalBlock": "..." } ],
-  "stack": { "mandatory": [ ... ], "optional": [ ... ] },
-  "pricing": { ... },
-  "summary": "One sentence describing what you changed"
-}`;
+Admin message:
+${input.userMessage}`;
 }
 
-export async function modifyIPDWithChat(input: ModifyIPDChatInput): Promise<ModifyIPDChatResult | null> {
+export async function chatWithIPD(input: ModifyIPDChatInput): Promise<IPDChatResult | null> {
     if (!input.sections.length || !input.userMessage.trim()) return null;
 
     const provider = input.provider ?? 'openai';
@@ -140,35 +181,54 @@ export async function modifyIPDWithChat(input: ModifyIPDChatInput): Promise<Modi
     if (!raw) return null;
 
     const parsed = parseJsonSafely<{
+        mode?: string;
+        reply?: string;
         sections?: unknown;
         stack?: unknown;
         pricing?: unknown;
         summary?: string;
     }>(raw);
-    const sections = normalizeSections(parsed?.sections);
-    if (!sections) return null;
 
-    let stack: IPDStackState | undefined;
-    if (parsed?.stack && typeof parsed.stack === 'object') {
-        const s = parsed.stack as Record<string, unknown>;
-        stack = {
-            mandatory: Array.isArray(s.mandatory) ? s.mandatory : input.stack.mandatory,
-            optional: Array.isArray(s.optional) ? s.optional : input.stack.optional,
-        };
+    const reply =
+        typeof parsed?.reply === 'string' && parsed.reply.trim()
+            ? parsed.reply.trim()
+            : null;
+    if (!reply) return null;
+
+    const mode: IPDChatMode = parsed?.mode === 'edit' ? 'edit' : 'answer';
+
+    if (mode === 'answer') {
+        return { mode: 'answer', reply };
     }
 
+    const sections = normalizeSections(parsed?.sections, input.sections);
+    const stack = normalizeStack(parsed?.stack, input.stack);
     const pricing =
         parsed?.pricing && typeof parsed.pricing === 'object'
             ? (parsed.pricing as Record<string, unknown>)
             : undefined;
 
     return {
+        mode: 'edit',
+        reply,
         sections,
         stack,
         pricing,
         summary:
             typeof parsed?.summary === 'string' && parsed.summary.trim()
                 ? parsed.summary.trim()
-                : 'IPD updated per your request.',
+                : undefined,
+    };
+}
+
+/** @deprecated Use chatWithIPD */
+export async function modifyIPDWithChat(input: ModifyIPDChatInput): Promise<ModifyIPDChatResult | null> {
+    const result = await chatWithIPD(input);
+    if (!result || result.mode !== 'edit' || !result.sections) return null;
+    return {
+        sections: result.sections,
+        stack: result.stack,
+        pricing: result.pricing,
+        summary: result.summary ?? result.reply,
     };
 }

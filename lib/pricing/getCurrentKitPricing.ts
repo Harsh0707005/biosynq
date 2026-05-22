@@ -17,9 +17,15 @@ export type CurrentKitPricing = {
  */
 export async function getCurrentKitPricing(userId: string): Promise<CurrentKitPricing> {
     let ipd = await prisma.iPD.findFirst({
-        where: { userId, reportType: 'final' },
+        where: { userId, state: 'DOCTOR_APPROVED' },
         orderBy: { version: 'desc' },
     });
+    if (!ipd) {
+        ipd = await prisma.iPD.findFirst({
+            where: { userId, reportType: 'final' },
+            orderBy: { version: 'desc' },
+        });
+    }
     if (!ipd) {
         ipd = await prisma.iPD.findFirst({
             where: { userId },

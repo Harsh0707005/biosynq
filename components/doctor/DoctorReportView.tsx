@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Download, Loader2, Save, Search, X } from 'lucide-react';
+import { ChevronDown, Download, Loader2, RotateCcw, Save, Search, X } from 'lucide-react';
 import {
     buildDoctorReportDraft,
     labNoteKey,
     type DoctorReportDraft,
 } from '@/lib/doctor/doctorReportDraft';
 import { formatQuestionnaireValue } from '@/lib/quiz/formatAnswer';
+import { formatStackDuration } from '@/lib/stack-generation/stackDuration';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export interface DoctorReportData {
@@ -418,7 +419,7 @@ export default function DoctorReportView({
     actionState,
 }: {
     data: DoctorReportData;
-    onApprove?: (note: string) => void;
+    onApprove?: (note: string, overrides: DoctorReportDraft) => void | Promise<void>;
     onHold?: () => void;
     onDraftSaved?: () => void;
     actionState?: {
@@ -525,28 +526,66 @@ export default function DoctorReportView({
 
     const qv = (...keys: string[]) => qf(q, ...keys);
 
-    const stackChangeRows = useMemo(() => {
+    type StackChangeRow = {
+        sku: string;
+        action: 'Removed SKU' | 'Added SKU';
+        modifiedValue: string;
+        clinicalReason: string;
+        kind: 'removed' | 'added';
+        mandatoryIndex?: number;
+        customStackIndex?: number;
+    };
+
+    const stackChangeRows = useMemo((): StackChangeRow[] => {
         const removed = mandatory
             .map((sup, idx) => ({ sup: asObj(sup), idx }))
             .filter(({ sup, idx }) => sup && draft.removedMandatoryRows.includes(idx))
-            .map(({ sup }) => ({
+            .map(({ sup, idx }) => ({
                 sku: sv(sup?.skuCode ?? sup?.sku ?? ''),
-                action: 'Removed SKU',
+                action: 'Removed SKU' as const,
                 modifiedValue: 'Removed from doctor report stack',
                 clinicalReason: sv(sup?.clinicalRationale ?? sup?.rationale ?? sup?.reason, '—'),
+                kind: 'removed' as const,
+                mandatoryIndex: idx,
             }));
 
         const added = draft.customStackRows
-            .filter(r => r.sku || r.name || r.dosage || r.frequency || r.duration || r.trigger || r.rationale)
-            .map(r => ({
+            .map((r, customStackIndex) => ({ r, customStackIndex }))
+            .filter(({ r }) =>
+                Boolean(r.sku || r.name || r.dosage || r.frequency || r.duration || r.trigger || r.rationale),
+            )
+            .map(({ r, customStackIndex }) => ({
                 sku: r.sku || '—',
-                action: 'Added SKU',
-                modifiedValue: [r.name, r.dosage, r.frequency, r.duration].filter(Boolean).join(' · ') || 'Custom row added',
+                action: 'Added SKU' as const,
+                modifiedValue:
+                    [r.name, r.dosage, r.frequency, r.duration].filter(Boolean).join(' · ') ||
+                    'Custom row added',
                 clinicalReason: r.rationale || r.trigger || '—',
+                kind: 'added' as const,
+                customStackIndex,
             }));
 
         return [...removed, ...added];
     }, [mandatory, draft.removedMandatoryRows, draft.customStackRows]);
+
+    function undoStackChange(row: StackChangeRow) {
+        if (isDecisionLocked) return;
+        setDraft((d) => {
+            if (row.kind === 'removed' && row.mandatoryIndex != null) {
+                return {
+                    ...d,
+                    removedMandatoryRows: d.removedMandatoryRows.filter((i) => i !== row.mandatoryIndex),
+                };
+            }
+            if (row.kind === 'added' && row.customStackIndex != null) {
+                return {
+                    ...d,
+                    customStackRows: d.customStackRows.filter((_, i) => i !== row.customStackIndex),
+                };
+            }
+            return d;
+        });
+    }
 
     // Labs
     interface LabRow { name: string; value: string; unit?: string; threshold?: string; status?: string; clinicalNote?: string; }
@@ -861,12 +900,9 @@ ${docRef.current.innerHTML}
                                 const form = sv(so.form ?? so.subText ?? so.chemicalForm ?? '');
                                 const dosage = sv(so.dosagePerDay ?? so.dosage ?? so.dose);
                                 const freq = sv(so.frequency ?? so.timing ?? '—');
-                                const dur = so.durationWeeks ? `${Number(so.durationWeeks) * 7 / 30 <= 1 ? 30 * Number(so.durationWeeks) / 4 : Number(so.durationWeeks) * 7} days` : so.durationDays ? `${so.durationDays} days` : sv(so.duration ?? '—');
+                                const durLabel = formatStackDuration(so);
                                 const trigger = sv(so.triggerFlag ?? so.reason ?? so.category ?? '—');
                                 const rationale = sv(so.clinicalRationale ?? so.rationale ?? so.reason ?? '—');
-                                const durWeeks = Number(so.durationWeeks ?? 0);
-                                const durDays = so.durationWeeks ? durWeeks * 7 : Number(so.durationDays ?? 0);
-                                const durLabel = durDays > 0 ? `${durDays} days` : dur;
                                 const trigType: FlagVariant =
                                     trigger.toLowerCase().includes('severe') || trigger.toLowerCase().includes('critical') || trigger.toLowerCase().includes('defici') || trigger.toLowerCase().includes('pcos') || trigger.toLowerCase().includes('high') ? 'red'
                                         : trigger.toLowerCase().includes('low') || trigger.toLowerCase().includes('moderate') || trigger.toLowerCase().includes('elevated') ? 'amber'
@@ -1066,18 +1102,47 @@ ${docRef.current.innerHTML}
 
                     {/* ── SEC 10: Doctor Modification Panel ────────────────────── */}
                     <div style={secStyle}>
-                        <SecHead num="10" title="Doctor Modification Panel" meta="All changes logged to IPD audit trail" />
-                        <DR_Table headers={['SKU', 'Action', 'Modified Value', 'Clinical Reason']}>
+                        <SecHead num="10" title="Doctor Modification Panel" meta="Undo reverts stack changes in section 06–07" />
+                        <DR_Table headers={['SKU', 'Action', 'Modified Value', 'Clinical Reason', 'Undo']}>
                             {stackChangeRows.length > 0 ? stackChangeRows.map((row, ri) => (
-                                <DR_TR key={ri} even={ri % 2 !== 0}>
+                                <DR_TR key={`${row.kind}-${row.mandatoryIndex ?? row.customStackIndex ?? ri}`} even={ri % 2 !== 0}>
                                     <DR_TD mono>{row.sku}</DR_TD>
                                     <DR_TD><Chip variant={row.action === 'Removed SKU' ? 'fail' : 'pass'} text={row.action === 'Removed SKU' ? '✗ Removed' : '✓ Added'} /></DR_TD>
                                     <DR_TD><span style={{ fontSize: '10.5px' }}>{row.modifiedValue}</span></DR_TD>
                                     <DR_TD><span style={{ fontSize: '10.5px' }}>{row.clinicalReason}</span></DR_TD>
+                                    <DR_TD>
+                                        <button
+                                            type="button"
+                                            disabled={isDecisionLocked}
+                                            onClick={() => undoStackChange(row)}
+                                            title={
+                                                row.kind === 'removed'
+                                                    ? 'Restore this SKU to the stack'
+                                                    : 'Remove this added SKU row'
+                                            }
+                                            style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '4px',
+                                                padding: '4px 8px',
+                                                borderRadius: '4px',
+                                                border: `1px solid ${FOREST}`,
+                                                color: FOREST,
+                                                background: WHITE,
+                                                fontSize: '10px',
+                                                fontWeight: 600,
+                                                cursor: isDecisionLocked ? 'not-allowed' : 'pointer',
+                                                opacity: isDecisionLocked ? 0.6 : 1,
+                                            }}
+                                        >
+                                            <RotateCcw size={11} />
+                                            Undo
+                                        </button>
+                                    </DR_TD>
                                 </DR_TR>
                             )) : (
                                 <DR_TR>
-                                    <DR_TD colSpan={4}>
+                                    <DR_TD colSpan={5}>
                                         <span style={{ fontSize: '11px', color: INK_XS, fontFamily: 'monospace' }}>
                                             No doctor changes detected in Recommended Nutrient Stack & Dosage Detail.
                                         </span>
@@ -1160,8 +1225,33 @@ ${docRef.current.innerHTML}
                             )}
                             <button
                                 type="button"
-                                onClick={() => onApprove?.(draft.doctorNote)}
-                                disabled={Boolean(actionState?.submitting || actionState?.approved || actionState?.escalated)}
+                                onClick={async () => {
+                                    if (actionState?.submitting || actionState?.approved || actionState?.escalated) return;
+                                    setSaving(true);
+                                    setSaveMsg(null);
+                                    try {
+                                        const res = await fetch(`/api/doctor/cases/${data.id}/report-draft`, {
+                                            method: 'POST',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({ overrides: draft }),
+                                        });
+                                        const j = await res.json();
+                                        if (!res.ok) throw new Error(j.error || 'Save failed');
+                                        onDraftSaved?.();
+                                        onApprove?.(draft.doctorNote, draft);
+                                    } catch (e) {
+                                        setSaveMsg({
+                                            ok: false,
+                                            text:
+                                                e instanceof Error
+                                                    ? e.message
+                                                    : 'Could not save draft before approval',
+                                        });
+                                    } finally {
+                                        setSaving(false);
+                                    }
+                                }}
+                                disabled={Boolean(actionState?.submitting || actionState?.approved || actionState?.escalated || saving)}
                                 style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 16px', borderRadius: '3px', fontFamily: 'monospace', fontSize: '10px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', cursor: actionState?.submitting || actionState?.approved || actionState?.escalated ? 'not-allowed' : 'pointer', background: FOREST, color: WHITE, border: `1px solid ${FOREST}`, opacity: actionState?.submitting || actionState?.approved || actionState?.escalated ? 0.6 : 1 }}
                             >
                                 {actionState?.submitting

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
-import { runIPDAgentEdit, type IPDAgentState } from '@/lib/ipd/ipdAgentEdit';
+import { runIPDChat, type IPDAgentState } from '@/lib/ipd/ipdAgentEdit';
 import type { ChatHistoryMessage } from '@/lib/ipd/modifyIPDWithChat';
 import type { IPDSection } from '@/lib/ipd/generateIPD';
 
@@ -81,21 +81,37 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const state: IPDAgentState = { sections, stack, pricing };
 
-    const result = await runIPDAgentEdit({
+    const result = await runIPDChat({
         state,
         userMessage: message,
         history,
         provider,
+        context: {
+            ipdId: id,
+            ipdState: ipd.state,
+            userId: ipd.userId,
+            version: ipd.version,
+        },
     });
 
     if (!result) {
         return NextResponse.json(
-            { error: `No changes applied (${provider}). Try rephrasing or check API keys.` },
+            { error: `Could not get a response (${provider}). Try rephrasing or check API keys.` },
             { status: 502 },
         );
     }
 
+    if (result.mode === 'answer') {
+        return NextResponse.json({
+            mode: 'answer',
+            reply: result.reply,
+            provider,
+        });
+    }
+
     return NextResponse.json({
+        mode: 'edit',
+        reply: result.reply,
         sections: result.sections,
         stack: result.stack,
         pricing: result.pricing,

@@ -3,6 +3,12 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma/db';
 import { getAuthenticatedDoctor } from '@/lib/auth/doctorSession';
 import { assertDoctorCanAccessIpd } from '@/lib/ipd/adminApproval';
+import { applyDoctorStackOverrides } from '@/lib/doctor/applyDoctorStackOverrides';
+import type { DoctorReportDraft } from '@/lib/doctor/doctorReportDraft';
+import {
+    calculateDynamicPricing,
+    type DynamicStackItem,
+} from '@/lib/pricing/dynamicPricing';
 
 /** Clone JSON for Prisma Json fields — avoids non-plain values / arrays breaking updates */
 function cloneClinicalEvalJson(raw: unknown): Record<string, unknown> {
@@ -26,7 +32,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
         const { id } = await params;
         const body = await req.json();
-        const { action, note } = body as { action: 'approve' | 'note' | 'hold'; note?: string };
+        const { action, note, overrides: overridesFromBody } = body as {
+            action: 'approve' | 'note' | 'hold';
+            note?: string;
+            overrides?: Partial<DoctorReportDraft>;
+        };
 
         if (!action || !['approve', 'note', 'hold'].includes(action)) {
             return NextResponse.json({ error: 'Invalid action' }, { status: 400 });
@@ -60,22 +70,53 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                         ? String(base.doctorNote)
                         : null;
 
-            const clinicalEvaluation: Prisma.InputJsonValue = {
-                ...base,
-                doctorApproved: true,
-                doctorApprovedAt: new Date().toISOString(),
-                doctorNote,
-                escalationPending: false,
-                escalationRequestedAt: null,
-                escalationRequestedBy: null,
-                escalationReason: null,
-            };
+            const overrides = (overridesFromBody ??
+                base.doctorReportOverrides) as Partial<DoctorReportDraft> | null;
+            const oldStack = (base.stack ?? null) as {
+                mandatory?: unknown[];
+                optional?: unknown[];
+            } | null;
+            const { stack: appliedStack, changed: stackChanged } = applyDoctorStackOverrides(
+                oldStack,
+                overrides,
+            );
+
+            const allSkus: DynamicStackItem[] = [
+                ...appliedStack.mandatory,
+                ...appliedStack.optional,
+            ];
+            const pricing =
+                allSkus.length > 0 ? calculateDynamicPricing(allSkus) : null;
+
+            const clinicalEvaluation: Prisma.InputJsonValue = JSON.parse(
+                JSON.stringify({
+                    ...base,
+                    stack: appliedStack,
+                    doctorReportOverrides: overrides ?? base.doctorReportOverrides ?? null,
+                    doctorApproved: true,
+                    doctorApprovedAt: new Date().toISOString(),
+                    doctorNote,
+                    doctorStackAppliedAt: new Date().toISOString(),
+                    escalationPending: false,
+                    escalationRequestedAt: null,
+                    escalationRequestedBy: null,
+                    escalationReason: null,
+                }),
+            );
 
             await prisma.iPD.update({
                 where: { id },
                 data: {
                     state: 'DOCTOR_APPROVED',
                     clinicalEvaluation,
+                    ...(pricing
+                        ? {
+                              pricing: JSON.parse(JSON.stringify({
+                                  ...pricing,
+                                  price: pricing.finalMRP,
+                              })) as Prisma.InputJsonValue,
+                          }
+                        : {}),
                 },
             });
 
@@ -84,12 +125,34 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                     ipdId: id,
                     actor: 'doctor',
                     action: 'approve',
-                    summary: `Case approved${trimmed ? ' with note' : ''}`,
-                    diff: trimmed ? { note: trimmed } : undefined,
+                    summary: stackChanged
+                        ? `Case approved with ${appliedStack.mandatory.length} mandatory / ${appliedStack.optional.length} optional SKUs (doctor stack changes applied)`
+                        : `Case approved${trimmed ? ' with note' : ''}`,
+                    diff: JSON.parse(
+                        JSON.stringify({
+                            note: trimmed || undefined,
+                            stackChanged,
+                            mandatoryCount: appliedStack.mandatory.length,
+                            optionalCount: appliedStack.optional.length,
+                            finalMRP: pricing?.finalMRP ?? null,
+                            removedMandatoryRows: overrides?.removedMandatoryRows ?? [],
+                            customStackCount: overrides?.customStackRows?.length ?? 0,
+                        }),
+                    ) as Prisma.InputJsonValue,
                 },
             });
 
-            return NextResponse.json({ success: true, newState: 'DOCTOR_APPROVED' });
+            return NextResponse.json({
+                success: true,
+                newState: 'DOCTOR_APPROVED',
+                stack: appliedStack,
+                pricing: pricing
+                    ? {
+                          finalMRP: pricing.finalMRP,
+                          grossMargin: pricing.grossMargin,
+                      }
+                    : null,
+            });
         }
 
         if (action === 'hold') {

@@ -41,15 +41,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!ipd) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
     const ce = asObj(ipd.clinicalEvaluation) ?? {};
-    const sectionCount = Array.isArray(ce.ipdSections) ? ce.ipdSections.length : 0;
 
     if (action === 'approve') {
-        if (!sectionCount) {
-            return NextResponse.json(
-                { error: 'Generate IPD sections before releasing to the doctor panel.' },
-                { status: 400 },
-            );
-        }
         if (!['STACK_GENERATED', 'ESCALATION_PENDING'].includes(ipd.state)) {
             return NextResponse.json(
                 { error: `Cannot release IPD in state ${ipd.state} to doctors.` },

@@ -5,6 +5,13 @@ import { Download } from 'lucide-react';
 import { formatQuestionnaireValue } from '@/lib/quiz/formatAnswer';
 import { extractQuestionnaireProfile } from '@/lib/quiz/questionnaireProfile';
 import { mergeLlmPricingWithDynamicBreakdown } from '@/lib/pricing/dynamicPricing';
+import {
+    buildSkuPricingLinesFromStack,
+    skuPricingLineTotals,
+    stackDisplayRowsFromStack,
+    type StackSkuTier,
+} from '@/lib/pricing/skuPricingLines';
+import { formatStackDuration } from '@/lib/stack-generation/stackDuration';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export interface IPDDocumentData {
@@ -162,6 +169,31 @@ const RESPONSIVE_CSS = `
 `;
 
 // ─── Section Header ───────────────────────────────────────────────────────────
+function StackTierPill({ tier }: { tier: StackSkuTier }) {
+    if (tier !== 'optional') return null;
+    return (
+        <span
+            style={{
+                display: 'inline-block',
+                marginLeft: '6px',
+                padding: '1px 6px',
+                borderRadius: '3px',
+                fontFamily: 'monospace',
+                fontSize: '7.5px',
+                fontWeight: 700,
+                letterSpacing: '0.08em',
+                textTransform: 'uppercase',
+                background: AMBER_L,
+                color: AMBER,
+                border: `1px solid rgba(183,104,10,0.35)`,
+                verticalAlign: 'middle',
+            }}
+        >
+            Optional
+        </span>
+    );
+}
+
 function SecHeader({
     num, title, badge, bgOverride,
 }: { num: string; title: string; badge?: React.ReactNode; bgOverride?: string }) {
@@ -296,6 +328,11 @@ export default function IPDDocumentView({
     const stackData =
         previewOverrides?.stack != null ? previewOverrides.stack : asObj(ce?.stack);
     const mandatory = asArr(stackData?.mandatory);
+    const optional = asArr(stackData?.optional);
+    const stackDisplayRows = useMemo(
+        () => stackDisplayRowsFromStack(mandatory, optional),
+        [mandatory, optional],
+    );
     const bodyScores = asObj(ipd.bodyScores);
     const overallScore = (ce?.bodyScore ?? bodyScores?.overallScore ?? bodyScores?.bodyScore ?? bodyScores?.overall) as number | null;
     const domainScores = asObj(ce?.domainScores ?? bodyScores?.domainScores ?? bodyScores?.domains);
@@ -306,23 +343,23 @@ export default function IPDDocumentView({
     const allModes = asArr(ipdMeta?.allModes ?? ce?.allModes);
     const pricing = useMemo(() => {
         const pr = asObj(previewOverrides?.pricing ?? ipd.pricing);
-        if (!pr) return null;
-        if (pr.minPrice != null && pr.operationalCost != null) return pr;
-        const st = stackData;
-        const mandatorySkus = asArr(st?.mandatory);
-        const optionalSkus = asArr(st?.optional);
-        if (mandatorySkus.length === 0 && optionalSkus.length === 0) return pr;
+        if (stackDisplayRows.length === 0) return pr;
         return (
             asObj(
                 mergeLlmPricingWithDynamicBreakdown(
-                    { mandatory: mandatorySkus, optional: optionalSkus },
-                    pr as Record<string, unknown>,
+                    { mandatory, optional },
+                    pr as Record<string, unknown> | null,
                 ),
             ) ?? pr
         );
-    }, [ipd.pricing, previewOverrides?.pricing, stackData]);
+    }, [ipd.pricing, previewOverrides?.pricing, mandatory, optional, stackDisplayRows.length]);
     const resetAdv = asObj(pricing?.resetAdvantage);
-    const compItems = asArr(pricing?.comparisonItems);
+    const skuPricingLines = useMemo(() => {
+        if (stackDisplayRows.length === 0) return [];
+        const finalMRP = Number(pricing?.finalMRP ?? pricing?.price ?? 0) || null;
+        return buildSkuPricingLinesFromStack(mandatory, optional, finalMRP);
+    }, [pricing, mandatory, optional, stackDisplayRows.length]);
+    const skuLineTotals = skuPricingLineTotals(skuPricingLines);
     const q = asObj(ipd.questionnaire);
     const sq = asObj(ipd.secondaryQuestionnaire);
     const labs = ipd.labs;
@@ -639,21 +676,33 @@ ${innerHTML}
 
                     {/* ── SEC 07-08: Supplement Stack ───────────────────────── */}
                     <div style={secStyle}>
-                        <SecHeader num="07–08" title="Personalized Supplement Stack & Dosages" />
-                        {mandatory.length > 0 ? (
+                        <SecHeader
+                            num="07–08"
+                            title="Personalized Supplement Stack & Dosages"
+                            badge={
+                                stackDisplayRows.length > 0 ? (
+                                    <span style={{ fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '2px 7px', borderRadius: '2px', background: 'rgba(0,0,0,0.2)', color: '#fff' }}>
+                                        {stackDisplayRows.length} SKU{stackDisplayRows.length === 1 ? '' : 's'}
+                                    </span>
+                                ) : undefined
+                            }
+                        />
+                        {stackDisplayRows.length > 0 ? (
                             <Table headers={['Supplement', 'Dosage', 'Frequency', 'Duration', 'Trigger']}>
-                                {mandatory.map((sup, i) => {
-                                    const so = asObj(sup);
-                                    if (!so) return null;
+                                {stackDisplayRows.map((row, i) => {
+                                    const so = row.raw;
                                     const name = sv(so.name ?? so.displayName ?? so.skuCode);
                                     const dosage = sv(so.dosagePerDay ?? so.dosage ?? so.dose);
                                     const freq = sv(so.frequency ?? so.timing ?? '—');
-                                    const dur = so.durationWeeks ? `${Number(so.durationWeeks) * 7} days` : so.durationDays ? `${so.durationDays} days` : sv(so.duration ?? '—');
+                                    const dur = formatStackDuration(so);
                                     const trigger = sv(so.triggerFlag ?? so.reason ?? so.category ?? '—');
                                     const triggerType: FlagType = trigger.toLowerCase().includes('high') || trigger.toLowerCase().includes('critical') || trigger.toLowerCase().includes('defici') || trigger.toLowerCase().includes('severe') ? 'red' : trigger.toLowerCase().includes('low') || trigger.toLowerCase().includes('moderate') ? 'amber' : 'green';
                                     return (
-                                        <TR key={i} even={i % 2 !== 0}>
-                                            <TD bold>{name}</TD>
+                                        <TR key={`${row.tier}-${sv(so.skuCode ?? so.sku)}-${i}`} even={i % 2 !== 0}>
+                                            <TD bold>
+                                                {name}
+                                                <StackTierPill tier={row.tier} />
+                                            </TD>
                                             <TD color={FOREST} mono>{dosage}</TD>
                                             <TD>{freq}</TD>
                                             <TD>{dur}</TD>
@@ -740,27 +789,68 @@ ${innerHTML}
                                 </tbody>
                             </table>
 
-                            {/* Per-SKU CBV */}
-                            {compItems.length > 0 && (
+                            {/* Per-SKU pricing grid (deterministic — SKU Master + stack) */}
+                            {skuPricingLines.length > 0 && (
                                 <>
                                     <div style={{ margin: '8px 0' }}>
-                                        <span style={{ fontFamily: 'monospace', fontSize: '8px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: AMBER }}>PER-SKU CBV (COMPETITION BASKET VALUE)</span>
+                                        <span style={{ fontFamily: 'monospace', fontSize: '8px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: AMBER }}>
+                                            PER-SKU PRICING — {stackDisplayRows.length} SKU{stackDisplayRows.length === 1 ? '' : 'S'} (SAME AS SECTION 07–08)
+                                        </span>
                                     </div>
-                                    <Table headers={['SKU', 'Monthly CBV']}>
-                                        {compItems.map((item, i) => {
-                                            const o = asObj(item);
-                                            return (
-                                                <TR key={i} even={i % 2 !== 0}>
-                                                    <TD mono style={{ fontSize: '9px' }}>{sv(o?.item ?? o?.name)}</TD>
-                                                    <TD mono color={BLUE} style={{ fontWeight: 600 }}>Rs. {sv(o?.separatePrice ?? o?.cbv ?? o?.mrp)}</TD>
+                                    <div className="ipd-table-wrap">
+                                        <Table
+                                            headers={[
+                                                'SKU ID',
+                                                'SKU Name',
+                                                'Qty',
+                                                'Uveraa Price',
+                                                'Uveraa Amount',
+                                                'CBV Price',
+                                                'CBV Amount',
+                                            ]}
+                                        >
+                                            {skuPricingLines.map((line, i) => (
+                                                <TR key={line.skuId + i} even={i % 2 !== 0}>
+                                                    <TD mono style={{ fontSize: '8px' }}>{line.skuId}</TD>
+                                                    <TD style={{ fontSize: '9px' }}>
+                                                        {line.skuName}
+                                                        <StackTierPill tier={line.tier} />
+                                                    </TD>
+                                                    <TD mono style={{ fontSize: '9px' }}>
+                                                        {line.qty} {line.qtyUnit}
+                                                    </TD>
+                                                    <TD mono color={GREEN} style={{ fontWeight: 600 }}>
+                                                        {line.tier === 'optional' ? '—' : `Rs. ${line.uveraaPrice.toLocaleString('en-IN')}`}
+                                                    </TD>
+                                                    <TD mono color={GREEN} style={{ fontWeight: 600 }}>
+                                                        {line.tier === 'optional' ? '—' : `Rs. ${line.uveraaAmount.toLocaleString('en-IN')}`}
+                                                    </TD>
+                                                    <TD mono color={BLUE} style={{ fontWeight: 600 }}>
+                                                        Rs. {line.cbvPrice.toLocaleString('en-IN')}
+                                                    </TD>
+                                                    <TD mono color={BLUE} style={{ fontWeight: 600 }}>
+                                                        Rs. {line.cbvAmount.toLocaleString('en-IN')}
+                                                    </TD>
                                                 </TR>
-                                            );
-                                        })}
-                                        <tr style={{ background: AMBER, color: '#fff' }}>
-                                            <td style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>TOTAL CBV</td>
-                                            <td style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>Rs. {sv(pricing?.cbv ?? pricing?.totalCBV, '—')}</td>
-                                        </tr>
-                                    </Table>
+                                            ))}
+                                            <tr style={{ background: AMBER, color: '#fff' }}>
+                                                <td colSpan={4} style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>TOTAL</td>
+                                                <td style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>
+                                                    Rs. {skuLineTotals.totalUveraaAmount.toLocaleString('en-IN')}
+                                                    {pricing?.finalMRP != null ? (
+                                                        <span style={{ fontWeight: 500, opacity: 0.85 }}> (Kit MRP Rs. {sv(pricing?.finalMRP ?? pricing?.price)})</span>
+                                                    ) : null}
+                                                </td>
+                                                <td style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }} />
+                                                <td style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>
+                                                    Rs. {sv(pricing?.cbv ?? skuLineTotals.totalCbvAmount, '—')}
+                                                </td>
+                                            </tr>
+                                        </Table>
+                                    </div>
+                                    <p style={{ fontFamily: 'monospace', fontSize: '8px', color: INK_XS, marginTop: '6px', lineHeight: 1.5 }}>
+                                        Core kit Uveraa amounts sum to kit MRP (mandatory only). Optional rows show CBV only. CBV total includes all SKUs listed in section 07–08.
+                                    </p>
                                 </>
                             )}
 

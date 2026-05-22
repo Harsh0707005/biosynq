@@ -1,5 +1,6 @@
 import { findSkuByName } from '@/lib/pricing/skuMaster';
 import { calculateDynamicPricing, type DynamicStackItem } from '@/lib/pricing/dynamicPricing';
+import { normalizeStackSkuDuration } from '@/lib/stack-generation/stackDuration';
 import type { StackAndPricingResult, StackSku } from '@/lib/stack-generation/llmStackAndPricing';
 
 type NutrientRec = { name: string; priority: string; reason: string; dosage?: string };
@@ -25,7 +26,7 @@ export function buildFallbackStackFromNutrients(
       name: sku.displayName,
       category: 'foundation',
       dosagePerDay: n.dosage ?? '1/day',
-      durationWeeks: 12,
+      durationWeeks: 4,
       reason: n.reason || `Recommended for ${n.name}`,
     };
 
@@ -50,7 +51,10 @@ export function buildFallbackStackFromNutrients(
   const dyn = calculateDynamicPricing(allSkus);
 
   return {
-    stack: { mandatory, optional },
+    stack: {
+      mandatory: mandatory.map(normalizeStackSkuDuration),
+      optional: optional.map(normalizeStackSkuDuration),
+    },
     pricing: {
       cogsMonthly: dyn.cogs,
       cbv: dyn.cbv,

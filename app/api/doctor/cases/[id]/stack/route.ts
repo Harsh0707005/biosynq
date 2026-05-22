@@ -4,6 +4,7 @@ import { calculateDynamicPricing, type DynamicStackItem } from '@/lib/pricing/dy
 import { Prisma } from '@prisma/client';
 import { getAuthenticatedDoctor } from '@/lib/auth/doctorSession';
 import { assertDoctorCanAccessIpd } from '@/lib/ipd/adminApproval';
+import { normalizeDurationWeeks } from '@/lib/stack-generation/stackDuration';
 
 interface StackItem {
     skuCode: string;
@@ -41,11 +42,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const ce = (ipd.clinicalEvaluation ?? {}) as Record<string, unknown>;
     const oldStack = (ce.stack ?? null) as { mandatory: unknown[]; optional: unknown[] } | null;
 
-    // Build new stack
-    const newStack = { mandatory, optional };
+    const normItem = (item: StackItem): StackItem => ({
+        ...item,
+        durationWeeks: normalizeDurationWeeks(item.durationWeeks ?? 4),
+    });
 
-    // Recalculate pricing with new stack
-    const allSkus = [...mandatory, ...optional] as DynamicStackItem[];
+    const newStack = {
+        mandatory: mandatory.map(normItem),
+        optional: optional.map(normItem),
+    };
+
+    const allSkus = [...newStack.mandatory, ...newStack.optional] as DynamicStackItem[];
     const pricing = allSkus.length > 0 ? calculateDynamicPricing(allSkus) : null;
 
     // Update clinicalEvaluation with new stack

@@ -1,10 +1,11 @@
-import { modifyIPDWithChat, type ChatHistoryMessage } from '@/lib/ipd/modifyIPDWithChat';
+import { chatWithIPD, type ChatHistoryMessage } from '@/lib/ipd/modifyIPDWithChat';
 import type { IPDSection } from '@/lib/ipd/generateIPD';
 import {
     calculateDynamicPricing,
     mergeLlmPricingWithDynamicBreakdown,
     type DynamicStackItem,
 } from '@/lib/pricing/dynamicPricing';
+import { normalizeDurationWeeks } from '@/lib/stack-generation/stackDuration';
 
 export interface IPDStackState {
     mandatory: unknown[];
@@ -18,6 +19,8 @@ export interface IPDAgentState {
 }
 
 export interface IPDAgentEditResult {
+    mode: 'edit';
+    reply: string;
     sections: IPDSection[];
     stack: IPDStackState;
     pricing: Record<string, unknown> | null;
@@ -26,6 +29,13 @@ export interface IPDAgentEditResult {
     sectionsChanged: boolean;
     pricingChanged: boolean;
 }
+
+export interface IPDAgentAnswerResult {
+    mode: 'answer';
+    reply: string;
+}
+
+export type IPDAgentChatResult = IPDAgentAnswerResult | IPDAgentEditResult;
 
 function norm(s: string): string {
     return s.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -93,7 +103,8 @@ function stackToDynamicItems(stack: IPDStackState): DynamicStackItem[] {
             name: String(o.name ?? o.displayName ?? o.skuCode ?? ''),
             category: o.category as string | undefined,
             dosagePerDay: (o.dosagePerDay ?? o.dosage) as string | undefined,
-            durationWeeks: o.durationWeeks as number | undefined,
+            durationWeeks:
+                o.durationWeeks != null ? normalizeDurationWeeks(o.durationWeeks) : undefined,
         };
     });
 }
@@ -136,12 +147,80 @@ function normalizeStackFromLlm(raw: unknown, fallback: IPDStackState): IPDStackS
     return parsed;
 }
 
-export async function runIPDAgentEdit(input: {
+export async function runIPDChat(input: {
     state: IPDAgentState;
     userMessage: string;
     history?: ChatHistoryMessage[];
     provider?: 'openai' | 'claude';
-}): Promise<IPDAgentEditResult | null> {
+    context?: Record<string, unknown>;
+}): Promise<IPDAgentChatResult | null> {
+    const deterministic = applyDeterministicStackEdits(
+        input.userMessage,
+        input.state.stack,
+    );
+
+    const llmResult = await chatWithIPD({
+        sections: input.state.sections,
+        stack: deterministic?.stack ?? input.state.stack,
+        pricing: input.state.pricing,
+        userMessage: input.userMessage,
+        history: input.history,
+        provider: input.provider,
+        context: input.context,
+    });
+
+    if (!llmResult) {
+        if (!deterministic) return null;
+        return runIPDAgentEditFromDeterministic(input, deterministic, 'Removed from stack.');
+    }
+
+    if (llmResult.mode === 'answer') {
+        if (deterministic) {
+            return runIPDAgentEditFromDeterministic(
+                input,
+                deterministic,
+                `${llmResult.reply}\n\n(Also applied stack removal: ${deterministic.removed.join(', ')}.)`,
+            );
+        }
+        return { mode: 'answer', reply: llmResult.reply };
+    }
+
+    return runIPDAgentEditFromLlm(input, llmResult, deterministic);
+}
+
+function runIPDAgentEditFromDeterministic(
+    input: { state: IPDAgentState },
+    deterministic: { stack: IPDStackState; removed: string[] },
+    reply: string,
+): IPDAgentEditResult {
+    const stack = deterministic.stack;
+    const pricing = recalculatePricingForStack(stack, input.state.pricing);
+    const beforeStackFp = JSON.stringify(input.state.stack);
+    const stackChanged = JSON.stringify(stack) !== beforeStackFp;
+    const pricingChanged = JSON.stringify(pricing ?? {}) !== JSON.stringify(input.state.pricing ?? {});
+
+    return {
+        mode: 'edit',
+        reply,
+        sections: input.state.sections,
+        stack,
+        pricing,
+        summary: `Removed from stack: ${deterministic.removed.join(', ')}.`,
+        stackChanged,
+        sectionsChanged: false,
+        pricingChanged,
+    };
+}
+
+async function runIPDAgentEditFromLlm(
+    input: {
+        state: IPDAgentState;
+        userMessage: string;
+        provider?: 'openai' | 'claude';
+    },
+    llmResult: { reply: string; sections?: IPDSection[]; stack?: IPDStackState; pricing?: Record<string, unknown> | null; summary?: string },
+    presetDeterministic?: { stack: IPDStackState; removed: string[] } | null,
+): Promise<IPDAgentEditResult | null> {
     const beforeSectionsFp = sectionsFingerprint(input.state.sections);
     const beforeStackFp = JSON.stringify(input.state.stack);
     const beforePricingFp = JSON.stringify(input.state.pricing ?? {});
@@ -150,11 +229,11 @@ export async function runIPDAgentEdit(input: {
         mandatory: [...input.state.stack.mandatory],
         optional: [...input.state.stack.optional],
     };
-    let sections = input.state.sections;
+    let sections = llmResult.sections ?? input.state.sections;
     let pricing = input.state.pricing;
     const summaryParts: string[] = [];
 
-    const deterministic = applyDeterministicStackEdits(input.userMessage, stack);
+    const deterministic = presetDeterministic ?? applyDeterministicStackEdits(input.userMessage, stack);
     const stackAfterDeterministic = deterministic ? deterministic.stack : stack;
     if (deterministic) {
         stack = stackAfterDeterministic;
@@ -162,32 +241,17 @@ export async function runIPDAgentEdit(input: {
         pricing = recalculatePricingForStack(stack, pricing);
     }
 
-    const llmResult = await modifyIPDWithChat({
-        sections,
-        stack: stackAfterDeterministic,
-        pricing,
-        userMessage: input.userMessage,
-        history: input.history,
-        provider: input.provider,
-    });
-
-    if (llmResult) {
-        sections = llmResult.sections;
-        // Keep deterministic stack edits authoritative (LLM may hallucinate re-adding SKUs)
-        if (!deterministic && llmResult.stack) {
-            stack = normalizeStackFromLlm(llmResult.stack, stack);
-        } else {
-            stack = stackAfterDeterministic;
-        }
-        if (llmResult.pricing && !deterministic) {
-            pricing = llmResult.pricing;
-        }
-        summaryParts.push(llmResult.summary);
-    } else if (!deterministic) {
-        return null;
+    if (!deterministic && llmResult.stack) {
+        stack = normalizeStackFromLlm(llmResult.stack, stack);
+    } else if (deterministic) {
+        stack = stackAfterDeterministic;
     }
+    if (llmResult.pricing && !deterministic) {
+        pricing = llmResult.pricing;
+    }
+    if (llmResult.summary) summaryParts.push(llmResult.summary);
+    else summaryParts.push(llmResult.reply);
 
-    // Always recalc pricing when stack changed vs input
     if (JSON.stringify(stack) !== beforeStackFp) {
         pricing = recalculatePricingForStack(stack, pricing);
     }
@@ -197,7 +261,17 @@ export async function runIPDAgentEdit(input: {
     const pricingChanged = JSON.stringify(pricing ?? {}) !== beforePricingFp;
 
     if (!stackChanged && !sectionsChanged && !pricingChanged) {
-        return null;
+        return {
+            mode: 'edit',
+            reply: llmResult.reply,
+            sections,
+            stack,
+            pricing,
+            summary: summaryParts.filter(Boolean).join(' ') || llmResult.reply,
+            stackChanged: false,
+            sectionsChanged: false,
+            pricingChanged: false,
+        };
     }
 
     const summary =
@@ -205,6 +279,8 @@ export async function runIPDAgentEdit(input: {
         'IPD updated per your request.';
 
     return {
+        mode: 'edit',
+        reply: llmResult.reply,
         sections,
         stack,
         pricing,
@@ -213,4 +289,16 @@ export async function runIPDAgentEdit(input: {
         sectionsChanged,
         pricingChanged,
     };
+}
+
+/** @deprecated Use runIPDChat */
+export async function runIPDAgentEdit(input: {
+    state: IPDAgentState;
+    userMessage: string;
+    history?: ChatHistoryMessage[];
+    provider?: 'openai' | 'claude';
+}): Promise<IPDAgentEditResult | null> {
+    const result = await runIPDChat(input);
+    if (!result || result.mode !== 'edit') return null;
+    return result;
 }

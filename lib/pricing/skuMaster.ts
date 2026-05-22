@@ -348,11 +348,35 @@ function monthlyAmount(
   return unitPrice * dailyUnits * DAYS_PER_MONTH;
 }
 
+/** Parse daily dose from stack text (e.g. "1 tablet/day", "2 g/day"). */
+export function parseDailyUnitsFromDosage(
+  dosagePerDay: string | undefined,
+  fallback: number,
+): number {
+  if (!dosagePerDay?.trim()) return fallback;
+  const m = dosagePerDay.match(/([\d.]+)/);
+  if (!m) return fallback;
+  const n = parseFloat(m[1]);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+/** Monthly unit count: tablets/sachets per month, or grams/month for PER_KG. */
+export function monthlyQuantity(sku: SkuEntry, dailyUnits: number): number {
+  return Math.round(dailyUnits * DAYS_PER_MONTH);
+}
+
 /** Monthly COGS for a SKU (our cost). */
 export function monthlyCOGS(skuCode: string): number {
   const sku = SKU_MASTER[skuCode];
   if (!sku) return 0;
   return monthlyAmount(sku.costPerUnit, sku.costType, sku.defaultDailyUnits);
+}
+
+/** Monthly COGS with explicit daily units (from stack dosage). */
+export function monthlyCOGSWithDailyUnits(skuCode: string, dailyUnits: number): number {
+  const sku = SKU_MASTER[skuCode];
+  if (!sku) return 0;
+  return monthlyAmount(sku.costPerUnit, sku.costType, dailyUnits);
 }
 
 /** Monthly competition MRP for a SKU (what they'd pay buying separately). */
@@ -364,6 +388,23 @@ export function monthlyCompetitionMRP(skuCode: string): number {
     sku.costType,
     sku.defaultDailyUnits,
   );
+}
+
+/** Monthly CBV with explicit daily units (from stack dosage). */
+export function monthlyCompetitionMRPWithDailyUnits(
+  skuCode: string,
+  dailyUnits: number,
+): number {
+  const sku = SKU_MASTER[skuCode];
+  if (!sku) return 0;
+  return monthlyAmount(sku.competitionMRPPerUnit, sku.costType, dailyUnits);
+}
+
+/** Unit label for qty column (tablet / sachet / g). */
+export function skuQuantityUnit(sku: SkuEntry): string {
+  if (sku.costType === 'PER_KG') return 'g';
+  if (sku.costType === 'PER_SACHET') return 'sachet';
+  return 'tablet';
 }
 
 /**
