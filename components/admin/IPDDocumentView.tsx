@@ -361,6 +361,14 @@ export default function IPDDocumentView({
         const finalMRP = Number(pricing?.finalMRP ?? pricing?.price ?? 0) || null;
         return buildSkuPricingLinesFromStack(mandatory, optional, finalMRP);
     }, [pricing, mandatory, optional, stackDisplayRows.length]);
+    const pricingLineBySkuKey = useMemo(() => {
+        const m = new Map<string, (typeof skuPricingLines)[number]>();
+        for (const line of skuPricingLines) {
+            m.set(line.skuId, line);
+            m.set(line.skuName.toLowerCase(), line);
+        }
+        return m;
+    }, [skuPricingLines]);
     const skuLineTotals = skuPricingLineTotals(skuPricingLines);
     const q = asObj(ipd.questionnaire);
     const sq = asObj(ipd.secondaryQuestionnaire);
@@ -820,30 +828,65 @@ ${innerHTML}
                                                 'CBV Amount',
                                             ]}
                                         >
-                                            {skuPricingLines.map((line, i) => (
-                                                <TR key={line.skuId + i} even={i % 2 !== 0}>
-                                                    <TD mono style={{ fontSize: '8px' }}>{line.skuId}</TD>
-                                                    <TD style={{ fontSize: '9px' }}>
-                                                        {line.skuName}
-                                                        <StackTierPill tier={line.tier} />
-                                                    </TD>
-                                                    <TD mono style={{ fontSize: '9px' }}>
-                                                        {line.qty} {line.qtyUnit}
-                                                    </TD>
-                                                    <TD mono color={GREEN} style={{ fontWeight: 600 }}>
-                                                        {line.tier === 'optional' ? '—' : `Rs. ${line.uveraaPrice.toLocaleString('en-IN')}`}
-                                                    </TD>
-                                                    <TD mono color={GREEN} style={{ fontWeight: 600 }}>
-                                                        {line.tier === 'optional' ? '—' : `Rs. ${line.uveraaAmount.toLocaleString('en-IN')}`}
-                                                    </TD>
-                                                    <TD mono color={BLUE} style={{ fontWeight: 600 }}>
-                                                        Rs. {line.cbvPrice.toLocaleString('en-IN')}
-                                                    </TD>
-                                                    <TD mono color={BLUE} style={{ fontWeight: 600 }}>
-                                                        Rs. {line.cbvAmount.toLocaleString('en-IN')}
-                                                    </TD>
-                                                </TR>
-                                            ))}
+                                            {stackDisplayRows.map((row, i) => {
+                                                const so = row.raw;
+                                                const skuCode = String(so.skuCode ?? so.sku ?? '').trim();
+                                                const skuName = String(so.name ?? so.displayName ?? skuCode).trim();
+                                                const line =
+                                                    pricingLineBySkuKey.get(skuCode) ??
+                                                    pricingLineBySkuKey.get(skuName.toLowerCase()) ??
+                                                    skuPricingLines.find(
+                                                        (l) =>
+                                                            l.skuId === skuCode ||
+                                                            l.skuName.toLowerCase() === skuName.toLowerCase(),
+                                                    );
+                                                const sku =
+                                                    SKU_MASTER[skuCode] ??
+                                                    findSkuByName(skuName || skuCode);
+                                                const kitQty = sku ? kitQuantityMeta(so, sku) : null;
+                                                const qty = line?.qty ?? kitQty?.qty ?? 0;
+                                                const qtyUnit = line?.qtyUnit ?? kitQty?.qtyUnit ?? 'units';
+                                                const isOptional = row.tier === 'optional';
+                                                const uveraaDash = (
+                                                    <span style={{ color: INK_XS, fontWeight: 500 }}>-</span>
+                                                );
+                                                return (
+                                                    <TR key={`${row.tier}-${skuCode || skuName}-${i}`} even={i % 2 !== 0}>
+                                                        <TD mono style={{ fontSize: '8px' }}>{line?.skuId ?? skuCode || '—'}</TD>
+                                                        <TD style={{ fontSize: '9px' }}>
+                                                            {line?.skuName ?? skuName}
+                                                            <StackTierPill tier={row.tier} />
+                                                        </TD>
+                                                        <TD mono style={{ fontSize: '9px' }}>
+                                                            {qty} {qtyUnit}
+                                                        </TD>
+                                                        <TD mono color={isOptional ? undefined : GREEN} style={{ fontWeight: 600 }}>
+                                                            {isOptional
+                                                                ? uveraaDash
+                                                                : line
+                                                                  ? `Rs. ${line.uveraaPrice.toLocaleString('en-IN')}`
+                                                                  : uveraaDash}
+                                                        </TD>
+                                                        <TD mono color={isOptional ? undefined : GREEN} style={{ fontWeight: 600 }}>
+                                                            {isOptional
+                                                                ? uveraaDash
+                                                                : line
+                                                                  ? `Rs. ${line.uveraaAmount.toLocaleString('en-IN')}`
+                                                                  : uveraaDash}
+                                                        </TD>
+                                                        <TD mono color={BLUE} style={{ fontWeight: 600 }}>
+                                                            {line
+                                                                ? `Rs. ${line.cbvPrice.toLocaleString('en-IN')}`
+                                                                : <span style={{ color: INK_XS }}>-</span>}
+                                                        </TD>
+                                                        <TD mono color={BLUE} style={{ fontWeight: 600 }}>
+                                                            {line
+                                                                ? `Rs. ${line.cbvAmount.toLocaleString('en-IN')}`
+                                                                : <span style={{ color: INK_XS }}>-</span>}
+                                                        </TD>
+                                                    </TR>
+                                                );
+                                            })}
                                             <tr style={{ background: AMBER, color: '#fff' }}>
                                                 <td colSpan={4} style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>TOTAL</td>
                                                 <td style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>

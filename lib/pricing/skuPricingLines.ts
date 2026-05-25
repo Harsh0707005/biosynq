@@ -151,7 +151,33 @@ export function buildSkuPricingLines(
 
   for (const item of stack) {
     const sku = resolveSku(item);
-    if (!sku) continue;
+    const tier = item.tier ?? 'mandatory';
+    if (!sku) {
+      const skuCode = String(item.skuCode ?? '').trim();
+      const name = String(item.name ?? item.skuCode ?? '').trim();
+      if (!skuCode && !name) continue;
+      const id = skuCode || name;
+      raw.push({
+        sku: {
+          skuCode: id,
+          internalName: name || id,
+          displayName: name || id,
+          subText: '',
+          costPerUnit: 0,
+          competitionMRPPerUnit: 0,
+          costType: 'PER_TABLET',
+          defaultDailyUnits: 1,
+        },
+        tier,
+        qty: 0,
+        qtyUnit: 'units',
+        cogsMonthly: 0,
+        cbvAmount: 0,
+        cbvPrice: 0,
+        uveraaUnitCogs: 0,
+      });
+      continue;
+    }
 
     const qtyInput: StackQtyInput = {
       dosagePerDay: item.dosagePerDay,
@@ -169,7 +195,7 @@ export function buildSkuPricingLines(
 
     raw.push({
       sku,
-      tier: item.tier ?? 'mandatory',
+      tier,
       qty,
       qtyUnit,
       cogsMonthly,
