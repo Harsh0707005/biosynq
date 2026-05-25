@@ -852,7 +852,7 @@ ${innerHTML}
                                                 );
                                                 return (
                                                     <TR key={`${row.tier}-${skuCode || skuName}-${i}`} even={i % 2 !== 0}>
-                                                        <TD mono style={{ fontSize: '8px' }}>{line?.skuId ?? skuCode || '—'}</TD>
+                                                        <TD mono style={{ fontSize: '8px' }}>{line?.skuId ?? (skuCode || '—')}</TD>
                                                         <TD style={{ fontSize: '9px' }}>
                                                             {line?.skuName ?? skuName}
                                                             <StackTierPill tier={row.tier} />
