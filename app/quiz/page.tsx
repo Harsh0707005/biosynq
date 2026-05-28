@@ -279,10 +279,18 @@ export default function QuizPage() {
     });
 
     const handleAnswer = (questionId: string, answer: any) => {
-        const updatedResponses = {
+        const updatedResponses: Record<string, any> = {
             ...responses,
             [questionId]: answer,
         };
+
+        // Keep "Other details" in sync with the multi-select state.
+        if (questionId === 'currentSupplements') {
+            const selectedSupplements = Array.isArray(answer) ? answer : [];
+            if (!selectedSupplements.includes('Other')) {
+                delete updatedResponses.currentSupplementsOtherDetails;
+            }
+        }
         setResponses(updatedResponses);
 
         localStorage.setItem('quiz_responses', JSON.stringify(updatedResponses));

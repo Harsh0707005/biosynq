@@ -692,6 +692,13 @@ export const QUIZ_SCREENS: QuizScreen[] = [
                 conditional: { dependsOn: 'takingSupplements', value: ['Yes, regularly', 'Yes, occasionally'] },
             },
             {
+                id: 'currentSupplementsOtherDetails',
+                question: 'Please specify the supplement name (when you selected Other)',
+                type: 'text',
+                placeholder: 'Enter supplement name',
+                conditional: { dependsOn: 'currentSupplements', value: '__includes_other__' },
+            },
+            {
                 id: 'knownAllergies',
                 question: 'Do you have any known allergies?',
                 type: 'single',
