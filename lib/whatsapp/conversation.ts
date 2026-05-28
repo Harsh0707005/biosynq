@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma/db';
 import { ONBOARDING_QUESTIONS } from '@/lib/data/onboardingQuestions';
+import { QUIZ_SCREENS } from '@/lib/data/quizQuestions';
 import {
     completeOnboardingWithResponses,
     getNextOnboardingQuestion,
@@ -17,7 +18,6 @@ import {
     sendWhatsAppTextMessage,
 } from '@/lib/whatsapp/sendWhatsapp';
 import { isAutomationPausedForConversation } from '@/lib/whatsapp/adminPresence';
-import { tryHandleFoundingCohortFlow } from '@/lib/whatsapp/foundingCohortFlow';
 
 export interface IncomingWhatsappMessage {
     from: string;
@@ -29,6 +29,7 @@ export interface IncomingWhatsappMessage {
 }
 
 type ConversationState =
+    | 'website_quiz_in_progress'
     | 'awaiting_auth_intent'
     | 'awaiting_phone_choice'
     | 'awaiting_different_phone_number'
@@ -64,6 +65,7 @@ const isCatalogIntent = (text: string): boolean => {
 
 const normalizeState = (state: string | null | undefined): ConversationState => {
     const validStates: ConversationState[] = [
+        'website_quiz_in_progress',
         'awaiting_auth_intent',
         'awaiting_phone_choice',
         'awaiting_different_phone_number',
@@ -77,6 +79,225 @@ const normalizeState = (state: string | null | undefined): ConversationState => 
         return state as ConversationState;
     }
     return 'awaiting_auth_intent';
+};
+
+type WebsiteQuizResponses = Record<string, any>;
+
+const WEBSITE_NONE_VALUES = ['None of the above', 'None of these'];
+const WEBSITE_SKIP_QUESTION_IDS = new Set(['whatsapp', 'goals']);
+
+const evaluateWebsiteSpecialConditional = (sentinel: string, dependentValue: any): boolean => {
+    if (!Array.isArray(dependentValue) || dependentValue.length === 0) return false;
+    if (sentinel === '__any_stress__') {
+        return dependentValue.some((v: string) => !WEBSITE_NONE_VALUES.includes(v));
+    }
+    if (sentinel === '__any_concern__') {
+        return dependentValue.some((v: string) => !WEBSITE_NONE_VALUES.includes(v));
+    }
+    if (sentinel === '__includes_other__') {
+        return dependentValue.includes('Other');
+    }
+    if (sentinel === '__any_condition__') {
+        return dependentValue.some((v: string) => !WEBSITE_NONE_VALUES.includes(v) && v !== 'Other');
+    }
+    return false;
+};
+
+const getWebsiteVisibleQuestions = (responses: WebsiteQuizResponses) => {
+    return QUIZ_SCREENS.flatMap((screen) => {
+        return screen.questions
+            .filter((question) => !WEBSITE_SKIP_QUESTION_IDS.has(question.id))
+            .filter((question) => {
+                if (!question.conditional) return true;
+                const { dependsOn, value } = question.conditional;
+                const dependentValue = responses[dependsOn];
+
+                if (typeof value === 'string' && value.startsWith('__')) {
+                    return evaluateWebsiteSpecialConditional(value, dependentValue);
+                }
+
+                if (Array.isArray(value)) {
+                    if (Array.isArray(dependentValue)) {
+                        return dependentValue.some((v: string) => value.includes(v));
+                    }
+                    return value.includes(dependentValue);
+                }
+                if (Array.isArray(dependentValue)) {
+                    return dependentValue.includes(value);
+                }
+                if (question.id === 'medicationDetails') {
+                    const hasAnyCondition = evaluateWebsiteSpecialConditional(
+                        '__any_condition__',
+                        responses.diagnosedConditions
+                    );
+                    return hasAnyCondition && dependentValue === value;
+                }
+                return dependentValue === value;
+            })
+            .map((question) => {
+                if (question.id === 'breakoutTiming' && responses.gender !== 'Female' && question.options) {
+                    return {
+                        ...question,
+                        options: question.options.filter((option) => option !== 'Around menstrual cycle'),
+                    };
+                }
+                return question;
+            });
+    });
+};
+
+const getWebsiteNextQuestion = (responses: WebsiteQuizResponses) => {
+    const visibleQuestions = getWebsiteVisibleQuestions(responses);
+    for (let index = 0; index < visibleQuestions.length; index += 1) {
+        const question = visibleQuestions[index];
+        const answer = responses[question.id];
+        const isAnswered =
+            answer !== undefined &&
+            answer !== null &&
+            answer !== '' &&
+            (!Array.isArray(answer) || answer.length > 0);
+        if (!isAnswered) {
+            return { index, total: visibleQuestions.length, question };
+        }
+    }
+    return null;
+};
+
+const matchOptionByTextOrIndex = (rawText: string, options: string[]): string | null => {
+    const trimmed = rawText.trim();
+    if (!trimmed) return null;
+    if (/^\d+$/.test(trimmed)) {
+        const idx = Number(trimmed) - 1;
+        if (idx >= 0 && idx < options.length) return options[idx];
+    }
+    const lower = trimmed.toLowerCase();
+    const exact = options.find((opt) => opt.toLowerCase() === lower);
+    if (exact) return exact;
+    return null;
+};
+
+const parseWebsiteAnswer = (question: { id: string; type: string; options?: string[] }, text: string): any | null => {
+    const raw = text.trim();
+    if (!raw) return null;
+
+    if (question.type === 'single') {
+        if (!question.options?.length) return null;
+        return matchOptionByTextOrIndex(raw, question.options);
+    }
+
+    if (question.type === 'multi') {
+        if (!question.options?.length) return null;
+        const tokens = raw.split(',').map((item) => item.trim()).filter(Boolean);
+        if (tokens.length === 0) return null;
+        const mapped = tokens
+            .map((token) => matchOptionByTextOrIndex(token, question.options as string[]))
+            .filter(Boolean) as string[];
+        if (mapped.length === 0) return null;
+        const unique = [...new Set(mapped)];
+        if (unique.includes('None of the above')) return ['None of the above'];
+        if (unique.includes('None of these')) return ['None of these'];
+        return unique.filter((v) => v !== 'None of the above' && v !== 'None of these');
+    }
+
+    if (question.type === 'number') {
+        const parsed = Number(raw);
+        if (Number.isNaN(parsed)) return null;
+        return parsed;
+    }
+
+    if (question.type === 'height') {
+        const parsed = Number(raw);
+        if (Number.isNaN(parsed)) return null;
+        return { value: parsed, unit: 'cm', heightInCm: parsed };
+    }
+
+    return raw;
+};
+
+const sendWebsiteQuestion = async (
+    waPhoneNumber: string,
+    nextQuestion: { index: number; total: number; question: { question: string; options?: string[]; type: string } }
+) => {
+    const { index, total, question } = nextQuestion;
+    const header = `Question ${index + 1}/${total}\n${question.question}`;
+    if (!question.options?.length) {
+        await sendWhatsAppTextMessage(waPhoneNumber, header);
+        return;
+    }
+    const optionsText = question.options.map((opt, i) => `${i + 1}. ${opt}`).join('\n');
+    const hint =
+        question.type === 'multi'
+            ? '\nReply with option numbers separated by comma (example: 1,3).'
+            : '\nReply with option number (example: 2).';
+    await sendWhatsAppTextMessage(waPhoneNumber, `${header}\n\n${optionsText}${hint}`);
+};
+
+const continueWebsiteQuiz = async (conversationId: string, waPhoneNumber: string, responses: WebsiteQuizResponses) => {
+    const next = getWebsiteNextQuestion(responses);
+    if (!next) {
+        await prisma.whatsAppConversation.update({
+            where: { id: conversationId },
+            data: {
+                state: 'completed',
+                onboardingResponses: responses,
+                onboardingCursor: 0,
+            },
+        });
+        await sendWhatsAppTextMessage(
+            waPhoneNumber,
+            'Thank you. Questionnaire completed successfully.'
+        );
+        return;
+    }
+
+    await prisma.whatsAppConversation.update({
+        where: { id: conversationId },
+        data: {
+            state: 'website_quiz_in_progress',
+            onboardingResponses: responses,
+            onboardingCursor: next.index,
+        },
+    });
+    await sendWebsiteQuestion(waPhoneNumber, next);
+};
+
+const loadWebsiteQuizSeedResponsesForWhatsAppNumber = async (
+    waPhoneNumber: string
+): Promise<{ userId: string; responses: WebsiteQuizResponses } | null> => {
+    const candidates = buildPhoneCandidates(waPhoneNumber);
+    if (candidates.length === 0) return null;
+
+    const user = await prisma.user.findFirst({
+        where: {
+            OR: [
+                { whatsappNumber: { in: candidates } },
+                { phoneNumber: { in: candidates } },
+            ],
+        },
+        select: {
+            id: true,
+            name: true,
+            age: true,
+            gender: true,
+            quizResponses: {
+                where: { section: 'lifestyle' },
+                select: { questionId: true, answer: true },
+            },
+        },
+    });
+
+    if (!user) return null;
+
+    const responses: WebsiteQuizResponses = {};
+    if (user.name) responses.name = user.name;
+    if (typeof user.age === 'number') responses.age = user.age;
+    if (user.gender) responses.gender = user.gender;
+
+    for (const row of user.quizResponses) {
+        responses[row.questionId] = row.answer;
+    }
+
+    return { userId: user.id, responses };
 };
 
 const findUserByPhone = async (phoneInput: string) => {
@@ -188,12 +409,12 @@ const resetConversation = async (waPhoneNumber: string) => {
         where: { waPhoneNumber },
         create: {
             waPhoneNumber,
-            state: 'awaiting_auth_intent',
+            state: 'website_quiz_in_progress',
             onboardingCursor: 0,
             onboardingResponses: {},
         },
         update: {
-            state: 'awaiting_auth_intent',
+            state: 'website_quiz_in_progress',
             authIntent: null,
             authPhoneChoice: null,
             draftPhoneNumber: null,
@@ -234,7 +455,7 @@ const getOrCreateConversation = async (waPhoneNumber: string) => {
     return prisma.whatsAppConversation.create({
         data: {
             waPhoneNumber,
-            state: 'awaiting_auth_intent',
+            state: 'website_quiz_in_progress',
             onboardingCursor: 0,
             onboardingResponses: {},
             lastInboundAt: new Date(),
@@ -616,18 +837,92 @@ export const handleIncomingWhatsAppMessage = async (incoming: IncomingWhatsappMe
         return;
     }
 
-    const foundingHandled = await tryHandleFoundingCohortFlow({
-        conversationId: conversation.id,
-        waPhoneNumber,
-        incomingText,
-        interactiveReplyId: incoming.interactiveReplyId,
-        interactiveReplyTitle: incoming.interactiveReplyTitle,
-    });
-    if (foundingHandled) {
+    const state = normalizeState(conversation.state);
+
+    const websiteStates: ConversationState[] = [
+        'website_quiz_in_progress',
+        'awaiting_auth_intent',
+        'awaiting_phone_choice',
+        'awaiting_different_phone_number',
+        'awaiting_otp_for_different_phone',
+        'awaiting_name_for_signup',
+        'onboarding_in_progress',
+    ];
+
+    if (websiteStates.includes(state)) {
+        const conversationResponses = (
+            conversation.onboardingResponses &&
+            typeof conversation.onboardingResponses === 'object' &&
+            !Array.isArray(conversation.onboardingResponses)
+        )
+            ? (conversation.onboardingResponses as Record<string, any>)
+            : {};
+
+        const shouldHydrateFromWebsiteProfile = Object.keys(conversationResponses).length === 0;
+        let existingResponses: Record<string, any> = conversationResponses;
+
+        if (shouldHydrateFromWebsiteProfile) {
+            const seed = await loadWebsiteQuizSeedResponsesForWhatsAppNumber(waPhoneNumber);
+            if (!seed) {
+                await sendWhatsAppTextMessage(
+                    waPhoneNumber,
+                    'Please complete the website start form first, then tap "Continue on WhatsApp". I could not find your profile yet.'
+                );
+                return;
+            }
+
+            existingResponses = seed.responses;
+            await prisma.whatsAppConversation.update({
+                where: { id: conversation.id },
+                data: {
+                    userId: seed.userId,
+                    onboardingResponses: existingResponses,
+                    state: 'website_quiz_in_progress',
+                },
+            });
+        }
+
+        const isFirstQuestionTrigger =
+            state === 'website_quiz_in_progress' &&
+            Object.keys(existingResponses).length === 0 &&
+            (conversation.onboardingCursor ?? 0) === 0;
+
+        if (state !== 'website_quiz_in_progress' || isFirstQuestionTrigger) {
+            await continueWebsiteQuiz(conversation.id, waPhoneNumber, existingResponses);
+            return;
+        }
+
+        const next = getWebsiteNextQuestion(existingResponses);
+        if (!next) {
+            await continueWebsiteQuiz(conversation.id, waPhoneNumber, existingResponses);
+            return;
+        }
+
+        const parsedAnswer = parseWebsiteAnswer(next.question, incomingText);
+        if (parsedAnswer === null) {
+            await sendWhatsAppTextMessage(
+                waPhoneNumber,
+                'Please reply in the expected format for this question.'
+            );
+            await sendWebsiteQuestion(waPhoneNumber, next);
+            return;
+        }
+
+        const updatedResponses: Record<string, any> = {
+            ...existingResponses,
+            [next.question.id]: parsedAnswer,
+        };
+
+        if (next.question.id === 'currentSupplements') {
+            const supplements = Array.isArray(parsedAnswer) ? parsedAnswer : [];
+            if (!supplements.includes('Other')) {
+                delete updatedResponses.currentSupplementsOtherDetails;
+            }
+        }
+
+        await continueWebsiteQuiz(conversation.id, waPhoneNumber, updatedResponses);
         return;
     }
-
-    const state = normalizeState(conversation.state);
 
     if (state === 'awaiting_auth_intent') {
         const fromInteractive = parseInteractiveAuthIntent(incoming.interactiveReplyId);
