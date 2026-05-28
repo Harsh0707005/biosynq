@@ -916,7 +916,7 @@ ${innerHTML}
                                         </Table>
                                     </div>
                                     <p style={{ fontFamily: 'monospace', fontSize: '8px', color: INK_XS, marginTop: '6px', lineHeight: 1.5 }}>
-                                        Qty = daily dose × protocol days (same as section 07–08). Core kit (mandatory) Uveraa amounts sum to kit MRP. Optional Uveraa amounts are shown as COGS-based values.
+                                        Qty = daily dose × protocol days (same as section 07–08). Uveraa Price/Amount for all rows are shown as Excel COGS-based values.
                                     </p>
                                 </>
                             )}

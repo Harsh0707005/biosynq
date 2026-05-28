@@ -205,37 +205,10 @@ export function buildSkuPricingLines(
     });
   }
 
-  const mandatoryRows = raw.filter((r) => r.tier === 'mandatory');
-  const totalMandatoryCogs = mandatoryRows.reduce((s, r) => s + r.cogsMonthly, 0);
-  const kitMRP =
-    finalMRP != null && Number.isFinite(finalMRP) && finalMRP > 0
-      ? Math.round(finalMRP)
-      : null;
-
-  let allocatedMandatory = 0;
-  let mandatoryIndex = 0;
   const lines: SkuPricingLine[] = raw.map((r) => {
-    let uveraaAmount = 0;
-    let uveraaPrice = 0;
-
-    if (r.tier === 'optional') {
-      // Optional SKUs are shown with deterministic Uveraa economics as COGS-based values.
-      uveraaAmount = r.cogsMonthly;
-      uveraaPrice = r.qty > 0 ? round2(uveraaAmount / r.qty) : r.uveraaUnitCogs;
-    } else if (kitMRP != null && totalMandatoryCogs > 0) {
-      if (mandatoryIndex === mandatoryRows.length - 1) {
-        uveraaAmount = kitMRP - allocatedMandatory;
-      } else {
-        uveraaAmount = Math.round((kitMRP * r.cogsMonthly) / totalMandatoryCogs);
-        allocatedMandatory += uveraaAmount;
-      }
-      uveraaPrice = r.qty > 0 ? round2(uveraaAmount / r.qty) : r.uveraaUnitCogs;
-      mandatoryIndex += 1;
-    } else {
-      uveraaAmount = r.cogsMonthly;
-      uveraaPrice = r.qty > 0 ? round2(uveraaAmount / r.qty) : r.uveraaUnitCogs;
-      mandatoryIndex += 1;
-    }
+    // Uveraa line values use Excel COGS-derived economics for both mandatory and optional SKUs.
+    const uveraaAmount = r.cogsMonthly;
+    const uveraaPrice = r.qty > 0 ? round2(uveraaAmount / r.qty) : r.uveraaUnitCogs;
 
     return {
       skuId: r.sku.skuCode,

@@ -99,9 +99,12 @@ export default function BloodTestPage() {
 
                         <button
                             onClick={() => { setActiveTab('upload'); setStep(2); }}
-                            className="p-8 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 text-left group"
+                            className="relative p-8 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 text-left group"
                             style={{ background: DASHBOARD_CARD, borderColor: DASHBOARD_RULE }}
                         >
+                            <p className="absolute top-3 right-3 text-[11px] font-semibold text-red-600">
+                                Mandatory blood work required
+                            </p>
                             <div className="bg-blue-100 w-12 h-12 rounded-full flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
                                 <Upload className="text-blue-600" />
                             </div>

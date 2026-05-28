@@ -476,9 +476,12 @@ function FunnelBloodReportContent() {
               <button
                 type="button"
                 onClick={() => setMode('upload')}
-                className="group bg-white p-7 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 border-slate-200 text-left"
+                className="group relative bg-white p-7 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 border-slate-200 text-left"
                 style={{ borderColor: DASHBOARD_RULE }}
               >
+                <div className="absolute top-3 right-3 text-[11px] font-semibold text-red-600">
+                  Mandatory blood work required
+                </div>
                 <div className="mb-4 h-12 w-12 rounded-2xl flex items-center justify-center group-hover:scale-105 transition" style={{ background: '#edf7f2', color: FOREST }}>
                   <CloudUpload size={24} />
                 </div>
@@ -487,6 +490,10 @@ function FunnelBloodReportContent() {
                 </div>
                 <div className="text-slate-600 text-sm">
                   Upload a PDF/photo of your recent blood report.
+                </div>
+                <div className="mt-3 text-xs text-slate-600 leading-relaxed">
+                  CBC, HbA1c, fasting glucose, lipid profile, liver function (LFT),
+                  kidney function (KFT), TSH, Vitamin D, Vitamin B12, hs-CRP, and ferritin.
                 </div>
                 <div className="mt-4 text-xs font-medium text-slate-500">
                   Faster processing if you already have lab results
