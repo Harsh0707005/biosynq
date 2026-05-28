@@ -65,6 +65,14 @@ async function sendBenefitsWithConfirmCta(to: string) {
     await sendWhatsAppReplyButtons(to, BENEFITS_BODY, [{ id: 'founding:confirm_spot', title: 'Confirm my spot' }]);
 }
 
+async function sendConfirmReservationPrompt(to: string) {
+    await sendWhatsAppReplyButtons(
+        to,
+        'To reserve your founding-member spot, tap below or reply "confirm" / "reserve".',
+        [{ id: 'founding:confirm_spot', title: 'Confirm my spot' }],
+    );
+}
+
 async function sendFoundingWelcomeTemplate(waPhoneNumber: string): Promise<boolean> {
     let lastError: unknown;
     for (const languageCode of welcomeTemplateLanguageCandidates()) {
@@ -258,10 +266,7 @@ export async function tryHandleFoundingCohortFlow(input: {
             await sendBenefitsWithConfirmCta(waPhoneNumber);
             return true;
         }
-        await sendWhatsAppTextMessage(
-            waPhoneNumber,
-            'To reserve your founding-member spot, reply "confirm" or "reserve", or tap "Confirm my spot" on the benefits message.'
-        );
+        await sendConfirmReservationPrompt(waPhoneNumber);
         return true;
     }
 
