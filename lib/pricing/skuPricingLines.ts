@@ -219,8 +219,9 @@ export function buildSkuPricingLines(
     let uveraaPrice = 0;
 
     if (r.tier === 'optional') {
-      uveraaAmount = 0;
-      uveraaPrice = 0;
+      // Optional SKUs are shown with deterministic Uveraa economics as COGS-based values.
+      uveraaAmount = r.cogsMonthly;
+      uveraaPrice = r.qty > 0 ? round2(uveraaAmount / r.qty) : r.uveraaUnitCogs;
     } else if (kitMRP != null && totalMandatoryCogs > 0) {
       if (mandatoryIndex === mandatoryRows.length - 1) {
         uveraaAmount = kitMRP - allocatedMandatory;

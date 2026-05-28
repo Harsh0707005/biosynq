@@ -867,10 +867,6 @@ ${innerHTML}
                                                 const kitQty = sku ? kitQuantityMeta(so, sku) : null;
                                                 const qty = line?.qty ?? kitQty?.qty ?? 0;
                                                 const qtyUnit = line?.qtyUnit ?? kitQty?.qtyUnit ?? 'units';
-                                                const isOptional = row.tier === 'optional';
-                                                const uveraaDash = (
-                                                    <span style={{ color: INK_XS, fontWeight: 500 }}>-</span>
-                                                );
                                                 return (
                                                     <TR key={`${row.tier}-${skuCode || skuName}-${i}`} even={i % 2 !== 0}>
                                                         <TD mono style={{ fontSize: '8px' }}>{line?.skuId ?? (skuCode || '—')}</TD>
@@ -881,19 +877,15 @@ ${innerHTML}
                                                         <TD mono style={{ fontSize: '9px' }}>
                                                             {qty} {qtyUnit}
                                                         </TD>
-                                                        <TD mono color={isOptional ? undefined : GREEN} style={{ fontWeight: 600 }}>
-                                                            {isOptional
-                                                                ? uveraaDash
-                                                                : line
-                                                                  ? `Rs. ${line.uveraaPrice.toLocaleString('en-IN')}`
-                                                                  : uveraaDash}
+                                                        <TD mono color={GREEN} style={{ fontWeight: 600 }}>
+                                                            {line
+                                                                ? `Rs. ${line.uveraaPrice.toLocaleString('en-IN')}`
+                                                                : <span style={{ color: INK_XS, fontWeight: 500 }}>-</span>}
                                                         </TD>
-                                                        <TD mono color={isOptional ? undefined : GREEN} style={{ fontWeight: 600 }}>
-                                                            {isOptional
-                                                                ? uveraaDash
-                                                                : line
-                                                                  ? `Rs. ${line.uveraaAmount.toLocaleString('en-IN')}`
-                                                                  : uveraaDash}
+                                                        <TD mono color={GREEN} style={{ fontWeight: 600 }}>
+                                                            {line
+                                                                ? `Rs. ${line.uveraaAmount.toLocaleString('en-IN')}`
+                                                                : <span style={{ color: INK_XS, fontWeight: 500 }}>-</span>}
                                                         </TD>
                                                         <TD mono color={BLUE} style={{ fontWeight: 600 }}>
                                                             {line
@@ -924,7 +916,7 @@ ${innerHTML}
                                         </Table>
                                     </div>
                                     <p style={{ fontFamily: 'monospace', fontSize: '8px', color: INK_XS, marginTop: '6px', lineHeight: 1.5 }}>
-                                        Qty = daily dose × protocol days (same as section 07–08). Core kit Uveraa amounts sum to kit MRP (mandatory only). Optional rows show CBV only.
+                                        Qty = daily dose × protocol days (same as section 07–08). Core kit (mandatory) Uveraa amounts sum to kit MRP. Optional Uveraa amounts are shown as COGS-based values.
                                     </p>
                                 </>
                             )}
