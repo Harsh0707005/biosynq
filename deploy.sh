@@ -56,10 +56,18 @@ EOF
 
 # When this script is spawned from Next (e.g. GitHub webhook), NODE_ENV=production is inherited and
 # `npm i` skips devDependencies — but the build needs @tailwindcss/postcss, tailwindcss, typescript, etc.
-git pull origin main && \
-npm i --include=dev && \
-npx prisma migrate deploy && \
-NODE_ENV=production npm run build && \
+PRE_PULL_SHA="$(git rev-parse HEAD)"
+
+git pull origin main
+npm i --include=dev
+npx prisma migrate deploy
+
+if ! NODE_ENV=production npm run build; then
+  echo "deploy.sh: build failed — resetting to pre-pull commit ${PRE_PULL_SHA}" >&2
+  git reset --hard "${PRE_PULL_SHA}"
+  exit 1
+fi
+
 pm2 reload 0
 
 send_deploy_complete_email

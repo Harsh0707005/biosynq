@@ -49,6 +49,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [whatsAppExpandedByUser, setWhatsAppExpandedByUser] = useState(false);
     const [checking, setChecking] = useState(true);
+    const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string | null>(null);
 
     const isLoginPage = pathname === '/admin/login';
     const isPreviewPage = pathname.startsWith('/admin/ipd-preview/');
@@ -63,6 +64,24 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             .then((res) => { if (!res.ok) router.replace('/admin/login'); else setChecking(false); })
             .catch(() => router.replace('/admin/login'));
     }, [isLoginPage, router]);
+
+    useEffect(() => {
+        if (isLoginPage || isPreviewPage) return;
+        fetch('/api/admin/meta/last-updated')
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data: { updatedAt?: string | null } | null) => {
+                if (!data?.updatedAt) return;
+                const dt = new Date(data.updatedAt);
+                if (Number.isNaN(dt.getTime())) return;
+                setLastUpdatedLabel(
+                    dt.toLocaleString('en-IN', {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                    }),
+                );
+            })
+            .catch(() => {});
+    }, [isLoginPage, isPreviewPage]);
 
     const whatsAppOpen = isWhatsAppRoute || whatsAppExpandedByUser;
 
@@ -208,7 +227,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                         <span className="text-xs text-slate-400">Live</span>
                     </div>
                 </header>
-                <main className="flex-1 overflow-y-auto p-4 lg:p-8">{children}</main>
+                <main className="flex-1 overflow-y-auto p-4 lg:p-8 relative">
+                    {children}
+                    {lastUpdatedLabel && (
+                        <div className="pointer-events-none fixed bottom-3 right-4 text-[11px] text-slate-400/70 select-none z-40">
+                            last updated: {lastUpdatedLabel}
+                        </div>
+                    )}
+                </main>
             </div>
         </div>
     );
