@@ -103,6 +103,18 @@ async function sendFoundingWelcomeTemplate(waPhoneNumber: string): Promise<boole
     return false;
 }
 
+async function hasWelcomeTemplateAlreadyBeenSent(conversationId: string): Promise<boolean> {
+    const existing = await prisma.whatsAppMessage.findFirst({
+        where: {
+            conversationId,
+            direction: 'OUTBOUND',
+            templateName: FOUNDING_WELCOME_TEMPLATE_NAME,
+        },
+        select: { id: true },
+    });
+    return Boolean(existing?.id);
+}
+
 async function completeFoundingReservation(conversationId: string, waPhoneNumber: string) {
     const existing = await prisma.waitlistUser.findUnique({
         where: { phoneNumber: waPhoneNumber },
@@ -178,8 +190,9 @@ export async function tryHandleFoundingCohortFlow(input: {
         return true;
     }
 
-    /** First contact: always send founder welcome template (any message). */
-    if (!conv.foundingWelcomeSentAt) {
+    /** First contact: send founder welcome template once per conversation. */
+    const alreadySentTemplate = await hasWelcomeTemplateAlreadyBeenSent(conversationId);
+    if (!conv.foundingWelcomeSentAt && !alreadySentTemplate) {
         const claimed = await prisma.whatsAppConversation.updateMany({
             where: { id: conversationId, foundingWelcomeSentAt: null },
             data: {
@@ -198,6 +211,17 @@ export async function tryHandleFoundingCohortFlow(input: {
             }
             return true;
         }
+    }
+
+    // Backfill legacy rows where template was sent but marker was not persisted.
+    if (!conv.foundingWelcomeSentAt && alreadySentTemplate) {
+        await prisma.whatsAppConversation.update({
+            where: { id: conversationId },
+            data: {
+                foundingWelcomeSentAt: new Date(),
+                foundingFlowStep: conv.foundingFlowStep ?? FOUNDING_STEP.welcomeSent,
+            },
+        });
     }
 
     const activeStep = conv.foundingFlowStep || FOUNDING_STEP.welcomeSent;
