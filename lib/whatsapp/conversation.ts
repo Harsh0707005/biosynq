@@ -176,17 +176,41 @@ const matchOptionByTextOrIndex = (rawText: string, options: string[]): string | 
     return null;
 };
 
-const parseWebsiteAnswer = (question: { id: string; type: string; options?: string[] }, text: string): any | null => {
+const parseInteractiveWebsiteOption = (
+    replyId: string | undefined,
+    expectedQuestionId: string,
+    options: string[]
+): string | null => {
+    if (!replyId || !replyId.startsWith('websitequiz:')) return null;
+    const [, questionId, optionIndexRaw] = replyId.split(':');
+    if (!questionId || questionId !== expectedQuestionId || optionIndexRaw === undefined) return null;
+    const optionIndex = Number(optionIndexRaw);
+    if (Number.isNaN(optionIndex) || optionIndex < 0 || optionIndex >= options.length) return null;
+    return options[optionIndex];
+};
+
+const parseWebsiteAnswer = (
+    question: { id: string; type: string; options?: string[] },
+    text: string,
+    interactiveReplyId?: string
+): any | null => {
     const raw = text.trim();
-    if (!raw) return null;
 
     if (question.type === 'single') {
         if (!question.options?.length) return null;
+        const fromInteractive = parseInteractiveWebsiteOption(
+            interactiveReplyId,
+            question.id,
+            question.options
+        );
+        if (fromInteractive) return fromInteractive;
+        if (!raw) return null;
         return matchOptionByTextOrIndex(raw, question.options);
     }
 
     if (question.type === 'multi') {
         if (!question.options?.length) return null;
+        if (!raw) return null;
         const tokens = raw.split(',').map((item) => item.trim()).filter(Boolean);
         if (tokens.length === 0) return null;
         const mapped = tokens
@@ -200,23 +224,26 @@ const parseWebsiteAnswer = (question: { id: string; type: string; options?: stri
     }
 
     if (question.type === 'number') {
+        if (!raw) return null;
         const parsed = Number(raw);
         if (Number.isNaN(parsed)) return null;
         return parsed;
     }
 
     if (question.type === 'height') {
+        if (!raw) return null;
         const parsed = Number(raw);
         if (Number.isNaN(parsed)) return null;
         return { value: parsed, unit: 'cm', heightInCm: parsed };
     }
 
+    if (!raw) return null;
     return raw;
 };
 
 const sendWebsiteQuestion = async (
     waPhoneNumber: string,
-    nextQuestion: { index: number; total: number; question: { question: string; options?: string[]; type: string } }
+    nextQuestion: { index: number; total: number; question: { id: string; question: string; options?: string[]; type: string } }
 ) => {
     const { index, total, question } = nextQuestion;
     const header = `Question ${index + 1}/${total}\n${question.question}`;
@@ -224,6 +251,40 @@ const sendWebsiteQuestion = async (
         await sendWhatsAppTextMessage(waPhoneNumber, header);
         return;
     }
+
+    if (question.type === 'single' && question.options.length <= 3) {
+        await sendWhatsAppReplyButtons(
+            waPhoneNumber,
+            header,
+            question.options.map((option, optionIndex) => ({
+                id: `websitequiz:${question.id}:${optionIndex}`,
+                title: option,
+            })),
+            'Tap an option below'
+        );
+        return;
+    }
+
+    if (question.type === 'single' && question.options.length > 3) {
+        await sendWhatsAppListMessage(waPhoneNumber, {
+            headerText: `Question ${index + 1}`,
+            bodyText: header,
+            footerText: 'Select one option',
+            buttonText: 'Choose',
+            sections: [
+                {
+                    title: 'Options',
+                    rows: question.options.map((option, optionIndex) => ({
+                        id: `websitequiz:${question.id}:${optionIndex}`,
+                        title: option,
+                        description: `Option ${optionIndex + 1}`,
+                    })),
+                },
+            ],
+        });
+        return;
+    }
+
     const optionsText = question.options.map((opt, i) => `${i + 1}. ${opt}`).join('\n');
     const hint =
         question.type === 'multi'
@@ -433,7 +494,7 @@ const resetConversation = async (waPhoneNumber: string) => {
         create: {
             waPhoneNumber,
             state: 'website_quiz_in_progress',
-            onboardingCursor: 0,
+            onboardingCursor: -1,
             onboardingResponses: {},
         },
         update: {
@@ -442,7 +503,7 @@ const resetConversation = async (waPhoneNumber: string) => {
             authPhoneChoice: null,
             draftPhoneNumber: null,
             draftName: null,
-            onboardingCursor: 0,
+            onboardingCursor: -1,
             onboardingResponses: {},
             userId: null,
             context: [],
@@ -479,7 +540,7 @@ const getOrCreateConversation = async (waPhoneNumber: string) => {
         data: {
             waPhoneNumber,
             state: 'website_quiz_in_progress',
-            onboardingCursor: 0,
+            onboardingCursor: -1,
             onboardingResponses: {},
             lastInboundAt: new Date(),
         },
@@ -904,8 +965,7 @@ export const handleIncomingWhatsAppMessage = async (incoming: IncomingWhatsappMe
 
         const isFirstQuestionTrigger =
             state === 'website_quiz_in_progress' &&
-            Object.keys(existingResponses).length === 0 &&
-            (conversation.onboardingCursor ?? 0) === 0;
+            (conversation.onboardingCursor ?? -1) < 0;
 
         if (state !== 'website_quiz_in_progress' || isFirstQuestionTrigger) {
             await continueWebsiteQuiz(conversation.id, waPhoneNumber, existingResponses);
@@ -918,7 +978,11 @@ export const handleIncomingWhatsAppMessage = async (incoming: IncomingWhatsappMe
             return;
         }
 
-        const parsedAnswer = parseWebsiteAnswer(next.question, incomingText);
+        const parsedAnswer = parseWebsiteAnswer(
+            next.question,
+            incomingText,
+            incoming.interactiveReplyId
+        );
         if (parsedAnswer === null) {
             await sendWhatsAppTextMessage(
                 waPhoneNumber,
