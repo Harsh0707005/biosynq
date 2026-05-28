@@ -265,7 +265,19 @@ const loadWebsiteQuizSeedResponsesForWhatsAppNumber = async (
     waPhoneNumber: string
 ): Promise<{ userId: string; responses: WebsiteQuizResponses } | null> => {
     const candidates = buildPhoneCandidates(waPhoneNumber);
-    if (candidates.length === 0) return null;
+    const normalizedWa = normalizePhoneToE164(waPhoneNumber) || waPhoneNumber;
+    if (candidates.length === 0) {
+        const created = await prisma.user.create({
+            data: {
+                phoneNumber: normalizedWa,
+                whatsappNumber: normalizedWa,
+                name: 'WhatsApp User',
+                hasCompletedOnboarding: false,
+            },
+            select: { id: true },
+        });
+        return { userId: created.id, responses: {} };
+    }
 
     const user = await prisma.user.findFirst({
         where: {
@@ -286,7 +298,18 @@ const loadWebsiteQuizSeedResponsesForWhatsAppNumber = async (
         },
     });
 
-    if (!user) return null;
+    if (!user) {
+        const created = await prisma.user.create({
+            data: {
+                phoneNumber: normalizedWa,
+                whatsappNumber: normalizedWa,
+                name: 'WhatsApp User',
+                hasCompletedOnboarding: false,
+            },
+            select: { id: true },
+        });
+        return { userId: created.id, responses: {} };
+    }
 
     const responses: WebsiteQuizResponses = {};
     if (user.name) responses.name = user.name;
@@ -864,10 +887,7 @@ export const handleIncomingWhatsAppMessage = async (incoming: IncomingWhatsappMe
         if (shouldHydrateFromWebsiteProfile) {
             const seed = await loadWebsiteQuizSeedResponsesForWhatsAppNumber(waPhoneNumber);
             if (!seed) {
-                await sendWhatsAppTextMessage(
-                    waPhoneNumber,
-                    'Please complete the website start form first, then tap "Continue on WhatsApp". I could not find your profile yet.'
-                );
+                await continueWebsiteQuiz(conversation.id, waPhoneNumber, {});
                 return;
             }
 
