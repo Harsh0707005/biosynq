@@ -7,12 +7,12 @@
  */
 
 import {
-  SKU_MASTER,
   findSkuByName,
   periodCOGSWithDailyUnits,
   periodCompetitionMRPWithDailyUnits,
   type SkuEntry,
 } from './skuMaster';
+import { getSkuMaster } from './skuMasterLoader';
 import { kitQuantityMeta, type StackQtyInput } from './stackKitQuantity';
 import type { DynamicStackItem } from './dynamicPricing';
 
@@ -118,8 +118,14 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-function resolveSku(item: DynamicStackItem): SkuEntry | null {
-  return SKU_MASTER[item.skuCode] ?? findSkuByName(item.name ?? item.skuCode);
+function resolveSku(
+  item: DynamicStackItem,
+  registry: Record<string, SkuEntry>,
+): SkuEntry | null {
+  return (
+    registry[item.skuCode] ??
+    findSkuByName(item.name ?? item.skuCode, registry)
+  );
 }
 
 function unitCbvPrice(sku: SkuEntry): number {
@@ -137,7 +143,9 @@ function unitCogsPrice(sku: SkuEntry): number {
 export function buildSkuPricingLines(
   stack: Array<DynamicStackItem & { tier?: StackSkuTier }>,
   finalMRP?: number | null,
+  registry?: Record<string, SkuEntry>,
 ): SkuPricingLine[] {
+  const master = registry ?? getSkuMaster();
   const raw: Array<{
     sku: SkuEntry;
     tier: StackSkuTier;
@@ -150,7 +158,7 @@ export function buildSkuPricingLines(
   }> = [];
 
   for (const item of stack) {
-    const sku = resolveSku(item);
+    const sku = resolveSku(item, master);
     const tier = item.tier ?? 'mandatory';
     if (!sku) {
       const skuCode = String(item.skuCode ?? '').trim();
@@ -184,11 +192,17 @@ export function buildSkuPricingLines(
       durationWeeks: item.durationWeeks,
     };
     const { qty, qtyUnit, dailyUnits, protocolDays } = kitQuantityMeta(qtyInput, sku);
-    const cogsMonthly = periodCOGSWithDailyUnits(sku.skuCode, dailyUnits, protocolDays);
+    const cogsMonthly = periodCOGSWithDailyUnits(
+      sku.skuCode,
+      dailyUnits,
+      protocolDays,
+      master,
+    );
     const cbvAmount = periodCompetitionMRPWithDailyUnits(
       sku.skuCode,
       dailyUnits,
       protocolDays,
+      master,
     );
     const cbvPrice =
       qty > 0 ? round2(cbvAmount / qty) : unitCbvPrice(sku);
@@ -257,8 +271,13 @@ export function buildSkuPricingLinesFromStack(
   mandatory: unknown[],
   optional: unknown[],
   finalMRP?: number | null,
+  registry?: Record<string, SkuEntry>,
 ): SkuPricingLine[] {
-  return buildSkuPricingLines(pricedStackItemsFromStack(mandatory, optional), finalMRP);
+  return buildSkuPricingLines(
+    pricedStackItemsFromStack(mandatory, optional),
+    finalMRP,
+    registry,
+  );
 }
 
 export function skuPricingLineTotals(lines: SkuPricingLine[]): {

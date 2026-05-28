@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { calculateDynamicPricing, type DynamicStackItem } from '@/lib/pricing/dynamicPricing';
+import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
+import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import { Prisma } from '@prisma/client';
 import { getAuthenticatedDoctor } from '@/lib/auth/doctorSession';
 import { assertDoctorCanAccessIpd } from '@/lib/ipd/adminApproval';
@@ -22,6 +24,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!doctor) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    await ensureSkuMasterLoaded();
+    const skuMaster = getSkuMaster();
 
     const { id } = await params;
     const body = await req.json();
@@ -53,7 +57,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     };
 
     const allSkus = [...newStack.mandatory, ...newStack.optional] as DynamicStackItem[];
-    const pricing = allSkus.length > 0 ? calculateDynamicPricing(allSkus) : null;
+    const pricing =
+        allSkus.length > 0 ? calculateDynamicPricing(allSkus, skuMaster) : null;
 
     // Update clinicalEvaluation with new stack
     const updatedCE: Prisma.InputJsonValue = JSON.parse(JSON.stringify({

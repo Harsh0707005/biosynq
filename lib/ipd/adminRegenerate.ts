@@ -3,11 +3,9 @@ import { generateIPD } from '@/lib/ipd/generateIPD';
 import { generateIPDClaude } from '@/lib/ipd/generateIPDClaude';
 import { runStackAndPricingEngine } from '@/lib/stack-generation/llmStackAndPricing';
 import { buildFallbackStackFromNutrients } from '@/lib/stack-generation/fallbackStack';
-import {
-    calculateDynamicPricing,
-    mergeLlmPricingWithDynamicBreakdown,
-    type DynamicStackItem,
-} from '@/lib/pricing/dynamicPricing';
+import { calculateDynamicPricing, type DynamicStackItem } from '@/lib/pricing/dynamicPricing';
+import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
+import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
 import { Prisma } from '@prisma/client';
 import { resetAdminApprovalFields } from '@/lib/ipd/adminApproval';
 
@@ -36,6 +34,8 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
         include: { user: { select: { id: true, name: true, age: true, gender: true } } },
     });
     if (!ipd) return { success: false, error: 'IPD not found' };
+
+    await ensureSkuMasterLoaded();
 
     const assessment = await prisma.userAssessment.findFirst({
         where: { userId: ipd.userId },
@@ -116,12 +116,12 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
         console.log('[IPD AdminRegenerate] Pricing missing — recalculating via local engine...');
         const allSkus = [...(stack.mandatory || []), ...(stack.optional || [])] as DynamicStackItem[];
         if (allSkus.length > 0) {
-            pricing = calculateDynamicPricing(allSkus) as unknown as Record<string, unknown>;
+            pricing = await resolveStackPricingFromExcel(stack, null);
         }
     }
 
-    if (stack?.mandatory?.length && pricing) {
-        pricing = mergeLlmPricingWithDynamicBreakdown(stack, pricing);
+    if (stack?.mandatory?.length) {
+        pricing = await resolveStackPricingFromExcel(stack, pricing);
     }
 
     // Pre-flight: validate all critical data before calling LLM

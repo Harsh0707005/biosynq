@@ -3,6 +3,7 @@ import { renderToStream } from '@react-pdf/renderer';
 import { getAdminSession } from '@/lib/auth/adminSession';
 import { getOrderOpsContext } from '@/lib/ops/getOrderOpsContext';
 import { buildPickSheetData } from '@/lib/ops/pickSheetData';
+import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { PickSheetDocument } from '@/lib/pdf/PickSheetDocument';
 
 export async function GET(
@@ -13,6 +14,7 @@ export async function GET(
     if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { id } = await params;
+    await ensureSkuMasterLoaded();
     const ctx = await getOrderOpsContext(id);
     if (!ctx) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
 

@@ -1,4 +1,5 @@
-import { SKU_MASTER, findSkuByName, type SkuEntry } from '@/lib/pricing/skuMaster';
+import { findSkuByName, type SkuEntry } from '@/lib/pricing/skuMaster';
+import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import {
     kitQuantityMeta,
     stackProtocolDays,
@@ -86,11 +87,12 @@ export interface PickLineItem {
 }
 
 function resolveSku(item: OpsStackItem): SkuEntry | null {
+    const master = getSkuMaster();
     const code = String(item.skuCode ?? '').trim();
-    if (code && SKU_MASTER[code]) return SKU_MASTER[code];
+    if (code && master[code]) return master[code];
     const name = String(item.name ?? item.displayName ?? '').trim();
     if (!name) return null;
-    return findSkuByName(name);
+    return findSkuByName(name, master);
 }
 
 export function skuPickForm(sku: SkuEntry): string {

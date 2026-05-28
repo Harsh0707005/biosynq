@@ -4,10 +4,15 @@ import { getSession } from '@/lib/session';
 import { getCurrentKitPricing } from '@/lib/pricing/getCurrentKitPricing';
 import { isConsultationDoneStatus, isConsultationPendingStatus } from '@/lib/consultation/status';
 import { calculateDynamicPricing } from '@/lib/pricing/dynamicPricing';
-import { SKU_MASTER } from '@/lib/pricing/skuMaster';
+import {
+    ensureSkuMasterLoaded,
+    monthlyCompetitionMRPWithDailyUnits,
+    parseDailyUnitsFromDosage,
+} from '@/lib/pricing/skuMaster';
 
 export async function GET(req: NextRequest) {
     try {
+        await ensureSkuMasterLoaded();
         const session = await getSession();
         if (!session?.userId) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -205,13 +210,24 @@ export async function GET(req: NextRequest) {
             const stack = ce.stack;
             if (stack && Array.isArray(stack.mandatory)) {
                 // Enrich items with display data from SKU master
+                const { getSkuMaster } = await import('@/lib/pricing/skuMasterLoader');
+                const skuMaster = getSkuMaster();
                 const enrichItem = (item: any) => {
-                    const sku = SKU_MASTER[item.skuCode as string];
+                    const sku = skuMaster[item.skuCode as string];
                     return {
                         ...item,
                         subText: sku?.subText ?? null,
                         competitionMRP30d: sku
-                            ? Math.round(sku.competitionMRPPerUnit * sku.defaultDailyUnits * 30)
+                            ? Math.round(
+                                  monthlyCompetitionMRPWithDailyUnits(
+                                      sku.skuCode,
+                                      parseDailyUnitsFromDosage(
+                                          item.dosagePerDay ?? item.dosage,
+                                          sku.defaultDailyUnits,
+                                      ),
+                                      skuMaster,
+                                  ),
+                              )
                             : null,
                     };
                 };
@@ -223,7 +239,7 @@ export async function GET(req: NextRequest) {
 
                 // Calculate mandatory-only base price for the trigger card
                 try {
-                    const result = calculateDynamicPricing(mandatory);
+                    const result = calculateDynamicPricing(mandatory, skuMaster);
                     mandatoryBasePrice = result.finalMRP;
                 } catch {
                     mandatoryBasePrice = null;

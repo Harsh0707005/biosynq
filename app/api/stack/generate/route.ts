@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { runStackAndPricingEngine } from '@/lib/stack-generation/llmStackAndPricing';
+import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
+import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 
 export async function POST(req: NextRequest) {
   try {
@@ -34,6 +36,8 @@ export async function POST(req: NextRequest) {
     const bodyScores = (ipd.bodyScores ??
       {}) as Record<string, any>;
 
+    await ensureSkuMasterLoaded();
+
     const result = await runStackAndPricingEngine({
       questionnaire,
       secondaryQuestionnaire,
@@ -56,7 +60,12 @@ export async function POST(req: NextRequest) {
 
     updatedClinical.stack = result.stack;
 
-    const updatedPricing = result.pricing;
+    const updatedPricing = await resolveStackPricingFromExcel(
+        result.stack,
+        result.pricing
+            ? { ...result.pricing, finalMRP: result.pricing.price }
+            : null,
+    );
 
     const updatedDiet =
       (ipd.nutrientPlan as any) ?? {};
@@ -66,7 +75,11 @@ export async function POST(req: NextRequest) {
       where: { id: ipd.id },
       data: {
         clinicalEvaluation: updatedClinical,
-        pricing: updatedPricing,
+        ...(updatedPricing
+          ? {
+              pricing: JSON.parse(JSON.stringify(updatedPricing)),
+            }
+          : {}),
         nutrientPlan: updatedDiet,
       },
     });

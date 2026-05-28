@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import { runIPDChat, type IPDAgentState } from '@/lib/ipd/ipdAgentEdit';
 import type { ChatHistoryMessage } from '@/lib/ipd/modifyIPDWithChat';
 import type { IPDSection } from '@/lib/ipd/generateIPD';
+import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -21,6 +22,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const cookieStore = await cookies();
     const token = cookieStore.get(COOKIE_NAME)?.value;
     if (!isAdminAuthed(token)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    await ensureSkuMasterLoaded();
 
     const { id } = await params;
 

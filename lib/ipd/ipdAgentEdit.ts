@@ -246,9 +246,6 @@ async function runIPDAgentEditFromLlm(
     } else if (deterministic) {
         stack = stackAfterDeterministic;
     }
-    if (llmResult.pricing && !deterministic) {
-        pricing = llmResult.pricing;
-    }
     if (llmResult.summary) summaryParts.push(llmResult.summary);
     else summaryParts.push(llmResult.reply);
 

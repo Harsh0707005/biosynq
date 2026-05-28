@@ -1,11 +1,15 @@
 import { prisma } from '@/lib/prisma/db';
 import { calculatePricing, type StackItem } from '@/lib/pricing/calculatePricing';
+import { calculateDynamicPricing } from '@/lib/pricing/dynamicPricing';
+import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
+import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
+import { stackToDynamicItems } from '@/lib/pricing/resolveStackPricing';
 
 export type CurrentKitPricing = {
     price: number;
     tier: string;
     savingsPercent: number | null;
-    comparisonItems: ReturnType<typeof calculatePricing>['comparisonItems'];
+    comparisonItems: Array<{ item: string; separatePrice: number }>;
     totalSeparatePrice: number;
     cogsMonthly: number | undefined;
     cbv: number;
@@ -13,9 +17,12 @@ export type CurrentKitPricing = {
 };
 
 /**
- * Same kit price logic as GET /api/pricing/current — IPD stored price (price/finalMRP) or calculated from stack.
+ * Kit price for checkout/dashboard — always derived from Excel SKU costs when a stack exists.
  */
 export async function getCurrentKitPricing(userId: string): Promise<CurrentKitPricing> {
+    await ensureSkuMasterLoaded();
+    const master = getSkuMaster();
+
     let ipd = await prisma.iPD.findFirst({
         where: { userId, state: 'DOCTOR_APPROVED' },
         orderBy: { version: 'desc' },
@@ -34,14 +41,7 @@ export async function getCurrentKitPricing(userId: string): Promise<CurrentKitPr
     }
 
     const storedPricing = (ipd?.pricing ?? null) as {
-        price?: number;
-        finalMRP?: number;
         finalTier?: string;
-        cogsMonthly?: number;
-        cbv?: number;
-        cmPercent?: number;
-        elevationType?: string;
-        baseTier?: string;
     } | null;
 
     const clinical = (ipd?.clinicalEvaluation ?? null) as {
@@ -98,32 +98,39 @@ export async function getCurrentKitPricing(userId: string): Promise<CurrentKitPr
         }
     }
 
+    if (clinical?.stack) {
+        const dynamicItems = stackToDynamicItems({
+            mandatory: clinical.stack.mandatory ?? [],
+            optional: clinical.stack.optional ?? [],
+        });
+        if (dynamicItems.length > 0) {
+            const dyn = calculateDynamicPricing(dynamicItems, master);
+            const tier =
+                storedPricing?.finalTier &&
+                ['Baseline', 'Priority', 'Complex', 'Critical'].includes(storedPricing.finalTier)
+                    ? storedPricing.finalTier
+                    : 'Kit';
+            return {
+                price: dyn.finalMRP,
+                tier,
+                savingsPercent: dyn.savingsPercent,
+                comparisonItems: dyn.comparisonItems,
+                totalSeparatePrice: dyn.totalSeparatePrice,
+                cogsMonthly: dyn.cogs,
+                cbv: dyn.cbv,
+                stackCount: dynamicItems.length,
+            };
+        }
+    }
+
     const localResult = calculatePricing(stackItems);
-
-    const storedAmount =
-        typeof storedPricing?.price === 'number' && storedPricing.price > 0
-            ? storedPricing.price
-            : typeof storedPricing?.finalMRP === 'number' && storedPricing.finalMRP > 0
-              ? storedPricing.finalMRP
-              : null;
-
-    const hasValidStoredPrice = storedAmount !== null;
-
-    const price = hasValidStoredPrice ? storedAmount! : localResult.price;
-    const tier =
-        hasValidStoredPrice &&
-        storedPricing?.finalTier &&
-        ['Baseline', 'Priority', 'Complex', 'Critical'].includes(storedPricing.finalTier)
-            ? storedPricing.finalTier
-            : localResult.tier;
-
     return {
-        price,
-        tier,
+        price: localResult.price,
+        tier: localResult.tier,
         savingsPercent: localResult.savingsPercent,
         comparisonItems: localResult.comparisonItems,
         totalSeparatePrice: localResult.totalSeparatePrice,
-        cogsMonthly: hasValidStoredPrice ? storedPricing!.cogsMonthly : localResult.cogsMonthly,
+        cogsMonthly: localResult.cogsMonthly,
         cbv: localResult.cbv,
         stackCount: stackItems.length,
     };

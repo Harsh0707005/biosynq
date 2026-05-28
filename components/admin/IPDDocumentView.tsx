@@ -13,7 +13,8 @@ import {
 } from '@/lib/pricing/skuPricingLines';
 import { formatStackDuration } from '@/lib/stack-generation/stackDuration';
 import { formatKitQuantity, kitQuantityMeta } from '@/lib/pricing/stackKitQuantity';
-import { SKU_MASTER, findSkuByName } from '@/lib/pricing/skuMaster';
+import { findSkuByName } from '@/lib/pricing/skuMaster';
+import { useSkuMaster } from '@/lib/pricing/useSkuMaster';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export interface IPDDocumentData {
@@ -322,6 +323,8 @@ export default function IPDDocumentView({
 }) {
     const docRef = useRef<HTMLDivElement>(null);
 
+    const { master: skuMaster, loading: skuMasterLoading, error: skuMasterError } = useSkuMaster();
+
     // ── Parse all data ──────────────────────────────────────────────────────────
     const ce = asObj(ipd.clinicalEvaluation);
     const ipdSections =
@@ -345,22 +348,23 @@ export default function IPDDocumentView({
     const allModes = asArr(ipdMeta?.allModes ?? ce?.allModes);
     const pricing = useMemo(() => {
         const pr = asObj(previewOverrides?.pricing ?? ipd.pricing);
-        if (stackDisplayRows.length === 0) return pr;
+        if (stackDisplayRows.length === 0 || !skuMaster) return pr;
         return (
             asObj(
                 mergeLlmPricingWithDynamicBreakdown(
                     { mandatory, optional },
                     pr as Record<string, unknown> | null,
+                    skuMaster,
                 ),
             ) ?? pr
         );
-    }, [ipd.pricing, previewOverrides?.pricing, mandatory, optional, stackDisplayRows.length]);
+    }, [ipd.pricing, previewOverrides?.pricing, mandatory, optional, stackDisplayRows.length, skuMaster]);
     const resetAdv = asObj(pricing?.resetAdvantage);
     const skuPricingLines = useMemo(() => {
-        if (stackDisplayRows.length === 0) return [];
+        if (stackDisplayRows.length === 0 || !skuMaster) return [];
         const finalMRP = Number(pricing?.finalMRP ?? pricing?.price ?? 0) || null;
-        return buildSkuPricingLinesFromStack(mandatory, optional, finalMRP);
-    }, [pricing, mandatory, optional, stackDisplayRows.length]);
+        return buildSkuPricingLinesFromStack(mandatory, optional, finalMRP, skuMaster);
+    }, [pricing, mandatory, optional, stackDisplayRows.length, skuMaster]);
     const pricingLineBySkuKey = useMemo(() => {
         const m = new Map<string, (typeof skuPricingLines)[number]>();
         for (const line of skuPricingLines) {
@@ -703,8 +707,11 @@ ${innerHTML}
                                     const so = row.raw;
                                     const skuCode = sv(so.skuCode ?? so.sku);
                                     const sku =
-                                        SKU_MASTER[skuCode] ??
-                                        findSkuByName(sv(so.name ?? so.displayName ?? skuCode));
+                                        skuMaster?.[skuCode] ??
+                                        findSkuByName(
+                                            sv(so.name ?? so.displayName ?? skuCode),
+                                            skuMaster ?? undefined,
+                                        );
                                     const name = sv(so.name ?? so.displayName ?? so.skuCode);
                                     const dosage = sv(so.dosagePerDay ?? so.dosage ?? so.dose);
                                     const kitQty = sku ? kitQuantityMeta(so, sku) : null;
@@ -808,7 +815,17 @@ ${innerHTML}
                                 </tbody>
                             </table>
 
-                            {/* Per-SKU pricing grid (deterministic — SKU Master + stack) */}
+                            {/* Per-SKU pricing grid (deterministic — SKU Master Excel + stack) */}
+                            {skuMasterError && (
+                                <p style={{ fontFamily: 'monospace', fontSize: '9px', color: RED, marginBottom: '8px' }}>
+                                    SKU master: {skuMasterError}
+                                </p>
+                            )}
+                            {skuMasterLoading && !skuMasterError && stackDisplayRows.length > 0 && (
+                                <p style={{ fontFamily: 'monospace', fontSize: '9px', color: INK_XS, marginBottom: '8px' }}>
+                                    Loading SKU prices from Excel…
+                                </p>
+                            )}
                             {skuPricingLines.length > 0 && (
                                 <>
                                     <div style={{ margin: '8px 0' }}>
@@ -841,8 +858,8 @@ ${innerHTML}
                                                             l.skuName.toLowerCase() === skuName.toLowerCase(),
                                                     );
                                                 const sku =
-                                                    SKU_MASTER[skuCode] ??
-                                                    findSkuByName(skuName || skuCode);
+                                                    skuMaster?.[skuCode] ??
+                                                    findSkuByName(skuName || skuCode, skuMaster ?? undefined);
                                                 const kitQty = sku ? kitQuantityMeta(so, sku) : null;
                                                 const qty = line?.qty ?? kitQty?.qty ?? 0;
                                                 const qtyUnit = line?.qtyUnit ?? kitQty?.qtyUnit ?? 'units';

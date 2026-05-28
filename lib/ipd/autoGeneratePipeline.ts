@@ -20,7 +20,8 @@ import { initialClinicalEvaluationWithAdminGate } from '@/lib/ipd/adminApproval'
 import { generateNutrientPlan } from '@/lib/nutrients/generatePlan';
 import type { BloodMarkers } from '@/lib/plan-generation/evaluatePlan';
 import { enrichQuestionnaireSnapshot } from '@/lib/quiz/questionnaireProfile';
-import { mergeLlmPricingWithDynamicBreakdown } from '@/lib/pricing/dynamicPricing';
+import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
+import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
 
 export interface PipelineResult {
     success: boolean;
@@ -214,6 +215,7 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
 
         // ── STEP 2: Stack & Pricing Generation (LLM) ───────────────────
         console.log(tag, 'Step 2: Stack & pricing generation...');
+        await ensureSkuMasterLoaded();
 
         const stackResult = await runStackAndPricingEngine({
             questionnaire: quizResponses as any,
@@ -253,7 +255,7 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
             };
         }
 
-        pricing = mergeLlmPricingWithDynamicBreakdown(stackResult.stack, pricing);
+        pricing = await resolveStackPricingFromExcel(stackResult.stack, pricing);
 
         const updatedNutrientPlan = {
             ...(ipdRecord.nutrientPlan as Record<string, unknown> ?? {}),

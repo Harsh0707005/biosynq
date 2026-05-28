@@ -6,12 +6,12 @@
  */
 
 import {
-  SKU_MASTER,
   monthlyCOGS,
   monthlyCompetitionMRP,
   findSkuByName,
   type SkuEntry,
 } from './skuMaster';
+import { getSkuMaster } from './skuMasterLoader';
 
 // ── Section 3: Variable Control Panel ────────────────────────────────
 const SHIPPING_COST = 120;
@@ -130,14 +130,15 @@ const FIXED_SERVICES: ComparisonItem[] = [
  */
 function resolveStackItem(
   item: StackItem,
+  registry: Record<string, SkuEntry>,
 ): { sku: SkuEntry; monthlyCogs: number; monthlyMRP: number } | null {
-  let sku: SkuEntry | null = SKU_MASTER[item.skuCode] ?? null;
-  if (!sku) sku = findSkuByName(item.name ?? item.skuCode);
+  let sku: SkuEntry | null = registry[item.skuCode] ?? null;
+  if (!sku) sku = findSkuByName(item.name ?? item.skuCode, registry);
   if (!sku) return null;
   return {
     sku,
-    monthlyCogs: monthlyCOGS(sku.skuCode),
-    monthlyMRP: monthlyCompetitionMRP(sku.skuCode),
+    monthlyCogs: monthlyCOGS(sku.skuCode, registry),
+    monthlyMRP: monthlyCompetitionMRP(sku.skuCode, registry),
   };
 }
 
@@ -149,12 +150,13 @@ export function calculatePricing(
   stack: StackItem[],
   options?: { hasSeverityTrigger?: boolean },
 ): PricingResult {
+  const registry = getSkuMaster();
   const comparisonItems: ComparisonItem[] = [...FIXED_SERVICES];
   let totalCOGS = 0;
   let totalCBV = 0;
 
   for (const item of stack) {
-    const resolved = resolveStackItem(item);
+    const resolved = resolveStackItem(item, registry);
     if (!resolved) continue;
 
     comparisonItems.push({

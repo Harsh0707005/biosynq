@@ -6,4 +6,14 @@ export async function register() {
     const { resetAppErrorLogFile, registerProcessErrorHandlers } = await import('@/lib/logging/appErrorLog');
     resetAppErrorLogFile('next_server_boot');
     registerProcessErrorHandlers();
+
+    try {
+        const { ensureSkuMasterLoaded, getSkuMasterSourcePath } = await import('@/lib/pricing/skuMaster');
+        const master = await ensureSkuMasterLoaded();
+        console.log(
+            `[SKU Master] Loaded ${Object.keys(master).length} SKUs from ${getSkuMasterSourcePath()}`,
+        );
+    } catch (err) {
+        console.error('[SKU Master] Failed to load at startup:', err);
+    }
 }

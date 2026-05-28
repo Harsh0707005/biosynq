@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { SKU_MASTER } from '@/lib/pricing/skuMaster';
+import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { getAuthenticatedDoctor } from '@/lib/auth/doctorSession';
 
 // GET /api/doctor/skus — list all available SKUs for stack editing
@@ -9,7 +9,8 @@ export async function GET() {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const skus = Object.values(SKU_MASTER).map(s => ({
+    const master = await ensureSkuMasterLoaded();
+    const skus = Object.values(master).map(s => ({
         skuCode: s.skuCode,
         displayName: s.displayName,
         internalName: s.internalName,

@@ -7,6 +7,8 @@ import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
 import { calculateDynamicPricing } from '@/lib/pricing/dynamicPricing';
 import type { DynamicStackItem } from '@/lib/pricing/dynamicPricing';
 import { applyPromoCodeToAmount } from '@/lib/payment/promoCodes';
+import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
+import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 
 const AMOUNT_TOLERANCE_INR = 5; // slightly wider tolerance for rounding with optional selections
 
@@ -24,6 +26,8 @@ export async function POST(req: NextRequest) {
         if (!session?.userId) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
+        await ensureSkuMasterLoaded();
+        const skuMaster = getSkuMaster();
 
         const { amount, currency = 'INR', selectedOptionalSkuCodes, promoCode } = await req.json();
         const requested = Number(amount);
@@ -50,7 +54,10 @@ export async function POST(req: NextRequest) {
                 const selectedOptional = allOptional.filter((item) =>
                     selectedOptionalSkuCodes.includes(String(item.skuCode || '')),
                 );
-                const result = calculateDynamicPricing([...mandatory, ...selectedOptional]);
+                const result = calculateDynamicPricing(
+                    [...mandatory, ...selectedOptional],
+                    skuMaster,
+                );
                 authorizedAmount = result.finalMRP;
             } else {
                 // No optional selection provided — fall back to full stack pricing

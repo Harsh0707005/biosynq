@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { calculateDynamicPricing } from '@/lib/pricing/dynamicPricing';
+import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
+import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import type { DynamicStackItem } from '@/lib/pricing/dynamicPricing';
 import { applyPromoCodeToAmount } from '@/lib/payment/promoCodes';
 
@@ -18,6 +20,8 @@ export async function POST(req: NextRequest) {
     if (!session?.userId) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    await ensureSkuMasterLoaded();
+    const skuMaster = getSkuMaster();
 
     let selectedOptionalSkuCodes: string[] = [];
     let promoCode = '';
@@ -53,10 +57,10 @@ export async function POST(req: NextRequest) {
         selectedOptionalSkuCodes.includes(String(item.skuCode || '')),
     );
 
-    const baseResult = calculateDynamicPricing(mandatory);
+    const baseResult = calculateDynamicPricing(mandatory, skuMaster);
     const totalResult =
         selectedOptional.length > 0
-            ? calculateDynamicPricing([...mandatory, ...selectedOptional])
+            ? calculateDynamicPricing([...mandatory, ...selectedOptional], skuMaster)
             : baseResult;
 
     let appliedPromo = null;

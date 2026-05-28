@@ -9,6 +9,8 @@ import {
     calculateDynamicPricing,
     type DynamicStackItem,
 } from '@/lib/pricing/dynamicPricing';
+import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
+import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 
 /** Clone JSON for Prisma Json fields — avoids non-plain values / arrays breaking updates */
 function cloneClinicalEvalJson(raw: unknown): Record<string, unknown> {
@@ -29,6 +31,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         if (!doctor) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
+        await ensureSkuMasterLoaded();
+        const skuMaster = getSkuMaster();
 
         const { id } = await params;
         const body = await req.json();
@@ -86,7 +90,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                 ...appliedStack.optional,
             ];
             const pricing =
-                allSkus.length > 0 ? calculateDynamicPricing(allSkus) : null;
+                allSkus.length > 0 ? calculateDynamicPricing(allSkus, skuMaster) : null;
 
             const clinicalEvaluation: Prisma.InputJsonValue = JSON.parse(
                 JSON.stringify({

@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getAdminSession } from '@/lib/auth/adminSession';
-import { SKU_MASTER } from '@/lib/pricing/skuMaster';
+import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 
 export async function GET(req: NextRequest) {
     const admin = await getAdminSession();
     if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const skuMaster = await ensureSkuMasterLoaded();
 
     const { searchParams } = new URL(req.url);
     const statusFilter = searchParams.get('status'); // comma-separated or single
@@ -54,7 +56,7 @@ export async function GET(req: NextRequest) {
         const stack = ce.stack;
         if (stack && Array.isArray(stack.mandatory)) {
             const enrich = (item: any) => {
-                const sku = SKU_MASTER[item.skuCode as string];
+                const sku = skuMaster[item.skuCode as string];
                 return { ...item, subText: sku?.subText ?? null };
             };
             ipdMap.set(ipd.userId, {

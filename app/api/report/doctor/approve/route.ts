@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
+import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
+import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 
 /**
  * POST /api/report/doctor/approve
@@ -72,6 +74,14 @@ export async function POST(req: NextRequest) {
 
     // If doctor modified the stack, create a new IPD version
     if (action === 'WITH_MODIFICATIONS' && modifiedStack) {
+      await ensureSkuMasterLoaded();
+      const resolvedPricing = await resolveStackPricingFromExcel(
+        {
+          mandatory: modifiedStack.mandatory ?? [],
+          optional: modifiedStack.optional ?? [],
+        },
+        (ipd.pricing ?? null) as Record<string, unknown> | null,
+      );
       const newVersion = ipd.version + 1;
       const newIPD = await prisma.iPD.create({
         data: {
@@ -92,7 +102,9 @@ export async function POST(req: NextRequest) {
             },
           })),
           nutrientPlan: (ipd.nutrientPlan as any) ?? undefined,
-          pricing: (ipd.pricing as any) ?? undefined,
+          pricing: resolvedPricing
+            ? (JSON.parse(JSON.stringify(resolvedPricing)) as object)
+            : undefined,
           rulebookVersions: (ipd.rulebookVersions as any) ?? undefined,
         },
       });

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { generateIPD } from '@/lib/ipd/generateIPD';
-import { calculateDynamicPricing } from '@/lib/pricing/dynamicPricing';
+import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
+import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
 
 /**
  * POST /api/ipd/generate
@@ -24,6 +25,7 @@ export async function POST(req: NextRequest) {
     }
 
     const userId = session.userId;
+    await ensureSkuMasterLoaded();
 
     // Fetch user profile
     const user = await prisma.user.findUnique({ where: { id: userId } });
@@ -77,17 +79,15 @@ export async function POST(req: NextRequest) {
     const existingPricing = (existingIPD?.pricing ?? null) as Record<string, any> | null;
     const dietGuidance = (existingIPD?.nutrientPlan as any)?.dietGuidance ?? null;
 
-    // If we have a stack, recalculate pricing with v11 dynamic engine
     let pricing = existingPricing;
     if (existingStack) {
-      const allSkus = [
-        ...(existingStack.mandatory || []),
-        ...(existingStack.optional || []),
-      ];
-      if (allSkus.length > 0) {
-        const dynamicPricing = calculateDynamicPricing(allSkus);
-        pricing = dynamicPricing as any;
-      }
+      pricing = await resolveStackPricingFromExcel(
+        {
+          mandatory: existingStack.mandatory || [],
+          optional: existingStack.optional || [],
+        },
+        existingPricing,
+      );
     }
 
     // Generate IPD via LLM

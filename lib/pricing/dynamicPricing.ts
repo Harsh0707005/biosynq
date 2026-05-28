@@ -16,12 +16,12 @@
  */
 
 import {
-  SKU_MASTER,
   monthlyCOGS,
   monthlyCompetitionMRP,
   findSkuByName,
   type SkuEntry,
 } from './skuMaster';
+import { getSkuMaster } from './skuMasterLoader';
 import { buildSkuPricingLines, type SkuPricingLine } from './skuPricingLines';
 
 // ── Section 3A: Operational Cost Variables ──
@@ -93,13 +93,16 @@ export interface DynamicPricingResult {
 
 function resolveStackItem(
   item: DynamicStackItem,
+  registry: Record<string, SkuEntry>,
 ): { sku: SkuEntry; cogs: number; mrp: number } | null {
-  const sku = SKU_MASTER[item.skuCode] ?? findSkuByName(item.name ?? item.skuCode);
+  const sku =
+    registry[item.skuCode] ??
+    findSkuByName(item.name ?? item.skuCode, registry);
   if (!sku) return null;
   return {
     sku,
-    cogs: monthlyCOGS(sku.skuCode),
-    mrp: monthlyCompetitionMRP(sku.skuCode),
+    cogs: monthlyCOGS(sku.skuCode, registry),
+    mrp: monthlyCompetitionMRP(sku.skuCode, registry),
   };
 }
 
@@ -135,14 +138,16 @@ function calcGrossMargin(sellingPrice: number, oc: number): number {
 
 export function calculateDynamicPricing(
   stack: DynamicStackItem[],
+  registry?: Record<string, SkuEntry>,
 ): DynamicPricingResult {
+  const master = registry ?? getSkuMaster();
   const comparisonItems: Array<{ item: string; separatePrice: number }> = [];
   const warnings: string[] = [];
   let totalCOGS = 0;
   let totalCBV = 0;
 
   for (const item of stack) {
-    const resolved = resolveStackItem(item);
+    const resolved = resolveStackItem(item, master);
     if (!resolved) {
       warnings.push(`Unknown SKU: ${item.skuCode || item.name}`);
       continue;
@@ -200,7 +205,7 @@ export function calculateDynamicPricing(
   // Step 8: Round to nearest Rs.10
   finalPrice = roundToNearest10(finalPrice);
 
-  const skuPricingLines = buildSkuPricingLines(stack, finalPrice);
+  const skuPricingLines = buildSkuPricingLines(stack, finalPrice, master);
 
   const grossMargin = calcGrossMargin(finalPrice, oc);
 
@@ -256,12 +261,13 @@ export function calculateDynamicPricing(
 export function mergeLlmPricingWithDynamicBreakdown(
   stack: { mandatory: unknown[]; optional: unknown[] },
   llmPricing: Record<string, unknown> | null,
+  registry?: Record<string, SkuEntry>,
 ): Record<string, unknown> {
   const items = [...(stack.mandatory ?? []), ...(stack.optional ?? [])] as DynamicStackItem[];
   if (items.length === 0) {
     return { ...(llmPricing ?? {}) };
   }
-  const dyn = calculateDynamicPricing(items);
+  const dyn = calculateDynamicPricing(items, registry);
   const p = llmPricing ?? {};
   return {
     ...p,

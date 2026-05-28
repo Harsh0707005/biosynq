@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma/db';
 import { enrichQuestionnaireSnapshot } from '@/lib/quiz/questionnaireProfile';
 import { getAdminApproval } from '@/lib/ipd/adminApproval';
 import { resolveStoredFileUrls } from '@/lib/storage/resolveFileUrl';
+import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
+import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 
@@ -41,7 +43,16 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
     if (!ipd) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
+    await ensureSkuMasterLoaded();
+
     const ce = ipd.clinicalEvaluation as Record<string, unknown> | null;
+    const stack = ce?.stack as { mandatory?: unknown[]; optional?: unknown[] } | undefined;
+    const resolvedPricing = await resolveStackPricingFromExcel(
+        stack
+            ? { mandatory: stack.mandatory ?? [], optional: stack.optional ?? [] }
+            : null,
+        (ipd.pricing ?? null) as Record<string, unknown> | null,
+    );
     const severityIndices = (ce?.severityIndices ?? (ipd.bodyScores as Record<string, unknown> | null)?.severityIndices) as
         | Record<string, number>
         | undefined;
@@ -129,7 +140,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         clinicalEvaluation: ipd.clinicalEvaluation,
         ...getAdminApproval(ipd.clinicalEvaluation),
         nutrientPlan: ipd.nutrientPlan,
-        pricing: ipd.pricing,
+        pricing: resolvedPricing ?? ipd.pricing,
         rulebookVersions: ipd.rulebookVersions,
         changeLogs,
         bloodReports: await resolveStoredFileUrls(bloodReports),

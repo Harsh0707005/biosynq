@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { generateDoctorReport } from '@/lib/ipd/generateDoctorReport';
+import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
+import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 
 /**
  * POST /api/report/doctor/generate
@@ -43,7 +45,18 @@ export async function POST(req: NextRequest) {
     const bodyScores = (ipd.bodyScores ?? {}) as Record<string, any>;
     const questionnaire = (ipd.questionnaire ?? {}) as Record<string, any>;
     const labs = (ipd.labs ?? null) as Record<string, any> | null;
-    const pricing = (ipd.pricing ?? null) as Record<string, any> | null;
+
+    await ensureSkuMasterLoaded();
+    const stackForPricing = clinicalEval.stack ?? null;
+    const pricing = await resolveStackPricingFromExcel(
+        stackForPricing
+            ? {
+                  mandatory: stackForPricing.mandatory ?? [],
+                  optional: stackForPricing.optional ?? [],
+              }
+            : null,
+        (ipd.pricing ?? null) as Record<string, unknown> | null,
+    );
 
     const assessment = await prisma.userAssessment.findFirst({
       where: { userId },
