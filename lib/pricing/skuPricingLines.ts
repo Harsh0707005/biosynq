@@ -115,11 +115,11 @@ function resolveSku(
 }
 
 function unitCbvPrice(sku: SkuEntry): number {
-  return round2(sku.competitionMRPPerUnit);
+  return sku.competitionMRPPerUnit;
 }
 
 function unitCogsPrice(sku: SkuEntry): number {
-  return round2(sku.costPerUnit);
+  return sku.costPerUnit;
 }
 
 /**
@@ -190,8 +190,7 @@ export function buildSkuPricingLines(
       protocolDays,
       master,
     );
-    const cbvPrice =
-      qty > 0 ? round2(cbvAmount / qty) : unitCbvPrice(sku);
+    const cbvPrice = unitCbvPrice(sku);
 
     raw.push({
       sku,
@@ -208,7 +207,7 @@ export function buildSkuPricingLines(
   const lines: SkuPricingLine[] = raw.map((r) => {
     // Uveraa line values use Excel COGS-derived economics for both mandatory and optional SKUs.
     const uveraaAmount = r.cogsMonthly;
-    const uveraaPrice = r.qty > 0 ? round2(uveraaAmount / r.qty) : r.uveraaUnitCogs;
+    const uveraaPrice = r.uveraaUnitCogs;
 
     return {
       skuId: r.sku.skuCode,
