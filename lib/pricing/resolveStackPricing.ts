@@ -2,7 +2,7 @@ import {
   mergeLlmPricingWithDynamicBreakdown,
   type DynamicStackItem,
 } from './dynamicPricing';
-import { ensureSkuMasterLoaded } from './skuMaster';
+import { ensureSkuMasterLoaded } from './skuMasterServer';
 import type { SkuEntry } from './skuMasterTypes';
 
 export type StackInput = {

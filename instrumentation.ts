@@ -8,7 +8,7 @@ export async function register() {
     registerProcessErrorHandlers();
 
     try {
-        const { ensureSkuMasterLoaded, getSkuMasterSourcePath } = await import('@/lib/pricing/skuMaster');
+        const { ensureSkuMasterLoaded, getSkuMasterSourcePath } = await import('@/lib/pricing/skuMasterServer');
         const master = await ensureSkuMasterLoaded();
         console.log(
             `[SKU Master] Loaded ${Object.keys(master).length} SKUs from ${getSkuMasterSourcePath()}`,

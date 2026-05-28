@@ -9,8 +9,8 @@ import {
   monthlyCOGS,
   monthlyCompetitionMRP,
   findSkuByName,
-  type SkuEntry,
-} from './skuMaster';
+} from './skuMasterCore';
+import type { SkuEntry } from './skuMasterTypes';
 import { getSkuMaster } from './skuMasterLoader';
 
 // ── Section 3: Variable Control Panel ────────────────────────────────

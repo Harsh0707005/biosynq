@@ -1,4 +1,5 @@
-import { findSkuByName, type SkuEntry } from '@/lib/pricing/skuMaster';
+import { findSkuByName } from '@/lib/pricing/skuMasterCore';
+import type { SkuEntry } from '@/lib/pricing/skuMasterTypes';
 import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import {
     kitQuantityMeta,

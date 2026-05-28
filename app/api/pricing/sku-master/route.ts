@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import {
   ensureSkuMasterLoaded,
   getSkuMasterSourcePath,
-} from '@/lib/pricing/skuMaster';
+} from '@/lib/pricing/skuMasterServer';
 
 /** SKU master rows from Excel — used by admin IPD view (client) and tooling. */
 export async function GET() {

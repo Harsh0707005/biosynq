@@ -5,11 +5,8 @@
  * Quantity = dailyUnits × protocolDays (from stack durationWeeks/durationDays, max 30).
  */
 
-import {
-  parseDailyUnitsFromDosage,
-  skuQuantityUnit,
-  type SkuEntry,
-} from './skuMaster';
+import { parseDailyUnitsFromDosage, skuQuantityUnit } from './skuMasterCore';
+import type { SkuEntry } from './skuMasterTypes';
 import { stackDurationDays } from '@/lib/stack-generation/stackDuration';
 
 export type StackQtyInput = {

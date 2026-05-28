@@ -1,4 +1,4 @@
-import { ensureSkuMasterLoaded } from './skuMaster';
+import { ensureSkuMasterLoaded } from './skuMasterServer';
 
 /**
  * Wrap API route handlers so SKU master Excel is loaded before any pricing logic runs.

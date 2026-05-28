@@ -4,7 +4,7 @@ import { useRef, useMemo } from 'react';
 import { Download } from 'lucide-react';
 import { formatQuestionnaireValue } from '@/lib/quiz/formatAnswer';
 import { extractQuestionnaireProfile } from '@/lib/quiz/questionnaireProfile';
-import { mergeLlmPricingWithDynamicBreakdown } from '@/lib/pricing/dynamicPricing';
+import { mergeLlmPricingWithDynamicBreakdown } from '@/lib/pricing/dynamicPricingCore';
 import {
     buildSkuPricingLinesFromStack,
     skuPricingLineTotals,
@@ -13,7 +13,7 @@ import {
 } from '@/lib/pricing/skuPricingLines';
 import { formatStackDuration } from '@/lib/stack-generation/stackDuration';
 import { formatKitQuantity, kitQuantityMeta } from '@/lib/pricing/stackKitQuantity';
-import { findSkuByName } from '@/lib/pricing/skuMaster';
+import { findSkuByName } from '@/lib/pricing/skuMasterCore';
 import { useSkuMaster } from '@/lib/pricing/useSkuMaster';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -354,7 +354,7 @@ export default function IPDDocumentView({
                 mergeLlmPricingWithDynamicBreakdown(
                     { mandatory, optional },
                     pr as Record<string, unknown> | null,
-                    skuMaster,
+                    skuMaster!,
                 ),
             ) ?? pr
         );
@@ -708,10 +708,12 @@ ${innerHTML}
                                     const skuCode = sv(so.skuCode ?? so.sku);
                                     const sku =
                                         skuMaster?.[skuCode] ??
-                                        findSkuByName(
-                                            sv(so.name ?? so.displayName ?? skuCode),
-                                            skuMaster ?? undefined,
-                                        );
+                                        (skuMaster
+                                            ? findSkuByName(
+                                                  sv(so.name ?? so.displayName ?? skuCode),
+                                                  skuMaster,
+                                              )
+                                            : null);
                                     const name = sv(so.name ?? so.displayName ?? so.skuCode);
                                     const dosage = sv(so.dosagePerDay ?? so.dosage ?? so.dose);
                                     const kitQty = sku ? kitQuantityMeta(so, sku) : null;
@@ -859,7 +861,9 @@ ${innerHTML}
                                                     );
                                                 const sku =
                                                     skuMaster?.[skuCode] ??
-                                                    findSkuByName(skuName || skuCode, skuMaster ?? undefined);
+                                                    (skuMaster
+                                                        ? findSkuByName(skuName || skuCode, skuMaster)
+                                                        : null);
                                                 const kitQty = sku ? kitQuantityMeta(so, sku) : null;
                                                 const qty = line?.qty ?? kitQty?.qty ?? 0;
                                                 const qtyUnit = line?.qtyUnit ?? kitQty?.qtyUnit ?? 'units';

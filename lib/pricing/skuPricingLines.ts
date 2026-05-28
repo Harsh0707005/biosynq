@@ -10,11 +10,13 @@ import {
   findSkuByName,
   periodCOGSWithDailyUnits,
   periodCompetitionMRPWithDailyUnits,
-  type SkuEntry,
-} from './skuMaster';
-import { getSkuMaster } from './skuMasterLoader';
+} from './skuMasterCore';
+import type { SkuEntry } from './skuMasterTypes';
+import type { StackSkuTier, SkuPricingLine } from './skuPricingTypes';
 import { kitQuantityMeta, type StackQtyInput } from './stackKitQuantity';
-import type { DynamicStackItem } from './dynamicPricing';
+import type { DynamicStackItem } from './dynamicStackTypes';
+
+export type { StackSkuTier, SkuPricingLine } from './skuPricingTypes';
 
 /** Core kit SKUs used for patient-facing stack tables and base kit pricing (excludes optional add-ons). */
 export function stackItemsFromMandatory(mandatory: unknown[]): DynamicStackItem[] {
@@ -39,24 +41,8 @@ export function stackItemsFromMandatory(mandatory: unknown[]): DynamicStackItem[
         .filter((item): item is DynamicStackItem => item != null);
 }
 
-export type StackSkuTier = 'mandatory' | 'optional';
-
 export interface PricedStackItem extends DynamicStackItem {
   tier: StackSkuTier;
-}
-
-export interface SkuPricingLine {
-  skuId: string;
-  skuName: string;
-  tier: StackSkuTier;
-  qty: number;
-  qtyUnit: string;
-  uveraaPrice: number;
-  uveraaAmount: number;
-  cbvPrice: number;
-  cbvAmount: number;
-  /** Monthly COGS (allocation weight only). */
-  cogsMonthly: number;
 }
 
 export interface StackDisplayRow {
@@ -142,10 +128,10 @@ function unitCogsPrice(sku: SkuEntry): number {
  */
 export function buildSkuPricingLines(
   stack: Array<DynamicStackItem & { tier?: StackSkuTier }>,
-  finalMRP?: number | null,
-  registry?: Record<string, SkuEntry>,
+  finalMRP: number | null | undefined,
+  registry: Record<string, SkuEntry>,
 ): SkuPricingLine[] {
-  const master = registry ?? getSkuMaster();
+  const master = registry;
   const raw: Array<{
     sku: SkuEntry;
     tier: StackSkuTier;
@@ -270,8 +256,8 @@ export function buildSkuPricingLines(
 export function buildSkuPricingLinesFromStack(
   mandatory: unknown[],
   optional: unknown[],
-  finalMRP?: number | null,
-  registry?: Record<string, SkuEntry>,
+  finalMRP: number | null | undefined,
+  registry: Record<string, SkuEntry>,
 ): SkuPricingLine[] {
   return buildSkuPricingLines(
     pricedStackItemsFromStack(mandatory, optional),
