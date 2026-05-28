@@ -245,8 +245,15 @@ const sendWebsiteQuestion = async (
     waPhoneNumber: string,
     nextQuestion: { index: number; total: number; question: { id: string; question: string; options?: string[]; type: string } }
 ) => {
-    const { index, total, question } = nextQuestion;
-    const header = `Question ${index + 1}/${total}\n${question.question}`;
+    const { question } = nextQuestion;
+    const getDescriptiveQuestionText = (rawQuestion: string) => {
+        const trimmed = rawQuestion.trim();
+        if (/^height$/i.test(trimmed)) return 'What is your height?';
+        if (/^weight\s*\(kg\)$/i.test(trimmed) || /^weight$/i.test(trimmed)) return 'What is your weight in kg?';
+        return trimmed;
+    };
+    const promptText = getDescriptiveQuestionText(question.question);
+    const header = promptText;
     if (!question.options?.length) {
         await sendWhatsAppTextMessage(waPhoneNumber, header);
         return;
@@ -267,7 +274,7 @@ const sendWebsiteQuestion = async (
 
     if (question.type === 'single' && question.options.length > 3) {
         await sendWhatsAppListMessage(waPhoneNumber, {
-            headerText: `Question ${index + 1}`,
+            headerText: `Select an option`,
             bodyText: header,
             footerText: 'Select one option',
             buttonText: 'Choose',
