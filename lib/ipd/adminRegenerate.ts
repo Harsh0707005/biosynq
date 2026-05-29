@@ -114,7 +114,7 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
         pricing = { ...stackResult.pricing, finalMRP: stackResult.pricing.price };
         if (stackResult.diet) dietGuidance = stackResult.diet as unknown as Record<string, unknown>;
         console.log('[IPD AdminRegenerate] Stack resolved —', stack.mandatory.length, 'mandatory,', stack.optional.length, 'optional SKUs. MRP:', (pricing as any).finalMRP ?? 'N/A');
-    } else if (!pricing) {
+    } else if (!pricing && stack) {
         // Stack exists but pricing is missing — recalculate locally as fallback
         console.log('[IPD AdminRegenerate] Pricing missing — recalculating via local engine...');
         const allSkus = [...(stack.mandatory || []), ...(stack.optional || [])] as DynamicStackItem[];
@@ -140,6 +140,10 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
             success: false,
             error: `Cannot generate IPD — missing critical data: ${preflightMissing.join(', ')}. Check that the user has completed the questionnaire and that the assessment has been scored.`,
         };
+    }
+
+    if (!stack) {
+        return { success: false, error: 'Cannot generate IPD — supplement stack is missing.' };
     }
 
     console.log('[IPD AdminRegenerate] Patient:', ipd.user.name, '| Body score:', bodyScore, '| Deficiencies:', deficiencies.length, '| Stack:', stack.mandatory.length, 'mandatory SKUs | MRP:', (pricing as any).finalMRP ?? (pricing as any).price ?? 'N/A', '| Provider:', provider);
