@@ -4,6 +4,8 @@ import { getSession } from '@/lib/session';
 import { generateIPD } from '@/lib/ipd/generateIPD';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
+import { captureIpdGenerationFileRefs } from '@/lib/ipd/generationFileRefs';
+import { generationFileRefsCreatePayload } from '@/lib/ipd/generationFileRefsDb';
 
 /**
  * POST /api/ipd/generate
@@ -121,6 +123,12 @@ export async function POST(req: NextRequest) {
     // Determine new IPD version
     const latestVersion = existingIPD?.version ?? 0;
 
+    const generationFileRefs = await captureIpdGenerationFileRefs({
+      provider: 'openai',
+      stackRegenerated: false,
+    });
+    const generationFileRefsPayload = await generationFileRefsCreatePayload(generationFileRefs);
+
     // Store IPD in database
     const ipd = await prisma.iPD.create({
       data: {
@@ -144,6 +152,7 @@ export async function POST(req: NextRequest) {
         nutrientPlan: (existingIPD?.nutrientPlan as any) ?? undefined,
         pricing: pricing ?? undefined,
         rulebookVersions: ipdResult.metadata.rulebookVersions,
+        ...generationFileRefsPayload,
       },
     });
 

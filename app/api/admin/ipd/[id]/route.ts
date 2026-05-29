@@ -5,6 +5,7 @@ import { getAdminApproval } from '@/lib/ipd/adminApproval';
 import { resolveStoredFileUrls } from '@/lib/storage/resolveFileUrl';
 import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
+import { fetchGenerationFileRefsMap } from '@/lib/ipd/generationFileRefsDb';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 
@@ -108,9 +109,15 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         }),
     ]);
 
+    const fileRefsMap = await fetchGenerationFileRefsMap([
+        ipd.id,
+        ...allVersions.map((v) => v.id),
+    ]);
+
     const versions = allVersions.map(v => {
         const ce = v.clinicalEvaluation as Record<string, unknown> | null;
         const sections = Array.isArray(ce?.ipdSections) ? (ce.ipdSections as unknown[]).length : 0;
+        const generationFileRefs = fileRefsMap.get(v.id) ?? null;
         return {
             id: v.id,
             version: v.version,
@@ -118,6 +125,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
             reportType: v.reportType,
             createdAt: v.createdAt,
             sectionCount: sections,
+            ...(generationFileRefs != null ? { generationFileRefs } : {}),
         };
     });
 
@@ -142,6 +150,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         nutrientPlan: ipd.nutrientPlan,
         pricing: resolvedPricing ?? ipd.pricing,
         rulebookVersions: ipd.rulebookVersions,
+        ...(fileRefsMap.has(ipd.id) ? { generationFileRefs: fileRefsMap.get(ipd.id) } : {}),
         changeLogs,
         bloodReports: await resolveStoredFileUrls(bloodReports),
         versions,

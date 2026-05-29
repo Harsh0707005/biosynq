@@ -20,6 +20,11 @@ import {
     normalizeDeficienciesInput,
     type PreliminaryLlmPackStored,
 } from '@/lib/assessment/preliminaryLlmPack';
+import GenerationFilesTable, {
+    changeLogDiffForDisplay,
+    parseGenerationFileRefs,
+} from '@/components/admin/GenerationFilesTable';
+import type { IpdGenerationFileRefs } from '@/lib/ipd/generationFileRefs';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -39,6 +44,7 @@ interface IPDVersionSummary {
     reportType: string;
     createdAt: string;
     sectionCount: number;
+    generationFileRefs?: unknown;
 }
 
 interface IPDRow {
@@ -61,6 +67,7 @@ interface IPDRow {
     nutrientPlan: unknown;
     pricing: unknown;
     rulebookVersions?: unknown;
+    generationFileRefs?: unknown;
     generationJob?: GenerationJob | null;
     adminApproved?: boolean;
     adminApprovedAt?: string | null;
@@ -237,6 +244,30 @@ function LabsBlock({ labs }: { labs: unknown }) {
     );
 }
 
+// ─── Generation file refs (per version) ───────────────────────────────────────
+
+function VersionGenerationFiles({ refs }: { refs: IpdGenerationFileRefs | null }) {
+    const [open, setOpen] = useState(false);
+    if (!refs?.files?.length) return null;
+    return (
+        <div className="mt-2 border-t border-slate-100/80 pt-2">
+            <button
+                type="button"
+                onClick={() => setOpen(!open)}
+                className="text-xs text-teal-700 hover:text-teal-800 font-medium flex items-center gap-1"
+            >
+                {open ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                {refs.files.length} rulebook file{refs.files.length === 1 ? '' : 's'} used
+            </button>
+            {open && (
+                <div className="mt-2 pr-2">
+                    <GenerationFilesTable refs={refs} compact />
+                </div>
+            )}
+        </div>
+    );
+}
+
 // ─── Audit Log ────────────────────────────────────────────────────────────────
 
 function AdminAuditLog({ logs }: { logs: NonNullable<IPDRow['changeLogs']> }) {
@@ -277,14 +308,34 @@ function AdminAuditLog({ logs }: { logs: NonNullable<IPDRow['changeLogs']> }) {
                         <p className="text-xs text-slate-400 mt-0.5">
                             {new Date(log.createdAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                         </p>
-                        {Boolean(log.diff) && (
-                            <details className="mt-1.5">
-                                <summary className="text-xs text-slate-400 cursor-pointer hover:text-slate-600">View details</summary>
-                                <pre className="text-xs text-slate-500 bg-slate-50 border border-slate-100 rounded-lg p-2 mt-1 overflow-auto max-h-40 font-mono">
-                                    {JSON.stringify(log.diff, null, 2)}
-                                </pre>
-                            </details>
-                        )}
+                        {Boolean(log.diff) && (() => {
+                            const diff = log.diff as Record<string, unknown>;
+                            const genRefs = parseGenerationFileRefs(diff.generationFileRefs);
+                            const displayDiff = changeLogDiffForDisplay(log.diff);
+                            const hasDisplayDiff =
+                                displayDiff != null &&
+                                typeof displayDiff === 'object' &&
+                                !Array.isArray(displayDiff) &&
+                                Object.keys(displayDiff as object).length > 0;
+                            if (!genRefs && !hasDisplayDiff) return null;
+                            return (
+                                <details className="mt-1.5">
+                                    <summary className="text-xs text-slate-400 cursor-pointer hover:text-slate-600">
+                                        View details{genRefs ? ` (${genRefs.files.length} files)` : ''}
+                                    </summary>
+                                    {genRefs && (
+                                        <div className="mt-2">
+                                            <GenerationFilesTable refs={genRefs} compact />
+                                        </div>
+                                    )}
+                                    {hasDisplayDiff && (
+                                        <pre className="text-xs text-slate-500 bg-slate-50 border border-slate-100 rounded-lg p-2 mt-1 overflow-auto max-h-40 font-mono">
+                                            {JSON.stringify(displayDiff, null, 2)}
+                                        </pre>
+                                    )}
+                                </details>
+                            );
+                        })()}
                     </div>
                 </div>
             ))}
@@ -957,6 +1008,17 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
 
             {activeTab === 'audit' && (
                 <div className="space-y-4">
+                    {(() => {
+                        const currentFileRefs = parseGenerationFileRefs(ipd.generationFileRefs);
+                        if (!currentFileRefs) return null;
+                        return (
+                            <ReportSection icon={<FileText size={14} />} title="Rulebook files (this version)">
+                                <div className="pt-3">
+                                    <GenerationFilesTable refs={currentFileRefs} />
+                                </div>
+                            </ReportSection>
+                        );
+                    })()}
                     {versions.length > 0 && (
                         <ReportSection icon={<GitBranch size={14} />} title={`Version History (${versions.length})`}>
                             <div className="pt-2 space-y-1">
@@ -966,8 +1028,9 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                                     return (
                                         <div
                                             key={v.id}
-                                            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border ${isCurrentInPanel ? 'bg-teal-50 border-teal-200' : 'bg-white border-slate-100'}`}
+                                            className={`px-3 py-2.5 rounded-xl border ${isCurrentInPanel ? 'bg-teal-50 border-teal-200' : 'bg-white border-slate-100'}`}
                                         >
+                                            <div className="flex items-center gap-3 flex-wrap">
                                             <span className={`text-xs font-mono font-semibold w-6 shrink-0 ${isCurrentInPanel ? 'text-teal-700' : 'text-slate-400'}`}>v{v.version}</span>
                                             <span className={`text-xs px-1.5 py-0.5 rounded border font-medium ${STATE_COLORS[v.state] ?? 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                                                 {v.state.replace(/_/g, ' ')}
@@ -1000,6 +1063,8 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                                                     <Eye size={10} />Preview
                                                 </a>
                                             )}
+                                            </div>
+                                            <VersionGenerationFiles refs={parseGenerationFileRefs(v.generationFileRefs)} />
                                         </div>
                                     );
                                 })}

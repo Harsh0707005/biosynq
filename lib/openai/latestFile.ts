@@ -1,7 +1,14 @@
 import { prisma } from '@/lib/prisma/db';
 import type { OpenAiFileType } from '@prisma/client';
 
-async function getLatestOpenAiFileRecord(fileType: OpenAiFileType) {
+export type OpenAiFileRecord = {
+    fileType: OpenAiFileType;
+    openaiFileId: string;
+    name: string;
+    openaiCreatedAt: Date | null;
+};
+
+async function getLatestOpenAiFileRecord(fileType: OpenAiFileType): Promise<OpenAiFileRecord | null> {
     return prisma.openAIFile.findFirst({
         where: { fileType },
         orderBy: [
@@ -10,8 +17,20 @@ async function getLatestOpenAiFileRecord(fileType: OpenAiFileType) {
             // Fallback to the row's createdAt if OpenAI timestamp is missing.
             { createdAt: 'desc' },
         ],
-        select: { openaiFileId: true },
+        select: {
+            fileType: true,
+            openaiFileId: true,
+            name: true,
+            openaiCreatedAt: true,
+        },
     });
+}
+
+export async function getLatestOpenAiFilesByTypes(
+    fileTypes: OpenAiFileType[],
+): Promise<OpenAiFileRecord[]> {
+    const records = await Promise.all(fileTypes.map((t) => getLatestOpenAiFileRecord(t)));
+    return records.filter((r): r is OpenAiFileRecord => r != null);
 }
 
 export async function getLatestOpenAiFileId(fileType: OpenAiFileType): Promise<string | null> {

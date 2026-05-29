@@ -8,6 +8,8 @@ import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
 import { Prisma } from '@prisma/client';
 import { resetAdminApprovalFields } from '@/lib/ipd/adminApproval';
+import { captureIpdGenerationFileRefs } from '@/lib/ipd/generationFileRefs';
+import { generationFileRefsCreatePayload } from '@/lib/ipd/generationFileRefsDb';
 
 export interface AdminRegenerateResult {
     success: boolean;
@@ -83,7 +85,8 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
     let pricing = (ipd.pricing ?? null) as Record<string, unknown> | null;
 
     const stackMandatoryCount = (stack?.mandatory?.length ?? 0);
-    if (!stack || stackMandatoryCount === 0) {
+    const stackRegenerated = !stack || stackMandatoryCount === 0;
+    if (stackRegenerated) {
         // Stack is missing — always uses OpenAI stack engine (even when IPD provider is Claude)
         console.log(`[IPD AdminRegenerate] Stack missing from IPD — re-running stack & pricing LLM engine (OpenAI; IPD provider=${provider})...`);
         let stackResult = await runStackAndPricingEngine({
@@ -193,6 +196,12 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
     });
     const nextVersion = (latestVersionRow?.version ?? 0) + 1;
 
+    const generationFileRefs = await captureIpdGenerationFileRefs({
+        provider,
+        stackRegenerated,
+    });
+    const generationFileRefsPayload = await generationFileRefsCreatePayload(generationFileRefs);
+
     const createdIpd = await prisma.iPD.create({
         data: {
             userId: ipd.userId,
@@ -215,6 +224,7 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
             ...(labs != null ? { labs: JSON.parse(JSON.stringify(labs)) as Prisma.InputJsonValue } : {}),
             ...(pricing != null ? { pricing: JSON.parse(JSON.stringify(pricing)) as Prisma.InputJsonValue } : {}),
             ...(ipd.rulebookVersions != null ? { rulebookVersions: ipd.rulebookVersions as Prisma.InputJsonValue } : {}),
+            ...generationFileRefsPayload,
         },
     });
 
@@ -235,6 +245,7 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
                 finalMRP: ipdResult.metadata.finalMRP,
                 bodyScore,
                 deficienciesCount: deficiencies.length,
+                ...(Object.keys(generationFileRefsPayload).length > 0 ? { generationFileRefs } : {}),
             })) as Prisma.InputJsonValue,
         },
     });

@@ -17,6 +17,8 @@ import { runFinalPlanEngine } from '@/lib/plan-generation/llmFinalPlan';
 import { runStackAndPricingEngine } from '@/lib/stack-generation/llmStackAndPricing';
 import { generateIPD } from '@/lib/ipd/generateIPD';
 import { initialClinicalEvaluationWithAdminGate } from '@/lib/ipd/adminApproval';
+import { captureIpdGenerationFileRefs } from '@/lib/ipd/generationFileRefs';
+import { generationFileRefsCreatePayload } from '@/lib/ipd/generationFileRefsDb';
 import { generateNutrientPlan } from '@/lib/nutrients/generatePlan';
 import type { BloodMarkers } from '@/lib/plan-generation/evaluatePlan';
 import { enrichQuestionnaireSnapshot } from '@/lib/quiz/questionnaireProfile';
@@ -354,6 +356,12 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
             }),
         ));
 
+        const generationFileRefs = await captureIpdGenerationFileRefs({
+            provider: 'openai',
+            stackRegenerated: true,
+        });
+        const generationFileRefsPayload = await generationFileRefsCreatePayload(generationFileRefs);
+
         await prisma.iPD.update({
             where: { id: ipdRecord.id },
             data: {
@@ -365,6 +373,7 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
                     ...domainScores,
                 })) as Prisma.InputJsonValue,
                 ...(labs != null ? { labs: JSON.parse(JSON.stringify(labs)) as Prisma.InputJsonValue } : {}),
+                ...generationFileRefsPayload,
             },
         });
 
@@ -382,6 +391,7 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
                     bodyScore,
                     deficienciesCount: deficiencies.length,
                     hasLabs: labs != null,
+                    ...(Object.keys(generationFileRefsPayload).length > 0 ? { generationFileRefs } : {}),
                 })) as Prisma.InputJsonValue,
             },
         });
