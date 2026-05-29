@@ -1539,7 +1539,7 @@ export default function FunnelDeficiencyReportView({
                 <div
                     style={{
                         flexShrink: 0,
-                        minHeight: 70,
+                        minHeight: showCta ? 84 : 70,
                         background: 'rgba(14,38,30,0.96)',
                         backdropFilter: 'blur(16px)',
                         WebkitBackdropFilter: 'blur(16px)',
@@ -1577,18 +1577,54 @@ export default function FunnelDeficiencyReportView({
                     <div
                         style={{
                             flex: 1,
-                            textAlign: 'center',
-                            fontFamily: "'Syne',sans-serif",
-                            fontSize: 10.5,
-                            fontWeight: 600,
-                            color: 'rgba(255,255,255,0.28)',
-                            letterSpacing: '0.04em',
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
+                            minWidth: 0,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 6,
                         }}
                     >
-                        {navTitle}
+                        <span
+                            style={{
+                                textAlign: 'center',
+                                fontFamily: "'Syne',sans-serif",
+                                fontSize: 10.5,
+                                fontWeight: 600,
+                                color: 'rgba(255,255,255,0.28)',
+                                letterSpacing: '0.04em',
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                maxWidth: '100%',
+                            }}
+                        >
+                            {navTitle}
+                        </span>
+                        {showCta ? (
+                            <button
+                                type="button"
+                                onClick={() => router.push('/funnel/blood-report')}
+                                style={{
+                                    fontFamily: "'Syne',sans-serif",
+                                    fontSize: 10.5,
+                                    fontWeight: 700,
+                                    letterSpacing: '0.05em',
+                                    padding: '7px 14px',
+                                    borderRadius: 100,
+                                    cursor: 'pointer',
+                                    border: `1px solid ${GLD}`,
+                                    background: 'rgba(201,168,76,0.12)',
+                                    color: GLD,
+                                    whiteSpace: 'nowrap',
+                                    maxWidth: '100%',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                }}
+                            >
+                                Go to blood report →
+                            </button>
+                        ) : null}
                     </div>
                     <button
                         type="button"
