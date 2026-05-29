@@ -161,6 +161,8 @@ export function buildSkuPricingLines(
           competitionMRPPerUnit: 0,
           costType: 'PER_TABLET',
           defaultDailyUnits: 1,
+          pillColor: '',
+          pillType: 'Tablet',
         },
         tier,
         qty: 0,

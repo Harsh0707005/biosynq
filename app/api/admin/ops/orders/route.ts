@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getAdminSession } from '@/lib/auth/adminSession';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
+import { parsePaidStackSnapshot } from '@/lib/ops/paidStackSnapshot';
+import { parseOrderStickerAssets } from '@/lib/ops/stickerAssets';
 
 export async function GET(req: NextRequest) {
     const admin = await getAdminSession();
@@ -33,7 +35,7 @@ export async function GET(req: NextRequest) {
                 : {}),
         },
         include: {
-            user: { select: { id: true, name: true, phoneNumber: true } },
+            user: { select: { id: true, name: true, phoneNumber: true, uvPatientId: true } },
         },
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * pageSize,
@@ -81,6 +83,21 @@ export async function GET(req: NextRequest) {
         },
     });
 
+    const enrichStackFromSnapshot = (order: (typeof orders)[0]) => {
+        const paid = parsePaidStackSnapshot(order.paidStackSnapshot);
+        if (!paid) return ipdMap.get(order.userId) ?? null;
+        const enrich = (item: Record<string, unknown>) => {
+            const sku = skuMaster[String(item.skuCode ?? '')];
+            return { ...item, subText: sku?.subText ?? null };
+        };
+        return {
+            mandatory: paid.mandatory.map((i) => enrich(i as Record<string, unknown>)),
+            optional: paid.optional.map((i) => enrich(i as Record<string, unknown>)),
+            kitDays: paid.kitDays,
+            fromPaidSnapshot: true,
+        };
+    };
+
     return NextResponse.json({
         orders: orders.map((o) => ({
             id: o.id,
@@ -101,7 +118,10 @@ export async function GET(req: NextRequest) {
             createdAt: o.createdAt,
             updatedAt: o.updatedAt,
             user: o.user,
-            ipdStack: ipdMap.get(o.userId) ?? null,
+            uvPatientId: o.user.uvPatientId,
+            hasPaidStack: Boolean(parsePaidStackSnapshot(o.paidStackSnapshot)),
+            stickerAssets: parseOrderStickerAssets(o.stickerAssets),
+            ipdStack: enrichStackFromSnapshot(o),
         })),
         pagination: { page, pageSize, total: totalCount },
     });

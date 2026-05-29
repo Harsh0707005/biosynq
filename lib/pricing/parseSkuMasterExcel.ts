@@ -98,6 +98,8 @@ export async function parseSkuMasterWorkbook(
     const costTypeCol = col(headers, 'cost type') ?? 8;
     const mrpCol =
       col(headers, 'competition equivalent mrp', 'competition mrp') ?? 11;
+    const colorCol = col(headers, 'color') ?? 15;
+    const typeCol = col(headers, 'type') ?? 16;
 
     for (let r = 2; r <= ws.rowCount; r++) {
       const row = ws.getRow(r);
@@ -128,6 +130,8 @@ export async function parseSkuMasterWorkbook(
           internalName,
           skuCode,
         ),
+        pillColor: cellText(row.getCell(colorCol)),
+        pillType: cellText(row.getCell(typeCol)),
       };
     }
   }

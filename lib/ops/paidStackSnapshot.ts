@@ -1,0 +1,109 @@
+import { prisma } from '@/lib/prisma/db';
+import type { OpsStackItem } from '@/lib/ops/skuOpsMeta';
+import { stackProtocolDays } from '@/lib/pricing/stackKitQuantity';
+import { MAX_STACK_DURATION_DAYS } from '@/lib/stack-generation/stackDuration';
+
+export interface PaidStackSnapshot {
+    mandatory: OpsStackItem[];
+    optional: OpsStackItem[];
+    selectedOptionalSkuCodes: string[];
+    kitDays: number;
+    savedAt: string;
+}
+
+function isStackItem(value: unknown): value is OpsStackItem {
+    if (!value || typeof value !== 'object') return false;
+    const o = value as Record<string, unknown>;
+    return typeof o.skuCode === 'string' || typeof o.name === 'string';
+}
+
+export function kitDaysFromStackItems(items: OpsStackItem[]): number {
+    if (items.length === 0) return MAX_STACK_DURATION_DAYS;
+    const days = items.map((item) => stackProtocolDays(item));
+    return Math.min(Math.max(1, ...days), MAX_STACK_DURATION_DAYS);
+}
+
+export function buildPaidStackSnapshot(input: {
+    mandatory: OpsStackItem[];
+    optional: OpsStackItem[];
+    selectedOptionalSkuCodes: string[];
+}): PaidStackSnapshot {
+    const mandatory = input.mandatory.map((i) => ({ ...i, tier: 'mandatory' as const }));
+    const optional = input.optional.map((i) => ({ ...i, tier: 'optional' as const }));
+    const kitDays = kitDaysFromStackItems([...mandatory, ...optional]);
+    return {
+        mandatory,
+        optional,
+        selectedOptionalSkuCodes: input.selectedOptionalSkuCodes,
+        kitDays,
+        savedAt: new Date().toISOString(),
+    };
+}
+
+export function parsePaidStackSnapshot(raw: unknown): PaidStackSnapshot | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const o = raw as Record<string, unknown>;
+    const mandatory = Array.isArray(o.mandatory)
+        ? (o.mandatory as unknown[]).filter(isStackItem)
+        : [];
+    const optional = Array.isArray(o.optional)
+        ? (o.optional as unknown[]).filter(isStackItem)
+        : [];
+    if (mandatory.length === 0) return null;
+    const kitDays =
+        typeof o.kitDays === 'number' && o.kitDays > 0
+            ? Math.min(Math.round(o.kitDays), MAX_STACK_DURATION_DAYS)
+            : kitDaysFromStackItems([...mandatory, ...optional]);
+    return {
+        mandatory,
+        optional,
+        selectedOptionalSkuCodes: Array.isArray(o.selectedOptionalSkuCodes)
+            ? (o.selectedOptionalSkuCodes as string[])
+            : optional.map((i) => String(i.skuCode ?? '')),
+        kitDays,
+        savedAt: typeof o.savedAt === 'string' ? o.savedAt : new Date().toISOString(),
+    };
+}
+
+export async function loadPaidStackForOrder(orderId: string): Promise<{
+    snapshot: PaidStackSnapshot | null;
+    userId: string;
+} | null> {
+    const order = await prisma.order.findUnique({
+        where: { id: orderId },
+        select: { userId: true, paidStackSnapshot: true },
+    });
+    if (!order) return null;
+    return {
+        userId: order.userId,
+        snapshot: parsePaidStackSnapshot(order.paidStackSnapshot),
+    };
+}
+
+/** Build snapshot from latest doctor-approved IPD + optional SKU codes (checkout). */
+export async function buildPaidStackFromIpd(
+    userId: string,
+    selectedOptionalSkuCodes: string[],
+): Promise<PaidStackSnapshot | null> {
+    const ipd = await prisma.iPD.findFirst({
+        where: { userId, state: 'DOCTOR_APPROVED' },
+        orderBy: { version: 'desc' },
+        select: { clinicalEvaluation: true },
+    });
+    const ce = (ipd?.clinicalEvaluation ?? {}) as Record<string, unknown>;
+    const stack = ce.stack as { mandatory?: unknown[]; optional?: unknown[] } | undefined;
+    if (!Array.isArray(stack?.mandatory)) return null;
+
+    const mandatory = (stack.mandatory as unknown[]).filter(isStackItem);
+    const allOptional = (Array.isArray(stack.optional) ? stack.optional : []).filter(isStackItem);
+    const selectedSet = new Set(selectedOptionalSkuCodes);
+    const optional = allOptional.filter((item) =>
+        selectedSet.has(String(item.skuCode ?? '')),
+    );
+
+    return buildPaidStackSnapshot({
+        mandatory,
+        optional,
+        selectedOptionalSkuCodes: [...selectedOptionalSkuCodes],
+    });
+}

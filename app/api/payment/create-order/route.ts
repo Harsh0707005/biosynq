@@ -9,6 +9,8 @@ import type { DynamicStackItem } from '@/lib/pricing/dynamicPricing';
 import { applyPromoCodeToAmount } from '@/lib/payment/promoCodes';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
+import { buildPaidStackSnapshotForCheckout } from '@/lib/payment/persistPaidOrder';
+import type { Prisma } from '@prisma/client';
 
 const AMOUNT_TOLERANCE_INR = 5; // slightly wider tolerance for rounding with optional selections
 
@@ -97,6 +99,14 @@ export async function POST(req: NextRequest) {
         }
         const payableAmount = appliedPromo?.finalAmount ?? authorizedAmount;
 
+        const paidStackSnapshot = await buildPaidStackSnapshotForCheckout(
+            session.userId,
+            Array.isArray(selectedOptionalSkuCodes) ? selectedOptionalSkuCodes : [],
+        );
+        const snapshotJson = paidStackSnapshot
+            ? (paidStackSnapshot as unknown as Prisma.InputJsonValue)
+            : undefined;
+
         const creds = getRazorpayCredentials();
 
         if (!creds) {
@@ -114,6 +124,7 @@ export async function POST(req: NextRequest) {
                     discountAmount: appliedPromo?.discountAmount ?? 0,
                     promoCodeId: appliedPromo?.promoCodeId,
                     promoCode: appliedPromo?.code,
+                    paidStackSnapshot: snapshotJson,
                 },
             });
             return NextResponse.json({
@@ -154,6 +165,7 @@ export async function POST(req: NextRequest) {
                 discountAmount: appliedPromo?.discountAmount ?? 0,
                 promoCodeId: appliedPromo?.promoCodeId,
                 promoCode: appliedPromo?.code,
+                paidStackSnapshot: snapshotJson,
             },
         });
 

@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import crypto from 'crypto';
 import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
+import { finalizePaidOrderExtras } from '@/lib/payment/persistPaidOrder';
 
 /** Generate UV-ORD-YYYYMMDD-XXXXX — sequential per calendar day */
 async function generateUvOrderId(): Promise<string> {
@@ -29,7 +30,7 @@ export async function POST(req: NextRequest) {
         if (isMock) {
             const uvOrderId = await generateUvOrderId();
             try {
-                await prisma.order.update({
+                const updated = await prisma.order.update({
                     where: { orderId: orderId },
                     data: {
                         status: 'NEW',
@@ -37,6 +38,7 @@ export async function POST(req: NextRequest) {
                         paymentId: paymentId || 'mock_payment_id',
                     },
                 });
+                await finalizePaidOrderExtras(session.userId, updated.id);
             } catch {
                 try {
                     await prisma.order.create({
@@ -74,7 +76,7 @@ export async function POST(req: NextRequest) {
 
         if (generated_signature === signature) {
             const uvOrderId = await generateUvOrderId();
-            await prisma.order.update({
+            const updated = await prisma.order.update({
                 where: { orderId: orderId },
                 data: {
                     status: 'NEW',
@@ -82,6 +84,7 @@ export async function POST(req: NextRequest) {
                     paymentId: paymentId,
                 },
             });
+            await finalizePaidOrderExtras(session.userId, updated.id);
 
             // Send confirmation WhatsApp
             try {

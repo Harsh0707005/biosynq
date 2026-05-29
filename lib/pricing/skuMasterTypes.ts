@@ -13,4 +13,8 @@ export interface SkuEntry {
   competitionMRPPerUnit: number;
   costType: CostType;
   defaultDailyUnits: number;
+  /** From SKU master Excel column O */
+  pillColor: string;
+  /** From SKU master Excel column P (Tablet, Powder Sachet, …) */
+  pillType: string;
 }

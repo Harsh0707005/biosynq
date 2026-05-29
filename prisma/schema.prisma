@@ -22,6 +22,8 @@ model User {
   weightKg                Float?
   hasCompletedOnboarding  Boolean                @default(false)
   hasCompletedQuiz        Boolean                @default(false)
+  /// Sequential patient ID for labels: UV-2026-0001
+  uvPatientId             String?                @unique
   createdAt               DateTime               @default(now())
   updatedAt               DateTime               @updatedAt
   sessions                Session[]
@@ -38,6 +40,8 @@ model User {
   assessments             UserAssessment[]
   ipds                    IPD[]
   generationJobs          IPDGenerationJob[]
+
+  @@index([uvPatientId])
 }
 
 model Consultation {
@@ -107,6 +111,12 @@ model Order {
   // Day 1 activation
   day1ConfirmedAt   DateTime?
   day1ConfirmedBy   String?          // 'whatsapp' | 'web' | 'phone:<agent>'
+
+  /// Snapshot of mandatory + paid optional SKUs at checkout
+  paidStackSnapshot Json?
+
+  /// Sachet sticker PDFs: { front?: StickerAsset, back?: StickerAsset }
+  stickerAssets     Json?
 
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt

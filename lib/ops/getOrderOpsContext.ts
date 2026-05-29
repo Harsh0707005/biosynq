@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma/db';
 import type { OpsStackItem } from '@/lib/ops/skuOpsMeta';
+import { parsePaidStackSnapshot } from '@/lib/ops/paidStackSnapshot';
 
 const PAID_STATUSES = [
     'NEW',
@@ -38,29 +39,40 @@ function enrichStackItem(item: Record<string, unknown>, tier: 'mandatory' | 'opt
 export async function getOrderOpsContext(orderId: string): Promise<OrderOpsContext | null> {
     const order = await prisma.order.findUnique({
         where: { id: orderId },
-        include: { user: { select: { id: true, name: true, phoneNumber: true } } },
+        include: {
+            user: { select: { id: true, name: true, phoneNumber: true, uvPatientId: true } },
+        },
     });
     if (!order) return null;
 
-    const ipd = await prisma.iPD.findFirst({
-        where: { userId: order.userId, state: 'DOCTOR_APPROVED' },
-        orderBy: { version: 'desc' },
-        select: { clinicalEvaluation: true },
-    });
+    const paidSnapshot = parsePaidStackSnapshot(order.paidStackSnapshot);
+    let mandatory: OpsStackItem[] = [];
+    let optional: OpsStackItem[] = [];
 
-    const ce = (ipd?.clinicalEvaluation ?? {}) as Record<string, unknown>;
-    const stackRaw = ce.stack as { mandatory?: unknown[]; optional?: unknown[] } | undefined;
+    if (paidSnapshot) {
+        mandatory = paidSnapshot.mandatory;
+        optional = paidSnapshot.optional;
+    } else {
+        const ipd = await prisma.iPD.findFirst({
+            where: { userId: order.userId, state: 'DOCTOR_APPROVED' },
+            orderBy: { version: 'desc' },
+            select: { clinicalEvaluation: true },
+        });
 
-    const mandatory: OpsStackItem[] = Array.isArray(stackRaw?.mandatory)
-        ? (stackRaw.mandatory as Record<string, unknown>[]).map((i) =>
-              enrichStackItem(i, 'mandatory'),
-          )
-        : [];
-    const optional: OpsStackItem[] = Array.isArray(stackRaw?.optional)
-        ? (stackRaw.optional as Record<string, unknown>[]).map((i) =>
-              enrichStackItem(i, 'optional'),
-          )
-        : [];
+        const ce = (ipd?.clinicalEvaluation ?? {}) as Record<string, unknown>;
+        const stackRaw = ce.stack as { mandatory?: unknown[]; optional?: unknown[] } | undefined;
+
+        mandatory = Array.isArray(stackRaw?.mandatory)
+            ? (stackRaw.mandatory as Record<string, unknown>[]).map((i) =>
+                  enrichStackItem(i, 'mandatory'),
+              )
+            : [];
+        optional = Array.isArray(stackRaw?.optional)
+            ? (stackRaw.optional as Record<string, unknown>[]).map((i) =>
+                  enrichStackItem(i, 'optional'),
+              )
+            : [];
+    }
 
     const kitOrders = await prisma.order.findMany({
         where: {

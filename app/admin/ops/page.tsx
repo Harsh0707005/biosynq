@@ -19,6 +19,16 @@ interface StackItem {
     subText?: string | null;
 }
 
+type StickerAssetStatus = 'idle' | 'pending' | 'processing' | 'ready' | 'failed';
+
+interface StickerAssetState {
+    status: StickerAssetStatus;
+    s3Key?: string | null;
+    error?: string | null;
+    generatedAt?: string | null;
+    kitDays?: number | null;
+}
+
 interface OpsOrder {
     id: string;
     uvOrderId: string | null;
@@ -37,8 +47,11 @@ interface OpsOrder {
     day1ConfirmedBy: string | null;
     createdAt: string;
     updatedAt: string;
-    user: { id: string; name: string; phoneNumber: string };
-    ipdStack: { mandatory: StackItem[]; optional: StackItem[] } | null;
+    user: { id: string; name: string; phoneNumber: string; uvPatientId?: string | null };
+    uvPatientId?: string | null;
+    hasPaidStack?: boolean;
+    stickerAssets?: { front?: StickerAssetState; back?: StickerAssetState };
+    ipdStack: { mandatory: StackItem[]; optional: StackItem[]; kitDays?: number; fromPaidSnapshot?: boolean } | null;
 }
 
 // ── Status config ─────────────────────────────────────────────────────────────
@@ -144,6 +157,115 @@ function StackSection({ stack }: { stack: { mandatory: StackItem[]; optional: St
     );
 }
 
+function stickerStatusLabel(s: StickerAssetStatus | undefined): string {
+    switch (s) {
+        case 'processing': return 'Generating…';
+        case 'ready': return 'Ready';
+        case 'failed': return 'Failed';
+        case 'pending': return 'Queued';
+        default: return 'Not generated';
+    }
+}
+
+function StickerSideRow({
+    orderId,
+    side,
+    label,
+    asset,
+    disabled,
+    onRefresh,
+}: {
+    orderId: string;
+    side: 'front' | 'back';
+    label: string;
+    asset?: StickerAssetState;
+    disabled: boolean;
+    onRefresh: () => void;
+}) {
+    const [busy, setBusy] = useState(false);
+    const [localError, setLocalError] = useState('');
+    const status = asset?.status ?? 'idle';
+
+    const startGenerate = async () => {
+        setBusy(true);
+        setLocalError('');
+        try {
+            const res = await fetch(`/api/admin/ops/orders/${orderId}/stickers/generate`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ side }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error ?? 'Could not start generation');
+            onRefresh();
+        } catch (e) {
+            setLocalError(e instanceof Error ? e.message : 'Failed');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const download = async () => {
+        setBusy(true);
+        setLocalError('');
+        try {
+            const res = await fetch(`/api/admin/ops/orders/${orderId}/stickers/download?side=${side}`);
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error ?? 'Download failed');
+            const a = document.createElement('a');
+            a.href = data.url;
+            a.download = data.filename ?? `SACHET_${side}.pdf`;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.click();
+        } catch (e) {
+            setLocalError(e instanceof Error ? e.message : 'Download failed');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700">{label}</span>
+                <span className={`text-[10px] font-medium ${
+                    status === 'ready' ? 'text-emerald-700' :
+                    status === 'processing' ? 'text-amber-700' :
+                    status === 'failed' ? 'text-red-600' : 'text-slate-400'
+                }`}>
+                    {stickerStatusLabel(status)}
+                </span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+                <button
+                    type="button"
+                    disabled={disabled || busy || status === 'processing'}
+                    onClick={startGenerate}
+                    className="flex-1 min-w-[100px] px-2 py-1.5 rounded-md bg-purple-50 border border-purple-200 text-purple-900 text-[11px] font-semibold hover:bg-purple-100 disabled:opacity-50"
+                >
+                    {busy && status !== 'ready' ? '…' : status === 'ready' ? 'Regenerate' : 'Generate'}
+                </button>
+                {status === 'ready' && (
+                    <button
+                        type="button"
+                        disabled={busy}
+                        onClick={download}
+                        className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-md border border-slate-200 text-slate-700 text-[11px] font-semibold hover:bg-slate-50"
+                    >
+                        <Download size={12} />
+                        Download
+                    </button>
+                )}
+            </div>
+            {asset?.error && status === 'failed' && (
+                <p className="text-[10px] text-red-600">{asset.error}</p>
+            )}
+            {localError && <p className="text-[10px] text-red-600">{localError}</p>}
+        </div>
+    );
+}
+
 // ── Expanded row / detail panel ───────────────────────────────────────────────
 
 function OrderDetail({
@@ -160,6 +282,32 @@ function OrderDetail({
     const [error, setError] = useState('');
     const [allowedNext, setAllowedNext] = useState<string[]>([]);
     const [downloadError, setDownloadError] = useState('');
+    const [stickerPoll, setStickerPoll] = useState(0);
+
+    const refreshStickerStatus = useCallback(async () => {
+        const res = await fetch(`/api/admin/ops/orders/${order.id}/stickers/status`);
+        if (!res.ok) return;
+        const data = await res.json();
+        onUpdated({
+            ...order,
+            uvPatientId: data.uvPatientId ?? order.uvPatientId,
+            hasPaidStack: data.hasPaidStack,
+            stickerAssets: { front: data.front, back: data.back },
+            ipdStack: order.ipdStack
+                ? { ...order.ipdStack, kitDays: data.kitDays ?? order.ipdStack.kitDays }
+                : order.ipdStack,
+        });
+    }, [order, onUpdated]);
+
+    useEffect(() => {
+        const front = order.stickerAssets?.front?.status;
+        const back = order.stickerAssets?.back?.status;
+        if (front !== 'processing' && back !== 'processing') return;
+        const t = setInterval(() => {
+            refreshStickerStatus();
+        }, 2500);
+        return () => clearInterval(t);
+    }, [order.stickerAssets?.front?.status, order.stickerAssets?.back?.status, refreshStickerStatus, stickerPoll]);
 
     const downloadPdf = async (type: 'pick-sheet' | 'supplement-summary') => {
         setDownloadError('');
@@ -312,6 +460,7 @@ function OrderDetail({
                         <div className="rounded-xl border border-slate-200 bg-white overflow-hidden divide-y divide-slate-100">
                             {[
                                 ['UV Order ID', order.uvOrderId ?? '—'],
+                                ['Patient ID', order.uvPatientId ?? order.user.uvPatientId ?? '—'],
                                 ['Razorpay ID', order.orderId ?? '—'],
                                 ['Amount', fmt(order.amount)],
                                 ['Customer', order.user.name],
@@ -355,6 +504,40 @@ function OrderDetail({
                                     Supplement summary (PDF)
                                 </button>
                             </div>
+                        ) : null}
+                        {order.hasPaidStack ? (
+                            <div className="mt-3 space-y-2">
+                                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                    Sachet sticker sheets
+                                    {order.ipdStack?.kitDays ? ` · ${order.ipdStack.kitDays} days` : ''}
+                                </p>
+                                <StickerSideRow
+                                    orderId={order.id}
+                                    side="front"
+                                    label="Fronts (motivational)"
+                                    asset={order.stickerAssets?.front}
+                                    disabled={!order.hasPaidStack}
+                                    onRefresh={() => {
+                                        setStickerPoll((n) => n + 1);
+                                        refreshStickerStatus();
+                                    }}
+                                />
+                                <StickerSideRow
+                                    orderId={order.id}
+                                    side="back"
+                                    label="Backs (daily stack)"
+                                    asset={order.stickerAssets?.back}
+                                    disabled={!order.hasPaidStack}
+                                    onRefresh={() => {
+                                        setStickerPoll((n) => n + 1);
+                                        refreshStickerStatus();
+                                    }}
+                                />
+                            </div>
+                        ) : order.ipdStack ? (
+                            <p className="mt-2 text-[10px] text-amber-700 italic">
+                                Sticker sheets require a paid-stack snapshot (orders paid after this release).
+                            </p>
                         ) : (
                             <p className="text-xs text-slate-400 italic">
                                 Generate after doctor-approved IPD stack exists.
