@@ -186,9 +186,9 @@ export async function runStackAndPricingEngine(options: {
   }
 
   const parsed = parseJsonFromLlm<StackAndPricingResult>(content);
-  if (!parsed?.stack?.mandatory) {
+  if (!parsed?.stack?.mandatory?.length) {
     console.error(
-      `[StackPricing] ✗ JSON parse failed (${Date.now() - t0}ms). Response preview:`,
+      `[StackPricing] ✗ No mandatory SKUs in response (${Date.now() - t0}ms). Response preview:`,
       content.slice(0, 400),
     );
     return null;

@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma/db';
 import { generateIPD } from '@/lib/ipd/generateIPD';
 import { generateIPDClaude } from '@/lib/ipd/generateIPDClaude';
-import { runStackAndPricingEngine } from '@/lib/stack-generation/llmStackAndPricing';
+import { runStackAndPricingEngine, type StackAndPricingResult } from '@/lib/stack-generation/llmStackAndPricing';
 import { buildFallbackStackFromNutrients } from '@/lib/stack-generation/fallbackStack';
 import { calculateDynamicPricing, type DynamicStackItem } from '@/lib/pricing/dynamicPricing';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
@@ -10,6 +10,132 @@ import { Prisma } from '@prisma/client';
 import { resetAdminApprovalFields } from '@/lib/ipd/adminApproval';
 import { captureIpdGenerationFileRefs } from '@/lib/ipd/generationFileRefs';
 import { generationFileRefsCreatePayload } from '@/lib/ipd/generationFileRefsDb';
+import { enrichQuestionnaireSnapshot } from '@/lib/quiz/questionnaireProfile';
+import { domainScoresFromBodyScoresJson } from '@/lib/funnel/domainScoresFromBodyScores';
+import { runFinalPlanEngine } from '@/lib/plan-generation/llmFinalPlan';
+import type { BloodMarkers } from '@/lib/plan-generation/evaluatePlan';
+import type { QuizResponses } from '@/lib/types/quiz';
+
+type NutrientRec = { name: string; priority: string; reason: string; dosage?: string };
+
+function nutrientsFromDeficiencies(
+    deficiencies: Array<{ name: string; severity: string; description: string }>,
+): NutrientRec[] {
+    return deficiencies.map((d) => {
+        const sev = (d.severity ?? '').toLowerCase();
+        const priority =
+            sev === 'high' || sev === 'critical'
+                ? 'high'
+                : sev === 'moderate' || sev === 'medium'
+                  ? 'medium'
+                  : 'low';
+        return {
+            name: d.name,
+            priority,
+            reason: d.description || `Address ${d.name}`,
+        };
+    });
+}
+
+function resolveDomainScores(
+    assessmentDomains: Record<string, number>,
+    bodyScores: Record<string, unknown>,
+): Record<string, number> {
+    const out: Record<string, number> = {};
+    if (Object.keys(assessmentDomains).length > 0) {
+        Object.assign(out, assessmentDomains);
+    }
+    const fromBody = domainScoresFromBodyScoresJson(bodyScores);
+    const labelToKey: Record<string, string> = {
+        Energy: 'energy',
+        Sleep: 'sleep',
+        Stress: 'stress',
+        Gut: 'gut',
+        'Skin & Hair': 'skin_hair',
+        Hormonal: 'hormonal',
+    };
+    for (const [label, score] of Object.entries(fromBody)) {
+        const key = labelToKey[label] ?? label.toLowerCase().replace(/\s+/g, '_');
+        if (out[key] == null) out[key] = score;
+    }
+    const domainKeys = [
+        'energy', 'sleep', 'stress', 'gut', 'skinHair', 'skin_hair', 'hormonal',
+        'metabolic', 'inflammation', 'nutrientResilience', 'immunity',
+        'energyScore', 'sleepScore', 'stressScore', 'gutScore', 'skinHairScore', 'hormonalScore',
+    ];
+    for (const k of domainKeys) {
+        if (typeof bodyScores[k] === 'number' && out[k] == null) {
+            out[k] = bodyScores[k] as number;
+        }
+    }
+    return out;
+}
+
+function bloodMarkersFromLabs(labs: Record<string, unknown> | null): BloodMarkers | undefined {
+    if (!labs || typeof labs !== 'object') return undefined;
+    return {
+        vitaminD: labs.vitaminD as number | undefined,
+        b12: labs.b12 as number | undefined,
+        ferritin: labs.ferritin as number | undefined,
+        hba1c: labs.hba1c as number | undefined,
+        fastingGlucose: labs.fastingGlucose as number | undefined,
+        totalCholesterol: labs.totalCholesterol as number | undefined,
+        ldl: labs.ldl as number | undefined,
+        hdl: labs.hdl as number | undefined,
+        tsh: labs.tsh as number | undefined,
+        t3: labs.t3 as number | undefined,
+        t4: labs.t4 as number | undefined,
+    };
+}
+
+async function resolveStackForAdmin(options: {
+    questionnaire: QuizResponses;
+    secondaryQuestionnaire: Record<string, unknown>;
+    labs: Record<string, unknown> | null;
+    bodyScores: Record<string, unknown>;
+    nutrientCandidates: NutrientRec[];
+    deficiencyNutrients: NutrientRec[];
+}): Promise<StackAndPricingResult | null> {
+    let stackResult = await runStackAndPricingEngine({
+        questionnaire: options.questionnaire,
+        secondaryQuestionnaire: options.secondaryQuestionnaire as Record<string, any>,
+        labs: options.labs,
+        bodyScores: options.bodyScores,
+    });
+
+    if (stackResult?.stack?.mandatory?.length) {
+        return stackResult;
+    }
+
+    if (stackResult && !stackResult.stack.mandatory.length) {
+        console.warn('[IPD AdminRegenerate] Stack engine returned no mandatory SKUs — trying nutrient fallback');
+    }
+
+    const seen = new Set<string>();
+    const sources = [options.nutrientCandidates, options.deficiencyNutrients];
+    for (const nutrients of sources) {
+        const deduped = nutrients.filter((n) => {
+            const key = n.name.toLowerCase();
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        });
+        if (!deduped.length) continue;
+        const fallback = buildFallbackStackFromNutrients(deduped);
+        if (fallback?.stack.mandatory?.length) {
+            console.log(
+                '[IPD AdminRegenerate] Built fallback stack from nutrients:',
+                deduped.length,
+                'candidates →',
+                fallback.stack.mandatory.length,
+                'mandatory SKUs',
+            );
+            return fallback;
+        }
+    }
+
+    return null;
+}
 
 export interface AdminRegenerateResult {
     success: boolean;
@@ -33,7 +159,19 @@ export interface AdminRegenerateResult {
 export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 'claude' = 'openai'): Promise<AdminRegenerateResult> {
     const ipd = await prisma.iPD.findUnique({
         where: { id: ipdId },
-        include: { user: { select: { id: true, name: true, age: true, gender: true } } },
+        include: {
+            user: {
+                select: {
+                    id: true,
+                    name: true,
+                    age: true,
+                    gender: true,
+                    quizResponses: { where: { section: 'lifestyle' } },
+                    questionnaireResponse: { select: { responses: true } },
+                    secondaryQuizResponses: true,
+                },
+            },
+        },
     });
     if (!ipd) return { success: false, error: 'IPD not found' };
 
@@ -49,27 +187,28 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
         orderBy: { createdAt: 'desc' },
     });
 
-    const questionnaire = (ipd.questionnaire ?? assessment?.answersJson ?? {}) as Record<string, unknown>;
     const bodyScores = (ipd.bodyScores ?? {}) as Record<string, unknown>;
-    const clinicalEval = (ipd.clinicalEvaluation ?? {}) as Record<string, unknown>;
+    let clinicalEval = (ipd.clinicalEvaluation ?? {}) as Record<string, unknown>;
     const labs = (bloodReport?.results ?? ipd.labs ?? null) as Record<string, unknown> | null;
+
+    const quizResponsesRaw: Record<string, unknown> = {};
+    for (const r of ipd.user.quizResponses) {
+        quizResponsesRaw[r.questionId] = r.answer;
+    }
+    const secondaryResponses: Record<string, Record<string, unknown>> = {};
+    for (const r of ipd.user.secondaryQuizResponses) {
+        if (!secondaryResponses[r.category]) secondaryResponses[r.category] = {};
+        secondaryResponses[r.category][r.questionId] = r.answer;
+    }
 
     const assessmentSeverity = (assessment?.severityIndices ?? {}) as Record<string, number>;
     const ipdSeverity = (bodyScores.severityIndices ?? {}) as Record<string, number>;
-    const severityIndices = Object.keys(assessmentSeverity).length > 0 ? assessmentSeverity : ipdSeverity;
+    let severityIndices = Object.keys(assessmentSeverity).length > 0 ? assessmentSeverity : ipdSeverity;
 
     const assessmentDomains = (assessment?.domainScores ?? {}) as Record<string, number>;
-    const domainScores: Record<string, number> = {};
-    const domainKeys = ['energy', 'sleep', 'stress', 'gut', 'skinHair', 'skin_hair', 'hormonal', 'metabolic', 'inflammation', 'nutrientResilience', 'immunity', 'immunityScore', 'energyScore', 'sleepScore'];
-    if (Object.keys(assessmentDomains).length > 0) {
-        Object.assign(domainScores, assessmentDomains);
-    } else {
-        for (const k of domainKeys) {
-            if (typeof bodyScores[k] === 'number') domainScores[k] = bodyScores[k] as number;
-        }
-    }
+    let domainScores = resolveDomainScores(assessmentDomains, bodyScores);
 
-    const bodyScore = (assessment?.bodyScore ?? bodyScores.overallScore ?? bodyScores.bodyScore ?? 0) as number;
+    let bodyScore = (assessment?.bodyScore ?? bodyScores.overallScore ?? bodyScores.bodyScore ?? 0) as number;
 
     const deficiencies = (
         assessment?.deficiencies ??
@@ -80,26 +219,74 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
     const planCategories = (assessment?.planCategories ?? []) as string[];
     const preliminaryLlmPack = (assessment?.preliminaryLlmPack ?? null) as Record<string, unknown> | null;
     let stack = (clinicalEval.stack ?? null) as { mandatory: unknown[]; optional: unknown[] } | null;
-    const recommendedNutrients = (clinicalEval.recommendedNutrients ?? []) as Array<{ name: string; priority: string; reason: string; dosage?: string }>;
+    let recommendedNutrients = (clinicalEval.recommendedNutrients ?? []) as NutrientRec[];
     let dietGuidance = ((ipd.nutrientPlan as Record<string, unknown> | null)?.dietGuidance ?? null) as Record<string, unknown> | null;
     let pricing = (ipd.pricing ?? null) as Record<string, unknown> | null;
+
+    const questionnaire = enrichQuestionnaireSnapshot(
+        (Object.keys(quizResponsesRaw).length > 0
+            ? quizResponsesRaw
+            : (ipd.questionnaire ?? assessment?.answersJson ?? {})) as Record<string, unknown>,
+        {
+            secondaryQuestionnaire:
+                Object.keys(secondaryResponses).length > 0
+                    ? secondaryResponses
+                    : (ipd.secondaryQuestionnaire ?? {}),
+            severityIndices,
+            questionnaireResponse: ipd.user.questionnaireResponse?.responses,
+        },
+    ) as QuizResponses;
+
+    const secondaryQuestionnaire =
+        Object.keys(secondaryResponses).length > 0
+            ? secondaryResponses
+            : ((ipd.secondaryQuestionnaire ?? {}) as Record<string, unknown>);
 
     const stackMandatoryCount = (stack?.mandatory?.length ?? 0);
     const stackRegenerated = !stack || stackMandatoryCount === 0;
     if (stackRegenerated) {
-        // Stack is missing — always uses OpenAI stack engine (even when IPD provider is Claude)
-        console.log(`[IPD AdminRegenerate] Stack missing from IPD — re-running stack & pricing LLM engine (OpenAI; IPD provider=${provider})...`);
-        let stackResult = await runStackAndPricingEngine({
-            questionnaire: questionnaire as any,
-            secondaryQuestionnaire: (ipd.secondaryQuestionnaire ?? {}) as Record<string, any>,
-            labs,
-            bodyScores: bodyScores as Record<string, any>,
-        });
+        console.log(`[IPD AdminRegenerate] Stack missing from IPD — running plan + stack pipeline (OpenAI; IPD provider=${provider})...`);
 
-        if (!stackResult && recommendedNutrients.length > 0) {
-            console.warn('[IPD AdminRegenerate] OpenAI stack engine failed — trying fallback from recommendedNutrients...');
-            stackResult = buildFallbackStackFromNutrients(recommendedNutrients);
+        if (recommendedNutrients.length === 0) {
+            console.log('[IPD AdminRegenerate] No recommendedNutrients on IPD — running final plan engine (same as auto pipeline)...');
+            const plan = await runFinalPlanEngine(
+                questionnaire,
+                secondaryQuestionnaire as Record<string, any>,
+                bloodMarkersFromLabs(labs),
+            );
+            recommendedNutrients = plan.recommendedNutrients;
+            clinicalEval = {
+                ...clinicalEval,
+                recommendedNutrients: plan.recommendedNutrients,
+                contraindications: plan.contraindications,
+                requiresNutritionistReview: plan.requiresNutritionistReview,
+                reviewReason: plan.reviewReason,
+                safetyFlags: plan.safetyFlags,
+            };
+            if (plan.domainScores && Object.keys(plan.domainScores).length > 0) {
+                domainScores = { ...domainScores, ...plan.domainScores };
+            }
+            if (plan.overallScore != null && bodyScore === 0) {
+                bodyScore = plan.overallScore;
+            }
         }
+
+        const stackBodyScores = {
+            ...bodyScores,
+            ...domainScores,
+            overallScore: bodyScore,
+            bodyScore,
+            severityIndices,
+        };
+
+        const stackResult = await resolveStackForAdmin({
+            questionnaire,
+            secondaryQuestionnaire,
+            labs,
+            bodyScores: stackBodyScores,
+            nutrientCandidates: recommendedNutrients,
+            deficiencyNutrients: nutrientsFromDeficiencies(deficiencies),
+        });
 
         if (!stackResult) {
             const providerNote = provider === 'claude'
@@ -107,7 +294,7 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
                 : '';
             return {
                 success: false,
-                error: `Stack & pricing generation failed — OpenAI could not produce valid JSON, and no SKUs could be mapped from recommended nutrients.${providerNote} Check OPENAI_API_KEY and upload all rulebook files in Admin → OpenAI Files.`,
+                error: `Stack & pricing generation failed — could not build mandatory SKUs from the stack engine or from assessment nutrients/deficiencies.${providerNote} Check OPENAI_API_KEY, SKU master, and Admin → OpenAI Files.`,
             };
         }
         stack = stackResult.stack;
@@ -136,9 +323,12 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
     if (bodyScore === 0) preflightMissing.push('body score');
 
     if (preflightMissing.length > 0) {
+        const stackHint = preflightMissing.includes('supplement stack (mandatory SKUs)')
+            ? ' For DATA_CAPTURED cases, the plan + stack pipeline must succeed (OpenAI rulebooks + SKU master).'
+            : '';
         return {
             success: false,
-            error: `Cannot generate IPD — missing critical data: ${preflightMissing.join(', ')}. Check that the user has completed the questionnaire and that the assessment has been scored.`,
+            error: `Cannot generate IPD — missing critical data: ${preflightMissing.join(', ')}.${stackHint} Ensure the user completed the quiz and the assessment is scored.`,
         };
     }
 
@@ -180,6 +370,7 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
     const updatedClinical: Prisma.InputJsonValue = JSON.parse(JSON.stringify(
         resetAdminApprovalFields({
             ...clinicalEval,
+            recommendedNutrients,
             // Always write the resolved stack (may have been re-run by LLM above)
             stack,
             ipdSections: ipdResult.sections,
@@ -212,8 +403,8 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
             version: nextVersion,
             state: 'STACK_GENERATED',
             reportType: labs ? 'final' : ipd.reportType,
-            questionnaire: (ipd.questionnaire ?? {}) as Prisma.InputJsonValue,
-            secondaryQuestionnaire: (ipd.secondaryQuestionnaire ?? {}) as Prisma.InputJsonValue,
+            questionnaire: questionnaire as unknown as Prisma.InputJsonValue,
+            secondaryQuestionnaire: secondaryQuestionnaire as Prisma.InputJsonValue,
             clinicalEvaluation: updatedClinical,
             bodyScores: JSON.parse(JSON.stringify({
                 ...bodyScores,
