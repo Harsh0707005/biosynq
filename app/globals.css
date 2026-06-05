@@ -54,6 +54,18 @@ html, body {
   overflow-x: hidden;
 }
 
+/* Body-covered marquee */
+@keyframes marquee-rtl {
+  0%   { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-50%, 0, 0); }
+}
+.animate-marquee-rtl {
+  animation: marquee-rtl 22s linear infinite;
+  will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
 /* Hero Animations */
 @keyframes heroFloat {
   0%, 100% { transform: translateY(0); }

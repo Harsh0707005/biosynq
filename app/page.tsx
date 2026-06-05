@@ -61,17 +61,17 @@ function SectionLabel({ children, light }: { children: React.ReactNode; light?: 
   );
 }
 
-function BodyCoveredCard({ icon, title, desc }: { icon: React.ReactNode; title: string; desc: string }) {
+function BodyCoveredCard({ iconSrc, title, desc }: { iconSrc: string; title: string; desc: string }) {
   return (
-    <div className="flex flex-col items-start gap-3 p-5 rounded-2xl border" style={{ background: C.white, borderColor: C.border }}>
-      <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: C.orangeLight }}>
-        {icon}
+    <div className="flex flex-col p-7 rounded-3xl" style={{ background: '#F7E8D4', minHeight: '320px' }}>
+      {/* Icon box */}
+      <div className="w-24 h-24 rounded-2xl flex items-center justify-center mb-6" style={{ background: '#F04D23' }}>
+        <Image src={iconSrc} alt={title} width={52} height={52} unoptimized className="object-contain" style={{ filter: 'brightness(0) saturate(100%) invert(80%) sepia(60%) saturate(500%) hue-rotate(5deg) brightness(105%)' }} />
       </div>
-      <div>
-        <p className="font-semibold text-sm mb-1" style={{ color: C.text }}>{title}</p>
-        <p className="text-xs leading-relaxed" style={{ color: C.muted }}>{desc}</p>
-      </div>
-      <ArrowRight size={16} style={{ color: C.orange }} />
+      {/* Title */}
+      <p className="text-2xl font-bold leading-tight mb-4" style={{ color: '#F04D23' }}>{title}</p>
+      {/* Desc */}
+      <p className="text-sm leading-relaxed" style={{ color: '#F04D23' }}>{desc}</p>
     </div>
   );
 }
@@ -212,24 +212,24 @@ function FaqRow({ item }: { item: FaqItem }) {
 /* ─── Data ───────────────────────────────────────────────────────── */
 const BODY_CARDS = [
   {
-    icon: <Zap size={18} style={{ color: C.orange }} />,
+    iconSrc: '/icon-energy.svg',
     title: 'Energy',
-    desc: 'Combat fatigue and reclaim your daily vitality with targeted micronutrient support.',
+    desc: 'Sustained vitality throughout the day, no afternoon crashes.',
   },
   {
-    icon: <Brain size={18} style={{ color: C.orange }} />,
+    iconSrc: '/icon-mind.svg',
     title: 'Memory & Focus',
-    desc: 'Support neural function and sharpen cognitive performance naturally.',
+    desc: 'Cognitive clarity, mental sharpness and deeper concentration.',
   },
   {
-    icon: <Moon size={18} style={{ color: C.orange }} />,
+    iconSrc: '/icon-sleep.svg',
     title: 'Better Sleep',
-    desc: 'Optimize sleep quality through evidence-based mineral and adaptogen blends.',
+    desc: 'Deep rest and restorative recovery every night.',
   },
   {
-    icon: <Dumbbell size={18} style={{ color: C.orange }} />,
+    iconSrc: '/icon-strength.svg',
     title: 'Recovery & Strength',
-    desc: 'Fuel muscle repair and resilience from the inside out.',
+    desc: 'Post-workout repair and sustained muscle health.',
   },
 ];
 
@@ -527,19 +527,27 @@ export default function Home() {
       </section>
 
       {/* ── YOUR ENTIRE BODY COVERED ─────────────────────────────────── */}
-      <section id="focus" className="py-20 px-6 md:px-12" style={{ background: C.cream }}>
-        <div className="container mx-auto max-w-6xl">
-          <div className="text-center mb-12">
-            <SectionLabel>Full Spectrum Coverage</SectionLabel>
-            <h2 className="text-3xl md:text-4xl font-bold mb-4">Your entire body — covered</h2>
-            <p className="text-sm md:text-base max-w-xl mx-auto leading-relaxed" style={{ color: C.muted }}>
-              Personalised body supplement packs built from your biology — scientifically, clinically validated and ethically sourced with advanced monthly intake.
-            </p>
-          </div>
+      <section id="focus" className="py-20" style={{ background: '#FAF7F2' }}>
+        {/* Heading — constrained */}
+        <div className="text-center mb-14 px-6 md:px-12">
+          <h2 className="text-3xl md:text-5xl font-bold mb-5" style={{ color: C.dark }}>Your entire body — covered</h2>
+          <p className="text-base md:text-lg max-w-2xl mx-auto leading-relaxed" style={{ color: C.muted }}>
+            We solve real problems all at once — because your body is one integrated system. With a scientific, informed approach backed by blood work and clinical expertise.
+          </p>
+        </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {BODY_CARDS.map((card) => (
-              <BodyCoveredCard key={card.title} {...card} />
+        {/* Full-width marquee — no container constraint */}
+        <div className="w-full overflow-hidden" style={{ userSelect: 'none', pointerEvents: 'none' }}>
+          <div className="flex items-center animate-marquee-rtl" style={{ width: 'max-content' }}>
+            {[...BODY_CARDS, ...BODY_CARDS].map((card, i) => (
+              <div key={i} className="flex items-center">
+                <div style={{ width: '300px', flexShrink: 0, padding: '0 8px' }}>
+                  <BodyCoveredCard {...card} />
+                </div>
+                <div className="flex-shrink-0 flex items-center justify-center" style={{ padding: '0 12px' }}>
+                  <Image src="/arrow.svg" alt="→" width={59} height={30} unoptimized />
+                </div>
+              </div>
             ))}
           </div>
         </div>
