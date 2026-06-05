@@ -119,28 +119,30 @@ function HowItWorksCard({
   num,
   title,
   desc,
-  image,
+  bgSvg,
+  overlaySvg,
 }: {
   num: string;
   title: string;
   desc: string;
-  image?: string;
+  bgSvg: string;
+  overlaySvg?: string;
 }) {
   return (
-    <div
-      className="relative rounded-2xl overflow-hidden p-6 flex flex-col justify-end min-h-[200px]"
-      style={{ background: '#1C1C1C', border: `1px solid ${C.darkBorder}` }}
-    >
-      {image && (
-        <div className="absolute inset-0 opacity-20">
-          <Image src={image} alt={title} fill className="object-cover" />
-        </div>
+    <div className="relative rounded-2xl overflow-hidden min-h-[220px]">
+      <Image src={bgSvg} alt={title} fill unoptimized className={overlaySvg ? 'object-cover' : 'object-contain'} />
+      {overlaySvg && (
+        <>
+          {/* fading overlay */}
+          <div className="absolute inset-0" style={{ background: 'rgba(30,30,30,0.72)', zIndex: 1 }} />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={overlaySvg}
+            alt=""
+            style={{ position: 'absolute', bottom: '-20%', left: '15%', width: '50%', height: '80%', objectFit: 'contain', objectPosition: 'bottom left', zIndex: 2 }}
+          />
+        </>
       )}
-      <span className="text-5xl font-black leading-none mb-3" style={{ color: 'rgba(255,255,255,0.08)' }}>
-        {num}
-      </span>
-      <p className="font-bold text-base text-white mb-1">{title}</p>
-      <p className="text-xs leading-relaxed" style={{ color: '#888' }}>{desc}</p>
     </div>
   );
 }
@@ -286,31 +288,11 @@ const FAIL_CARDS = [
 ];
 
 const HOW_IT_WORKS = [
-  {
-    num: '01',
-    title: 'Understand You',
-    desc: 'Answer a short science-backed questionnaire about your lifestyle, symptoms, and goals.',
-  },
-  {
-    num: '02',
-    title: 'Build Your Stack',
-    desc: 'Our AI maps your inputs to nutrient gaps and builds a precise, non-overlapping supplement stack.',
-  },
-  {
-    num: '03',
-    title: 'Doctors Review',
-    desc: 'A qualified physician reviews your profile and validates the recommendation before you receive it.',
-  },
-  {
-    num: '04',
-    title: 'Track & Support',
-    desc: 'Log symptoms, energy, and sleep weekly. We refine your stack as your body responds.',
-  },
-  {
-    num: '05',
-    title: 'Improve With Data',
-    desc: 'Monthly blood markers and symptom trends drive continuous optimization of your plan.',
-  },
+  { num: '01', title: 'Understand You',    desc: 'Answer a short science-backed questionnaire about your lifestyle, symptoms, and goals.', bgSvg: '/how-1.svg' },
+  { num: '02', title: 'Build Your Stack',  desc: 'Our AI maps your inputs to nutrient gaps and builds a precise, non-overlapping supplement stack.', bgSvg: '/how-2.svg' },
+  { num: '03', title: 'Doctors Review',    desc: 'A qualified physician reviews your profile and validates the recommendation before you receive it.', bgSvg: '/how-3.svg' },
+  { num: '04', title: 'Track & Support',   desc: 'Log symptoms, energy, and sleep weekly. We refine your stack as your body responds.', bgSvg: '/how-4.svg' },
+  { num: '05', title: 'Improve With Data', desc: 'Monthly blood markers and symptom trends drive continuous optimization of your plan.', bgSvg: '/how-5.svg' },
 ];
 
 const EVERYTHING_YOU_GET = [
@@ -599,21 +581,25 @@ export default function Home() {
       </section>
 
       {/* ── HOW IT ACTUALLY WORKS ────────────────────────────────────── */}
-      <section id="how-it-works" className="py-20 px-6 md:px-12" style={{ background: '#0D0D0D' }}>
-        <div className="container mx-auto max-w-6xl">
+      <section id="how-it-works" className="py-20 px-[10%]" style={{ background: '#FDFAF6' }}>
+        <div className="container mx-auto">
           <div className="text-center mb-12">
-            <SectionLabel light>The Process</SectionLabel>
-            <h2 className="text-3xl md:text-4xl font-bold text-white">How It Actually Works</h2>
+            <h2 className="text-4xl md:text-5xl font-black" style={{ color: '#111111' }}>How It Actually Works</h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {HOW_IT_WORKS.map((step, i) => (
-              <HowItWorksCard
-                key={step.num}
-                {...step}
-                image={i === 0 ? '/feature-health-track.png' : i === 1 ? '/feature-ai-insight.png' : undefined}
-              />
-            ))}
+          <div className="flex flex-col gap-4">
+            {/* Row 1: cards 1 & 2 */}
+            <div className="flex gap-4">
+              <div className="flex-1"><HowItWorksCard {...HOW_IT_WORKS[0]} /></div>
+              <div className="flex-1"><HowItWorksCard {...HOW_IT_WORKS[1]} /></div>
+            </div>
+            {/* Row 2: cards 3 & 4 */}
+            <div className="flex gap-4">
+              <div className="flex-1"><HowItWorksCard {...HOW_IT_WORKS[2]} /></div>
+              <div className="flex-1"><HowItWorksCard {...HOW_IT_WORKS[3]} /></div>
+            </div>
+            {/* Row 3: card 5 full width */}
+            <div className="w-full"><HowItWorksCard {...HOW_IT_WORKS[4]} overlaySvg="/how-5-overlay.svg" /></div>
           </div>
         </div>
       </section>
