@@ -342,12 +342,12 @@ const TESTIMONIALS = [
 ];
 
 const STANDARDS = [
-  { icon: <ShieldCheck size={20} style={{ color: C.orange }} />, label: 'GMP Certified' },
-  { icon: <FlaskConical size={20} style={{ color: C.orange }} />, label: 'Science-Based' },
-  { icon: <Award size={20} style={{ color: C.orange }} />, label: 'WHO Guidelines' },
-  { icon: <BadgeCheck size={20} style={{ color: C.orange }} />, label: 'FSSAI Approved' },
-  { icon: <TestTube size={20} style={{ color: C.orange }} />, label: 'Third Party Tested' },
-  { icon: <Stethoscope size={20} style={{ color: C.orange }} />, label: 'Doctor Reviewed' },
+  { iconSrc: '/std-gmp.svg',    label: 'GMP Certified',      desc: 'Good Manufacturing Practice standards for supplement production.' },
+  { iconSrc: '/std-science.svg', label: 'Science-Based',     desc: 'Formulations backed by peer-reviewed clinical research.' },
+  { iconSrc: '/std-who.svg',    label: 'WHO Guidelines',     desc: 'Compliance with World Health Organization standards.' },
+  { iconSrc: '/std-fssai.svg',  label: 'FSSAI Approved',     desc: 'Food Safety and Standards Authority of India compliance.' },
+  { iconSrc: '/std-third.svg',  label: 'Third Party Tested', desc: 'All supplements independently tested for potency and purity.' },
+  { iconSrc: '/std-doctor.svg', label: 'Doctor Reviewed',    desc: 'Every protocol clinically validated by medical professionals.' },
 ];
 
 const COMPARISON_ROWS = [
@@ -686,21 +686,19 @@ export default function Home() {
       </section>
 
       {/* ── BUILT ON RIGOROUS STANDARDS ──────────────────────────────── */}
-      <section className="py-20 px-6 md:px-12" style={{ background: C.cream2 }}>
-        <div className="container mx-auto max-w-4xl">
-          <div className="text-center mb-12">
-            <SectionLabel>Quality & Trust</SectionLabel>
-            <h2 className="text-3xl md:text-4xl font-bold">Built on Rigorous Standards</h2>
-            <p className="text-sm mt-3" style={{ color: C.muted }}>Science-backed. Clinically Approved. Tested for safety.</p>
+      <section className="py-20 px-[10%]" style={{ background: '#FFFFFF' }}>
+        <div className="container mx-auto">
+          <div className="text-center mb-14">
+            <h2 className="text-4xl md:text-5xl font-black mb-4" style={{ color: '#111111' }}>Built on Rigorous Standards</h2>
+            <p className="text-base" style={{ color: '#888' }}>Science-backed. Clinically approved. Tested for safety.</p>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {STANDARDS.map((s) => (
-              <div key={s.label} className="flex flex-col items-center gap-3 p-5 rounded-2xl border text-center" style={{ background: C.white, borderColor: C.border }}>
-                <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: C.orangeLight }}>
-                  {s.icon}
-                </div>
-                <p className="text-sm font-semibold" style={{ color: C.text }}>{s.label}</p>
+              <div key={s.label} className="flex flex-col items-center text-center p-8 rounded-3xl border" style={{ background: '#FFFFFF', borderColor: '#E5E0D8' }}>
+                <Image src={s.iconSrc} alt={s.label} width={64} height={64} unoptimized className="mb-6" style={{ filter: 'brightness(0) saturate(100%) invert(39%) sepia(80%) saturate(900%) hue-rotate(346deg) brightness(98%)' }} />
+                <p className="text-lg font-bold mb-3" style={{ color: '#111111' }}>{s.label}</p>
+                <p className="text-sm leading-relaxed" style={{ color: '#888' }}>{s.desc}</p>
               </div>
             ))}
           </div>
