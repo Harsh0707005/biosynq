@@ -21,6 +21,7 @@ import {
     Package,
     TicketPercent,
     MessageCircle,
+    HelpCircle,
 } from 'lucide-react';
 
 const NAV = [
@@ -35,6 +36,7 @@ const NAV = [
     { href: '/admin/promo-codes', label: 'Promo Codes', icon: TicketPercent,   exact: false },
     { href: '/admin/doctors',     label: 'Doctors',     icon: Stethoscope,     exact: false },
     { href: '/admin/waitlist',    label: 'Waitlist',    icon: Clock,           exact: false },
+    { href: '/admin/faqs',        label: 'FAQs',        icon: HelpCircle,      exact: false },
 ];
 
 const WHATSAPP_NAV = [

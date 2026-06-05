@@ -192,7 +192,7 @@ function FaqRow({ item }: { item: FaqItem }) {
     <div className="border-b py-4 cursor-pointer" style={{ borderColor: C.border }} onClick={() => setOpen(!open)}>
       <div className="flex items-center justify-between gap-4">
         <p className="text-sm font-medium" style={{ color: C.text }}>{item.q}</p>
-        {open ? <ChevronUp size={16} style={{ color: C.muted, flexShrink: 0 }} /> : <ChevronDown size={16} style={{ color: C.muted, flexShrink: 0 }} />}
+        <span className="text-xl font-light flex-shrink-0" style={{ color: C.muted }}>{open ? '−' : '+'}</span>
       </div>
       {open && (
         <p className="text-xs leading-relaxed mt-3" style={{ color: C.muted }}>{item.a}</p>
@@ -362,17 +362,6 @@ const COMPARISON_ROWS = [
   { feature: 'Consistency Rate',       us: '73% Month 3 renewal',             col2: '~25% completion',       col3: '~40% completion',              col4: '~35% completion' },
 ];
 
-const FAQS: FaqItem[] = [
-  { q: "Do I really need blood work?", a: "No — blood work is optional for the base plan. It helps us refine dosing but you can start with the symptom questionnaire alone." },
-  { q: "How long until I see results?", a: "Most users notice changes in energy and sleep within 2–3 weeks. Full benefits typically unfold over 60–90 days of consistent use." },
-  { q: "Can I pause or cancel anytime?", a: "Yes. You can pause, skip, or cancel your subscription with zero penalties at any time from your dashboard." },
-  { q: "How does the monthly review work?", a: "Every 30 days we send a short check-in questionnaire. Your answers update your stack formula automatically — no extra charges." },
-  { q: "Can I cancel or see a refund?", a: "We offer a 30-day money-back guarantee, no questions asked. If it doesn't work for you, we refund in full." },
-  { q: "Is the recommendation fully AI or human reviewed?", a: "Both. AI generates the initial stack; a qualified physician reviews every recommendation before it ships." },
-  { q: "Is the regimen/supplements friendly?", a: "Absolutely. All formulations are vegetarian-friendly and free from common allergens. We flag any potential interactions." },
-  { q: "Can I take this with my current medication?", a: "Our physician review step checks for interactions. That said, always consult your primary doctor for medications." },
-  { q: "What's the dosing range?", a: "Dosing is customized to your body weight, deficiency severity, and symptom load. It is reviewed by a doctor before dispatch." },
-];
 
 /* ─── Main Component ─────────────────────────────────────────────── */
 export default function Home() {
@@ -380,6 +369,17 @@ export default function Home() {
   const router = useRouter();
   const [ctaLabel, setCtaLabel] = useState('Begin Your Personalization');
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [faqs, setFaqs] = useState<FaqItem[]>([]);
+
+  useEffect(() => {
+    fetch('/api/faqs')
+      .then(r => r.json())
+      .then(data => {
+        const items = (data.faqs || []) as Array<{ question: string; answer: string }>;
+        setFaqs(items.map(f => ({ q: f.question, a: f.answer })));
+      })
+      .catch(() => {});
+  }, []);
 
   const resolveRoute = async (): Promise<{ path: string; label: string }> => {
     try {
@@ -742,17 +742,18 @@ export default function Home() {
       </section>
 
       {/* ── FAQ ──────────────────────────────────────────────────────── */}
-      <section id="faq" className="py-20 px-6 md:px-12" style={{ background: C.cream2 }}>
-        <div className="container mx-auto max-w-3xl">
+      <section id="faq" className="py-20 px-6 md:px-12" style={{ background: '#FFFFFF' }}>
+        <div className="mx-auto w-full max-w-2xl">
           <div className="text-center mb-12">
-            <SectionLabel>FAQ</SectionLabel>
             <h2 className="text-3xl md:text-4xl font-bold">Frequently Asked Questions</h2>
           </div>
 
           <div>
-            {FAQS.map((item) => (
-              <FaqRow key={item.q} item={item} />
-            ))}
+            {faqs.length === 0 ? (
+              <p className="text-sm text-center py-8" style={{ color: C.muted }}>No FAQs available yet.</p>
+            ) : (
+              faqs.map((item) => <FaqRow key={item.q} item={item} />)
+            )}
           </div>
         </div>
       </section>
