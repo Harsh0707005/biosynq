@@ -296,14 +296,13 @@ const HOW_IT_WORKS = [
 ];
 
 const EVERYTHING_YOU_GET = [
-  '30-day personalized supplement kit delivered daily',
-  'Body Score tracking & health dashboard',
+  '30-day personalized supplement kit (daily pre-measured sachets)',
+  'Body Score tracking across 6 health dimensions',
+  'Expert guidance via WhatsApp + dashboard support',
   '30-day money-back guarantee',
-  'Expert guidance on WhatsApp & in-person support',
   'Complete health report with deficiency breakdown',
   'Monthly plan refinement based on your progress',
-  'Working plan delivered based on your progress',
-  'Regular body chemistry measurements',
+  'Access to health insights & quarterly interpretations',
 ];
 
 const TESTIMONIALS = [
@@ -604,89 +603,59 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ── EVERYTHING YOU GET ───────────────────────────────────────── */}
-      <section className="py-20 px-6 md:px-12" style={{ background: C.cream }}>
-        <div className="container mx-auto max-w-4xl">
-          <div className="text-center mb-12">
-            <SectionLabel>Complete Package</SectionLabel>
-            <h2 className="text-3xl md:text-4xl font-bold">Everything You Get</h2>
-          </div>
+      {/* ── EVERYTHING YOU GET + CLEAR PRICING ───────────────────────── */}
+      <section className="py-20 px-[10%]" style={{ background: '#FDFAF6' }}>
+        <div className="container mx-auto">
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Everything You Get */}
+          <h2 className="text-4xl md:text-5xl font-black text-center mb-12" style={{ color: '#111111' }}>Everything You Get</h2>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-16 gap-y-6 mb-20">
             {EVERYTHING_YOU_GET.map((item) => (
-              <div key={item} className="flex items-start gap-3 p-4 rounded-xl border" style={{ background: C.white, borderColor: C.border }}>
-                <div className="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5" style={{ background: C.orange }}>
-                  <Check size={11} color="white" strokeWidth={3} />
+              <div key={item} className="flex items-center gap-4">
+                <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: 'rgb(237, 246, 240)' }}>
+                  <Image src="/icon-tick.svg" alt="✓" width={16} height={16} unoptimized />
                 </div>
-                <p className="text-sm" style={{ color: C.text }}>{item}</p>
+                <p className="text-base" style={{ color: '#111111' }}>{item}</p>
               </div>
             ))}
           </div>
-        </div>
-      </section>
 
-      {/* ── CLEAR PRICING ────────────────────────────────────────────── */}
-      <section className="py-20 px-6 md:px-12" style={{ background: C.cream2 }}>
-        <div className="container mx-auto max-w-4xl">
-          <div className="text-center mb-12">
-            <SectionLabel>Transparent Pricing</SectionLabel>
-            <h2 className="text-3xl md:text-4xl font-bold mb-3">Clear Pricing</h2>
-            <p className="text-sm" style={{ color: C.muted }}>No hidden fees. Cancel anytime.</p>
-          </div>
+          {/* Clear Pricing */}
+          <h2 className="text-4xl md:text-5xl font-black text-center mb-10" style={{ color: '#111111' }}>Clear Pricing</h2>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Base plan */}
-            <div className="rounded-2xl p-8 border" style={{ background: C.white, borderColor: C.border }}>
-              <p className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: C.muted }}>Base Plan</p>
-              <p className="text-sm mb-4" style={{ color: C.muted }}>30-Day personalised Kit Daily supplement</p>
-              <div className="flex items-baseline gap-2 mb-6">
-                <span className="text-xl line-through" style={{ color: C.muted }}>₹3,500</span>
-                <span className="text-4xl font-black" style={{ color: C.text }}>₹3,500</span>
-                <span className="text-sm" style={{ color: C.muted }}>/month</span>
-              </div>
-              <ul className="space-y-2 mb-8">
-                {['Questionnaire-based stack', 'Monthly refill', 'Dashboard access', 'No upsells'].map((f) => (
-                  <li key={f} className="flex items-center gap-2 text-sm" style={{ color: C.muted }}>
-                    <Check size={14} style={{ color: C.orange }} /> {f}
-                  </li>
-                ))}
-              </ul>
-              <button
-                onClick={handleCta}
-                className="w-full py-3 rounded-full font-semibold text-sm border-2 transition-colors hover:bg-orange-50"
-                style={{ borderColor: C.orange, color: C.orange }}
-              >
-                Get Started
-              </button>
+          <div className="flex justify-between items-stretch gap-6 mb-10">
+            {/* Card 1 — 30-Day Kit */}
+            <div className="rounded-2xl p-8 border-2" style={{ background: '#FFFFFF', borderColor: C.orange, width: '35vw' }}>
+              <p className="text-sm mb-2" style={{ color: C.muted }}>Most popular</p>
+              <p className="text-xl font-bold mb-4" style={{ color: '#111111' }}>30-Day Personalized Kit</p>
+              <p className="text-4xl font-black mb-2" style={{ color: C.orange }}>₹1,500 — ₹3,500</p>
+              <p className="text-sm mb-4" style={{ color: C.muted }}>₹3,500 / month · based on your needs</p>
+              <p className="text-sm leading-relaxed" style={{ color: '#444' }}>Personalized based on your specific deficiencies and health goals. Evolves with you each month.</p>
             </div>
 
-            {/* Premium plan */}
-            <div className="rounded-2xl p-8 relative overflow-hidden text-white" style={{ background: C.dark }}>
-              <span className="absolute top-4 right-4 text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full" style={{ background: C.orange }}>
-                Popular
-              </span>
-              <p className="text-xs font-semibold uppercase tracking-wider mb-3 opacity-60">Options also at</p>
-              <p className="text-sm mb-4 opacity-60">Upgrade as a Premium — For advanced patients</p>
-              <div className="flex items-baseline gap-2 mb-6">
-                <span className="text-4xl font-black">₹999</span>
-                <span className="text-sm opacity-60">/month add-on</span>
-              </div>
-              <ul className="space-y-2 mb-8">
-                {['Blood test integration', 'Doctor-validated dosing', 'Priority WhatsApp support', 'Monthly lab tracking'].map((f) => (
-                  <li key={f} className="flex items-center gap-2 text-sm opacity-80">
-                    <Check size={14} style={{ color: C.orange }} /> {f}
-                  </li>
-                ))}
-              </ul>
-              <button
-                onClick={handleCta}
-                className="w-full py-3 rounded-full font-semibold text-sm text-white transition-colors hover:opacity-90"
-                style={{ background: C.orange }}
-              >
-                Upgrade to Premium
-              </button>
+            {/* Card 2 — Blood Work */}
+            <div className="rounded-2xl p-8 border-2" style={{ background: '#FFFFFF', borderColor: C.orange, width: '35vw' }}>
+              <p className="text-sm mb-2" style={{ color: C.muted }}>Optional add-on</p>
+              <p className="text-xl font-bold mb-4" style={{ color: '#111111' }}>Blood Work</p>
+              <p className="text-4xl font-black mb-2" style={{ color: C.orange }}>₹999</p>
+              <p className="text-sm mb-4" style={{ color: C.muted }}>— ₹1,499 · via Thyrocare partnership</p>
+              <p className="text-sm leading-relaxed" style={{ color: '#444' }}>Complete diagnostic profile. Reveals your actual biological state — deficiencies that symptoms alone won&apos;t show.</p>
             </div>
           </div>
+
+          {/* Bottom trust row */}
+          <div className="flex flex-col sm:flex-row justify-center items-center gap-8">
+            {['No hidden fees', 'No upsells', 'Cancel anytime'].map((label) => (
+              <div key={label} className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: 'rgb(237, 246, 240)' }}>
+                  <Image src="/icon-tick.svg" alt="✓" width={16} height={16} unoptimized />
+                </div>
+                <p className="text-base" style={{ color: '#111111' }}>{label}</p>
+              </div>
+            ))}
+          </div>
+
         </div>
       </section>
 
