@@ -759,20 +759,39 @@ export default function Home() {
       </section>
 
       {/* ── BOTTOM CTA ───────────────────────────────────────────────── */}
-      <section className="py-24 px-6 md:px-12 text-center relative overflow-hidden" style={{ background: C.orange }}>
-        <div className="absolute inset-0 opacity-20" style={{ background: 'radial-gradient(ellipse at 30% 50%, #FF9966 0%, transparent 60%)' }} />
-        <div className="relative z-10 max-w-xl mx-auto">
-          <h2 className="text-3xl md:text-4xl font-black text-white mb-4">
+      <section
+        className="relative overflow-hidden py-20 px-12 md:px-24"
+        style={{ background: 'rgb(36, 36, 36)' }}
+      >
+        {/* Union circles — right side, partially off-screen */}
+        <div className="absolute right-0 top-0 h-full flex items-center pointer-events-none select-none" style={{ width: '19%' }}>
+          <Image
+            src="/cta-circles.svg"
+            alt=""
+            fill={false}
+            width={300}
+            height={260}
+            unoptimized
+            className="object-contain object-right"
+            style={{ position: 'absolute', right: '-8%', top: '50%', transform: 'translateY(-50%)', width: '100%', height: 'auto' }}
+          />
+        </div>
+
+        {/* Left content */}
+        <div className="relative z-10 max-w-xl">
+          <h2 className="text-4xl md:text-5xl font-black text-white leading-tight mb-6">
             Ready to start your<br />personalization?
           </h2>
-          <p className="text-white opacity-75 text-sm mb-8 leading-relaxed">
-            Thousands of people are already optimising their health with Uveraa. Take the 2-min quiz. See your deficiencies. Free, by TD.
+          <p className="text-base mb-10 leading-relaxed" style={{ color: 'rgba(255,255,255,0.6)' }}>
+            7-minute assessment. Personalized plan. Real results by Day 30.<br />
+            No guessing. No generic supplements.
           </p>
           <button
             onClick={handleCta}
-            className="px-8 py-4 rounded-full font-bold text-sm border-2 border-white text-white hover:bg-white hover:text-orange-500 transition-colors"
+            className="px-8 py-4 rounded-full font-semibold text-white text-base transition-opacity hover:opacity-90"
+            style={{ background: C.orange, fontFamily: 'monospace' }}
           >
-            Begin Your Personalization
+            Begin Your Analysis Today →
           </button>
         </div>
       </section>
