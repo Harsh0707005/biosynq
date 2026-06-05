@@ -149,32 +149,37 @@ function HowItWorksCard({
 
 function TestimonialCard({
   name,
-  age,
-  role,
+  location,
   text,
   stars,
+  avatar,
 }: {
   name: string;
-  age?: string;
-  role?: string;
+  location: string;
   text: string;
   stars: number;
+  avatar: string;
 }) {
   return (
-    <div className="rounded-2xl p-5 flex flex-col gap-3 shrink-0 w-72" style={{ background: C.white, border: `1px solid ${C.border}` }}>
-      <div className="flex gap-0.5">
+    <div className="rounded-2xl p-6 flex flex-col shrink-0" style={{ background: '#FFFFFF', border: '1.5px solid #FF4800', width: '420px', minHeight: '260px' }}>
+      {/* Stars */}
+      <div className="flex gap-1 mb-4">
         {Array.from({ length: 5 }).map((_, i) => (
-          <Star key={i} size={12} fill={i < stars ? C.orange : 'none'} stroke={i < stars ? C.orange : '#CCC'} />
+          <Star key={i} size={18} fill={i < stars ? '#FF4800' : 'none'} stroke={i < stars ? '#FF4800' : '#CCC'} />
         ))}
       </div>
-      <p className="text-xs leading-relaxed" style={{ color: C.muted }}>"{text}"</p>
-      <div className="flex items-center gap-2 mt-auto">
-        <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white" style={{ background: C.orange }}>
-          {name.charAt(0)}
+      {/* Review text */}
+      <p className="text-sm leading-relaxed flex-1 mb-5" style={{ color: '#222' }}>{text}</p>
+      {/* Divider — 3× wider */}
+      <div className="w-36 border-t-2 mb-5" style={{ borderColor: '#111' }} />
+      {/* Author */}
+      <div className="flex items-center gap-3">
+        <div className="w-10 h-10 rounded-full overflow-hidden flex-shrink-0">
+          <Image src={avatar} alt={name} width={40} height={40} unoptimized className="object-cover w-full h-full" />
         </div>
         <div>
-          <p className="text-xs font-semibold" style={{ color: C.text }}>{name}{age ? `, ${age}` : ''}</p>
-          {role && <p className="text-[10px]" style={{ color: C.muted }}>{role}</p>}
+          <p className="text-sm font-bold" style={{ color: '#111' }}>{name}</p>
+          <p className="text-xs" style={{ color: '#888' }}>{location}</p>
         </div>
       </div>
     </div>
@@ -307,28 +312,32 @@ const EVERYTHING_YOU_GET = [
 
 const TESTIMONIALS = [
   {
-    name: 'Rahul M.',
-    age: '32',
-    text: 'I dismissed this as another supplement scheme. 3 weeks in — my energy is different. My wife noticed before I did.',
+    name: 'Rahul M., 32',
+    location: 'Delhi | Software Engineer',
+    text: '"My energy stabilized in week 2. I wasn\'t expecting that. By Day 30, my sleep improved too. This isn\'t just supplements — it\'s actually personalized."',
     stars: 5,
+    avatar: '/avatar-rahul.svg',
   },
   {
-    name: 'Neha S.',
-    age: '28',
-    text: 'The hair fall reduction alone made this worth it. I\'ve been dealing with it for 2 years. This is the only thing that\'s actually worked.',
+    name: 'Nisha S., 28',
+    location: 'Mumbai | Nutritionist',
+    text: '"First time I\'ve seen my actual deficiencies in writing with clinical backing. Makes sense now. The sachet format made me actually consistent for once."',
     stars: 5,
+    avatar: '/avatar-nisha.svg',
   },
   {
     name: 'Dr. Priya K.',
-    role: 'Physician',
-    text: 'As a doctor I was skeptical. The clinical rigor here is real. The personalization model is genuinely different.',
+    location: 'Bangalore | General Physician',
+    text: '"My doctor was impressed. She said this is the first time her patient showed up with actual data and measurable improvements. The refinement every month matters."',
     stars: 5,
+    avatar: '/avatar-priya.svg',
   },
   {
-    name: 'Vikram J.',
-    age: '45',
-    text: 'My sleep quality improved by week 2. I didn\'t expect that. I signed up for energy, got sleep as a bonus.',
-    stars: 4,
+    name: 'Vikram J., 35',
+    location: 'Bangalore | Fitness Coach',
+    text: '"I actually take these. The sachet format is genius. No bottles, no confusion. Just take and move on. My PCOS cycle has been regular."',
+    stars: 5,
+    avatar: '/avatar-vikram.svg',
   },
 ];
 
@@ -660,23 +669,19 @@ export default function Home() {
       </section>
 
       {/* ── TESTIMONIALS ─────────────────────────────────────────────── */}
-      <section id="testimonials" className="py-20" style={{ background: C.cream }}>
-        <div className="container mx-auto max-w-6xl px-6 md:px-12 mb-10">
-          <div className="text-center">
-            <SectionLabel>Social Proof</SectionLabel>
-            <h2 className="text-3xl md:text-4xl font-bold">People Like You Are Improving</h2>
-          </div>
+      <section id="testimonials" className="py-20" style={{ background: 'rgb(251, 241, 226)' }}>
+        <div className="text-center mb-12 px-6">
+          <h2 className="text-4xl md:text-5xl font-black mb-3" style={{ color: '#111111' }}>People Like You Are Improving</h2>
+          <p className="text-base" style={{ color: '#888' }}>Real results from real people</p>
         </div>
 
-        {/* Scrolling row */}
-        <div
-          ref={scrollRef}
-          className="flex gap-4 overflow-x-auto px-6 md:px-12 pb-4 scrollbar-hide"
-          style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-        >
-          {[...TESTIMONIALS, ...TESTIMONIALS].map((t, i) => (
-            <TestimonialCard key={i} {...t} />
-          ))}
+        {/* Marquee row */}
+        <div className="w-full overflow-hidden" style={{ userSelect: 'none', pointerEvents: 'none' }}>
+          <div className="flex animate-marquee-rtl" style={{ width: 'max-content', gap: '20px' }}>
+            {[...TESTIMONIALS, ...TESTIMONIALS].map((t, i) => (
+              <TestimonialCard key={i} {...t} />
+            ))}
+          </div>
         </div>
       </section>
 
