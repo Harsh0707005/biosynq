@@ -108,9 +108,9 @@ function SymptomCard({
 
 function FailCard({ title, desc }: { title: string; desc: string }) {
   return (
-    <div className="p-5 rounded-2xl border" style={{ background: C.white, borderColor: C.border }}>
-      <p className="font-bold text-sm mb-2" style={{ color: C.text }}>{title}</p>
-      <p className="text-xs leading-relaxed" style={{ color: C.muted }}>{desc}</p>
+    <div className="p-8 rounded-3xl border" style={{ background: '#FDFAF6', borderColor: '#E0DADA' }}>
+      <p className="font-bold text-xl mb-3" style={{ color: '#111111' }}>{title}</p>
+      <p className="text-base leading-relaxed" style={{ color: '#6B6B6B' }}>{desc}</p>
     </div>
   );
 }
@@ -261,27 +261,27 @@ const SYMPTOMS = [
 const FAIL_CARDS = [
   {
     title: 'The Guesswork Problem',
-    desc: 'Most people buy supplements based on trends, not their actual biology. You end up wasting money on what you don\'t need.',
+    desc: "You're taking supplements without knowing if you actually need them. Generic dosages assume everyone is the same.",
   },
   {
-    title: 'The Bottle Chase',
-    desc: 'You buy 6 different bottles and still feel the same. No stack is designed around you as a whole.',
+    title: 'The Bottle Chaos',
+    desc: '5–6 bottles to manage. Confusing schedules. Hard to stay consistent. You forget, skip, or give up.',
   },
   {
     title: 'The Stagnation Problem',
-    desc: 'Your body changes, but your stack stays the same. What worked at month 1 rarely works at month 6.',
+    desc: 'Consistent for 3 months. Zero difference. Your plan never evolves. Same dosages forever.',
   },
   {
     title: 'The Fragmentation Problem',
-    desc: 'Supplements from 4 different brands, no synergy between them, possible interactions you\'re unaware of.',
+    desc: 'No one sees your whole body as an integrated system. Energy one month, sleep issues another.',
   },
   {
     title: 'The Abandonment Problem',
-    desc: 'Without results, you stop. Most people quit within 3 weeks — not because of will, but because of poor design.',
+    desc: "No support. No check-ins. No one helping you stay consistent. Generic advice doesn't stick.",
   },
   {
     title: 'The Generic Plan Problem',
-    desc: 'Age & gender-based dosing is still generic. Your deficiencies are unique. Your plan should be too.',
+    desc: "Your doctor doesn't know the right dosage for YOU specifically. Neither do you.",
   },
 ];
 
@@ -574,25 +574,27 @@ export default function Home() {
       </section>
 
       {/* ── WHY ROUTINES FAIL ────────────────────────────────────────── */}
-      <section className="py-20 px-6 md:px-12" style={{ background: C.cream2 }}>
-        <div className="container mx-auto max-w-6xl">
+      <section className="py-20 px-[10%]" style={{ background: '#FDFAF6' }}>
+        <div className="container mx-auto">
           <div className="text-center mb-12">
-            <SectionLabel>The Root Cause</SectionLabel>
-            <h2 className="text-3xl md:text-4xl font-bold mb-4">Why Most Supplement Routines Fail</h2>
-            <p className="text-sm md:text-base max-w-xl mx-auto" style={{ color: C.muted }}>
-              Every week you spend on a supplement that isn&apos;t built for you is a week wasted. The system works because we evolve with your body.
-            </p>
+            <h2 className="text-4xl md:text-5xl font-black mb-4" style={{ color: '#111111' }}>Why Most Supplement Routines Fail</h2>
+            <p className="text-base md:text-lg" style={{ color: '#6B6B6B' }}>It&apos;s not you. It&apos;s the system.</p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-14">
             {FAIL_CARDS.map((c) => (
               <FailCard key={c.title} {...c} />
             ))}
           </div>
 
-          <p className="text-center text-sm font-medium" style={{ color: C.muted }}>
-            The system works because <span style={{ color: C.orange }}>we evolve with your body.</span> Not a fixed AI system.
-          </p>
+          <div className="text-center">
+            <p className="text-2xl md:text-3xl font-black mb-3" style={{ color: '#111111' }}>
+              The system works because we evolve with your body.
+            </p>
+            <p className="text-base" style={{ color: '#6B6B6B' }}>
+              Every month, new data updates your plan. Not a one-time fix. A living system.
+            </p>
+          </div>
         </div>
       </section>
 
