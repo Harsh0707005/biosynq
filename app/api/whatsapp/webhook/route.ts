@@ -26,6 +26,22 @@ interface MetaWebhookMessage {
             description?: string;
         };
     };
+    image?: {
+        id?: string;
+        mime_type?: string;
+        caption?: string;
+        sha256?: string;
+    };
+    document?: {
+        id?: string;
+        mime_type?: string;
+        filename?: string;
+        caption?: string;
+        sha256?: string;
+    };
+    audio?: { id?: string };
+    video?: { id?: string };
+    sticker?: { id?: string };
 }
 
 const WEBHOOK_VERIFY_TOKEN = process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN;
@@ -79,6 +95,14 @@ const extractIncomingMessages = (payload: unknown): IncomingWhatsappMessage[] =>
                         message.interactive?.button_reply?.title ||
                         message.interactive?.list_reply?.title ||
                         '';
+                } else if (message.type === 'image') {
+                    incoming.mediaId = message.image?.id;
+                    incoming.mediaMimeType = message.image?.mime_type;
+                    incoming.mediaCaption = message.image?.caption;
+                } else if (message.type === 'document') {
+                    incoming.mediaId = message.document?.id;
+                    incoming.mediaMimeType = message.document?.mime_type;
+                    incoming.mediaCaption = message.document?.caption || message.document?.filename;
                 }
 
                 collected.push(incoming);
@@ -150,7 +174,7 @@ export async function POST(req: NextRequest) {
                     from: incoming.from,
                     messageId: incoming.messageId,
                     messageType: incoming.messageType,
-                    contentText: incoming.text || incoming.interactiveReplyTitle || '',
+                    contentText: incoming.text || incoming.interactiveReplyTitle || (incoming.mediaId ? `[${incoming.messageType}: ${incoming.mediaCaption || incoming.mediaMimeType || 'media'}]` : ''),
                     payload: incoming,
                 });
                 await handleIncomingWhatsAppMessage(incoming);

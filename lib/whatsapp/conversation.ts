@@ -1,23 +1,40 @@
+/**
+ * Uveraa WhatsApp AI Sales Agent — Main Conversation Handler
+ *
+ * Replaces the old template-based / rigid-state flow with an intelligent,
+ * segment-aware, empathetic sales agent powered by Anthropic Claude.
+ *
+ * States:
+ *   sales_chat               — AI-driven general conversation
+ *   questionnaire_in_progress — Collecting health data via conversational quiz
+ *   awaiting_blood_report    — Guiding blood work (upload or book)
+ *   escalated                — Human team intervention required
+ *   completed                — Active user (kit phase, ongoing support)
+ */
+
 import { prisma } from '@/lib/prisma/db';
-import { ONBOARDING_QUESTIONS } from '@/lib/data/onboardingQuestions';
-import { QUIZ_SCREENS } from '@/lib/data/quizQuestions';
+import { normalizePhoneToE164 } from '@/lib/whatsapp/phone';
+import { buildPhoneCandidates } from '@/lib/whatsapp/phone';
 import {
-    completeOnboardingWithResponses,
-    getNextOnboardingQuestion,
-    mapOnboardingAnswer,
-    normalizeStoredOnboardingResponses,
-    saveOnboardingAnswer,
-} from '@/lib/onboarding/service';
-import { detectAuthIntent, detectPhoneChoice, generateAssistantReply, mapAnswerToOptionWithAi } from '@/lib/whatsapp/openai';
-import { createOtpForPhone, maskPhoneNumber, verifyOtpForPhone } from '@/lib/whatsapp/otp';
-import { buildPhoneCandidates, isLikelyValidPhone, normalizePhoneToE164 } from '@/lib/whatsapp/phone';
-import {
-    sendWhatsAppCatalogMessage,
-    sendWhatsAppListMessage,
-    sendWhatsAppReplyButtons,
     sendWhatsAppTextMessage,
+    sendWhatsAppReplyButtons,
+    sendWhatsAppListMessage,
 } from '@/lib/whatsapp/sendWhatsapp';
 import { isAutomationPausedForConversation } from '@/lib/whatsapp/adminPresence';
+import {
+    generateSalesReply,
+    extractAction,
+    generateQuestionnaireMessage,
+    mapAnswerToOption,
+    mapMultiAnswer,
+    detectSegment,
+    buildTurns,
+} from '@/lib/whatsapp/aiEngine';
+import { JourneyPhase } from '@/lib/whatsapp/uveraaSystemPrompt';
+import { QUIZ_SCREENS } from '@/lib/data/quizQuestions';
+import { Prisma } from '@prisma/client';
+
+const toJson = (v: unknown): Prisma.InputJsonValue => v as Prisma.InputJsonValue;
 
 export interface IncomingWhatsappMessage {
     from: string;
@@ -26,265 +43,260 @@ export interface IncomingWhatsappMessage {
     interactiveReplyId?: string;
     interactiveReplyTitle?: string;
     messageType?: string;
+    mediaId?: string;
+    mediaUrl?: string;
+    mediaCaption?: string;
+    mediaMimeType?: string;
 }
 
-type ConversationState =
-    | 'website_quiz_in_progress'
-    | 'awaiting_auth_intent'
-    | 'awaiting_phone_choice'
-    | 'awaiting_different_phone_number'
-    | 'awaiting_otp_for_different_phone'
-    | 'awaiting_name_for_signup'
-    | 'onboarding_in_progress'
-    | 'completed';
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
 
-const AUTH_INTENT_SIGNUP = 'signup';
-const AUTH_INTENT_LOGIN = 'login';
-const PHONE_CHOICE_CURRENT = 'current';
-const PHONE_CHOICE_DIFFERENT = 'different';
+const WEBSITE_SKIP_QUESTION_IDS = new Set(['whatsapp', 'goals']);
+const NONE_VALUES = new Set(['None of the above', 'None of these']);
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
 
 const extractText = (incoming: IncomingWhatsappMessage): string => {
-    const direct = incoming.text?.trim();
-    if (direct) {
-        return direct;
-    }
-    const interactiveTitle = incoming.interactiveReplyTitle?.trim();
-    if (interactiveTitle) {
-        return interactiveTitle;
-    }
-    return '';
+    return (
+        incoming.text?.trim() ||
+        incoming.interactiveReplyTitle?.trim() ||
+        ''
+    );
 };
 
-const isRestartCommand = (text: string): boolean => {
-    return /^(restart|reset|start over|start again)$/i.test(text.trim());
-};
+const isRestartCommand = (text: string) =>
+    /^(restart|reset|start over|start again)$/i.test(text.trim());
 
-const isCatalogIntent = (text: string): boolean => {
-    return /(catalog|products|supplement|kit options|show items|show catalog)/i.test(text);
-};
+const isSkipCommand = (text: string) =>
+    /^(skip|next|pass)$/i.test(text.trim());
 
-const normalizeState = (state: string | null | undefined): ConversationState => {
-    const validStates: ConversationState[] = [
-        'website_quiz_in_progress',
-        'awaiting_auth_intent',
-        'awaiting_phone_choice',
-        'awaiting_different_phone_number',
-        'awaiting_otp_for_different_phone',
-        'awaiting_name_for_signup',
-        'onboarding_in_progress',
-        'completed',
-    ];
+// ---------------------------------------------------------------------------
+// Quiz question logic (mirrors website conditional rendering)
+// ---------------------------------------------------------------------------
 
-    if (state && validStates.includes(state as ConversationState)) {
-        return state as ConversationState;
-    }
-    return 'awaiting_auth_intent';
-};
+type QuizResponses = Record<string, unknown>;
 
-type WebsiteQuizResponses = Record<string, any>;
-
-const WEBSITE_NONE_VALUES = ['None of the above', 'None of these'];
-const WEBSITE_SKIP_QUESTION_IDS = new Set(['whatsapp', 'goals']);
-
-const evaluateWebsiteSpecialConditional = (sentinel: string, dependentValue: any): boolean => {
+const evaluateConditional = (
+    sentinel: string,
+    dependentValue: unknown
+): boolean => {
     if (!Array.isArray(dependentValue) || dependentValue.length === 0) return false;
-    if (sentinel === '__any_stress__') {
-        return dependentValue.some((v: string) => !WEBSITE_NONE_VALUES.includes(v));
+    if (sentinel === '__any_stress__' || sentinel === '__any_concern__') {
+        return dependentValue.some((v: string) => !NONE_VALUES.has(v));
     }
-    if (sentinel === '__any_concern__') {
-        return dependentValue.some((v: string) => !WEBSITE_NONE_VALUES.includes(v));
-    }
-    if (sentinel === '__includes_other__') {
-        return dependentValue.includes('Other');
-    }
+    if (sentinel === '__includes_other__') return dependentValue.includes('Other');
     if (sentinel === '__any_condition__') {
-        return dependentValue.some((v: string) => !WEBSITE_NONE_VALUES.includes(v) && v !== 'Other');
+        return dependentValue.some((v: string) => !NONE_VALUES.has(v) && v !== 'Other');
     }
     return false;
 };
 
-const getWebsiteVisibleQuestions = (responses: WebsiteQuizResponses) => {
-    return QUIZ_SCREENS.flatMap((screen) => {
-        return screen.questions
-            .filter((question) => !WEBSITE_SKIP_QUESTION_IDS.has(question.id))
-            .filter((question) => {
-                if (!question.conditional) return true;
-                const { dependsOn, value } = question.conditional;
-                const dependentValue = responses[dependsOn];
+const isQuestionVisible = (
+    question: { conditional?: { dependsOn: string; value: unknown } | null },
+    responses: QuizResponses
+): boolean => {
+    if (!question.conditional) return true;
+    const { dependsOn, value } = question.conditional;
+    const dep = responses[dependsOn];
+    if (typeof value === 'string' && value.startsWith('__')) {
+        return evaluateConditional(value, dep);
+    }
+    if (Array.isArray(value)) {
+        if (Array.isArray(dep)) return dep.some((v) => (value as string[]).includes(v));
+        return (value as string[]).includes(dep as string);
+    }
+    if (Array.isArray(dep)) return dep.includes(value);
+    return dep === value;
+};
 
-                if (typeof value === 'string' && value.startsWith('__')) {
-                    return evaluateWebsiteSpecialConditional(value, dependentValue);
-                }
+interface QuizQuestion {
+    id: string;
+    question: string;
+    type: string;
+    options?: string[];
+    optional?: boolean;
+    conditional?: { dependsOn: string; value: unknown } | null;
+}
 
-                if (Array.isArray(value)) {
-                    if (Array.isArray(dependentValue)) {
-                        return dependentValue.some((v: string) => value.includes(v));
-                    }
-                    return value.includes(dependentValue);
-                }
-                if (Array.isArray(dependentValue)) {
-                    return dependentValue.includes(value);
-                }
-                if (question.id === 'medicationDetails') {
-                    const hasAnyCondition = evaluateWebsiteSpecialConditional(
-                        '__any_condition__',
-                        responses.diagnosedConditions
-                    );
-                    return hasAnyCondition && dependentValue === value;
-                }
-                return dependentValue === value;
-            })
-            .map((question) => {
-                if (question.id === 'breakoutTiming' && responses.gender !== 'Female' && question.options) {
-                    return {
-                        ...question,
-                        options: question.options.filter((option) => option !== 'Around menstrual cycle'),
-                    };
-                }
-                return question;
+interface QuizItem {
+    sectionId: string;
+    sectionTitle: string;
+    question: QuizQuestion;
+    overallIndex: number;
+}
+
+/** Flat list of all visible questions given current responses */
+const getVisibleQuestions = (responses: QuizResponses): QuizItem[] => {
+    const items: QuizItem[] = [];
+    let idx = 0;
+    for (const screen of QUIZ_SCREENS) {
+        for (const q of screen.questions) {
+            if (WEBSITE_SKIP_QUESTION_IDS.has(q.id)) continue;
+            // Adjust breakoutTiming options for males
+            const question: QuizQuestion =
+                q.id === 'breakoutTiming' && responses.gender !== 'Female' && q.options
+                    ? { ...q, options: q.options.filter((o) => o !== 'Around menstrual cycle') }
+                    : q;
+            if (!isQuestionVisible(question, responses)) continue;
+            items.push({
+                sectionId: screen.id,
+                sectionTitle: screen.title || screen.id,
+                question,
+                overallIndex: idx++,
             });
+        }
+    }
+    return items;
+};
+
+/** Next unanswered question */
+const getNextQuestion = (responses: QuizResponses): QuizItem | null => {
+    for (const item of getVisibleQuestions(responses)) {
+        const ans = responses[item.question.id];
+        const answered =
+            ans !== undefined &&
+            ans !== null &&
+            ans !== '' &&
+            (!Array.isArray(ans) || ans.length > 0);
+        if (!answered) return item;
+    }
+    return null;
+};
+
+// ---------------------------------------------------------------------------
+// DB helpers
+// ---------------------------------------------------------------------------
+
+const getOrCreateConversation = async (waPhoneNumber: string) => {
+    const existing = await prisma.whatsAppConversation.findUnique({
+        where: { waPhoneNumber },
+        include: { user: true },
+    });
+    if (existing) return existing;
+
+    return prisma.whatsAppConversation.create({
+        data: {
+            waPhoneNumber,
+            state: 'sales_chat',
+            onboardingCursor: -1,
+            onboardingResponses: {},
+            context: [],
+            lastInboundAt: new Date(),
+        },
+        include: { user: true },
     });
 };
 
-const getWebsiteNextQuestion = (responses: WebsiteQuizResponses) => {
-    const visibleQuestions = getWebsiteVisibleQuestions(responses);
-    for (let index = 0; index < visibleQuestions.length; index += 1) {
-        const question = visibleQuestions[index];
-        const answer = responses[question.id];
-        const isAnswered =
-            answer !== undefined &&
-            answer !== null &&
-            answer !== '' &&
-            (!Array.isArray(answer) || answer.length > 0);
-        if (!isAnswered) {
-            return { index, total: visibleQuestions.length, question };
-        }
-    }
-    return null;
-};
-
-const matchOptionByTextOrIndex = (rawText: string, options: string[]): string | null => {
-    const trimmed = rawText.trim();
-    if (!trimmed) return null;
-    if (/^\d+$/.test(trimmed)) {
-        const idx = Number(trimmed) - 1;
-        if (idx >= 0 && idx < options.length) return options[idx];
-    }
-    const lower = trimmed.toLowerCase();
-    const exact = options.find((opt) => opt.toLowerCase() === lower);
-    if (exact) return exact;
-    return null;
-};
-
-const parseInteractiveWebsiteOption = (
-    replyId: string | undefined,
-    expectedQuestionId: string,
-    options: string[]
-): string | null => {
-    if (!replyId || !replyId.startsWith('websitequiz:')) return null;
-    const [, questionId, optionIndexRaw] = replyId.split(':');
-    if (!questionId || questionId !== expectedQuestionId || optionIndexRaw === undefined) return null;
-    const optionIndex = Number(optionIndexRaw);
-    if (Number.isNaN(optionIndex) || optionIndex < 0 || optionIndex >= options.length) return null;
-    return options[optionIndex];
-};
-
-const parseWebsiteAnswer = (
-    question: { id: string; type: string; options?: string[] },
-    text: string,
-    interactiveReplyId?: string
-): any | null => {
-    const raw = text.trim();
-
-    if (question.type === 'single') {
-        if (!question.options?.length) return null;
-        const fromInteractive = parseInteractiveWebsiteOption(
-            interactiveReplyId,
-            question.id,
-            question.options
-        );
-        if (fromInteractive) return fromInteractive;
-        if (!raw) return null;
-        return matchOptionByTextOrIndex(raw, question.options);
-    }
-
-    if (question.type === 'multi') {
-        if (!question.options?.length) return null;
-        if (!raw) return null;
-        const tokens = raw.split(',').map((item) => item.trim()).filter(Boolean);
-        if (tokens.length === 0) return null;
-        const mapped = tokens
-            .map((token) => matchOptionByTextOrIndex(token, question.options as string[]))
-            .filter(Boolean) as string[];
-        if (mapped.length === 0) return null;
-        const unique = [...new Set(mapped)];
-        if (unique.includes('None of the above')) return ['None of the above'];
-        if (unique.includes('None of these')) return ['None of these'];
-        return unique.filter((v) => v !== 'None of the above' && v !== 'None of these');
-    }
-
-    if (question.type === 'number') {
-        if (!raw) return null;
-        const parsed = Number(raw);
-        if (Number.isNaN(parsed)) return null;
-        return parsed;
-    }
-
-    if (question.type === 'height') {
-        if (!raw) return null;
-        const parsed = Number(raw);
-        if (Number.isNaN(parsed)) return null;
-        return { value: parsed, unit: 'cm', heightInCm: parsed };
-    }
-
-    if (!raw) return null;
-    return raw;
-};
-
-const sendWebsiteQuestion = async (
-    waPhoneNumber: string,
-    nextQuestion: { index: number; total: number; question: { id: string; question: string; options?: string[]; type: string } }
+const appendContext = async (
+    conversationId: string,
+    role: 'user' | 'assistant',
+    text: string
 ) => {
-    const { question } = nextQuestion;
-    const getDescriptiveQuestionText = (rawQuestion: string) => {
-        const trimmed = rawQuestion.trim();
-        if (/^height$/i.test(trimmed)) return 'What is your height?';
-        if (/^weight\s*\(kg\)$/i.test(trimmed) || /^weight$/i.test(trimmed)) return 'What is your weight in kg?';
-        return trimmed;
-    };
-    const promptText = getDescriptiveQuestionText(question.question);
-    const header = promptText;
+    const conv = await prisma.whatsAppConversation.findUnique({
+        where: { id: conversationId },
+        select: { context: true },
+    });
+    const history = Array.isArray(conv?.context) ? conv.context : [];
+    const next = [
+        ...history,
+        { role, text, at: new Date().toISOString() },
+    ].slice(-24);
+    await prisma.whatsAppConversation.update({
+        where: { id: conversationId },
+        data: { context: next },
+    });
+};
+
+const getOrCreateUser = async (waPhoneNumber: string) => {
+    const candidates = buildPhoneCandidates(waPhoneNumber);
+    const normalizedWa = normalizePhoneToE164(waPhoneNumber) || waPhoneNumber;
+
+    if (candidates.length > 0) {
+        const existing = await prisma.user.findFirst({
+            where: {
+                OR: [
+                    { whatsappNumber: { in: candidates } },
+                    { phoneNumber: { in: candidates } },
+                ],
+            },
+        });
+        if (existing) return existing;
+    }
+
+    return prisma.user.create({
+        data: {
+            phoneNumber: normalizedWa,
+            whatsappNumber: normalizedWa,
+            name: 'WhatsApp User',
+            hasCompletedOnboarding: false,
+        },
+    });
+};
+
+// ---------------------------------------------------------------------------
+// Save quiz answer to DB (QuizResponse table + conversation onboardingResponses)
+// ---------------------------------------------------------------------------
+
+const saveQuizAnswer = async (
+    userId: string,
+    questionId: string,
+    answer: unknown
+) => {
+    // Prisma doesn't expose composite unique names consistently — use delete+create pattern
+    await prisma.quizResponse.deleteMany({ where: { userId, section: 'lifestyle', questionId } });
+    await prisma.quizResponse.create({
+        data: { userId, section: 'lifestyle', questionId, answer: answer as never },
+    });
+};
+
+// ---------------------------------------------------------------------------
+// Send a quiz question via WhatsApp (buttons / list / text)
+// ---------------------------------------------------------------------------
+
+const sendQuizQuestion = async (
+    waPhoneNumber: string,
+    item: QuizItem,
+    aiMessage?: string
+): Promise<void> => {
+    const { question } = item;
+
     if (!question.options?.length) {
-        await sendWhatsAppTextMessage(waPhoneNumber, header);
+        await sendWhatsAppTextMessage(waPhoneNumber, aiMessage || question.question);
         return;
     }
+
+    const body = aiMessage || question.question;
 
     if (question.type === 'single' && question.options.length <= 3) {
         await sendWhatsAppReplyButtons(
             waPhoneNumber,
-            header,
-            question.options.map((option, optionIndex) => ({
-                id: `websitequiz:${question.id}:${optionIndex}`,
-                title: option,
+            body,
+            question.options.map((o, i) => ({
+                id: `quiz:${question.id}:${i}`,
+                title: o.length > 20 ? o.slice(0, 20) : o,
             })),
-            'Tap an option below'
+            'Tap to select'
         );
         return;
     }
 
     if (question.type === 'single' && question.options.length > 3) {
         await sendWhatsAppListMessage(waPhoneNumber, {
-            headerText: `Select an option`,
-            bodyText: header,
+            headerText: item.sectionTitle,
+            bodyText: body,
             footerText: 'Select one option',
             buttonText: 'Choose',
             sections: [
                 {
                     title: 'Options',
-                    rows: question.options.map((option, optionIndex) => ({
-                        id: `websitequiz:${question.id}:${optionIndex}`,
-                        title: option,
-                        description: `Option ${optionIndex + 1}`,
+                    rows: question.options.map((o, i) => ({
+                        id: `quiz:${question.id}:${i}`,
+                        title: o.length > 24 ? o.slice(0, 24) : o,
+                        description: `Option ${i + 1}`,
                     })),
                 },
             ],
@@ -292,994 +304,846 @@ const sendWebsiteQuestion = async (
         return;
     }
 
-    const optionsText = question.options.map((opt, i) => `${i + 1}. ${opt}`).join('\n');
+    // multi / text / number / height
+    const opts = question.options.map((o, i) => `${i + 1}. ${o}`).join('\n');
     const hint =
         question.type === 'multi'
-            ? '\nReply with option numbers separated by comma (example: 1,3).'
-            : '\nReply with option number (example: 2).';
-    await sendWhatsAppTextMessage(waPhoneNumber, `${header}\n\n${optionsText}${hint}`);
+            ? '\nReply with numbers separated by comma (e.g., 1,3) or option names'
+            : '\nReply with a number or the option text';
+    await sendWhatsAppTextMessage(waPhoneNumber, `${body}\n\n${opts}${hint}`);
 };
 
-const continueWebsiteQuiz = async (conversationId: string, waPhoneNumber: string, responses: WebsiteQuizResponses) => {
-    const next = getWebsiteNextQuestion(responses);
-    if (!next) {
-        await prisma.whatsAppConversation.update({
-            where: { id: conversationId },
-            data: {
-                state: 'completed',
-                onboardingResponses: responses,
-                onboardingCursor: 0,
-            },
-        });
-        await sendWhatsAppTextMessage(
-            waPhoneNumber,
-            'Thank you. Questionnaire completed successfully.'
-        );
-        return;
-    }
+// ---------------------------------------------------------------------------
+// Parse interactive button/list reply for quiz
+// ---------------------------------------------------------------------------
 
-    await prisma.whatsAppConversation.update({
-        where: { id: conversationId },
-        data: {
-            state: 'website_quiz_in_progress',
-            onboardingResponses: responses,
-            onboardingCursor: next.index,
-        },
-    });
-    await sendWebsiteQuestion(waPhoneNumber, next);
-};
-
-const loadWebsiteQuizSeedResponsesForWhatsAppNumber = async (
-    waPhoneNumber: string
-): Promise<{ userId: string; responses: WebsiteQuizResponses } | null> => {
-    const candidates = buildPhoneCandidates(waPhoneNumber);
-    const normalizedWa = normalizePhoneToE164(waPhoneNumber) || waPhoneNumber;
-    if (candidates.length === 0) {
-        const created = await prisma.user.create({
-            data: {
-                phoneNumber: normalizedWa,
-                whatsappNumber: normalizedWa,
-                name: 'WhatsApp User',
-                hasCompletedOnboarding: false,
-            },
-            select: { id: true },
-        });
-        return { userId: created.id, responses: {} };
-    }
-
-    const user = await prisma.user.findFirst({
-        where: {
-            OR: [
-                { whatsappNumber: { in: candidates } },
-                { phoneNumber: { in: candidates } },
-            ],
-        },
-        select: {
-            id: true,
-            name: true,
-            age: true,
-            gender: true,
-            quizResponses: {
-                where: { section: 'lifestyle' },
-                select: { questionId: true, answer: true },
-            },
-        },
-    });
-
-    if (!user) {
-        const created = await prisma.user.create({
-            data: {
-                phoneNumber: normalizedWa,
-                whatsappNumber: normalizedWa,
-                name: 'WhatsApp User',
-                hasCompletedOnboarding: false,
-            },
-            select: { id: true },
-        });
-        return { userId: created.id, responses: {} };
-    }
-
-    const responses: WebsiteQuizResponses = {};
-    if (user.name) responses.name = user.name;
-    if (typeof user.age === 'number') responses.age = user.age;
-    if (user.gender) responses.gender = user.gender;
-
-    for (const row of user.quizResponses) {
-        responses[row.questionId] = row.answer;
-    }
-
-    return { userId: user.id, responses };
-};
-
-const findUserByPhone = async (phoneInput: string) => {
-    const candidates = buildPhoneCandidates(phoneInput);
-    if (candidates.length === 0) {
-        return null;
-    }
-
-    return prisma.user.findFirst({
-        where: {
-            phoneNumber: {
-                in: candidates,
-            },
-        },
-    });
-};
-
-const sendAuthPrompt = async (to: string) => {
-    await sendWhatsAppReplyButtons(to, 'Welcome to Uveraa. Please choose an option to continue:', [
-        { id: 'auth_intent:signup', title: 'Sign up' },
-        { id: 'auth_intent:login', title: 'Login' },
-    ]);
-};
-
-const sendPhoneChoicePrompt = async (to: string) => {
-    await sendWhatsAppReplyButtons(
-        to,
-        'Would you like to use this WhatsApp number for authentication, or a different number?',
-        [
-            { id: 'auth_phone:current', title: 'Current number' },
-            { id: 'auth_phone:different', title: 'Different number' },
-        ]
-    );
-};
-
-const sendDifferentNumberPrompt = async (to: string) => {
-    await sendWhatsAppTextMessage(
-        to,
-        'Please share the mobile number with country code (example: +919876543210). We will send an OTP to that number.'
-    );
-};
-
-const sendNamePrompt = async (to: string) => {
-    await sendWhatsAppTextMessage(
-        to,
-        'Please share your full name to create your account. (Only letters and spaces, 2-60 characters)'
-    );
-};
-
-const sendOtpPrompt = async (to: string, phoneNumber: string) => {
-    await sendWhatsAppTextMessage(
-        to,
-        `OTP sent to ${maskPhoneNumber(phoneNumber)}. Please reply with the 6-digit OTP on this chat.`
-    );
-};
-
-const sendOnboardingQuestion = async (
-    to: string,
-    questionIndex: number,
-    question: (typeof ONBOARDING_QUESTIONS)[number]
-) => {
-    const bodyText = `Question ${questionIndex + 1}/${ONBOARDING_QUESTIONS.length}\n${question.question}`;
-
-    if (question.options.length <= 3) {
-        await sendWhatsAppReplyButtons(
-            to,
-            bodyText,
-            question.options.map((option, optionIndex) => ({
-                id: `onboarding:${question.id}:${optionIndex}`,
-                title: option,
-            })),
-            'Tap an option below'
-        );
-        return;
-    }
-
-    await sendWhatsAppListMessage(to, {
-        headerText: `Question ${questionIndex + 1}`,
-        bodyText,
-        footerText: 'Select one option',
-        buttonText: 'Choose',
-        sections: [
-            {
-                title: 'Options',
-                rows: question.options.map((option, optionIndex) => ({
-                    id: `onboarding:${question.id}:${optionIndex}`,
-                    title: option,
-                    description: `Option ${optionIndex + 1}`,
-                })),
-            },
-        ],
-    });
-};
-
-const sendCompletionMessage = async (to: string, name?: string | null) => {
-    await sendWhatsAppTextMessage(
-        to,
-        `Thanks${name ? ` ${name}` : ''}, your onboarding is complete. You can now ask health questions, check your progress, or request your reports here on WhatsApp.`
-    );
-};
-
-const resetConversation = async (waPhoneNumber: string) => {
-    const enrolled = await prisma.waitlistUser.findFirst({
-        where: { phoneNumber: waPhoneNumber, foundingCohortReservedAt: { not: null } },
-        select: { id: true },
-    });
-
-    await prisma.whatsAppConversation.upsert({
-        where: { waPhoneNumber },
-        create: {
-            waPhoneNumber,
-            state: 'website_quiz_in_progress',
-            onboardingCursor: -1,
-            onboardingResponses: {},
-        },
-        update: {
-            state: 'website_quiz_in_progress',
-            authIntent: null,
-            authPhoneChoice: null,
-            draftPhoneNumber: null,
-            draftName: null,
-            onboardingCursor: -1,
-            onboardingResponses: {},
-            userId: null,
-            context: [],
-            lastInboundAt: new Date(),
-            ...(enrolled
-                ? {
-                      foundingFlowStep: 'waitlist_done',
-                      foundingDraftName: null,
-                      foundingDraftGender: null,
-                      foundingDraftAge: null,
-                  }
-                : {
-                      foundingWelcomeSentAt: null,
-                      foundingFlowStep: null,
-                      foundingDraftName: null,
-                      foundingDraftGender: null,
-                      foundingDraftAge: null,
-                  }),
-        },
-    });
-};
-
-const getOrCreateConversation = async (waPhoneNumber: string) => {
-    const existing = await prisma.whatsAppConversation.findUnique({
-        where: { waPhoneNumber },
-        include: { user: true },
-    });
-
-    if (existing) {
-        return existing;
-    }
-
-    return prisma.whatsAppConversation.create({
-        data: {
-            waPhoneNumber,
-            state: 'website_quiz_in_progress',
-            onboardingCursor: -1,
-            onboardingResponses: {},
-            lastInboundAt: new Date(),
-        },
-        include: { user: true },
-    });
-};
-
-const updateConversationContext = async (
-    conversationId: string,
-    event: { role: 'user' | 'assistant'; text: string }
-) => {
-    const conversation = await prisma.whatsAppConversation.findUnique({
-        where: { id: conversationId },
-        select: { context: true },
-    });
-
-    const history = Array.isArray(conversation?.context) ? conversation.context : [];
-    const nextHistory = [...history, { role: event.role, text: event.text, at: new Date().toISOString() }].slice(-20);
-
-    await prisma.whatsAppConversation.update({
-        where: { id: conversationId },
-        data: { context: nextHistory },
-    });
-};
-
-const parseInteractiveAuthIntent = (replyId?: string): 'signup' | 'login' | null => {
-    if (!replyId) {
-        return null;
-    }
-    if (replyId === 'auth_intent:signup') {
-        return 'signup';
-    }
-    if (replyId === 'auth_intent:login') {
-        return 'login';
-    }
-    return null;
-};
-
-const parseInteractivePhoneChoice = (replyId?: string): 'current' | 'different' | null => {
-    if (!replyId) {
-        return null;
-    }
-    if (replyId === 'auth_phone:current') {
-        return 'current';
-    }
-    if (replyId === 'auth_phone:different') {
-        return 'different';
-    }
-    return null;
-};
-
-const parseInteractiveOnboardingOption = (
+const parseInteractiveQuizOption = (
     replyId: string | undefined,
-    expectedQuestionId: string
-): { matched: true; value: string } | { matched: false } => {
-    if (!replyId || !replyId.startsWith('onboarding:')) {
-        return { matched: false };
-    }
-
-    const [, questionId, optionIndexRaw] = replyId.split(':');
-    if (!questionId || !optionIndexRaw || questionId !== expectedQuestionId) {
-        return { matched: false };
-    }
-
-    const question = ONBOARDING_QUESTIONS.find((item) => item.id === questionId);
-    if (!question) {
-        return { matched: false };
-    }
-
-    const optionIndex = Number(optionIndexRaw);
-    if (Number.isNaN(optionIndex) || optionIndex < 0 || optionIndex >= question.options.length) {
-        return { matched: false };
-    }
-
-    return {
-        matched: true,
-        value: question.options[optionIndex],
-    };
+    expectedQuestionId: string,
+    options: string[]
+): string | null => {
+    if (!replyId || !replyId.startsWith('quiz:')) return null;
+    const parts = replyId.split(':');
+    if (parts[1] !== expectedQuestionId) return null;
+    const idx = Number(parts[2]);
+    if (Number.isNaN(idx) || idx < 0 || idx >= options.length) return null;
+    return options[idx];
 };
 
-const continueOnboarding = async (conversationId: string, waPhoneNumber: string, userId: string) => {
-    const questionnaire = await prisma.questionnaireResponse.findUnique({
-        where: { userId },
-        select: { responses: true },
-    });
-    const storedResponses = normalizeStoredOnboardingResponses(questionnaire?.responses);
-    const nextQuestion = getNextOnboardingQuestion(storedResponses);
+// ---------------------------------------------------------------------------
+// Parse typed/free-text answer for a quiz question
+// ---------------------------------------------------------------------------
 
-    if (!nextQuestion) {
-        await completeOnboardingWithResponses(userId, storedResponses);
-        const user = await prisma.user.findUnique({
-            where: { id: userId },
-            select: { name: true },
-        });
+const parseTypedAnswer = async (
+    item: QuizItem,
+    text: string
+): Promise<{ value: unknown; valid: boolean }> => {
+    const { question } = item;
+    const raw = text.trim();
 
-        await prisma.whatsAppConversation.update({
-            where: { id: conversationId },
-            data: {
-                state: 'completed',
-                onboardingCursor: ONBOARDING_QUESTIONS.length,
-                onboardingResponses: storedResponses,
-            },
-        });
+    if (!raw) return { value: null, valid: false };
 
-        await sendCompletionMessage(waPhoneNumber, user?.name);
-        return;
+    if (question.type === 'number' || question.type === 'height') {
+        const n = Number(raw);
+        if (Number.isNaN(n)) return { value: null, valid: false };
+        if (question.type === 'height') return { value: { value: n, unit: 'cm', heightInCm: n }, valid: true };
+        return { value: n, valid: true };
     }
 
-    await prisma.whatsAppConversation.update({
-        where: { id: conversationId },
-        data: {
-            state: 'onboarding_in_progress',
-            onboardingCursor: nextQuestion.index,
-            onboardingResponses: storedResponses,
-        },
-    });
-
-    await sendOnboardingQuestion(waPhoneNumber, nextQuestion.index, nextQuestion.question);
-};
-
-const postAuthentication = async (conversationId: string, waPhoneNumber: string, userId: string) => {
-    const user = await prisma.user.findUnique({
-        where: { id: userId },
-    });
-
-    if (!user) {
-        await sendWhatsAppTextMessage(waPhoneNumber, 'We could not find your account. Please type "restart" to try again.');
-        return;
+    if (question.type === 'text') {
+        return { value: raw, valid: raw.length > 0 };
     }
 
-    await prisma.whatsAppConversation.update({
-        where: { id: conversationId },
-        data: {
-            userId: user.id,
-            authPhoneChoice: null,
-            draftPhoneNumber: null,
-            draftName: null,
-        },
-    });
-
-    if (user.hasCompletedOnboarding) {
-        await prisma.whatsAppConversation.update({
-            where: { id: conversationId },
-            data: { state: 'completed' },
-        });
-
-        await sendWhatsAppTextMessage(
-            waPhoneNumber,
-            `Welcome back${user.name ? ` ${user.name}` : ''}. Your onboarding is already complete. How can I help you today?`
-        );
-        return;
+    if (question.type === 'single' && question.options?.length) {
+        // Try AI mapping (includes heuristic matching inside)
+        const mapped = await mapAnswerToOption(raw, question.question, question.options);
+        if (mapped) return { value: mapped, valid: true };
+        return { value: null, valid: false };
     }
 
-    await sendWhatsAppTextMessage(waPhoneNumber, 'Great, you are authenticated. Let’s complete your onboarding.');
-    await continueOnboarding(conversationId, waPhoneNumber, user.id);
-};
-
-const handleCurrentNumberAuth = async (options: {
-    conversationId: string;
-    waPhoneNumber: string;
-    authIntent: 'signup' | 'login';
-}) => {
-    const user = await findUserByPhone(options.waPhoneNumber);
-
-    if (options.authIntent === AUTH_INTENT_LOGIN) {
-        if (!user) {
-            await prisma.whatsAppConversation.update({
-                where: { id: options.conversationId },
-                data: {
-                    state: 'awaiting_auth_intent',
-                    authIntent: null,
-                },
-            });
-
-            await sendWhatsAppTextMessage(
-                options.waPhoneNumber,
-                'No account found for this number. Please choose Sign up to create a new account.'
-            );
-            await sendAuthPrompt(options.waPhoneNumber);
-            return;
-        }
-
-        await postAuthentication(options.conversationId, options.waPhoneNumber, user.id);
-        return;
+    if (question.type === 'multi' && question.options?.length) {
+        const mapped = await mapMultiAnswer(raw, question.options);
+        if (mapped && mapped.length > 0) return { value: mapped, valid: true };
+        return { value: null, valid: false };
     }
 
-    if (user) {
-        await sendWhatsAppTextMessage(
-            options.waPhoneNumber,
-            'An account already exists on this number. Continuing with login.'
-        );
-        await postAuthentication(options.conversationId, options.waPhoneNumber, user.id);
-        return;
-    }
-
-    await prisma.whatsAppConversation.update({
-        where: { id: options.conversationId },
-        data: {
-            state: 'awaiting_name_for_signup',
-            draftPhoneNumber: normalizePhoneToE164(options.waPhoneNumber) || `+${options.waPhoneNumber}`,
-        },
-    });
-
-    await sendNamePrompt(options.waPhoneNumber);
+    return { value: raw, valid: true };
 };
 
-const sendOtpToPhone = async (phoneNumber: string, code: string) => {
-    await sendWhatsAppTextMessage(phoneNumber, `Your Uveraa OTP is ${code}. It expires in 10 minutes.`);
-};
+// ---------------------------------------------------------------------------
+// Handle questionnaire state
+// ---------------------------------------------------------------------------
 
-const extractOtp = (message: string): string | null => {
-    const match = message.match(/\b(\d{6})\b/);
-    return match ? match[1] : null;
-};
-
-const isValidName = (name: string): boolean => {
-    const trimmed = name.trim();
-    if (trimmed.length < 2 || trimmed.length > 60) {
-        return false;
-    }
-    return /^[a-zA-Z][a-zA-Z\s.'-]*$/.test(trimmed);
-};
-
-const handleAuthenticatedConversation = async (options: {
-    conversationId: string;
-    waPhoneNumber: string;
-    userId: string;
-    incomingText: string;
-}) => {
-    const user = await prisma.user.findUnique({
-        where: { id: options.userId },
-        select: { name: true },
-    });
-
-    const conversationRow = await prisma.whatsAppConversation.findUnique({
-        where: { id: options.conversationId },
-        select: { context: true },
-    });
-
-    if (isCatalogIntent(options.incomingText)) {
-        const catalogId = process.env.WHATSAPP_CATALOG_ID;
-        const retailerId = process.env.WHATSAPP_DEFAULT_PRODUCT_RETAILER_ID;
-
-        if (catalogId && retailerId) {
-            await sendWhatsAppCatalogMessage(options.waPhoneNumber, {
-                catalogId,
-                headerText: 'Uveraa Catalog',
-                bodyText: 'Here are recommended products from our catalog.',
-                footerText: 'Tap a product to view details',
-                sections: [
-                    {
-                        title: 'Recommended',
-                        productRetailerIds: [retailerId],
-                    },
-                ],
-            });
-            return;
-        }
-
-        await sendWhatsAppTextMessage(
-            options.waPhoneNumber,
-            'Catalog is not configured yet. Please set WHATSAPP_CATALOG_ID and WHATSAPP_DEFAULT_PRODUCT_RETAILER_ID.'
-        );
-        return;
-    }
-
-    const aiReply = await generateAssistantReply({
-        userMessage: options.incomingText,
-        userName: user?.name,
-        conversationContext: conversationRow?.context,
-    });
-
-    const fallbackReply =
-        'I can help with onboarding progress, account support, supplement catalog, and general health guidance. Tell me what you need.';
-
-    const message = aiReply || fallbackReply;
-    await sendWhatsAppTextMessage(options.waPhoneNumber, message);
-    await updateConversationContext(options.conversationId, { role: 'assistant', text: message });
-};
-
-const handleOnboardingReply = async (options: {
+const handleQuestionnaire = async (options: {
     conversationId: string;
     waPhoneNumber: string;
     userId: string;
     incomingText: string;
     interactiveReplyId?: string;
-}) => {
-    const questionnaire = await prisma.questionnaireResponse.findUnique({
-        where: { userId: options.userId },
-        select: { responses: true },
-    });
-    const storedResponses = normalizeStoredOnboardingResponses(questionnaire?.responses);
-    const nextQuestion = getNextOnboardingQuestion(storedResponses);
+    context: unknown;
+    responses: QuizResponses;
+}): Promise<void> => {
+    const { conversationId, waPhoneNumber, userId, incomingText, interactiveReplyId, context } = options;
+    let responses = { ...options.responses };
 
-    if (!nextQuestion) {
-        await continueOnboarding(options.conversationId, options.waPhoneNumber, options.userId);
+    const nextItem = getNextQuestion(responses);
+
+    if (!nextItem) {
+        // Questionnaire complete
+        await prisma.whatsAppConversation.update({
+            where: { id: conversationId },
+            data: {
+                state: 'awaiting_blood_report',
+                onboardingResponses: toJson(responses),
+                aiJourneyPhase: 'blood_work',
+            },
+        });
+        await sendBloodWorkGuidance(waPhoneNumber, context);
         return;
     }
 
-    const interactiveOption = parseInteractiveOnboardingOption(options.interactiveReplyId, nextQuestion.question.id);
-    let selectedAnswer: string | null = null;
+    const { question } = nextItem;
 
-    if (interactiveOption.matched) {
-        selectedAnswer = interactiveOption.value;
-    } else {
-        const mapped = mapOnboardingAnswer(nextQuestion.question.id, options.incomingText);
-        if (mapped.valid) {
-            selectedAnswer = mapped.value;
-        } else {
-            selectedAnswer = await mapAnswerToOptionWithAi(
-                options.incomingText,
-                nextQuestion.question.question,
-                nextQuestion.question.options
-            );
+    // If this is the first message in questionnaire (no text yet), send the first question
+    const isFirstQuestion = !incomingText && !interactiveReplyId;
+
+    if (isFirstQuestion) {
+        const aiMsg = await generateQuestionnaireMessage({
+            section: nextItem.sectionTitle,
+            question,
+            questionIndex: nextItem.overallIndex,
+            totalQuestions: getVisibleQuestions(responses).length,
+            userName: null,
+            context,
+        });
+        await sendQuizQuestion(waPhoneNumber, nextItem, aiMsg);
+        return;
+    }
+
+    // Parse the answer
+    let parsedAnswer: unknown = null;
+    let isValid = false;
+
+    // 1. Interactive button/list reply
+    if (interactiveReplyId && question.options?.length) {
+        const interactive = parseInteractiveQuizOption(interactiveReplyId, question.id, question.options);
+        if (interactive) {
+            parsedAnswer = question.type === 'multi' ? [interactive] : interactive;
+            isValid = true;
         }
     }
 
-    if (!selectedAnswer) {
-        await sendWhatsAppTextMessage(
-            options.waPhoneNumber,
-            'I could not map that answer to an option. Please select from the listed options.'
-        );
-        await sendOnboardingQuestion(options.waPhoneNumber, nextQuestion.index, nextQuestion.question);
+    // 2. Text / free-form (if not resolved by interactive)
+    if (!isValid && incomingText) {
+        // Allow skipping optional questions
+        if (question.optional && isSkipCommand(incomingText)) {
+            // Skip: mark with null and continue
+            responses = { ...responses, [question.id]: null };
+            await prisma.whatsAppConversation.update({
+                where: { id: conversationId },
+                data: { onboardingResponses: toJson(responses) },
+            });
+            const nextNext = getNextQuestion(responses);
+            if (!nextNext) {
+                await prisma.whatsAppConversation.update({
+                    where: { id: conversationId },
+                    data: { state: 'awaiting_blood_report', aiJourneyPhase: 'blood_work' },
+                });
+                await sendBloodWorkGuidance(waPhoneNumber, context);
+                return;
+            }
+            const aiMsg = await generateQuestionnaireMessage({
+                section: nextNext.sectionTitle,
+                question: nextNext.question,
+                questionIndex: nextNext.overallIndex,
+                totalQuestions: getVisibleQuestions(responses).length,
+                userName: null,
+                context,
+            });
+            await sendQuizQuestion(waPhoneNumber, nextNext, aiMsg);
+            return;
+        }
+
+        const parsed = await parseTypedAnswer(nextItem, incomingText);
+        parsedAnswer = parsed.value;
+        isValid = parsed.valid;
+    }
+
+    if (!isValid || parsedAnswer === null) {
+        // Ask to clarify
+        const clarification = question.options?.length
+            ? `Hmm, I didn't quite catch that. ${question.type === 'multi' ? 'Reply with the numbers separated by commas (e.g., 1,3).' : 'Please pick one of the options above.'}`
+            : 'Could you rephrase that? I want to make sure I capture this correctly.';
+        await sendWhatsAppTextMessage(waPhoneNumber, clarification);
+        await sendQuizQuestion(waPhoneNumber, nextItem);
         return;
     }
 
-    const saved = await saveOnboardingAnswer(options.userId, nextQuestion.question.id, selectedAnswer);
-    if (!saved.success) {
-        await sendWhatsAppTextMessage(options.waPhoneNumber, saved.error);
-        await sendOnboardingQuestion(options.waPhoneNumber, nextQuestion.index, nextQuestion.question);
-        return;
+    // Handle currentSupplements "Other" cascade
+    if (question.id === 'currentSupplements') {
+        const arr = Array.isArray(parsedAnswer) ? parsedAnswer : [];
+        if (!arr.includes('Other')) {
+            delete responses.currentSupplementsOtherDetails;
+        }
+    }
+
+    // Save answer
+    responses = { ...responses, [question.id]: parsedAnswer };
+    await saveQuizAnswer(userId, question.id, parsedAnswer);
+
+    // Sync profile fields from questionnaire answers to User record
+    if (question.id === 'name' && typeof parsedAnswer === 'string' && parsedAnswer.trim()) {
+        await prisma.user.update({ where: { id: userId }, data: { name: parsedAnswer.trim() } });
+    } else if (question.id === 'age' && typeof parsedAnswer === 'number') {
+        await prisma.user.update({ where: { id: userId }, data: { age: parsedAnswer } });
+    } else if (question.id === 'gender' && typeof parsedAnswer === 'string') {
+        await prisma.user.update({ where: { id: userId }, data: { gender: parsedAnswer } });
+    } else if (question.id === 'weight' && typeof parsedAnswer === 'number') {
+        await prisma.user.update({ where: { id: userId }, data: { weightKg: parsedAnswer } });
+    } else if (question.id === 'height') {
+        const h = parsedAnswer as { heightInCm?: number };
+        if (typeof h?.heightInCm === 'number') {
+            await prisma.user.update({ where: { id: userId }, data: { heightCm: h.heightInCm } });
+        }
     }
 
     await prisma.whatsAppConversation.update({
-        where: { id: options.conversationId },
+        where: { id: conversationId },
         data: {
-            onboardingResponses: saved.responses,
-            onboardingCursor: nextQuestion.index + 1,
+            onboardingResponses: toJson(responses),
+            onboardingCursor: nextItem.overallIndex + 1,
         },
     });
 
-    await continueOnboarding(options.conversationId, options.waPhoneNumber, options.userId);
+    // Pregnancy safety check
+    if (question.id === 'pregnant' && parsedAnswer === 'Yes') {
+        await prisma.whatsAppConversation.update({
+            where: { id: conversationId },
+            data: { state: 'escalated', aiEscalationReason: 'User is pregnant' },
+        });
+        await sendWhatsAppTextMessage(
+            waPhoneNumber,
+            "We currently don't support pregnant users. Please consult your OB-GYN for prenatal vitamins tailored to your needs. We'd love to welcome you back after nursing — your personalized plan will be worth the wait."
+        );
+        return;
+    }
+
+    // Medical condition / medication escalation check
+    if (question.id === 'medicationForCondition' && parsedAnswer === 'Yes') {
+        // They'll provide medication name in the next question — escalate after
+    }
+    if (question.id === 'medicationDetails' && typeof parsedAnswer === 'string' && parsedAnswer.length > 0) {
+        await prisma.whatsAppConversation.update({
+            where: { id: conversationId },
+            data: { aiEscalationReason: `Medication: ${parsedAnswer}` },
+        });
+        await sendWhatsAppTextMessage(
+            waPhoneNumber,
+            `Got it — noted that you take ${parsedAnswer}. Our clinical team will check for any interactions before we finalize your plan. They'll review within 2 hours once your plan is ready. You won't be charged unless they approve.`
+        );
+    }
+
+    // Continue to next question
+    const nextItemAfterSave = getNextQuestion(responses);
+    if (!nextItemAfterSave) {
+        await prisma.whatsAppConversation.update({
+            where: { id: conversationId },
+            data: { state: 'awaiting_blood_report', aiJourneyPhase: 'blood_work' },
+        });
+        await sendBloodWorkGuidance(waPhoneNumber, context);
+        return;
+    }
+
+    // Check if we're switching to a new section — add a brief section intro
+    const isSectionChange = nextItemAfterSave.sectionId !== nextItem.sectionId;
+    let aiMsg: string;
+
+    if (isSectionChange) {
+        aiMsg = await generateQuestionnaireMessage({
+            section: nextItemAfterSave.sectionTitle,
+            question: nextItemAfterSave.question,
+            questionIndex: nextItemAfterSave.overallIndex,
+            totalQuestions: getVisibleQuestions(responses).length,
+            previousAnswer: String(parsedAnswer),
+            userName: null,
+            context,
+        });
+    } else {
+        aiMsg = await generateQuestionnaireMessage({
+            section: nextItemAfterSave.sectionTitle,
+            question: nextItemAfterSave.question,
+            questionIndex: nextItemAfterSave.overallIndex,
+            totalQuestions: getVisibleQuestions(responses).length,
+            previousAnswer: String(parsedAnswer),
+            userName: null,
+            context,
+        });
+    }
+
+    await sendQuizQuestion(waPhoneNumber, nextItemAfterSave, aiMsg);
 };
 
-export const handleIncomingWhatsAppMessage = async (incoming: IncomingWhatsappMessage) => {
+// ---------------------------------------------------------------------------
+// Blood work guidance
+// ---------------------------------------------------------------------------
+
+const sendBloodWorkGuidance = async (waPhoneNumber: string, context: unknown) => {
+    const reply = await generateSalesReply({
+        userMessage: '__blood_work_prompt__',
+        conversationState: 'awaiting_blood_report',
+        journeyPhase: 'blood_work',
+        context,
+    });
+
+    const baseMsg = reply.includes('blood') || reply.includes('test')
+        ? reply
+        : "Questionnaire done — great work.\n\nNow for the blood test. It takes 5 minutes at home and is free for founding cohort members (reimbursed at checkout).\n\nYou have two options:\n1. Upload an existing blood report (within 3 months)\n2. Book a home collection via our lab partner\n\nWhich works better for you?";
+
+    await sendWhatsAppReplyButtons(
+        waPhoneNumber,
+        baseMsg,
+        [
+            { id: 'blood:upload', title: 'Upload my report' },
+            { id: 'blood:book', title: 'Book home collection' },
+        ]
+    );
+};
+
+// ---------------------------------------------------------------------------
+// Handle blood report upload (image / document)
+// ---------------------------------------------------------------------------
+
+const handleBloodReportUpload = async (options: {
+    conversationId: string;
+    waPhoneNumber: string;
+    userId: string;
+    mediaId: string;
+    mediaUrl?: string;
+    mediaMimeType?: string;
+    context: unknown;
+}): Promise<void> => {
+    const { conversationId, waPhoneNumber, userId, mediaId, mediaUrl, mediaMimeType } = options;
+
+    // Determine file URL — use provided URL or construct from media ID
+    const fileUrl = mediaUrl || `https://graph.facebook.com/${process.env.WHATSAPP_GRAPH_VERSION || 'v17.0'}/${mediaId}`;
+    const reportType = mediaMimeType?.includes('pdf') ? 'uploaded_pdf' : 'uploaded_image';
+
+    await prisma.bloodReport.create({
+        data: {
+            userId,
+            reportType: 'uploaded',
+            fileUrl,
+            status: 'pending',
+        },
+    });
+
+    await prisma.whatsAppConversation.update({
+        where: { id: conversationId },
+        data: {
+            state: 'completed',
+            aiJourneyPhase: 'blood_work',
+        },
+    });
+
+    await sendWhatsAppTextMessage(
+        waPhoneNumber,
+        "Report received. Our team will review it within 2-4 hours to check if all required markers are present.\n\nIf anything is missing, we'll let you know and guide you on next steps. You're almost there."
+    );
+};
+
+// ---------------------------------------------------------------------------
+// Handle escalation
+// ---------------------------------------------------------------------------
+
+const handleEscalation = async (options: {
+    conversationId: string;
+    waPhoneNumber: string;
+    reason: string;
+    userMessage: string;
+    context: unknown;
+}): Promise<void> => {
+    const { conversationId, waPhoneNumber, reason, userMessage } = options;
+
+    await prisma.whatsAppConversation.update({
+        where: { id: conversationId },
+        data: {
+            state: 'escalated',
+            aiEscalationReason: reason,
+        },
+    });
+
+    let reply: string;
+
+    if (reason.toLowerCase().includes('vegan')) {
+        reply = "Let me check our vegan supplement options with the team. They'll get back to you within 2 hours with what's available for you.";
+    } else if (reason.toLowerCase().includes('pregnan') || reason.toLowerCase().includes('nursing')) {
+        reply = "We don't currently support pregnant or nursing users. Please consult your OB-GYN for the right prenatal vitamins. We'd love to welcome you back after nursing.";
+    } else if (reason.toLowerCase().includes('emergency')) {
+        reply = "Please contact your doctor immediately. This can't wait.";
+    } else {
+        reply = `That's an important question that needs expert review. Our clinical team will check this and get back to you within 2 hours.\n\nIn the meantime, please don't take any supplements until they've cleared your plan. You won't be charged until they approve everything.`;
+    }
+
+    await sendWhatsAppTextMessage(waPhoneNumber, reply);
+};
+
+// ---------------------------------------------------------------------------
+// Main conversation handler — entry point
+// ---------------------------------------------------------------------------
+
+export const handleIncomingWhatsAppMessage = async (
+    incoming: IncomingWhatsappMessage
+): Promise<void> => {
     const waPhoneNumber = normalizePhoneToE164(incoming.from) || `+${incoming.from.replace(/\D/g, '')}`;
+    if (!waPhoneNumber || waPhoneNumber === '+') return;
+
     const incomingText = extractText(incoming);
+    const hasMedia = Boolean(incoming.mediaId || incoming.mediaUrl);
+    const hasContent = Boolean(incomingText || incoming.interactiveReplyId || hasMedia);
 
-    if (!waPhoneNumber || waPhoneNumber === '+') {
+    if (!hasContent) {
+        await sendWhatsAppTextMessage(
+            waPhoneNumber,
+            'Please send a text message or upload a document/image so we can help you.'
+        );
         return;
     }
 
-    if (!incomingText && !incoming.interactiveReplyId) {
-        await sendWhatsAppTextMessage(waPhoneNumber, 'Please send a text message so I can assist you.');
-        return;
-    }
-
+    // Hard restart
     if (isRestartCommand(incomingText)) {
-        await resetConversation(waPhoneNumber);
-        await sendWhatsAppTextMessage(waPhoneNumber, 'Conversation restarted.');
+        await prisma.whatsAppConversation.upsert({
+            where: { waPhoneNumber },
+            create: {
+                waPhoneNumber,
+                state: 'sales_chat',
+                onboardingCursor: -1,
+                onboardingResponses: {},
+                context: [],
+                lastInboundAt: new Date(),
+            },
+            update: {
+                state: 'sales_chat',
+                authIntent: null,
+                authPhoneChoice: null,
+                draftPhoneNumber: null,
+                draftName: null,
+                onboardingCursor: -1,
+                onboardingResponses: {},
+                context: [],
+                userId: null,
+                lastInboundAt: new Date(),
+                aiUserSegment: null,
+                aiJourneyPhase: null,
+                aiEscalationReason: null,
+                aiQuestSection: null,
+            },
+        });
+        await sendWhatsAppTextMessage(waPhoneNumber, "Let's start fresh. What brings you to Uveraa?");
         return;
     }
 
     const conversation = await getOrCreateConversation(waPhoneNumber);
+
     await prisma.whatsAppConversation.update({
         where: { id: conversation.id },
-        data: {
-            lastInboundAt: new Date(),
-        },
+        data: { lastInboundAt: new Date() },
     });
 
-    await updateConversationContext(conversation.id, {
-        role: 'user',
-        text: incomingText || incoming.interactiveReplyTitle || incoming.messageType || 'message',
-    });
-
-    if (isAutomationPausedForConversation(conversation.id)) {
-        return;
+    if (incomingText) {
+        await appendContext(conversation.id, 'user', incomingText);
+    } else if (incoming.interactiveReplyTitle) {
+        await appendContext(conversation.id, 'user', incoming.interactiveReplyTitle);
+    } else if (hasMedia) {
+        await appendContext(conversation.id, 'user', '[uploaded a file]');
     }
 
-    const state = normalizeState(conversation.state);
+    if (isAutomationPausedForConversation(conversation.id)) return;
 
-    const websiteStates: ConversationState[] = [
-        'website_quiz_in_progress',
-        'awaiting_auth_intent',
-        'awaiting_phone_choice',
-        'awaiting_different_phone_number',
-        'awaiting_otp_for_different_phone',
-        'awaiting_name_for_signup',
-        'onboarding_in_progress',
-    ];
+    // Ensure we have a user record linked
+    let userId = conversation.userId;
+    if (!userId) {
+        const user = await getOrCreateUser(waPhoneNumber);
+        userId = user.id;
+        await prisma.whatsAppConversation.update({
+            where: { id: conversation.id },
+            data: { userId },
+        });
+    }
 
-    if (websiteStates.includes(state)) {
-        const conversationResponses = (
-            conversation.onboardingResponses &&
-            typeof conversation.onboardingResponses === 'object' &&
-            !Array.isArray(conversation.onboardingResponses)
-        )
-            ? (conversation.onboardingResponses as Record<string, any>)
+    const state = (conversation.state || 'sales_chat') as
+        | 'sales_chat'
+        | 'questionnaire_in_progress'
+        | 'awaiting_blood_report'
+        | 'escalated'
+        | 'completed';
+
+    const quizResponses: QuizResponses =
+        conversation.onboardingResponses &&
+        typeof conversation.onboardingResponses === 'object' &&
+        !Array.isArray(conversation.onboardingResponses)
+            ? (conversation.onboardingResponses as QuizResponses)
             : {};
 
-        const shouldHydrateFromWebsiteProfile = Object.keys(conversationResponses).length === 0;
-        let existingResponses: Record<string, any> = conversationResponses;
+    const context = conversation.context;
 
-        if (shouldHydrateFromWebsiteProfile) {
-            const seed = await loadWebsiteQuizSeedResponsesForWhatsAppNumber(waPhoneNumber);
-            if (!seed) {
-                await continueWebsiteQuiz(conversation.id, waPhoneNumber, {});
-                return;
-            }
-
-            existingResponses = seed.responses;
-            await prisma.whatsAppConversation.update({
-                where: { id: conversation.id },
-                data: {
-                    userId: seed.userId,
-                    onboardingResponses: existingResponses,
-                    state: 'website_quiz_in_progress',
-                },
-            });
-        }
-
-        const isFirstQuestionTrigger =
-            state === 'website_quiz_in_progress' &&
-            (conversation.onboardingCursor ?? -1) < 0;
-
-        if (state !== 'website_quiz_in_progress' || isFirstQuestionTrigger) {
-            await continueWebsiteQuiz(conversation.id, waPhoneNumber, existingResponses);
-            return;
-        }
-
-        const next = getWebsiteNextQuestion(existingResponses);
-        if (!next) {
-            await continueWebsiteQuiz(conversation.id, waPhoneNumber, existingResponses);
-            return;
-        }
-
-        const parsedAnswer = parseWebsiteAnswer(
-            next.question,
-            incomingText,
-            incoming.interactiveReplyId
-        );
-        if (parsedAnswer === null) {
+    // ------------------------------------------------------------------
+    // Handle media upload (blood report) — works in any state
+    // ------------------------------------------------------------------
+    if (hasMedia && incoming.mediaId) {
+        if (state === 'questionnaire_in_progress') {
             await sendWhatsAppTextMessage(
                 waPhoneNumber,
-                'Please reply in the expected format for this question.'
+                "Let's finish the health questions first, then you can upload your blood report. A few more to go."
             );
-            await sendWebsiteQuestion(waPhoneNumber, next);
+            // Re-send the current question
+            const nextItem = getNextQuestion(quizResponses);
+            if (nextItem) await sendQuizQuestion(waPhoneNumber, nextItem);
             return;
         }
 
-        const updatedResponses: Record<string, any> = {
-            ...existingResponses,
-            [next.question.id]: parsedAnswer,
-        };
-
-        if (next.question.id === 'currentSupplements') {
-            const supplements = Array.isArray(parsedAnswer) ? parsedAnswer : [];
-            if (!supplements.includes('Other')) {
-                delete updatedResponses.currentSupplementsOtherDetails;
-            }
-        }
-
-        await continueWebsiteQuiz(conversation.id, waPhoneNumber, updatedResponses);
-        return;
-    }
-
-    if (state === 'awaiting_auth_intent') {
-        const fromInteractive = parseInteractiveAuthIntent(incoming.interactiveReplyId);
-        const intent = fromInteractive || (await detectAuthIntent(incomingText));
-
-        if (intent === 'unknown') {
-            await sendWhatsAppTextMessage(waPhoneNumber, 'Please choose whether you want to Sign up or Login.');
-            await sendAuthPrompt(waPhoneNumber);
-            return;
-        }
-
-        await prisma.whatsAppConversation.update({
-            where: { id: conversation.id },
-            data: {
-                state: 'awaiting_phone_choice',
-                authIntent: intent,
-                authPhoneChoice: null,
-                draftPhoneNumber: null,
-                draftName: null,
-            },
-        });
-
-        await sendPhoneChoicePrompt(waPhoneNumber);
-        return;
-    }
-
-    if (state === 'awaiting_phone_choice') {
-        const fromInteractive = parseInteractivePhoneChoice(incoming.interactiveReplyId);
-        const choice = fromInteractive || (await detectPhoneChoice(incomingText));
-        const authIntent = conversation.authIntent === AUTH_INTENT_LOGIN ? AUTH_INTENT_LOGIN : AUTH_INTENT_SIGNUP;
-
-        if (choice === 'unknown') {
-            await sendWhatsAppTextMessage(waPhoneNumber, 'Please choose Current number or Different number.');
-            await sendPhoneChoicePrompt(waPhoneNumber);
-            return;
-        }
-
-        if (choice === PHONE_CHOICE_CURRENT) {
-            await prisma.whatsAppConversation.update({
-                where: { id: conversation.id },
-                data: {
-                    authPhoneChoice: PHONE_CHOICE_CURRENT,
-                },
-            });
-
-            await handleCurrentNumberAuth({
-                conversationId: conversation.id,
-                waPhoneNumber,
-                authIntent,
-            });
-            return;
-        }
-
-        await prisma.whatsAppConversation.update({
-            where: { id: conversation.id },
-            data: {
-                state: 'awaiting_different_phone_number',
-                authPhoneChoice: PHONE_CHOICE_DIFFERENT,
-                draftPhoneNumber: null,
-            },
-        });
-
-        await sendDifferentNumberPrompt(waPhoneNumber);
-        return;
-    }
-
-    if (state === 'awaiting_different_phone_number') {
-        if (!isLikelyValidPhone(incomingText)) {
-            await sendWhatsAppTextMessage(
-                waPhoneNumber,
-                'That phone number looks invalid. Please provide a valid number with country code.'
-            );
-            return;
-        }
-
-        const normalizedPhone = normalizePhoneToE164(incomingText);
-        if (!normalizedPhone) {
-            await sendWhatsAppTextMessage(
-                waPhoneNumber,
-                'That phone number looks invalid. Please provide a valid number with country code.'
-            );
-            return;
-        }
-
-        const authIntent = conversation.authIntent === AUTH_INTENT_LOGIN ? AUTH_INTENT_LOGIN : AUTH_INTENT_SIGNUP;
-        const otp = await createOtpForPhone({
-            phoneNumber: normalizedPhone,
-            purpose: authIntent,
-            conversationId: conversation.id,
-        });
-
-        await sendOtpToPhone(normalizedPhone, otp.code);
-
-        await prisma.whatsAppConversation.update({
-            where: { id: conversation.id },
-            data: {
-                state: 'awaiting_otp_for_different_phone',
-                draftPhoneNumber: normalizedPhone,
-            },
-        });
-
-        await sendOtpPrompt(waPhoneNumber, normalizedPhone);
-        return;
-    }
-
-    if (state === 'awaiting_otp_for_different_phone') {
-        const otpCode = extractOtp(incomingText);
-        if (!otpCode) {
-            await sendWhatsAppTextMessage(waPhoneNumber, 'Please share the 6-digit OTP.');
-            return;
-        }
-
-        if (!conversation.draftPhoneNumber) {
-            await prisma.whatsAppConversation.update({
-                where: { id: conversation.id },
-                data: {
-                    state: 'awaiting_different_phone_number',
-                },
-            });
-            await sendDifferentNumberPrompt(waPhoneNumber);
-            return;
-        }
-
-        const verification = await verifyOtpForPhone({
-            phoneNumber: conversation.draftPhoneNumber,
-            code: otpCode,
-            conversationId: conversation.id,
-        });
-
-        if (!verification.valid) {
-            await sendWhatsAppTextMessage(waPhoneNumber, verification.message);
-            return;
-        }
-
-        const authIntent = conversation.authIntent === AUTH_INTENT_LOGIN ? AUTH_INTENT_LOGIN : AUTH_INTENT_SIGNUP;
-        const user = await findUserByPhone(conversation.draftPhoneNumber);
-
-        if (authIntent === AUTH_INTENT_LOGIN) {
-            if (!user) {
-                await prisma.whatsAppConversation.update({
-                    where: { id: conversation.id },
-                    data: {
-                        state: 'awaiting_auth_intent',
-                        authIntent: null,
-                        authPhoneChoice: null,
-                        draftPhoneNumber: null,
-                    },
-                });
-                await sendWhatsAppTextMessage(
-                    waPhoneNumber,
-                    'No account exists for that number. Please choose Sign up to create one.'
-                );
-                await sendAuthPrompt(waPhoneNumber);
-                return;
-            }
-
-            await postAuthentication(conversation.id, waPhoneNumber, user.id);
-            return;
-        }
-
-        if (user) {
-            await sendWhatsAppTextMessage(
-                waPhoneNumber,
-                'An account already exists for that number. Continuing with login.'
-            );
-            await postAuthentication(conversation.id, waPhoneNumber, user.id);
-            return;
-        }
-
-        await prisma.whatsAppConversation.update({
-            where: { id: conversation.id },
-            data: {
-                state: 'awaiting_name_for_signup',
-            },
-        });
-        await sendNamePrompt(waPhoneNumber);
-        return;
-    }
-
-    if (state === 'awaiting_name_for_signup') {
-        if (!conversation.draftPhoneNumber) {
-            await prisma.whatsAppConversation.update({
-                where: { id: conversation.id },
-                data: {
-                    state: 'awaiting_phone_choice',
-                },
-            });
-            await sendPhoneChoicePrompt(waPhoneNumber);
-            return;
-        }
-
-        if (!isValidName(incomingText)) {
-            await sendWhatsAppTextMessage(
-                waPhoneNumber,
-                'Name looks invalid. Please enter a valid full name using letters and spaces only.'
-            );
-            return;
-        }
-
-        const trimmedName = incomingText.trim();
-        let user = await findUserByPhone(conversation.draftPhoneNumber);
-
-        if (!user) {
-            user = await prisma.user.create({
-                data: {
-                    name: trimmedName,
-                    phoneNumber: conversation.draftPhoneNumber,
-                    whatsappNumber: waPhoneNumber,
-                    hasCompletedOnboarding: false,
-                },
-            });
-        }
-
-        await prisma.whatsAppConversation.update({
-            where: { id: conversation.id },
-            data: {
-                draftName: trimmedName,
-            },
-        });
-
-        await postAuthentication(conversation.id, waPhoneNumber, user.id);
-        return;
-    }
-
-    if (state === 'onboarding_in_progress') {
-        if (!conversation.userId) {
-            await prisma.whatsAppConversation.update({
-                where: { id: conversation.id },
-                data: {
-                    state: 'awaiting_auth_intent',
-                },
-            });
-            await sendAuthPrompt(waPhoneNumber);
-            return;
-        }
-
-        await handleOnboardingReply({
+        // Accept blood report in awaiting_blood_report or completed states
+        await handleBloodReportUpload({
             conversationId: conversation.id,
             waPhoneNumber,
-            userId: conversation.userId,
+            userId,
+            mediaId: incoming.mediaId,
+            mediaUrl: incoming.mediaUrl,
+            mediaMimeType: incoming.mediaMimeType,
+            context,
+        });
+        await appendContext(conversation.id, 'assistant', 'Report received. Reviewing within 2-4 hours.');
+        return;
+    }
+
+    // ------------------------------------------------------------------
+    // STATE: escalated — automation paused, human team handles
+    // ------------------------------------------------------------------
+    if (state === 'escalated') {
+        await sendWhatsAppTextMessage(
+            waPhoneNumber,
+            "Our team has your query and will respond within 2 hours. Please hold on."
+        );
+        return;
+    }
+
+    // ------------------------------------------------------------------
+    // STATE: questionnaire_in_progress
+    // ------------------------------------------------------------------
+    if (state === 'questionnaire_in_progress') {
+        // Handle blood test interactive buttons during questionnaire (shouldn't happen, but guard)
+        if (incoming.interactiveReplyId?.startsWith('blood:')) {
+            await handleBloodWorkChoice(
+                conversation.id,
+                waPhoneNumber,
+                incoming.interactiveReplyId,
+                context
+            );
+            return;
+        }
+
+        await handleQuestionnaire({
+            conversationId: conversation.id,
+            waPhoneNumber,
+            userId,
             incomingText,
             interactiveReplyId: incoming.interactiveReplyId,
+            context,
+            responses: quizResponses,
         });
         return;
     }
 
-    if (state === 'completed') {
-        if (!conversation.userId) {
-            await prisma.whatsAppConversation.update({
-                where: { id: conversation.id },
-                data: {
-                    state: 'awaiting_auth_intent',
-                },
-            });
-            await sendAuthPrompt(waPhoneNumber);
+    // ------------------------------------------------------------------
+    // STATE: awaiting_blood_report
+    // ------------------------------------------------------------------
+    if (state === 'awaiting_blood_report') {
+        if (incoming.interactiveReplyId?.startsWith('blood:')) {
+            await handleBloodWorkChoice(
+                conversation.id,
+                waPhoneNumber,
+                incoming.interactiveReplyId,
+                context
+            );
             return;
         }
 
-        await handleAuthenticatedConversation({
-            conversationId: conversation.id,
-            waPhoneNumber,
-            userId: conversation.userId,
-            incomingText,
+        // Check what user said — are they choosing blood test option via text?
+        const lower = incomingText.toLowerCase();
+        if (lower.includes('upload') || lower.includes('report') || lower.includes('have') || lower.includes('send')) {
+            await sendWhatsAppTextMessage(
+                waPhoneNumber,
+                "Please send the blood report as an image (photo/scan) or PDF. Make sure it was done within the last 3 months and covers the standard markers."
+            );
+            await appendContext(conversation.id, 'assistant', 'Waiting for blood report upload.');
+            return;
+        }
+        if (lower.includes('book') || lower.includes('home') || lower.includes('visit') || lower.includes('collection')) {
+            await handleBloodWorkChoice(conversation.id, waPhoneNumber, 'blood:book', context);
+            return;
+        }
+
+        // AI handles other queries in this state
+        const reply = await generateSalesReply({
+            userMessage: incomingText,
+            userName: conversation.user?.name,
+            journeyPhase: 'blood_work',
+            conversationState: 'awaiting_blood_report',
+            context,
         });
+        await sendWhatsAppTextMessage(waPhoneNumber, reply);
+        await appendContext(conversation.id, 'assistant', reply);
         return;
     }
 
-    await sendAuthPrompt(waPhoneNumber);
+    // ------------------------------------------------------------------
+    // STATE: completed (active user) — AI assistant for ongoing support
+    // ------------------------------------------------------------------
+    if (state === 'completed') {
+        // Quick action buttons from kit flow
+        if (incoming.interactiveReplyId === 'kit:day1_confirm') {
+            await handleDay1Confirmation(conversation.id, waPhoneNumber, userId, context);
+            return;
+        }
+
+        const actionResult = await extractAction({
+            userMessage: incomingText,
+            context,
+            conversationState: 'completed',
+        });
+
+        if (actionResult.action === 'escalate_medical' || actionResult.action === 'escalate_vegan') {
+            await handleEscalation({
+                conversationId: conversation.id,
+                waPhoneNumber,
+                reason: actionResult.escalationReason || actionResult.action,
+                userMessage: incomingText,
+                context,
+            });
+            return;
+        }
+
+        if (actionResult.action === 'day1_confirm') {
+            await handleDay1Confirmation(conversation.id, waPhoneNumber, userId, context);
+            return;
+        }
+
+        if (actionResult.action === 'pause_subscription' || actionResult.action === 'cancel') {
+            const reply = actionResult.action === 'pause_subscription'
+                ? "No problem — we can pause your subscription. How long would you like to pause? 1 month, 2 months, or longer? Just let us know the dates."
+                : "Got it. Before we process the cancellation, can I understand what's not working? We can often adjust the stack or timeline. But if you're sure, just say 'confirm cancel' and we'll process it.";
+            await sendWhatsAppTextMessage(waPhoneNumber, reply);
+            await appendContext(conversation.id, 'assistant', reply);
+            return;
+        }
+
+        const reply = await generateSalesReply({
+            userMessage: incomingText,
+            userName: conversation.user?.name,
+            journeyPhase: 'active',
+            conversationState: 'completed',
+            context,
+        });
+        await sendWhatsAppTextMessage(waPhoneNumber, reply);
+        await appendContext(conversation.id, 'assistant', reply);
+        return;
+    }
+
+    // ------------------------------------------------------------------
+    // STATE: sales_chat (default — AI sales conversation)
+    // ------------------------------------------------------------------
+
+    // Detect and update user segment from early messages
+    let userSegment = (conversation.aiUserSegment || 'unknown') as ReturnType<typeof buildTurns> extends Array<infer T> ? string : string;
+    if (!conversation.aiUserSegment || conversation.aiUserSegment === 'unknown') {
+        const turns = buildTurns(context);
+        if (turns.length >= 1 && turns.length <= 6) {
+            // Detect segment early on, but not on very first message alone
+            const segment = await detectSegment([...turns, { role: 'user', content: incomingText }]);
+            if (segment !== 'unknown') {
+                userSegment = segment;
+                await prisma.whatsAppConversation.update({
+                    where: { id: conversation.id },
+                    data: { aiUserSegment: segment },
+                });
+            }
+        }
+    }
+
+    // Interactive reply handlers in sales_chat
+    if (incoming.interactiveReplyId?.startsWith('blood:')) {
+        // User is engaging with a blood work prompt from sales chat
+        await handleBloodWorkChoice(conversation.id, waPhoneNumber, incoming.interactiveReplyId, context);
+        return;
+    }
+
+    // Extract intent to decide next action
+    const actionResult = await extractAction({
+        userMessage: incomingText || incoming.interactiveReplyTitle || '',
+        context,
+        conversationState: 'sales_chat',
+    });
+
+    // Update segment from action extraction if newly detected
+    if (actionResult.segment && actionResult.segment !== 'unknown' && !conversation.aiUserSegment) {
+        await prisma.whatsAppConversation.update({
+            where: { id: conversation.id },
+            data: { aiUserSegment: actionResult.segment },
+        });
+        userSegment = actionResult.segment;
+    }
+
+    switch (actionResult.action) {
+        case 'escalate_medical':
+        case 'escalate_vegan': {
+            await handleEscalation({
+                conversationId: conversation.id,
+                waPhoneNumber,
+                reason: actionResult.escalationReason || actionResult.action,
+                userMessage: incomingText,
+                context,
+            });
+            return;
+        }
+
+        case 'start_questionnaire': {
+            await prisma.whatsAppConversation.update({
+                where: { id: conversation.id },
+                data: {
+                    state: 'questionnaire_in_progress',
+                    aiJourneyPhase: 'questionnaire',
+                    onboardingCursor: 0,
+                    onboardingResponses: toJson(quizResponses),
+                },
+            });
+
+            const welcomeMsg =
+                "Perfect. Let's build your personalized plan. It's 8-10 minutes — answer honestly and we'll make this count.\n\nStarting with your basic profile:";
+            await sendWhatsAppTextMessage(waPhoneNumber, welcomeMsg);
+            await appendContext(conversation.id, 'assistant', welcomeMsg);
+
+            await handleQuestionnaire({
+                conversationId: conversation.id,
+                waPhoneNumber,
+                userId,
+                incomingText: '',
+                context,
+                responses: quizResponses,
+            });
+            return;
+        }
+
+        case 'check_order_status': {
+            const order = await prisma.order.findFirst({
+                where: { userId },
+                orderBy: { createdAt: 'desc' },
+                select: { status: true, trackingNumber: true, dispatchedAt: true, deliveryDate: true, uvOrderId: true },
+            });
+            let statusMsg: string;
+            if (!order) {
+                statusMsg = "We don't have an active order on record yet. Once your plan is ready and payment is made, we'll send tracking details here.";
+            } else if (order.trackingNumber) {
+                statusMsg = `Your kit (Order ${order.uvOrderId || ''}) is shipped. Tracking: ${order.trackingNumber}. Estimated delivery: ${order.deliveryDate ? new Date(order.deliveryDate).toLocaleDateString('en-IN') : '5-9 days'}.`;
+            } else if (order.dispatchedAt) {
+                statusMsg = `Your kit has been dispatched (${new Date(order.dispatchedAt).toLocaleDateString('en-IN')}). Tracking details will follow shortly.`;
+            } else {
+                statusMsg = `Your order (${order.uvOrderId || ''}) is in ${order.status} status. We'll update you when it ships.`;
+            }
+            await sendWhatsAppTextMessage(waPhoneNumber, statusMsg);
+            await appendContext(conversation.id, 'assistant', statusMsg);
+            return;
+        }
+
+        case 'day1_confirm': {
+            await prisma.whatsAppConversation.update({
+                where: { id: conversation.id },
+                data: { state: 'completed', aiJourneyPhase: 'active' },
+            });
+            await handleDay1Confirmation(conversation.id, waPhoneNumber, userId, context);
+            return;
+        }
+
+        case 'human_agent': {
+            await prisma.whatsAppConversation.update({
+                where: { id: conversation.id },
+                data: { state: 'escalated', aiEscalationReason: 'User requested human agent' },
+            });
+            await sendWhatsAppTextMessage(
+                waPhoneNumber,
+                "Connecting you with our team. They'll be with you within 2 hours. If it's urgent, reply with 'urgent' and we'll prioritize."
+            );
+            return;
+        }
+
+        default: {
+            // General AI sales conversation
+            const reply = await generateSalesReply({
+                userMessage: incomingText || incoming.interactiveReplyTitle || 'hello',
+                userName: conversation.user?.name,
+                userSegment: (userSegment as Parameters<typeof generateSalesReply>[0]['userSegment']) || null,
+                journeyPhase: (conversation.aiJourneyPhase as JourneyPhase | null) || 'onboarding',
+                conversationState: 'sales_chat',
+                context,
+            });
+            await sendWhatsAppTextMessage(waPhoneNumber, reply);
+            await appendContext(conversation.id, 'assistant', reply);
+        }
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Blood work choice handler
+// ---------------------------------------------------------------------------
+
+const handleBloodWorkChoice = async (
+    conversationId: string,
+    waPhoneNumber: string,
+    replyId: string,
+    context: unknown
+): Promise<void> => {
+    if (replyId === 'blood:upload') {
+        await prisma.whatsAppConversation.update({
+            where: { id: conversationId },
+            data: { state: 'awaiting_blood_report' },
+        });
+        const msg = "Please send your blood report as an image (photo/scan) or PDF. Make sure it's from the last 3 months and covers standard markers like Vitamin D, B12, CBC, thyroid, lipids, etc.";
+        await sendWhatsAppTextMessage(waPhoneNumber, msg);
+        await appendContext(conversationId, 'assistant', msg);
+        return;
+    }
+
+    if (replyId === 'blood:book') {
+        await prisma.whatsAppConversation.update({
+            where: { id: conversationId },
+            data: { state: 'awaiting_blood_report', aiJourneyPhase: 'blood_work' },
+        });
+        const msg = "Great. Our lab partner does home collection. They'll come to you — takes about 5 minutes.\n\nWhat's your pincode? We'll confirm availability at your location.";
+        await sendWhatsAppTextMessage(waPhoneNumber, msg);
+        await appendContext(conversationId, 'assistant', msg);
+        return;
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Day 1 confirmation
+// ---------------------------------------------------------------------------
+
+const handleDay1Confirmation = async (
+    conversationId: string,
+    waPhoneNumber: string,
+    userId: string,
+    context: unknown
+): Promise<void> => {
+    await prisma.order.updateMany({
+        where: { userId, day1ConfirmedAt: null },
+        data: { day1ConfirmedAt: new Date(), day1ConfirmedBy: 'whatsapp' },
+    }).catch(() => null); // ignore if no order
+
+    await prisma.whatsAppConversation.update({
+        where: { id: conversationId },
+        data: { state: 'completed', aiJourneyPhase: 'active' },
+    });
+
+    const msg = "Day 1 confirmed — you're officially on your Uveraa journey.\n\nTake your morning sachet with breakfast. Energy improvements usually show in 2-3 weeks. If you feel anything unusual, message us immediately.\n\nWe'll check in at Day 7. You've got this.";
+    await sendWhatsAppTextMessage(waPhoneNumber, msg);
+    await appendContext(conversationId, 'assistant', msg);
 };

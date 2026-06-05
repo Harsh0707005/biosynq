@@ -172,7 +172,8 @@ model AuthOtp {
 model WhatsAppConversation {
   id                   String   @id @default(cuid())
   waPhoneNumber        String   @unique
-  state                String   @default("awaiting_auth_intent")
+  /// sales_chat | questionnaire_in_progress | awaiting_blood_report | escalated | completed
+  state                String   @default("sales_chat")
   authIntent           String?
   authPhoneChoice      String?
   draftPhoneNumber     String?
@@ -189,6 +190,14 @@ model WhatsAppConversation {
   foundingDraftName    String?
   foundingDraftGender  String?
   foundingDraftAge     Int?
+  /// Detected segment: A–L (from UVERAA segment detection)
+  aiUserSegment        String?
+  /// Journey phase: onboarding | questionnaire | blood_work | payment | kit | active
+  aiJourneyPhase       String?
+  /// Reason this conversation was escalated to human team
+  aiEscalationReason   String?
+  /// Section of questionnaire currently in focus
+  aiQuestSection       String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
