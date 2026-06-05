@@ -148,14 +148,6 @@ function HowItWorksCard({
         </>
       )}
 
-      {/* Large faded number — bottom left */}
-      <span
-        className="absolute bottom-0 left-4 text-[96px] md:text-[120px] font-black leading-none select-none pointer-events-none"
-        style={{ color: 'rgba(255,255,255,0.12)', zIndex: 3, lineHeight: 1 }}
-      >
-        {num}
-      </span>
-
       {/* Text overlay — center right, clipped to card edges */}
       <div className="absolute inset-0 flex flex-col justify-center z-10 overflow-hidden" style={{ paddingLeft: leftPad ?? '38%', paddingRight: narrowText ? '15%' : '5%' }}>
         <p className="text-xl md:text-2xl font-black text-white mb-3 leading-tight">{title}</p>
