@@ -23,6 +23,8 @@ import {
   TestTube,
   Stethoscope,
   ChevronUp,
+  Menu,
+  X,
 } from 'lucide-react';
 
 /* ─── Colour tokens ─────────────────────────────────────────────── */
@@ -45,9 +47,9 @@ const C = {
 type FaqItem = { q: string; a: string };
 
 /* ─── Small reusable components ─────────────────────────────────── */
-function NavLink({ href, children }: { href: string; children: React.ReactNode }) {
+function NavLink({ href, children, onClick }: { href: string; children: React.ReactNode; onClick?: () => void }) {
   return (
-    <Link href={href} className="text-sm font-medium hover:opacity-70 transition-opacity" style={{ color: C.dark }}>
+    <Link href={href} onClick={onClick} className="text-sm font-medium hover:opacity-70 transition-opacity" style={{ color: C.dark }}>
       {children}
     </Link>
   );
@@ -373,6 +375,7 @@ export default function Home() {
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
   const [mounted, setMounted] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => { setMounted(true); }, []);
 
@@ -470,30 +473,61 @@ export default function Home() {
 
       {/* ── NAV ─────────────────────────────────────────────────────── */}
       <nav
-        className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-6 md:px-12 h-16 transition-all duration-300"
+        className="fixed top-0 left-0 right-0 z-50 transition-all duration-300"
         style={{
           background: scrolled ? 'rgba(250,247,242,0.95)' : 'transparent',
           backdropFilter: scrolled ? 'blur(12px)' : 'none',
           borderBottom: scrolled ? `1px solid ${C.border}` : '1px solid transparent',
         }}
       >
-        <Link href="/" className="flex items-center gap-2">
-          <Image src="/uveraa-logo.png" alt="uveraa" width={56} height={56} className="object-contain" />
-          <span className="font-bold" style={{ color: C.dark, fontSize: '2.88rem', lineHeight: '56px', marginTop: '-8.4px' }}>uveraa</span>
-        </Link>
-        <div className="hidden md:flex items-center gap-8">
-          <NavLink href="#focus">Focus Areas</NavLink>
-          <NavLink href="#how-it-works">How It Works</NavLink>
-          <NavLink href="#testimonials">Testimonials</NavLink>
-          <NavLink href="#faq">FAQ</NavLink>
+        {/* Main nav row */}
+        <div className="flex items-center justify-between px-6 md:px-12 h-16">
+          <Link href="/" className="flex items-center gap-2">
+            <Image src="/uveraa-logo.png" alt="uveraa" width={56} height={56} className="object-contain" />
+            <span className="font-bold" style={{ color: C.dark, fontSize: '2.88rem', lineHeight: '56px', marginTop: '-8.4px' }}>uveraa</span>
+          </Link>
+
+          {/* Desktop links */}
+          <div className="hidden md:flex items-center gap-8">
+            <NavLink href="#focus">Focus Areas</NavLink>
+            <NavLink href="#how-it-works">How It Works</NavLink>
+            <NavLink href="#testimonials">Testimonials</NavLink>
+            <NavLink href="#faq">FAQ</NavLink>
+          </div>
+
+          {/* Right side: Get Started + hamburger */}
+          <div className="flex items-center gap-3">
+            <button
+              onClick={handleCta}
+              className="text-sm font-semibold px-5 py-2 rounded-full text-white transition-colors"
+              style={{ background: C.orange }}
+            >
+              Get Started
+            </button>
+            {/* Hamburger — mobile only */}
+            <button
+              className="md:hidden flex items-center justify-center w-9 h-9 rounded-full transition-colors"
+              style={{ color: C.dark }}
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="Toggle menu"
+            >
+              {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
+          </div>
         </div>
-        <button
-          onClick={handleCta}
-          className="text-sm font-semibold px-5 py-2 rounded-full text-white transition-colors"
-          style={{ background: C.orange }}
-        >
-          Get Started
-        </button>
+
+        {/* Mobile dropdown menu */}
+        {mobileMenuOpen && (
+          <div
+            className="md:hidden px-6 pb-5 pt-2 flex flex-col gap-4 border-t"
+            style={{ background: '#FFFFFF', borderColor: C.border }}
+          >
+            <NavLink href="#focus" onClick={() => setMobileMenuOpen(false)}>Focus Areas</NavLink>
+            <NavLink href="#how-it-works" onClick={() => setMobileMenuOpen(false)}>How It Works</NavLink>
+            <NavLink href="#testimonials" onClick={() => setMobileMenuOpen(false)}>Testimonials</NavLink>
+            <NavLink href="#faq" onClick={() => setMobileMenuOpen(false)}>FAQ</NavLink>
+          </div>
+        )}
       </nav>
 
       {/* ── HERO ─────────────────────────────────────────────────────── */}
@@ -514,13 +548,13 @@ export default function Home() {
         {/* Left-side fade so text stays legible */}
         <div className="absolute inset-0" style={{ background: 'linear-gradient(to right, rgba(249,99,50,0.92) 0%, rgba(249,99,50,0.80) 45%, rgba(249,99,50,0.10) 75%, transparent 100%)' }} />
 
-        <div className="container mx-auto px-6 md:px-12 py-28 relative z-10">
-          {/* Left — text */}
-          <div className="max-w-lg text-white ml-[5%]">
-            <h1 className="text-4xl md:text-5xl lg:text-6xl font-black leading-tight mb-6">
+        <div className="container mx-auto px-6 md:px-12 py-16 md:py-28 relative z-10">
+          {/* Left — text: no left margin on mobile, ml-[5%] on md+ */}
+          <div className="max-w-lg text-white md:ml-[5%]">
+            <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-black leading-tight mb-6">
               Stop Guessing<br />Supplements..
             </h1>
-            <p className="text-base md:text-lg max-w-md mb-8 leading-relaxed" style={{ color: C.white }}>
+            <p className="text-sm sm:text-base md:text-lg max-w-md mb-8 leading-relaxed" style={{ color: C.white }}>
               Personalised body supplement packs built from your biology — advanced monthly scientific AI‑backed intake analysis.
             </p>
             <div className="flex items-center gap-4 flex-wrap">
@@ -576,25 +610,25 @@ export default function Home() {
             <p className="text-base" style={{ color: C.muted }}>Here&apos;s how your body is sending you signals.</p>
           </div>
 
-          {/* 3 independent flex columns — each controls its own proportions */}
-          <div className="flex gap-3" style={{ height: '528px' }}>
+          {/* Mobile: single column, auto height. Desktop (lg+): 3 flex columns with fixed height */}
+          <div className="flex flex-col gap-3 lg:flex-row lg:h-[528px]">
 
             {/* Col 1 — orange 40 % / dark 60 % */}
-            <div className="flex flex-col gap-3 flex-1">
-              <div style={{ flex: 2 }}><SymptomCard {...SYMPTOMS[0]} /></div>
-              <div style={{ flex: 3 }}><SymptomCard {...SYMPTOMS[3]} /></div>
+            <div className="flex flex-col gap-3 lg:flex-1">
+              <div className="lg:flex-[2]"><SymptomCard {...SYMPTOMS[0]} /></div>
+              <div className="lg:flex-[3]"><SymptomCard {...SYMPTOMS[3]} /></div>
             </div>
 
             {/* Col 2 — dark 60 % / orange 40 % (inverted) */}
-            <div className="flex flex-col gap-3 flex-1">
-              <div style={{ flex: 3 }}><SymptomCard {...SYMPTOMS[1]} /></div>
-              <div style={{ flex: 2 }}><SymptomCard {...SYMPTOMS[4]} /></div>
+            <div className="flex flex-col gap-3 lg:flex-1">
+              <div className="lg:flex-[3]"><SymptomCard {...SYMPTOMS[1]} /></div>
+              <div className="lg:flex-[2]"><SymptomCard {...SYMPTOMS[4]} /></div>
             </div>
 
             {/* Col 3 — orange 40 % / dark 60 % */}
-            <div className="flex flex-col gap-3 flex-1">
-              <div style={{ flex: 2 }}><SymptomCard {...SYMPTOMS[2]} /></div>
-              <div style={{ flex: 3 }}><SymptomCard {...SYMPTOMS[5]} /></div>
+            <div className="flex flex-col gap-3 lg:flex-1">
+              <div className="lg:flex-[2]"><SymptomCard {...SYMPTOMS[2]} /></div>
+              <div className="lg:flex-[3]"><SymptomCard {...SYMPTOMS[5]} /></div>
             </div>
 
           </div>
@@ -602,10 +636,10 @@ export default function Home() {
       </section>
 
       {/* ── WHY ROUTINES FAIL ────────────────────────────────────────── */}
-      <section data-reveal  className="reveal-hidden py-20 px-[10%]" style={{ background: '#FDFAF6' }}>
+      <section data-reveal  className="reveal-hidden py-20 px-6 md:px-[10%]" style={{ background: '#FDFAF6' }}>
         <div className="container mx-auto">
           <div className="text-center mb-12">
-            <h2 className="text-4xl md:text-5xl font-black mb-4" style={{ color: '#111111' }}>Why Most Supplement Routines Fail</h2>
+            <h2 className="text-3xl md:text-4xl lg:text-5xl font-black mb-4" style={{ color: '#111111' }}>Why Most Supplement Routines Fail</h2>
             <p className="text-base md:text-lg" style={{ color: '#6B6B6B' }}>It&apos;s not you. It&apos;s the system.</p>
           </div>
 
@@ -616,7 +650,7 @@ export default function Home() {
           </div>
 
           <div className="text-center">
-            <p className="text-2xl md:text-3xl font-black mb-3" style={{ color: '#111111' }}>
+            <p className="text-xl md:text-2xl lg:text-3xl font-black mb-3" style={{ color: '#111111' }}>
               The system works because we evolve with your body.
             </p>
             <p className="text-base" style={{ color: '#6B6B6B' }}>
@@ -627,20 +661,20 @@ export default function Home() {
       </section>
 
       {/* ── HOW IT ACTUALLY WORKS ────────────────────────────────────── */}
-      <section data-reveal  id="how-it-works" className="reveal-hidden py-20 px-[10%]" style={{ background: '#FDFAF6' }}>
+      <section data-reveal  id="how-it-works" className="reveal-hidden py-20 px-6 md:px-[10%]" style={{ background: '#FDFAF6' }}>
         <div className="container mx-auto">
           <div className="text-center mb-12">
-            <h2 className="text-4xl md:text-5xl font-black" style={{ color: '#111111' }}>How It Actually Works</h2>
+            <h2 className="text-3xl md:text-4xl lg:text-5xl font-black" style={{ color: '#111111' }}>How It Actually Works</h2>
           </div>
 
           <div className="flex flex-col gap-4">
-            {/* Row 1: cards 1 & 2 */}
-            <div className="flex gap-4">
+            {/* Row 1: cards 1 & 2 — stacked on mobile, side-by-side on md+ */}
+            <div className="flex flex-col md:flex-row gap-4">
               <div className="flex-1"><HowItWorksCard {...HOW_IT_WORKS[0]} /></div>
               <div className="flex-1"><HowItWorksCard {...HOW_IT_WORKS[1]} /></div>
             </div>
-            {/* Row 2: cards 3 & 4 */}
-            <div className="flex gap-4">
+            {/* Row 2: cards 3 & 4 — stacked on mobile, side-by-side on md+ */}
+            <div className="flex flex-col md:flex-row gap-4">
               <div className="flex-1"><HowItWorksCard {...HOW_IT_WORKS[2]} /></div>
               <div className="flex-1"><HowItWorksCard {...HOW_IT_WORKS[3]} /></div>
             </div>
@@ -651,11 +685,11 @@ export default function Home() {
       </section>
 
       {/* ── EVERYTHING YOU GET + CLEAR PRICING ───────────────────────── */}
-      <section data-reveal  className="reveal-hidden py-20 px-[10%]" style={{ background: '#FDFAF6' }}>
+      <section data-reveal  className="reveal-hidden py-20 px-6 md:px-[10%]" style={{ background: '#FDFAF6' }}>
         <div className="container mx-auto">
 
           {/* Everything You Get */}
-          <h2 className="text-4xl md:text-5xl font-black text-center mb-12" style={{ color: '#111111' }}>Everything You Get</h2>
+          <h2 className="text-3xl md:text-4xl lg:text-5xl font-black text-center mb-12" style={{ color: '#111111' }}>Everything You Get</h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-16 gap-y-6 mb-20">
             {EVERYTHING_YOU_GET.map((item) => (
@@ -669,11 +703,12 @@ export default function Home() {
           </div>
 
           {/* Clear Pricing */}
-          <h2 className="text-4xl md:text-5xl font-black text-center mb-10" style={{ color: '#111111' }}>Clear Pricing</h2>
+          <h2 className="text-3xl md:text-4xl lg:text-5xl font-black text-center mb-10" style={{ color: '#111111' }}>Clear Pricing</h2>
 
-          <div className="flex justify-between items-stretch gap-6 mb-10">
+          {/* Pricing cards: stacked on mobile, side-by-side on md+ */}
+          <div className="flex flex-col md:flex-row justify-between items-stretch gap-6 mb-10">
             {/* Card 1 — 30-Day Kit */}
-            <div className="rounded-2xl p-8 border-2" style={{ background: '#FFFFFF', borderColor: C.orange, width: '35vw' }}>
+            <div className="rounded-2xl p-8 border-2 w-full md:w-[35vw]" style={{ background: '#FFFFFF', borderColor: C.orange }}>
               <p className="text-sm mb-2" style={{ color: C.muted }}>Most popular</p>
               <p className="text-xl font-bold mb-4" style={{ color: '#111111' }}>30-Day Personalized Kit</p>
               <p className="text-4xl font-black mb-2" style={{ color: C.orange }}>₹1,500 — ₹3,500</p>
@@ -682,7 +717,7 @@ export default function Home() {
             </div>
 
             {/* Card 2 — Blood Work */}
-            <div className="rounded-2xl p-8 border-2" style={{ background: '#FFFFFF', borderColor: C.orange, width: '35vw' }}>
+            <div className="rounded-2xl p-8 border-2 w-full md:w-[35vw]" style={{ background: '#FFFFFF', borderColor: C.orange }}>
               <p className="text-sm mb-2" style={{ color: C.muted }}>Optional add-on</p>
               <p className="text-xl font-bold mb-4" style={{ color: '#111111' }}>Blood Work</p>
               <p className="text-4xl font-black mb-2" style={{ color: C.orange }}>₹999</p>
@@ -708,13 +743,13 @@ export default function Home() {
 
       {/* ── TESTIMONIALS ─────────────────────────────────────────────── */}
       <section data-reveal  id="testimonials" className="reveal-hidden py-20" style={{ background: 'rgb(251, 241, 226)' }}>
-        <div className="text-center mb-12 px-6">
-          <h2 className="text-4xl md:text-5xl font-black mb-3" style={{ color: '#111111' }}>People Like You Are Improving</h2>
+        <div className="text-center mb-12 px-6 md:px-12">
+          <h2 className="text-3xl md:text-4xl lg:text-5xl font-black mb-3" style={{ color: '#111111' }}>People Like You Are Improving</h2>
           <p className="text-base" style={{ color: '#888' }}>Real results from real people</p>
         </div>
 
         {/* Marquee row */}
-        <div className="w-full overflow-hidden" style={{ userSelect: 'none', pointerEvents: 'none' }}>
+        <div className="w-full overflow-hidden px-4 md:px-0" style={{ userSelect: 'none', pointerEvents: 'none' }}>
           <div className="flex animate-marquee-rtl" style={{ width: 'max-content', gap: '20px' }}>
             {[...TESTIMONIALS, ...TESTIMONIALS].map((t, i) => (
               <TestimonialCard key={i} {...t} />
@@ -724,10 +759,10 @@ export default function Home() {
       </section>
 
       {/* ── BUILT ON RIGOROUS STANDARDS ──────────────────────────────── */}
-      <section data-reveal  className="reveal-hidden py-20 px-[10%]" style={{ background: '#FFFFFF' }}>
+      <section data-reveal  className="reveal-hidden py-20 px-6 md:px-[10%]" style={{ background: '#FFFFFF' }}>
         <div className="container mx-auto">
           <div className="text-center mb-14">
-            <h2 className="text-4xl md:text-5xl font-black mb-4" style={{ color: '#111111' }}>Built on Rigorous Standards</h2>
+            <h2 className="text-3xl md:text-4xl lg:text-5xl font-black mb-4" style={{ color: '#111111' }}>Built on Rigorous Standards</h2>
             <p className="text-base" style={{ color: '#888' }}>Science-backed. Clinically approved. Tested for safety.</p>
           </div>
 
@@ -744,14 +779,15 @@ export default function Home() {
       </section>
 
       {/* ── WHY THE DIFFERENCE MATTERS ───────────────────────────────── */}
-      <section data-reveal  className="reveal-hidden py-20 px-[10%]" style={{ background: 'rgb(251, 241, 226)' }}>
+      <section data-reveal  className="reveal-hidden py-20 px-6 md:px-[10%]" style={{ background: 'rgb(251, 241, 226)' }}>
         <div className="container mx-auto">
           <div className="text-center mb-12">
-            <h2 className="text-4xl md:text-5xl font-black mb-3" style={{ color: '#111111' }}>Why the difference matters</h2>
+            <h2 className="text-3xl md:text-4xl lg:text-5xl font-black mb-3" style={{ color: '#111111' }}>Why the difference matters</h2>
             <p className="text-base" style={{ color: '#888' }}>Uveraa vs. The Alternatives</p>
           </div>
 
-          <div className="overflow-x-auto rounded-2xl overflow-hidden">
+          {/* overflow-x-auto ensures the table scrolls horizontally on mobile */}
+          <div className="overflow-x-auto rounded-2xl">
             <table className="w-full min-w-[700px] text-sm">
               <thead>
                 <tr style={{ background: '#222220', color: '#FFFFFF' }}>
@@ -796,12 +832,12 @@ export default function Home() {
       </section>
 
       {/* ── BOTTOM CTA ───────────────────────────────────────────────── */}
-      <section data-reveal 
-        className="reveal-hidden relative overflow-hidden py-20 px-12 md:px-24"
+      <section data-reveal
+        className="reveal-hidden relative overflow-hidden py-20 px-6 md:px-24"
         style={{ background: 'rgb(36, 36, 36)' }}
       >
-        {/* Union circles — right side, partially off-screen */}
-        <div className="absolute right-0 top-0 h-full flex items-center pointer-events-none select-none" style={{ width: '19%' }}>
+        {/* Union circles — hidden on mobile, visible on md+ */}
+        <div className="hidden md:block absolute right-0 top-0 h-full pointer-events-none select-none" style={{ width: '19%' }}>
           <Image
             src="/cta-circles.svg"
             alt=""
@@ -814,9 +850,9 @@ export default function Home() {
           />
         </div>
 
-        {/* Left content */}
-        <div className="relative z-10 max-w-xl">
-          <h2 className="text-4xl md:text-5xl font-black text-white leading-tight mb-6">
+        {/* Content: centered on mobile, left-aligned on md+ */}
+        <div className="relative z-10 max-w-xl mx-auto md:mx-0 text-center md:text-left">
+          <h2 className="text-3xl sm:text-4xl md:text-5xl font-black text-white leading-tight mb-6">
             Ready to start your<br />personalization?
           </h2>
           <p className="text-base mb-10 leading-relaxed" style={{ color: 'rgba(255,255,255,0.6)' }}>
@@ -845,9 +881,10 @@ export default function Home() {
                 <span className="text-xl font-bold text-white">uveraa</span>
               </div>
               <p className="text-xs mb-6" style={{ color: 'rgba(255,255,255,0.45)' }}>All rights reserved</p>
-              <div className="flex gap-3">
+              {/* Social icons: wrap to prevent overflow */}
+              <div className="flex flex-wrap gap-3">
                 {['/social-insta.svg', '/social-2.svg', '/social-3.svg', '/social-4.svg'].map((src) => (
-                  <span key={src} className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer hover:opacity-70 transition-opacity" style={{ background: '#2A2A2A' }}>
+                  <span key={src} className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer hover:opacity-70 transition-opacity flex-shrink-0" style={{ background: '#2A2A2A' }}>
                     <Image src={src} alt="" width={18} height={18} unoptimized />
                   </span>
                 ))}
@@ -877,9 +914,9 @@ export default function Home() {
                 <input
                   type="email"
                   placeholder="Your email address"
-                  className="flex-1 bg-transparent px-4 py-3 text-sm text-white placeholder-[#555] outline-none"
+                  className="flex-1 bg-transparent px-4 py-3 text-sm text-white placeholder-[#555] outline-none min-w-0"
                 />
-                <button className="px-4 py-3 text-white hover:opacity-70 transition-opacity">
+                <button className="px-4 py-3 text-white hover:opacity-70 transition-opacity flex-shrink-0">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 2L11 13M22 2L15 22 11 13 2 9l20-7z" /></svg>
                 </button>
               </div>
