@@ -77,46 +77,31 @@ function BodyCoveredCard({ iconSrc, title, desc }: { iconSrc: string; title: str
 }
 
 function SymptomCard({
-  badge,
   title,
-  subtitle,
-  items,
-  highlight,
+  badge,
+  desc,
+  orange,
 }: {
-  badge?: string;
   title: string;
-  subtitle?: string;
-  items?: string[];
-  highlight?: boolean;
+  badge: string;
+  desc: string;
+  orange?: boolean;
 }) {
+  const bg = orange ? '#F04D23' : '#222220';
   return (
-    <div
-      className="rounded-2xl p-5 flex flex-col gap-3"
-      style={{
-        background: highlight ? C.orange : '#1E1E1E',
-        border: `1px solid ${highlight ? C.orange : '#2E2E2E'}`,
-      }}
-    >
-      {badge && (
-        <span
-          className="self-start text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full"
-          style={{ background: highlight ? 'rgba(0,0,0,0.15)' : '#2A2A2A', color: highlight ? C.white : C.muted }}
-        >
-          {badge}
-        </span>
-      )}
-      <p className="font-bold text-base leading-snug" style={{ color: C.white }}>{title}</p>
-      {subtitle && <p className="text-xs" style={{ color: highlight ? 'rgba(255,255,255,0.75)' : C.muted }}>{subtitle}</p>}
-      {items && (
-        <ul className="space-y-1 mt-1">
-          {items.map((item, i) => (
-            <li key={i} className="flex items-center gap-2 text-xs" style={{ color: highlight ? 'rgba(255,255,255,0.85)' : '#AAA' }}>
-              <span className="w-1 h-1 rounded-full flex-shrink-0" style={{ background: highlight ? C.white : C.orange }} />
-              {item}
-            </li>
-          ))}
-        </ul>
-      )}
+    <div className="rounded-3xl p-7 flex flex-row h-full gap-5" style={{ background: bg }}>
+      {/* Left — text content */}
+      <div className="flex flex-col flex-1 min-w-0">
+        <p className="text-3xl md:text-4xl font-black leading-tight text-white mb-5">{title}</p>
+        <p className="text-base font-bold mb-3 text-white">{badge}</p>
+        <p className="text-base leading-relaxed text-white opacity-80">{desc}</p>
+      </div>
+      {/* Right — arrow circle */}
+      <div className="flex-shrink-0 flex items-start pt-1">
+        <div className="w-12 h-12 rounded-full flex items-center justify-center" style={{ background: 'rgb(251, 241, 226)' }}>
+          <Image src="/arrow-down.svg" alt="↓" width={14} height={22} unoptimized />
+        </div>
+      </div>
     </div>
   );
 }
@@ -235,41 +220,41 @@ const BODY_CARDS = [
 
 const SYMPTOMS = [
   {
-    badge: 'No.1 Free Deficiency',
     title: 'Constant Fatigue',
-    subtitle: 'Most people assume it\'s lifestyle. It\'s usually Iron or B12.',
-    items: ['Iron deficiency', 'B12 deficiency', 'Vitamin D low'],
+    badge: 'B12 / Iron Deficiency',
+    desc: 'You think: "I\'m working too hard." Your body says: "I can\'t produce enough red blood cells to carry oxygen."',
+    orange: true,
   },
   {
-    badge: 'Magnesium',
     title: "Can't Sleep / Brain Fog",
-    subtitle: 'Your nervous system is missing the mineral that calms it.',
-    items: ['Magnesium deficiency', 'Zinc imbalance', 'B6 low'],
-    highlight: true,
+    badge: 'Magnesium Gap',
+    desc: "You think: I'm too stressed. Your body says: I need magnesium for neurotransmitter regulation and sleep-wake cycles.",
+    orange: false,
+    tall: true,
   },
   {
-    badge: 'Metabolism',
     title: 'Weight Resistance',
-    subtitle: 'Diet and exercise not working? Your micronutrients may be off.',
-    items: ['Chromium deficiency', 'Iodine low', 'Vitamin D3 missing'],
+    badge: 'Nutrient Malabsorption',
+    desc: 'You think: My metabolism is broken. Your body says: Fix digestion and absorption first.',
+    orange: true,
   },
   {
-    badge: 'Biotin & Iron',
     title: 'Hair Loss / Dull Skin',
-    subtitle: 'Your body is rationing nutrients — hair and skin lose out first.',
-    items: ['Biotin deficiency', 'Iron low', 'Zinc deficiency'],
+    badge: 'Zinc / Collagen Deficit',
+    desc: "You think: Bad genetics. Your body says: I'm missing the building blocks for hair growth and skin regeneration.",
+    orange: false,
   },
   {
-    badge: 'Hormonal',
     title: 'Irregular Cycles',
-    subtitle: 'Hormonal fluctuations are often nutrient-driven, not just stress.',
-    items: ['Magnesium', 'Vitamin D', 'B-complex'],
+    badge: 'Iodine / Selenium Gap',
+    desc: "You think: This is normal for me. Your body says: My thyroid and endocrine system need specific trace minerals.",
+    orange: true,
   },
   {
-    badge: 'Nervous System',
     title: 'Anxiety & Mood Swings',
-    subtitle: 'Low serotonin precursors and mineral deficits fuel mood instability.',
-    items: ['Magnesium glycinate', 'Omega-3', 'B6 + B12'],
+    badge: 'Vitamin D / Omega-3',
+    desc: "You think: I need therapy. Your body says: I'm missing key nutrients that regulate serotonin and dopamine.",
+    orange: false,
   },
 ];
 
@@ -554,19 +539,36 @@ export default function Home() {
       </section>
 
       {/* ── SYMPTOMS ─────────────────────────────────────────────────── */}
-      <section className="py-20 px-6 md:px-12" style={{ background: C.dark }}>
+      <section className="py-20 px-6 md:px-12" style={{ background: 'rgb(251, 241, 226)' }}>
         <div className="container mx-auto max-w-6xl">
-          <div className="text-center mb-12">
-            <SectionLabel light>Deficiencies in Disguise</SectionLabel>
-            <h2 className="text-3xl md:text-4xl font-bold text-white mb-3">
-              The symptoms you blame on life<br className="hidden md:block" /> are deficiencies in disguise
+          <div className="text-center mb-14">
+            <h2 className="text-3xl md:text-5xl font-black mb-4" style={{ color: C.dark }}>
+              The symptoms you blame on life<br />are deficiencies in disguise
             </h2>
+            <p className="text-base" style={{ color: C.muted }}>Here&apos;s how your body is sending you signals.</p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {SYMPTOMS.map((s) => (
-              <SymptomCard key={s.title} {...s} />
-            ))}
+          {/* 3 independent flex columns — each controls its own proportions */}
+          <div className="flex gap-3" style={{ height: '528px' }}>
+
+            {/* Col 1 — orange 40 % / dark 60 % */}
+            <div className="flex flex-col gap-3 flex-1">
+              <div style={{ flex: 2 }}><SymptomCard {...SYMPTOMS[0]} /></div>
+              <div style={{ flex: 3 }}><SymptomCard {...SYMPTOMS[3]} /></div>
+            </div>
+
+            {/* Col 2 — dark 60 % / orange 40 % (inverted) */}
+            <div className="flex flex-col gap-3 flex-1">
+              <div style={{ flex: 3 }}><SymptomCard {...SYMPTOMS[1]} /></div>
+              <div style={{ flex: 2 }}><SymptomCard {...SYMPTOMS[4]} /></div>
+            </div>
+
+            {/* Col 3 — orange 40 % / dark 60 % */}
+            <div className="flex flex-col gap-3 flex-1">
+              <div style={{ flex: 2 }}><SymptomCard {...SYMPTOMS[2]} /></div>
+              <div style={{ flex: 3 }}><SymptomCard {...SYMPTOMS[5]} /></div>
+            </div>
+
           </div>
         </div>
       </section>
