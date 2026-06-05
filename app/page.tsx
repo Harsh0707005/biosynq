@@ -1,420 +1,862 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import Header from '@/components/Header';
-import Footer from '@/components/Footer';
-import LoginModal from '@/components/LoginModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
-import { Sparkles, FileText, HeartPulse, Stethoscope, ShieldCheck, ThumbsUp, Users, ChevronRight } from 'lucide-react';
+import {
+  ChevronRight,
+  ChevronDown,
+  Star,
+  Check,
+  ArrowRight,
+  Zap,
+  Brain,
+  Moon,
+  Dumbbell,
+  ShieldCheck,
+  FlaskConical,
+  Award,
+  BadgeCheck,
+  TestTube,
+  Stethoscope,
+  ChevronUp,
+} from 'lucide-react';
 
+/* ─── Colour tokens ─────────────────────────────────────────────── */
+const C = {
+  orange:   '#F96332',
+  orangeHover: '#e5521e',
+  orangeLight: '#FFF0EA',
+  dark:     '#111111',
+  darkCard: '#1A1A1A',
+  darkBorder: '#2A2A2A',
+  cream:    '#FAF7F2',
+  cream2:   '#F2EDE4',
+  white:    '#FFFFFF',
+  text:     '#1A1A1A',
+  muted:    '#6B6B6B',
+  border:   '#E5E0D8',
+};
+
+/* ─── Types ──────────────────────────────────────────────────────── */
+type FaqItem = { q: string; a: string };
+
+/* ─── Small reusable components ─────────────────────────────────── */
+function NavLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link href={href} className="text-sm font-medium hover:opacity-70 transition-opacity" style={{ color: C.dark }}>
+      {children}
+    </Link>
+  );
+}
+
+function SectionLabel({ children, light }: { children: React.ReactNode; light?: boolean }) {
+  return (
+    <p className="text-xs font-semibold uppercase tracking-widest mb-3" style={{ color: light ? 'rgba(255,255,255,0.5)' : C.orange }}>
+      {children}
+    </p>
+  );
+}
+
+function BodyCoveredCard({ icon, title, desc }: { icon: React.ReactNode; title: string; desc: string }) {
+  return (
+    <div className="flex flex-col items-start gap-3 p-5 rounded-2xl border" style={{ background: C.white, borderColor: C.border }}>
+      <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: C.orangeLight }}>
+        {icon}
+      </div>
+      <div>
+        <p className="font-semibold text-sm mb-1" style={{ color: C.text }}>{title}</p>
+        <p className="text-xs leading-relaxed" style={{ color: C.muted }}>{desc}</p>
+      </div>
+      <ArrowRight size={16} style={{ color: C.orange }} />
+    </div>
+  );
+}
+
+function SymptomCard({
+  badge,
+  title,
+  subtitle,
+  items,
+  highlight,
+}: {
+  badge?: string;
+  title: string;
+  subtitle?: string;
+  items?: string[];
+  highlight?: boolean;
+}) {
+  return (
+    <div
+      className="rounded-2xl p-5 flex flex-col gap-3"
+      style={{
+        background: highlight ? C.orange : '#1E1E1E',
+        border: `1px solid ${highlight ? C.orange : '#2E2E2E'}`,
+      }}
+    >
+      {badge && (
+        <span
+          className="self-start text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full"
+          style={{ background: highlight ? 'rgba(0,0,0,0.15)' : '#2A2A2A', color: highlight ? C.white : C.muted }}
+        >
+          {badge}
+        </span>
+      )}
+      <p className="font-bold text-base leading-snug" style={{ color: C.white }}>{title}</p>
+      {subtitle && <p className="text-xs" style={{ color: highlight ? 'rgba(255,255,255,0.75)' : C.muted }}>{subtitle}</p>}
+      {items && (
+        <ul className="space-y-1 mt-1">
+          {items.map((item, i) => (
+            <li key={i} className="flex items-center gap-2 text-xs" style={{ color: highlight ? 'rgba(255,255,255,0.85)' : '#AAA' }}>
+              <span className="w-1 h-1 rounded-full flex-shrink-0" style={{ background: highlight ? C.white : C.orange }} />
+              {item}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function FailCard({ title, desc }: { title: string; desc: string }) {
+  return (
+    <div className="p-5 rounded-2xl border" style={{ background: C.white, borderColor: C.border }}>
+      <p className="font-bold text-sm mb-2" style={{ color: C.text }}>{title}</p>
+      <p className="text-xs leading-relaxed" style={{ color: C.muted }}>{desc}</p>
+    </div>
+  );
+}
+
+function HowItWorksCard({
+  num,
+  title,
+  desc,
+  image,
+}: {
+  num: string;
+  title: string;
+  desc: string;
+  image?: string;
+}) {
+  return (
+    <div
+      className="relative rounded-2xl overflow-hidden p-6 flex flex-col justify-end min-h-[200px]"
+      style={{ background: '#1C1C1C', border: `1px solid ${C.darkBorder}` }}
+    >
+      {image && (
+        <div className="absolute inset-0 opacity-20">
+          <Image src={image} alt={title} fill className="object-cover" />
+        </div>
+      )}
+      <span className="text-5xl font-black leading-none mb-3" style={{ color: 'rgba(255,255,255,0.08)' }}>
+        {num}
+      </span>
+      <p className="font-bold text-base text-white mb-1">{title}</p>
+      <p className="text-xs leading-relaxed" style={{ color: '#888' }}>{desc}</p>
+    </div>
+  );
+}
+
+function TestimonialCard({
+  name,
+  age,
+  role,
+  text,
+  stars,
+}: {
+  name: string;
+  age?: string;
+  role?: string;
+  text: string;
+  stars: number;
+}) {
+  return (
+    <div className="rounded-2xl p-5 flex flex-col gap-3 shrink-0 w-72" style={{ background: C.white, border: `1px solid ${C.border}` }}>
+      <div className="flex gap-0.5">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <Star key={i} size={12} fill={i < stars ? C.orange : 'none'} stroke={i < stars ? C.orange : '#CCC'} />
+        ))}
+      </div>
+      <p className="text-xs leading-relaxed" style={{ color: C.muted }}>"{text}"</p>
+      <div className="flex items-center gap-2 mt-auto">
+        <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white" style={{ background: C.orange }}>
+          {name.charAt(0)}
+        </div>
+        <div>
+          <p className="text-xs font-semibold" style={{ color: C.text }}>{name}{age ? `, ${age}` : ''}</p>
+          {role && <p className="text-[10px]" style={{ color: C.muted }}>{role}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FaqRow({ item }: { item: FaqItem }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="border-b py-4 cursor-pointer" style={{ borderColor: C.border }} onClick={() => setOpen(!open)}>
+      <div className="flex items-center justify-between gap-4">
+        <p className="text-sm font-medium" style={{ color: C.text }}>{item.q}</p>
+        {open ? <ChevronUp size={16} style={{ color: C.muted, flexShrink: 0 }} /> : <ChevronDown size={16} style={{ color: C.muted, flexShrink: 0 }} />}
+      </div>
+      {open && (
+        <p className="text-xs leading-relaxed mt-3" style={{ color: C.muted }}>{item.a}</p>
+      )}
+    </div>
+  );
+}
+
+/* ─── Data ───────────────────────────────────────────────────────── */
+const BODY_CARDS = [
+  {
+    icon: <Zap size={18} style={{ color: C.orange }} />,
+    title: 'Energy',
+    desc: 'Combat fatigue and reclaim your daily vitality with targeted micronutrient support.',
+  },
+  {
+    icon: <Brain size={18} style={{ color: C.orange }} />,
+    title: 'Memory & Focus',
+    desc: 'Support neural function and sharpen cognitive performance naturally.',
+  },
+  {
+    icon: <Moon size={18} style={{ color: C.orange }} />,
+    title: 'Better Sleep',
+    desc: 'Optimize sleep quality through evidence-based mineral and adaptogen blends.',
+  },
+  {
+    icon: <Dumbbell size={18} style={{ color: C.orange }} />,
+    title: 'Recovery & Strength',
+    desc: 'Fuel muscle repair and resilience from the inside out.',
+  },
+];
+
+const SYMPTOMS = [
+  {
+    badge: 'No.1 Free Deficiency',
+    title: 'Constant Fatigue',
+    subtitle: 'Most people assume it\'s lifestyle. It\'s usually Iron or B12.',
+    items: ['Iron deficiency', 'B12 deficiency', 'Vitamin D low'],
+  },
+  {
+    badge: 'Magnesium',
+    title: "Can't Sleep / Brain Fog",
+    subtitle: 'Your nervous system is missing the mineral that calms it.',
+    items: ['Magnesium deficiency', 'Zinc imbalance', 'B6 low'],
+    highlight: true,
+  },
+  {
+    badge: 'Metabolism',
+    title: 'Weight Resistance',
+    subtitle: 'Diet and exercise not working? Your micronutrients may be off.',
+    items: ['Chromium deficiency', 'Iodine low', 'Vitamin D3 missing'],
+  },
+  {
+    badge: 'Biotin & Iron',
+    title: 'Hair Loss / Dull Skin',
+    subtitle: 'Your body is rationing nutrients — hair and skin lose out first.',
+    items: ['Biotin deficiency', 'Iron low', 'Zinc deficiency'],
+  },
+  {
+    badge: 'Hormonal',
+    title: 'Irregular Cycles',
+    subtitle: 'Hormonal fluctuations are often nutrient-driven, not just stress.',
+    items: ['Magnesium', 'Vitamin D', 'B-complex'],
+  },
+  {
+    badge: 'Nervous System',
+    title: 'Anxiety & Mood Swings',
+    subtitle: 'Low serotonin precursors and mineral deficits fuel mood instability.',
+    items: ['Magnesium glycinate', 'Omega-3', 'B6 + B12'],
+  },
+];
+
+const FAIL_CARDS = [
+  {
+    title: 'The Guesswork Problem',
+    desc: 'Most people buy supplements based on trends, not their actual biology. You end up wasting money on what you don\'t need.',
+  },
+  {
+    title: 'The Bottle Chase',
+    desc: 'You buy 6 different bottles and still feel the same. No stack is designed around you as a whole.',
+  },
+  {
+    title: 'The Stagnation Problem',
+    desc: 'Your body changes, but your stack stays the same. What worked at month 1 rarely works at month 6.',
+  },
+  {
+    title: 'The Fragmentation Problem',
+    desc: 'Supplements from 4 different brands, no synergy between them, possible interactions you\'re unaware of.',
+  },
+  {
+    title: 'The Abandonment Problem',
+    desc: 'Without results, you stop. Most people quit within 3 weeks — not because of will, but because of poor design.',
+  },
+  {
+    title: 'The Generic Plan Problem',
+    desc: 'Age & gender-based dosing is still generic. Your deficiencies are unique. Your plan should be too.',
+  },
+];
+
+const HOW_IT_WORKS = [
+  {
+    num: '01',
+    title: 'Understand You',
+    desc: 'Answer a short science-backed questionnaire about your lifestyle, symptoms, and goals.',
+  },
+  {
+    num: '02',
+    title: 'Build Your Stack',
+    desc: 'Our AI maps your inputs to nutrient gaps and builds a precise, non-overlapping supplement stack.',
+  },
+  {
+    num: '03',
+    title: 'Doctors Review',
+    desc: 'A qualified physician reviews your profile and validates the recommendation before you receive it.',
+  },
+  {
+    num: '04',
+    title: 'Track & Support',
+    desc: 'Log symptoms, energy, and sleep weekly. We refine your stack as your body responds.',
+  },
+  {
+    num: '05',
+    title: 'Improve With Data',
+    desc: 'Monthly blood markers and symptom trends drive continuous optimization of your plan.',
+  },
+];
+
+const EVERYTHING_YOU_GET = [
+  '30-day personalized supplement kit delivered daily',
+  'Body Score tracking & health dashboard',
+  '30-day money-back guarantee',
+  'Expert guidance on WhatsApp & in-person support',
+  'Complete health report with deficiency breakdown',
+  'Monthly plan refinement based on your progress',
+  'Working plan delivered based on your progress',
+  'Regular body chemistry measurements',
+];
+
+const TESTIMONIALS = [
+  {
+    name: 'Rahul M.',
+    age: '32',
+    text: 'I dismissed this as another supplement scheme. 3 weeks in — my energy is different. My wife noticed before I did.',
+    stars: 5,
+  },
+  {
+    name: 'Neha S.',
+    age: '28',
+    text: 'The hair fall reduction alone made this worth it. I\'ve been dealing with it for 2 years. This is the only thing that\'s actually worked.',
+    stars: 5,
+  },
+  {
+    name: 'Dr. Priya K.',
+    role: 'Physician',
+    text: 'As a doctor I was skeptical. The clinical rigor here is real. The personalization model is genuinely different.',
+    stars: 5,
+  },
+  {
+    name: 'Vikram J.',
+    age: '45',
+    text: 'My sleep quality improved by week 2. I didn\'t expect that. I signed up for energy, got sleep as a bonus.',
+    stars: 4,
+  },
+];
+
+const STANDARDS = [
+  { icon: <ShieldCheck size={20} style={{ color: C.orange }} />, label: 'GMP Certified' },
+  { icon: <FlaskConical size={20} style={{ color: C.orange }} />, label: 'Science-Based' },
+  { icon: <Award size={20} style={{ color: C.orange }} />, label: 'WHO Guidelines' },
+  { icon: <BadgeCheck size={20} style={{ color: C.orange }} />, label: 'FSSAI Approved' },
+  { icon: <TestTube size={20} style={{ color: C.orange }} />, label: 'Third Party Tested' },
+  { icon: <Stethoscope size={20} style={{ color: C.orange }} />, label: 'Doctor Reviewed' },
+];
+
+const COMPARISON_ROWS = [
+  { feature: 'Personalization', us: 'Built on YOUR biology', others: 'Generic dosage', generic: 'Depends on expert knowledge' },
+  { feature: 'Health Body Integration', us: 'One Foundation Kit', others: 'Sometimes used', generic: 'Rarely integrated' },
+  { feature: 'Format', us: 'Two convenient daily portion', others: '5-8 bottles', generic: 'Self-managed chaos' },
+  { feature: 'Monthly Evolution', us: 'The adapts every month', others: 'Same forever', generic: 'Once time only' },
+  { feature: 'Support', us: 'Dedicated & evolving based on your goals', others: 'None', generic: 'Follow-up maybe' },
+  { feature: 'Price', us: '₹1,999 — Multimineral', others: '₹3,500 — ₹8,000+', generic: '₹3,000–₹15,000+' },
+  { feature: 'Clinical Rigor', us: 'Doctor-backed protocols', others: 'No medical review', generic: 'Doctor-backed but static' },
+  { feature: 'Consistency Rate', us: 'First Month to Month', others: 'No medical review', generic: '~60% completion' },
+];
+
+const FAQS: FaqItem[] = [
+  { q: "Do I really need blood work?", a: "No — blood work is optional for the base plan. It helps us refine dosing but you can start with the symptom questionnaire alone." },
+  { q: "How long until I see results?", a: "Most users notice changes in energy and sleep within 2–3 weeks. Full benefits typically unfold over 60–90 days of consistent use." },
+  { q: "Can I pause or cancel anytime?", a: "Yes. You can pause, skip, or cancel your subscription with zero penalties at any time from your dashboard." },
+  { q: "How does the monthly review work?", a: "Every 30 days we send a short check-in questionnaire. Your answers update your stack formula automatically — no extra charges." },
+  { q: "Can I cancel or see a refund?", a: "We offer a 30-day money-back guarantee, no questions asked. If it doesn't work for you, we refund in full." },
+  { q: "Is the recommendation fully AI or human reviewed?", a: "Both. AI generates the initial stack; a qualified physician reviews every recommendation before it ships." },
+  { q: "Is the regimen/supplements friendly?", a: "Absolutely. All formulations are vegetarian-friendly and free from common allergens. We flag any potential interactions." },
+  { q: "Can I take this with my current medication?", a: "Our physician review step checks for interactions. That said, always consult your primary doctor for medications." },
+  { q: "What's the dosing range?", a: "Dosing is customized to your body weight, deficiency severity, and symptom load. It is reviewed by a doctor before dispatch." },
+];
+
+/* ─── Main Component ─────────────────────────────────────────────── */
 export default function Home() {
-  const [isLoginOpen, setIsLoginOpen] = useState(false);
-  const [loginRedirectPath, setLoginRedirectPath] = useState<string | undefined>(undefined);
-  const [authenticatedCtaLabel, setAuthenticatedCtaLabel] = useState('Go to Dashboard');
   const { user } = useAuth();
   const router = useRouter();
+  const [ctaLabel, setCtaLabel] = useState('Begin Your Personalization');
+  const scrollRef = useRef<HTMLDivElement>(null);
 
-  const resolveAuthenticatedHomeRoute = async (): Promise<{ path: string; label: string }> => {
+  const resolveRoute = async (): Promise<{ path: string; label: string }> => {
     try {
       const ipdRes = await fetch('/api/ipd/status');
       if (ipdRes.ok) {
         const ipd = await ipdRes.json();
-        if (ipdStateAllowsDashboard(ipd?.state)) {
-          return { path: '/dashboard', label: 'Go to Dashboard' };
-        }
+        if (ipdStateAllowsDashboard(ipd?.state)) return { path: '/dashboard', label: 'Go to Dashboard' };
       }
-    } catch (error) {
-      console.error('Error resolving CTA route from IPD status:', error);
-    }
+    } catch {}
 
     try {
-      const dashboardRes = await fetch('/api/dashboard');
-      if (dashboardRes.ok) {
-        const dash = await dashboardRes.json();
-        const quizResponses = (dash?.quizResponses || {}) as Record<string, any>;
-        const hasPrimaryQuizData = Object.keys(quizResponses).length > 0;
-        const quizProgress = quizResponses.__lifestyle_progress__;
-        const hasCompletedPrimaryQuiz =
-          Boolean(quizProgress?.completed) || Boolean(dash?.hasPrimaryReport);
-        const hasSecondaryQuizData = Object.keys(dash?.secondaryResponses || {}).length > 0;
-        const hasProgressSignals =
-          Boolean(dash?.report) ||
-          Boolean(dash?.bloodLab?.locked) ||
-          (Array.isArray(dash?.orders) && dash.orders.length > 0);
-
-        if (hasPrimaryQuizData && !hasCompletedPrimaryQuiz) {
-          return { path: '/quiz', label: 'Resume Questionnaire' };
-        }
-
-        if (hasCompletedPrimaryQuiz || hasSecondaryQuizData || hasProgressSignals) {
-          return { path: '/funnel/48h', label: 'Continue Journey' };
-        }
+      const dashRes = await fetch('/api/dashboard');
+      if (dashRes.ok) {
+        const dash = await dashRes.json();
+        const quizResponses = (dash?.quizResponses || {}) as Record<string, unknown>;
+        const hasPrimary = Object.keys(quizResponses).length > 0;
+        const completed = Boolean(quizResponses.__lifestyle_progress__ && (quizResponses.__lifestyle_progress__ as Record<string, unknown>).completed) || Boolean(dash?.hasPrimaryReport);
+        if (hasPrimary && !completed) return { path: '/quiz', label: 'Resume Questionnaire' };
+        if (completed) return { path: '/funnel/48h', label: 'Continue Journey' };
       }
-    } catch (error) {
-      console.error('Error resolving CTA route from dashboard data:', error);
-    }
+    } catch {}
 
-    return { path: '/start', label: 'Continue Journey' };
+    return { path: '/start', label: 'Begin Your Personalization' };
   };
 
   useEffect(() => {
-    if (!user) {
-      setAuthenticatedCtaLabel('Start Free Biology Quiz');
-      return;
-    }
-
+    if (!user) return;
     let cancelled = false;
-    const resolveLabel = async () => {
-      const resolved = await resolveAuthenticatedHomeRoute();
-      if (!cancelled) {
-        setAuthenticatedCtaLabel(resolved.label);
-      }
-    };
-
-    resolveLabel();
-    return () => {
-      cancelled = true;
-    };
+    resolveRoute().then(({ label }) => { if (!cancelled) setCtaLabel(label); });
+    return () => { cancelled = true; };
   }, [user]);
 
-  const handlePrimaryCta = async () => {
-    if (!user) {
-      router.push('/start');
-      return;
-    }
-
-    const resolved = await resolveAuthenticatedHomeRoute();
-    router.push(resolved.path);
+  const handleCta = async () => {
+    if (!user) { router.push('/start'); return; }
+    const { path } = await resolveRoute();
+    router.push(path);
   };
 
+  /* auto-scroll testimonials */
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let frame: number;
+    const tick = () => {
+      el.scrollLeft += 0.5;
+      if (el.scrollLeft >= el.scrollWidth - el.clientWidth) el.scrollLeft = 0;
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
   return (
-    <div style={{ background: '#f7f4ee' }} className="text-slate-800">
-      <Header
-        currentPage="home"
-        onLoginClick={() => {
-          setLoginRedirectPath(undefined);
-          setIsLoginOpen(true);
-        }}
-      />
-      <LoginModal
-        isOpen={isLoginOpen}
-        onClose={() => setIsLoginOpen(false)}
-        redirectPath={loginRedirectPath}
-      />
+    <div style={{ background: C.cream, color: C.text, fontFamily: "'Host Grotesk', sans-serif" }}>
 
-      {/* Hero Section - Screen 1: Landing Page */}
-      <section id="hero" className="pt-32 md:pt-40 pb-16 md:pb-24 relative overflow-hidden">
-        {/* Background Waves */}
-        <div className="absolute inset-0 opacity-40">
-          <div className="absolute w-64 md:w-96 h-64 md:h-96 rounded-full blur-3xl -top-20 -left-20 animate-pulse" style={{ background: '#e4ede7' }}></div>
-          <div className="absolute w-64 md:w-96 h-64 md:h-96 rounded-full blur-3xl -bottom-20 -right-20 animate-pulse" style={{ background: '#efebe1' }}></div>
+      {/* ── NAV ─────────────────────────────────────────────────────── */}
+      <nav
+        className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-6 md:px-12 h-16"
+        style={{ background: 'rgba(250,247,242,0.92)', backdropFilter: 'blur(10px)', borderBottom: `1px solid ${C.border}` }}
+      >
+        <Link href="/" className="flex items-center gap-2">
+          <Image src="/uveraa-logo.png" alt="uveraa" width={56} height={56} className="object-contain" />
+          <span className="font-bold" style={{ color: C.dark, fontSize: '2.88rem', lineHeight: '56px', marginTop: '-8.4px' }}>uveraa</span>
+        </Link>
+        <div className="hidden md:flex items-center gap-8">
+          <NavLink href="#focus">Focus Areas</NavLink>
+          <NavLink href="#how-it-works">How It Works</NavLink>
+          <NavLink href="#testimonials">Testimonials</NavLink>
+          <NavLink href="#faq">FAQ</NavLink>
         </div>
+        <button
+          onClick={handleCta}
+          className="text-sm font-semibold px-5 py-2 rounded-full text-white transition-colors"
+          style={{ background: C.orange }}
+        >
+          Get Started
+        </button>
+      </nav>
 
-        <div className="container mx-auto px-4 md:px-6 text-center relative z-10">
-          <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold leading-tight mb-4 md:mb-6">
-            Your Personalized<br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-green-900 to-green-700">
-              Health Journey Starts Here
-            </span>
-          </h1>
+      {/* ── HERO ─────────────────────────────────────────────────────── */}
+      <section
+        className="pt-16 min-h-screen flex items-center relative overflow-hidden"
+        style={{ background: C.orange }}
+      >
+        {/* Full-bleed background photo */}
+        <Image
+          src="/hero-packets.svg"
+          alt=""
+          fill
+          priority
+          unoptimized
+          className="object-cover object-right"
+          sizes="100vw"
+        />
+        {/* Left-side fade so text stays legible */}
+        <div className="absolute inset-0" style={{ background: 'linear-gradient(to right, rgba(249,99,50,0.92) 0%, rgba(249,99,50,0.80) 45%, rgba(249,99,50,0.10) 75%, transparent 100%)' }} />
 
-          <p className="text-base sm:text-lg md:text-xl text-slate-600 max-w-2xl mx-auto mb-8 md:mb-10 px-2">
-            Get your free biology quiz, personalized deficiency report, and 30-day nutrient plan tailored to your body.
-          </p>
-
-          {/* Scrolling Promotional Images */}
-          <div className="mb-12 md:mb-16 overflow-hidden">
-            <div className="flex gap-4 md:gap-6 animate-scroll-x">
-              {[
-                { title: 'Personalized Nutrient Plans', desc: 'Tailored to your biology' },
-                { title: 'Free Deficiency Analysis', desc: 'Know what your body needs' },
-                { title: '30-Day Supplement Kit', desc: 'Delivered to your doorstep' },
-                { title: 'Expert Support', desc: 'Nutritionist guidance included' },
-                { title: 'Blood Test Integration', desc: 'Clinical accuracy guaranteed' },
-              ].map((promo, idx) => (
-                <div key={idx} className="min-w-[260px] sm:min-w-[280px] md:min-w-[300px] bg-white/80 backdrop-blur-md rounded-2xl p-4 md:p-6 shadow-lg border border-slate-200">
-                  <div className="w-12 h-12 md:w-16 md:h-16 rounded-full mx-auto mb-3 md:mb-4 flex items-center justify-center text-xl md:text-2xl font-bold text-white" style={{ background: '#1e4a30' }}>
-                    {idx + 1}
-                  </div>
-                  <h3 className="font-bold text-base md:text-lg text-slate-900 mb-1 md:mb-2">{promo.title}</h3>
-                  <p className="text-xs md:text-sm text-slate-600">{promo.desc}</p>
-                </div>
-              ))}
+        <div className="container mx-auto px-6 md:px-12 py-28 relative z-10">
+          {/* Left — text */}
+          <div className="max-w-lg text-white ml-[5%]">
+            <h1 className="text-4xl md:text-5xl lg:text-6xl font-black leading-tight mb-6">
+              Stop Guessing<br />Supplements..
+            </h1>
+            <p className="text-base md:text-lg max-w-md mb-8 leading-relaxed" style={{ color: C.white }}>
+              Personalised body supplement packs built from your biology — advanced monthly scientific AI‑backed intake analysis.
+            </p>
+            <div className="flex items-center gap-4 flex-wrap">
+              <button
+                onClick={handleCta}
+                className="px-7 py-3.5 rounded-full font-bold text-base md:text-lg"
+                style={{ background: C.white, color: C.orange }}
+              >
+                {ctaLabel}
+              </button>
+              <Link href="#how-it-works" className="flex items-center gap-1.5 text-sm font-medium hover:opacity-80 transition-opacity" style={{ color: C.white }}>
+                and how it works <ChevronRight size={14} />
+              </Link>
             </div>
           </div>
+        </div>
+      </section>
 
-          <div className="flex justify-center gap-4 mb-12 md:mb-16 px-4">
-            <button
-              onClick={handlePrimaryCta}
-              className="btn-primary px-6 md:px-8 py-3 md:py-4 text-white rounded-full font-semibold shadow-lg transition-all transform hover:-translate-y-1 text-base md:text-lg w-full sm:w-auto"
-              style={{ background: '#1e4a30' }}
-            >
-              {user ? authenticatedCtaLabel : 'Start Free Biology Quiz'}
-            </button>
+      {/* ── YOUR ENTIRE BODY COVERED ─────────────────────────────────── */}
+      <section id="focus" className="py-20 px-6 md:px-12" style={{ background: C.cream }}>
+        <div className="container mx-auto max-w-6xl">
+          <div className="text-center mb-12">
+            <SectionLabel>Full Spectrum Coverage</SectionLabel>
+            <h2 className="text-3xl md:text-4xl font-bold mb-4">Your entire body — covered</h2>
+            <p className="text-sm md:text-base max-w-xl mx-auto leading-relaxed" style={{ color: C.muted }}>
+              Personalised body supplement packs built from your biology — scientifically, clinically validated and ethically sourced with advanced monthly intake.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {BODY_CARDS.map((card) => (
+              <BodyCoveredCard key={card.title} {...card} />
+            ))}
           </div>
         </div>
       </section>
 
-      {/* Stats Bar */}
-      <section className="flex justify-center mb-12 md:mb-20 px-4">
-        <div className="flex flex-wrap justify-center gap-4 md:gap-6 p-4 md:p-6 rounded-2xl md:rounded-3xl shadow-sm w-full max-w-4xl border" style={{ background: 'rgba(255,255,255,0.7)', borderColor: '#d8d1c2' }}>
-          <div className="text-center px-3 md:px-6 flex-1 min-w-[140px] sm:min-w-0">
-            <Sparkles className="w-6 h-6 md:w-8 md:h-8 mx-auto mb-2" style={{ color: '#1e4a30' }} />
-            <h3 className="text-xl md:text-2xl font-bold" style={{ color: '#1c2b1f' }}>120+</h3>
-            <p className="text-xs md:text-sm" style={{ color: '#6b7f71' }}>AI Insights Generated</p>
-          </div>
-          <div className="text-center px-3 md:px-6 flex-1 min-w-[140px] sm:min-w-0">
-            <FileText className="w-6 h-6 md:w-8 md:h-8 mx-auto mb-2" style={{ color: '#1e4a30' }} />
-            <h3 className="text-xl md:text-2xl font-bold" style={{ color: '#1c2b1f' }}>80+</h3>
-            <p className="text-xs md:text-sm" style={{ color: '#6b7f71' }}>Reports Uploaded</p>
-          </div>
-          <div className="text-center px-3 md:px-6 flex-1 min-w-[140px] sm:min-w-0">
-            <HeartPulse className="w-6 h-6 md:w-8 md:h-8 mx-auto mb-2" style={{ color: '#b85c35' }} />
-            <h3 className="text-xl md:text-2xl font-bold" style={{ color: '#1c2b1f' }}>92%</h3>
-            <p className="text-xs md:text-sm" style={{ color: '#6b7f71' }}>Avg Health Score</p>
-          </div>
-          <div className="text-center px-3 md:px-6 flex-1 min-w-[140px] sm:min-w-0">
-            <Stethoscope className="w-6 h-6 md:w-8 md:h-8 mx-auto mb-2" style={{ color: '#1e4a30' }} />
-            <h3 className="text-xl md:text-2xl font-bold" style={{ color: '#1c2b1f' }}>300+</h3>
-            <p className="text-xs md:text-sm" style={{ color: '#6b7f71' }}>Symptoms Checked</p>
-          </div>
-        </div>
-      </section>
-
-      {/* Screen 2: Know the Process Section */}
-      <section id="process" className="py-12 md:py-20" style={{ background: '#efebe1' }}>
-        <div className="container mx-auto px-4 md:px-6">
-          <div className="text-center mb-10 md:mb-16">
-            <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-slate-900 mb-3 md:mb-4">
-              Know the Process Before You Start
+      {/* ── SYMPTOMS ─────────────────────────────────────────────────── */}
+      <section className="py-20 px-6 md:px-12" style={{ background: C.dark }}>
+        <div className="container mx-auto max-w-6xl">
+          <div className="text-center mb-12">
+            <SectionLabel light>Deficiencies in Disguise</SectionLabel>
+            <h2 className="text-3xl md:text-4xl font-bold text-white mb-3">
+              The symptoms you blame on life<br className="hidden md:block" /> are deficiencies in disguise
             </h2>
-            <p className="text-base md:text-lg text-slate-600">
-              Your Health Journey — No Hidden Steps.
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {SYMPTOMS.map((s) => (
+              <SymptomCard key={s.title} {...s} />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── WHY ROUTINES FAIL ────────────────────────────────────────── */}
+      <section className="py-20 px-6 md:px-12" style={{ background: C.cream2 }}>
+        <div className="container mx-auto max-w-6xl">
+          <div className="text-center mb-12">
+            <SectionLabel>The Root Cause</SectionLabel>
+            <h2 className="text-3xl md:text-4xl font-bold mb-4">Why Most Supplement Routines Fail</h2>
+            <p className="text-sm md:text-base max-w-xl mx-auto" style={{ color: C.muted }}>
+              Every week you spend on a supplement that isn&apos;t built for you is a week wasted. The system works because we evolve with your body.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-6 md:gap-4 relative">
-            {/* Connecting Line (Desktop) */}
-            <div className="hidden md:block absolute top-12 left-0 w-full h-0.5 z-0 transform -translate-y-1/2" style={{ background: '#d8d1c2' }}></div>
-
-            {/* Step 1 */}
-            <div className="relative z-10 flex flex-col items-center text-center group">
-              <div className="w-12 h-12 rounded-full bg-white border-4 flex items-center justify-center font-bold text-xl mb-3 md:mb-4 shadow-md group-hover:scale-110 transition-transform" style={{ borderColor: '#1e4a30', color: '#1e4a30' }}>
-                1
-              </div>
-              <h3 className="font-bold text-base md:text-lg mb-2">Lifestyle & Health Questions</h3>
-              <p className="text-xs md:text-sm text-slate-500 px-2">
-                Help us understand your goals, symptoms, and daily patterns. (1 min)
-              </p>
-            </div>
-
-            {/* Step 2 */}
-            <div className="relative z-10 flex flex-col items-center text-center group">
-              <div className="w-12 h-12 rounded-full bg-white border-4 flex items-center justify-center font-bold text-xl mb-3 md:mb-4 shadow-md group-hover:scale-110 transition-transform" style={{ borderColor: '#1e4a30', color: '#1e4a30' }}>
-                2
-              </div>
-              <h3 className="font-bold text-base md:text-lg mb-2">Free Deficiency Report</h3>
-              <p className="text-xs md:text-sm text-slate-500 px-2">
-                Receive a preliminary analysis, body score & brief nutrient plan.
-              </p>
-            </div>
-
-            {/* Step 3 */}
-            <div className="relative z-10 flex flex-col items-center text-center group">
-              <div className="w-12 h-12 rounded-full bg-white border-4 flex items-center justify-center font-bold text-xl mb-3 md:mb-4 shadow-md group-hover:scale-110 transition-transform" style={{ borderColor: '#b85c35', color: '#b85c35' }}>
-                3
-              </div>
-              <h3 className="font-bold text-base md:text-lg mb-2">Unlock Full Plan</h3>
-              <p className="text-xs md:text-sm text-slate-500 px-2">
-                Access complete evaluation and get your personalized 30-day kit.
-              </p>
-            </div>
-
-            {/* Step 4 */}
-            <div className="relative z-10 flex flex-col items-center text-center group">
-              <div className="w-12 h-12 rounded-full bg-white border-4 flex items-center justify-center font-bold text-xl mb-3 md:mb-4 shadow-md group-hover:scale-110 transition-transform" style={{ borderColor: '#b85c35', color: '#b85c35' }}>
-                4
-              </div>
-              <h3 className="font-bold text-base md:text-lg mb-2">Blood Test & Final Inputs</h3>
-              <p className="text-xs md:text-sm text-slate-500 px-2">
-                Refine your exact nutrient dosing and complete your final plan.
-              </p>
-            </div>
-
-            {/* Step 5 */}
-            <div className="relative z-10 flex flex-col items-center text-center group sm:col-span-2 md:col-span-1">
-              <div className="w-12 h-12 rounded-full text-white font-bold text-xl mb-3 md:mb-4 shadow-md group-hover:scale-110 transition-transform flex items-center justify-center" style={{ background: '#1e4a30' }}>
-                5
-              </div>
-              <h3 className="font-bold text-base md:text-lg mb-2">Delivery of Your Kit</h3>
-              <p className="text-xs md:text-sm text-slate-500 px-2">
-                Finalized personalized plan with exact dosing delivered to your doorstep.
-              </p>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+            {FAIL_CARDS.map((c) => (
+              <FailCard key={c.title} {...c} />
+            ))}
           </div>
 
-          <div className="text-center mt-8 md:mt-12">
-            <Link
-              // href="/quiz"
-              href="/start"
-              className="inline-flex items-center gap-2 font-semibold transition"
-              style={{ color: '#1e4a30' }}
-            >
-              Start Your Journey Now <ChevronRight size={20} />
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Features Section */}
-      <section id="features" className="py-12 md:py-24 relative" style={{ background: '#f7f4ee' }}>
-        <div className="container mx-auto px-4 md:px-6 text-center">
-          <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-slate-900 mb-8 md:mb-12">Why Uveraa?</h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 md:gap-10">
-            <div className="feature-card glass-upgrade p-6 md:p-8 rounded-2xl md:rounded-3xl">
-              <Image
-                src="/feature-health-track.png"
-                alt="Smart Tracking"
-                width={90}
-                height={90}
-                className="feature-img mx-auto mb-4 rounded-2xl border-3 border-cyan-200/15 shadow-md w-16 h-16 md:w-20 md:h-20 object-cover"
-              />
-              <h3 className="text-lg md:text-xl font-bold mb-2 md:mb-3">Smart Health Tracking</h3>
-              <p className="text-sm md:text-base text-slate-600">Monitor vitals, symptoms and logs instantly with AI.</p>
-            </div>
-
-            <div className="feature-card glass-upgrade p-6 md:p-8 rounded-2xl md:rounded-3xl">
-              <Image
-                src="/feature-ai-insight.png"
-                alt="AI Insights"
-                width={90}
-                height={90}
-                className="feature-img mx-auto mb-4 rounded-2xl border-3 border-cyan-200/15 shadow-md w-16 h-16 md:w-20 md:h-20 object-cover"
-              />
-              <h3 className="text-lg md:text-xl font-bold mb-2 md:mb-3">AI Medical Insights</h3>
-              <p className="text-sm md:text-base text-slate-600">Simple interpretations & suggestions based on your patterns.</p>
-            </div>
-
-            <div className="feature-card glass-upgrade p-6 md:p-8 rounded-2xl md:rounded-3xl sm:col-span-2 md:col-span-1">
-              <Image
-                src="/feature-upload.png"
-                alt="Report Upload"
-                width={90}
-                height={90}
-                className="feature-img mx-auto mb-4 rounded-2xl border-3 border-cyan-200/15 shadow-md w-16 h-16 md:w-20 md:h-20 object-cover"
-              />
-              <h3 className="text-lg md:text-xl font-bold mb-2 md:mb-3">Report Upload System</h3>
-              <p className="text-sm md:text-base text-slate-600">Upload medical reports & get clean summaries (simulated).</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* AI Scan Panel */}
-      <section id="scan-panel" className="py-12 md:py-24" style={{ background: '#fff' }}>
-        <div className="container mx-auto px-4 md:px-6">
-          <div className="flex flex-col lg:flex-row items-center gap-8 md:gap-16">
-            <div className="lg:w-1/2 w-full text-center lg:text-left">
-              <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold mb-3 md:mb-4">AI Scan Panel</h2>
-              <p className="text-base md:text-lg text-slate-600 mb-4 md:mb-6">
-                Upload any medical scan and get AI-powered pattern analysis.
-              </p>
-              <ul className="space-y-2 md:space-y-3 text-base md:text-lg">
-                <li>✔ Smart Scan Detection</li>
-                <li>✔ Pathology Pattern Insights</li>
-                <li>✔ High Precision Breakdown</li>
-                <li>✔ Fast & Secure Processing</li>
-              </ul>
-            </div>
-
-            <div className="lg:w-1/2 flex justify-center relative w-full">
-              <div className="scan-illustration w-full max-w-[280px] sm:max-w-[320px] md:max-w-[380px] lg:w-96 h-[280px] sm:h-[320px] md:h-[380px] lg:h-96 p-3 md:p-4 rounded-2xl md:rounded-3xl bg-white/15 backdrop-blur-xl border-2 border-cyan-400/35 shadow-[0_0_25px_rgba(0,200,255,0.35),inset_0_0_18px_rgba(0,180,255,0.25)] flex items-center justify-center">
-                <Image
-                  src="/scan-panel.JPEG"
-                  alt="AI Scan Panel"
-                  width={350}
-                  height={350}
-                  className="ai-scan-img rounded-xl md:rounded-2xl object-cover border-3 border-cyan-400/35 w-full h-full"
-                />
-              </div>
-              <div className="scan-glow absolute w-full max-w-[280px] sm:max-w-[320px] md:max-w-[380px] lg:w-96 h-[280px] sm:h-[320px] md:h-[380px] lg:h-96 rounded-2xl md:rounded-3xl bg-[radial-gradient(circle,rgba(0,200,255,0.5),transparent_70%)] blur-3xl -z-10 opacity-60"></div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* AI Assistant */}
-      <section id="assistant" className="py-12 md:py-24" style={{ background: '#efebe1' }}>
-        <div className="container mx-auto px-4 md:px-6 flex flex-col lg:flex-row items-center gap-8 md:gap-12">
-          <div className="lg:w-1/2 w-full text-center lg:text-left">
-            <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold mb-4 md:mb-6">AI Health Assistant</h2>
-            <p className="text-base md:text-lg text-slate-600 mb-4 md:mb-6">
-              Ask health questions, check symptoms and get instant AI responses.
-            </p>
-            <ul className="space-y-3 md:space-y-4 text-slate-700 flex flex-col items-center lg:items-start">
-              <li className="assistant-line px-4 py-2 md:py-3 rounded-xl w-full sm:w-fit" style={{ background: '#e4ede7' }}>✔ Symptom Checker</li>
-              <li className="assistant-line px-4 py-2 md:py-3 rounded-xl w-full sm:w-fit" style={{ background: '#e4ede7' }}>✔ Diet Suggestions</li>
-              <li className="assistant-line px-4 py-2 md:py-3 rounded-xl w-full sm:w-fit" style={{ background: '#e4ede7' }}>✔ Fitness Guidance</li>
-              <li className="assistant-line px-4 py-2 md:py-3 rounded-xl w-full sm:w-fit" style={{ background: '#e4ede7' }}>✔ Report Summaries</li>
-            </ul>
-          </div>
-
-          <div className="lg:w-1/2 flex justify-center w-full">
-            <Image
-              src="/ai-assistant-illustration.png"
-              alt="AI Assistant"
-              width={300}
-              height={300}
-              className="ai-assistant-img rounded-2xl md:rounded-3xl shadow-[0_12px_32px_rgba(0,160,255,0.35)] border-3 border-cyan-400/35 object-cover w-full max-w-[250px] sm:max-w-[280px] md:max-w-[300px] h-auto"
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* Trust Section */}
-      <section className="text-center py-12 md:py-24 px-4">
-        <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold mb-8 md:mb-12">Trusted Healthcare Experience</h2>
-
-        <div className="flex flex-wrap justify-center gap-4 md:gap-6">
-          <div className="trust-card w-full sm:w-64 p-6 md:p-8 rounded-2xl md:rounded-3xl shadow-sm border" style={{ background: 'rgba(255,255,255,0.75)', borderColor: '#d8d1c2' }}>
-            <ShieldCheck className="w-6 h-6 md:w-8 md:h-8 mx-auto mb-2 md:mb-3" style={{ color: '#1e4a30' }} />
-            <h3 className="text-lg md:text-xl font-bold mb-1 md:mb-2">Secure Encryption</h3>
-            <p className="text-sm md:text-base text-slate-600">Your medical data stays fully protected.</p>
-          </div>
-
-          <div className="trust-card w-full sm:w-64 p-6 md:p-8 rounded-2xl md:rounded-3xl shadow-sm border" style={{ background: 'rgba(255,255,255,0.75)', borderColor: '#d8d1c2' }}>
-            <ThumbsUp className="w-6 h-6 md:w-8 md:h-8 mx-auto mb-2 md:mb-3" style={{ color: '#1e4a30' }} />
-            <h3 className="text-lg md:text-xl font-bold mb-1 md:mb-2">Fast Responses</h3>
-            <p className="text-sm md:text-base text-slate-600">AI health suggestions in under 3 seconds.</p>
-          </div>
-
-          <div className="trust-card w-full sm:w-64 p-6 md:p-8 rounded-2xl md:rounded-3xl shadow-sm border" style={{ background: 'rgba(255,255,255,0.75)', borderColor: '#d8d1c2' }}>
-            <Users className="w-6 h-6 md:w-8 md:h-8 mx-auto mb-2 md:mb-3" style={{ color: '#1e4a30' }} />
-            <h3 className="text-lg md:text-xl font-bold mb-1 md:mb-2">1,200+ Patients</h3>
-            <p className="text-sm md:text-base text-slate-600">People who rely on Uveraa daily.</p>
-          </div>
-        </div>
-      </section>
-
-      {/* Contact Section */}
-      <section id="contact" className="py-12 md:py-24" style={{ background: '#f7f4ee' }}>
-        <div className="container mx-auto px-4 md:px-6 text-center">
-          <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold mb-4 md:mb-6">Get in Touch</h2>
-          <p className="text-base md:text-lg text-slate-600 max-w-lg mx-auto mb-6 md:mb-10">
-            Have questions? Want to collaborate? We're here to help.
+          <p className="text-center text-sm font-medium" style={{ color: C.muted }}>
+            The system works because <span style={{ color: C.orange }}>we evolve with your body.</span> Not a fixed AI system.
           </p>
-          <button className="btn-primary px-8 md:px-10 py-3 md:py-4 text-white rounded-full font-semibold shadow-lg text-base md:text-lg" style={{ background: '#1e4a30' }}>
-            Contact Us
+        </div>
+      </section>
+
+      {/* ── HOW IT ACTUALLY WORKS ────────────────────────────────────── */}
+      <section id="how-it-works" className="py-20 px-6 md:px-12" style={{ background: '#0D0D0D' }}>
+        <div className="container mx-auto max-w-6xl">
+          <div className="text-center mb-12">
+            <SectionLabel light>The Process</SectionLabel>
+            <h2 className="text-3xl md:text-4xl font-bold text-white">How It Actually Works</h2>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {HOW_IT_WORKS.map((step, i) => (
+              <HowItWorksCard
+                key={step.num}
+                {...step}
+                image={i === 0 ? '/feature-health-track.png' : i === 1 ? '/feature-ai-insight.png' : undefined}
+              />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── EVERYTHING YOU GET ───────────────────────────────────────── */}
+      <section className="py-20 px-6 md:px-12" style={{ background: C.cream }}>
+        <div className="container mx-auto max-w-4xl">
+          <div className="text-center mb-12">
+            <SectionLabel>Complete Package</SectionLabel>
+            <h2 className="text-3xl md:text-4xl font-bold">Everything You Get</h2>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {EVERYTHING_YOU_GET.map((item) => (
+              <div key={item} className="flex items-start gap-3 p-4 rounded-xl border" style={{ background: C.white, borderColor: C.border }}>
+                <div className="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5" style={{ background: C.orange }}>
+                  <Check size={11} color="white" strokeWidth={3} />
+                </div>
+                <p className="text-sm" style={{ color: C.text }}>{item}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── CLEAR PRICING ────────────────────────────────────────────── */}
+      <section className="py-20 px-6 md:px-12" style={{ background: C.cream2 }}>
+        <div className="container mx-auto max-w-4xl">
+          <div className="text-center mb-12">
+            <SectionLabel>Transparent Pricing</SectionLabel>
+            <h2 className="text-3xl md:text-4xl font-bold mb-3">Clear Pricing</h2>
+            <p className="text-sm" style={{ color: C.muted }}>No hidden fees. Cancel anytime.</p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Base plan */}
+            <div className="rounded-2xl p-8 border" style={{ background: C.white, borderColor: C.border }}>
+              <p className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: C.muted }}>Base Plan</p>
+              <p className="text-sm mb-4" style={{ color: C.muted }}>30-Day personalised Kit Daily supplement</p>
+              <div className="flex items-baseline gap-2 mb-6">
+                <span className="text-xl line-through" style={{ color: C.muted }}>₹3,500</span>
+                <span className="text-4xl font-black" style={{ color: C.text }}>₹3,500</span>
+                <span className="text-sm" style={{ color: C.muted }}>/month</span>
+              </div>
+              <ul className="space-y-2 mb-8">
+                {['Questionnaire-based stack', 'Monthly refill', 'Dashboard access', 'No upsells'].map((f) => (
+                  <li key={f} className="flex items-center gap-2 text-sm" style={{ color: C.muted }}>
+                    <Check size={14} style={{ color: C.orange }} /> {f}
+                  </li>
+                ))}
+              </ul>
+              <button
+                onClick={handleCta}
+                className="w-full py-3 rounded-full font-semibold text-sm border-2 transition-colors hover:bg-orange-50"
+                style={{ borderColor: C.orange, color: C.orange }}
+              >
+                Get Started
+              </button>
+            </div>
+
+            {/* Premium plan */}
+            <div className="rounded-2xl p-8 relative overflow-hidden text-white" style={{ background: C.dark }}>
+              <span className="absolute top-4 right-4 text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full" style={{ background: C.orange }}>
+                Popular
+              </span>
+              <p className="text-xs font-semibold uppercase tracking-wider mb-3 opacity-60">Options also at</p>
+              <p className="text-sm mb-4 opacity-60">Upgrade as a Premium — For advanced patients</p>
+              <div className="flex items-baseline gap-2 mb-6">
+                <span className="text-4xl font-black">₹999</span>
+                <span className="text-sm opacity-60">/month add-on</span>
+              </div>
+              <ul className="space-y-2 mb-8">
+                {['Blood test integration', 'Doctor-validated dosing', 'Priority WhatsApp support', 'Monthly lab tracking'].map((f) => (
+                  <li key={f} className="flex items-center gap-2 text-sm opacity-80">
+                    <Check size={14} style={{ color: C.orange }} /> {f}
+                  </li>
+                ))}
+              </ul>
+              <button
+                onClick={handleCta}
+                className="w-full py-3 rounded-full font-semibold text-sm text-white transition-colors hover:opacity-90"
+                style={{ background: C.orange }}
+              >
+                Upgrade to Premium
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── TESTIMONIALS ─────────────────────────────────────────────── */}
+      <section id="testimonials" className="py-20" style={{ background: C.cream }}>
+        <div className="container mx-auto max-w-6xl px-6 md:px-12 mb-10">
+          <div className="text-center">
+            <SectionLabel>Social Proof</SectionLabel>
+            <h2 className="text-3xl md:text-4xl font-bold">People Like You Are Improving</h2>
+          </div>
+        </div>
+
+        {/* Scrolling row */}
+        <div
+          ref={scrollRef}
+          className="flex gap-4 overflow-x-auto px-6 md:px-12 pb-4 scrollbar-hide"
+          style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+        >
+          {[...TESTIMONIALS, ...TESTIMONIALS].map((t, i) => (
+            <TestimonialCard key={i} {...t} />
+          ))}
+        </div>
+      </section>
+
+      {/* ── BUILT ON RIGOROUS STANDARDS ──────────────────────────────── */}
+      <section className="py-20 px-6 md:px-12" style={{ background: C.cream2 }}>
+        <div className="container mx-auto max-w-4xl">
+          <div className="text-center mb-12">
+            <SectionLabel>Quality & Trust</SectionLabel>
+            <h2 className="text-3xl md:text-4xl font-bold">Built on Rigorous Standards</h2>
+            <p className="text-sm mt-3" style={{ color: C.muted }}>Science-backed. Clinically Approved. Tested for safety.</p>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+            {STANDARDS.map((s) => (
+              <div key={s.label} className="flex flex-col items-center gap-3 p-5 rounded-2xl border text-center" style={{ background: C.white, borderColor: C.border }}>
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: C.orangeLight }}>
+                  {s.icon}
+                </div>
+                <p className="text-sm font-semibold" style={{ color: C.text }}>{s.label}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── WHY THE DIFFERENCE MATTERS ───────────────────────────────── */}
+      <section className="py-20 px-6 md:px-12" style={{ background: C.cream }}>
+        <div className="container mx-auto max-w-6xl">
+          <div className="text-center mb-12">
+            <SectionLabel>Comparison</SectionLabel>
+            <h2 className="text-3xl md:text-4xl font-bold">Why the difference matters</h2>
+          </div>
+
+          <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: C.border }}>
+            <table className="w-full min-w-[600px] text-sm">
+              <thead>
+                <tr style={{ background: C.dark, color: C.white }}>
+                  <th className="text-left px-5 py-4 font-semibold">Feature</th>
+                  <th className="text-left px-5 py-4 font-semibold" style={{ color: C.orange }}>Uveraa</th>
+                  <th className="text-left px-5 py-4 font-semibold opacity-60">Clear Store Plan</th>
+                  <th className="text-left px-5 py-4 font-semibold opacity-60">DIY Nutritionist</th>
+                </tr>
+              </thead>
+              <tbody>
+                {COMPARISON_ROWS.map((row, i) => (
+                  <tr key={row.feature} style={{ background: i % 2 === 0 ? C.white : C.cream, borderBottom: `1px solid ${C.border}` }}>
+                    <td className="px-5 py-3.5 font-medium text-xs">{row.feature}</td>
+                    <td className="px-5 py-3.5 text-xs font-semibold" style={{ color: C.orange }}>{row.us}</td>
+                    <td className="px-5 py-3.5 text-xs" style={{ color: C.muted }}>{row.others}</td>
+                    <td className="px-5 py-3.5 text-xs" style={{ color: C.muted }}>{row.generic}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      {/* ── FAQ ──────────────────────────────────────────────────────── */}
+      <section id="faq" className="py-20 px-6 md:px-12" style={{ background: C.cream2 }}>
+        <div className="container mx-auto max-w-3xl">
+          <div className="text-center mb-12">
+            <SectionLabel>FAQ</SectionLabel>
+            <h2 className="text-3xl md:text-4xl font-bold">Frequently Asked Questions</h2>
+          </div>
+
+          <div>
+            {FAQS.map((item) => (
+              <FaqRow key={item.q} item={item} />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ── BOTTOM CTA ───────────────────────────────────────────────── */}
+      <section className="py-24 px-6 md:px-12 text-center relative overflow-hidden" style={{ background: C.orange }}>
+        <div className="absolute inset-0 opacity-20" style={{ background: 'radial-gradient(ellipse at 30% 50%, #FF9966 0%, transparent 60%)' }} />
+        <div className="relative z-10 max-w-xl mx-auto">
+          <h2 className="text-3xl md:text-4xl font-black text-white mb-4">
+            Ready to start your<br />personalization?
+          </h2>
+          <p className="text-white opacity-75 text-sm mb-8 leading-relaxed">
+            Thousands of people are already optimising their health with Uveraa. Take the 2-min quiz. See your deficiencies. Free, by TD.
+          </p>
+          <button
+            onClick={handleCta}
+            className="px-8 py-4 rounded-full font-bold text-sm border-2 border-white text-white hover:bg-white hover:text-orange-500 transition-colors"
+          >
+            Begin Your Personalization
           </button>
         </div>
       </section>
 
-      <Footer />
+      {/* ── FOOTER ───────────────────────────────────────────────────── */}
+      <footer className="px-6 md:px-12 py-16" style={{ background: C.dark }}>
+        <div className="container mx-auto max-w-6xl">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-10 mb-12">
+            <div>
+              <Image src="/uveraa-logo.png" alt="uveraa" width={90} height={28} className="object-contain mb-4 brightness-200" />
+              <p className="text-xs leading-relaxed" style={{ color: '#666' }}>
+                Personalised supplement packs built from your biology.
+              </p>
+              <div className="flex gap-3 mt-5">
+                {['f', 'in', 'tw', 'ig'].map((s) => (
+                  <span key={s} className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold cursor-pointer hover:opacity-80" style={{ background: '#222', color: '#888' }}>
+                    {s}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider mb-4" style={{ color: '#555' }}>Company</p>
+              {['About', 'Blog', 'Careers', 'Contact Us', 'Press'].map((l) => (
+                <p key={l} className="text-xs mb-2.5 cursor-pointer hover:opacity-80" style={{ color: '#666' }}>{l}</p>
+              ))}
+            </div>
+
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider mb-4" style={{ color: '#555' }}>Support</p>
+              {['FAQ', 'Privacy Policy', 'Terms of Service', 'Refund Policy', 'Shipping Info'].map((l) => (
+                <p key={l} className="text-xs mb-2.5 cursor-pointer hover:opacity-80" style={{ color: '#666' }}>{l}</p>
+              ))}
+            </div>
+
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider mb-4" style={{ color: '#555' }}>Stay up to date</p>
+              <p className="text-xs mb-4 leading-relaxed" style={{ color: '#666' }}>Get health tips and personalisation updates.</p>
+              <div className="flex gap-2">
+                <input
+                  type="email"
+                  placeholder="your@email.com"
+                  className="flex-1 bg-[#1A1A1A] border border-[#2A2A2A] rounded-lg px-3 py-2 text-xs text-white placeholder-[#555] outline-none focus:border-orange-500 transition-colors"
+                />
+                <button className="px-3 py-2 rounded-lg text-white text-xs font-semibold" style={{ background: C.orange }}>
+                  →
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3" style={{ borderTop: '1px solid #1E1E1E' }}>
+            <p className="text-[11px]" style={{ color: '#444' }}>© 2025 Uveraa. All rights reserved.</p>
+            <p className="text-[11px]" style={{ color: '#444' }}>Made with care for your biology.</p>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }
