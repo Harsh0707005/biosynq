@@ -351,14 +351,15 @@ const STANDARDS = [
 ];
 
 const COMPARISON_ROWS = [
-  { feature: 'Personalization', us: 'Built on YOUR biology', others: 'Generic dosage', generic: 'Depends on expert knowledge' },
-  { feature: 'Health Body Integration', us: 'One Foundation Kit', others: 'Sometimes used', generic: 'Rarely integrated' },
-  { feature: 'Format', us: 'Two convenient daily portion', others: '5-8 bottles', generic: 'Self-managed chaos' },
-  { feature: 'Monthly Evolution', us: 'The adapts every month', others: 'Same forever', generic: 'Once time only' },
-  { feature: 'Support', us: 'Dedicated & evolving based on your goals', others: 'None', generic: 'Follow-up maybe' },
-  { feature: 'Price', us: '₹1,999 — Multimineral', others: '₹3,500 — ₹8,000+', generic: '₹3,000–₹15,000+' },
-  { feature: 'Clinical Rigor', us: 'Doctor-backed protocols', others: 'No medical review', generic: 'Doctor-backed but static' },
-  { feature: 'Consistency Rate', us: 'First Month to Month', others: 'No medical review', generic: '~60% completion' },
+  { feature: 'Personalization',        us: 'Built for YOUR biology',          col2: 'Generic dosage',         col3: 'Professional but static',      col4: 'Depends on expert knowledge' },
+  { feature: 'Blood Work Integration', us: 'Core foundation',                 col2: 'N/A',                    col3: 'Sometimes used',               col4: 'Rarely integrated' },
+  { feature: 'Format',                 us: 'Pre-measured daily sachets',      col2: '5–6 bottles',            col3: 'Your responsibility',          col4: 'Self-managed chaos' },
+  { feature: 'Monthly Evolution',      us: 'Plan adapts every month',         col2: 'Same forever',           col3: 'One-time only',                col4: 'Rarely refined' },
+  { feature: 'Progress Tracking',      us: 'Body Score + dashboard',          col2: 'You guess',              col3: 'Manual tracking',              col4: 'Inconsistent' },
+  { feature: 'Support',                us: 'Expert WhatsApp + monthly check-in', col2: 'None',               col3: 'One follow-up maybe',          col4: 'Limited' },
+  { feature: 'Price',                  us: '₹1,500–₹3,500/month',            col2: '₹800–₹2,000',           col3: '₹5,000–₹15,000 (one-time)',   col4: '₹3,000–₹8,000/month' },
+  { feature: 'Clinical Rigor',         us: 'Doctor-reviewed protocols',       col2: 'No medical oversight',  col3: 'Doctor-backed but static',     col4: 'Variable expertise' },
+  { feature: 'Consistency Rate',       us: '73% Month 3 renewal',             col2: '~25% completion',       col3: '~40% completion',              col4: '~35% completion' },
 ];
 
 const FAQS: FaqItem[] = [
@@ -706,30 +707,32 @@ export default function Home() {
       </section>
 
       {/* ── WHY THE DIFFERENCE MATTERS ───────────────────────────────── */}
-      <section className="py-20 px-6 md:px-12" style={{ background: C.cream }}>
-        <div className="container mx-auto max-w-6xl">
+      <section className="py-20 px-[10%]" style={{ background: 'rgb(251, 241, 226)' }}>
+        <div className="container mx-auto">
           <div className="text-center mb-12">
-            <SectionLabel>Comparison</SectionLabel>
-            <h2 className="text-3xl md:text-4xl font-bold">Why the difference matters</h2>
+            <h2 className="text-4xl md:text-5xl font-black mb-3" style={{ color: '#111111' }}>Why the difference matters</h2>
+            <p className="text-base" style={{ color: '#888' }}>Uveraa vs. The Alternatives</p>
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: C.border }}>
-            <table className="w-full min-w-[600px] text-sm">
+          <div className="overflow-x-auto rounded-2xl overflow-hidden">
+            <table className="w-full min-w-[700px] text-sm">
               <thead>
-                <tr style={{ background: C.dark, color: C.white }}>
-                  <th className="text-left px-5 py-4 font-semibold">Feature</th>
-                  <th className="text-left px-5 py-4 font-semibold" style={{ color: C.orange }}>Uveraa</th>
-                  <th className="text-left px-5 py-4 font-semibold opacity-60">Clear Store Plan</th>
-                  <th className="text-left px-5 py-4 font-semibold opacity-60">DIY Nutritionist</th>
+                <tr style={{ background: '#222220', color: '#FFFFFF' }}>
+                  <th className="text-left px-6 py-5 font-semibold">Feature</th>
+                  <th className="text-left px-6 py-5 font-semibold" style={{ color: '#F96332' }}>Uveraa</th>
+                  <th className="text-left px-6 py-5 font-semibold">Generic Supplements</th>
+                  <th className="text-left px-6 py-5 font-semibold">One-Time Doctor Plan</th>
+                  <th className="text-left px-6 py-5 font-semibold">DIY Nutritionist</th>
                 </tr>
               </thead>
               <tbody>
                 {COMPARISON_ROWS.map((row, i) => (
-                  <tr key={row.feature} style={{ background: i % 2 === 0 ? C.white : C.cream, borderBottom: `1px solid ${C.border}` }}>
-                    <td className="px-5 py-3.5 font-medium text-xs">{row.feature}</td>
-                    <td className="px-5 py-3.5 text-xs font-semibold" style={{ color: C.orange }}>{row.us}</td>
-                    <td className="px-5 py-3.5 text-xs" style={{ color: C.muted }}>{row.others}</td>
-                    <td className="px-5 py-3.5 text-xs" style={{ color: C.muted }}>{row.generic}</td>
+                  <tr key={row.feature} style={{ background: i % 2 === 0 ? '#FFFFFF' : 'rgb(250, 250, 250)' }}>
+                    <td className="px-6 py-5 font-medium text-sm" style={{ color: '#111' }}>{row.feature}</td>
+                    <td className="px-6 py-5 text-sm font-semibold" style={{ color: '#F96332' }}>{row.us}</td>
+                    <td className="px-6 py-5 text-sm" style={{ color: '#444' }}>{row.col2}</td>
+                    <td className="px-6 py-5 text-sm" style={{ color: '#444' }}>{row.col3}</td>
+                    <td className="px-6 py-5 text-sm" style={{ color: '#444' }}>{row.col4}</td>
                   </tr>
                 ))}
               </tbody>
