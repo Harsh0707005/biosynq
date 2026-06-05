@@ -123,28 +123,44 @@ function HowItWorksCard({
   desc,
   bgSvg,
   overlaySvg,
+  narrowText,
+  leftPad,
 }: {
   num: string;
   title: string;
   desc: string;
   bgSvg: string;
   overlaySvg?: string;
+  narrowText?: boolean;
+  leftPad?: string;
 }) {
   return (
     <div className="relative rounded-2xl overflow-hidden min-h-[220px]">
+      {/* Background image */}
       <Image src={bgSvg} alt={title} fill unoptimized className={overlaySvg ? 'object-cover' : 'object-contain'} />
+
+      {/* Overlay for card 5 */}
       {overlaySvg && (
         <>
-          {/* fading overlay */}
           <div className="absolute inset-0" style={{ background: 'rgba(30,30,30,0.72)', zIndex: 1 }} />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={overlaySvg}
-            alt=""
-            style={{ position: 'absolute', bottom: '-20%', left: '15%', width: '50%', height: '80%', objectFit: 'contain', objectPosition: 'bottom left', zIndex: 2 }}
-          />
+          <img src={overlaySvg} alt="" style={{ position: 'absolute', bottom: '-20%', left: '15%', width: '50%', height: '80%', objectFit: 'contain', objectPosition: 'bottom left', zIndex: 2 }} />
         </>
       )}
+
+      {/* Large faded number — bottom left */}
+      <span
+        className="absolute bottom-0 left-4 text-[96px] md:text-[120px] font-black leading-none select-none pointer-events-none"
+        style={{ color: 'rgba(255,255,255,0.12)', zIndex: 3, lineHeight: 1 }}
+      >
+        {num}
+      </span>
+
+      {/* Text overlay — center right, clipped to card edges */}
+      <div className="absolute inset-0 flex flex-col justify-center z-10 overflow-hidden" style={{ paddingLeft: leftPad ?? '38%', paddingRight: narrowText ? '15%' : '5%' }}>
+        <p className="text-xl md:text-2xl font-black text-white mb-3 leading-tight">{title}</p>
+        <p className="text-sm md:text-base leading-relaxed" style={{ color: 'rgba(255,255,255,0.82)' }}>{desc}</p>
+      </div>
     </div>
   );
 }
@@ -296,11 +312,11 @@ const FAIL_CARDS = [
 ];
 
 const HOW_IT_WORKS = [
-  { num: '01', title: 'Understand You',    desc: 'Answer a short science-backed questionnaire about your lifestyle, symptoms, and goals.', bgSvg: '/how-1.svg' },
-  { num: '02', title: 'Build Your Stack',  desc: 'Our AI maps your inputs to nutrient gaps and builds a precise, non-overlapping supplement stack.', bgSvg: '/how-2.svg' },
-  { num: '03', title: 'Doctors Review',    desc: 'A qualified physician reviews your profile and validates the recommendation before you receive it.', bgSvg: '/how-3.svg' },
-  { num: '04', title: 'Track & Support',   desc: 'Log symptoms, energy, and sleep weekly. We refine your stack as your body responds.', bgSvg: '/how-4.svg' },
-  { num: '05', title: 'Improve With Data', desc: 'Monthly blood markers and symptom trends drive continuous optimization of your plan.', bgSvg: '/how-5.svg' },
+  { num: '01', title: 'Understand You',    desc: "Blood work + lifestyle assessment reveals your complete picture. We see what most doctors miss: your biology + your daily reality.", bgSvg: '/how-1.svg' },
+  { num: '02', title: 'Build Your Stack',  desc: "30 pre-measured sachets. One per day. Everything your body needs, nothing it doesn't. No bottles. No guessing.", bgSvg: '/how-2.svg' },
+  { num: '03', title: 'Doctors Review',    desc: "Clinically validated protocols ensuring safety and efficacy. Every formula is reviewed by medical professionals.", bgSvg: '/how-3.svg' },
+  { num: '04', title: 'Track & Support',   desc: "Monthly check-ins, expert guidance, progress tracking on your dashboard. You're never alone in this.", bgSvg: '/how-4.svg' },
+  { num: '05', title: 'Improve With Data', desc: "Day 30 body score + Day 60 refinement. Your plan evolves every month based on what actually works for you.", bgSvg: '/how-5.svg' },
 ];
 
 const EVERYTHING_YOU_GET = [
@@ -679,7 +695,7 @@ export default function Home() {
               <div className="flex-1"><HowItWorksCard {...HOW_IT_WORKS[3]} /></div>
             </div>
             {/* Row 3: card 5 full width */}
-            <div className="w-full"><HowItWorksCard {...HOW_IT_WORKS[4]} overlaySvg="/how-5-overlay.svg" /></div>
+            <div className="w-full"><HowItWorksCard {...HOW_IT_WORKS[4]} overlaySvg="/how-5-overlay.svg" narrowText leftPad="40%" /></div>
           </div>
         </div>
       </section>
