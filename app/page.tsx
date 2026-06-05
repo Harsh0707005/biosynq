@@ -797,56 +797,57 @@ export default function Home() {
       </section>
 
       {/* ── FOOTER ───────────────────────────────────────────────────── */}
-      <footer className="px-6 md:px-12 py-16" style={{ background: C.dark }}>
+      <footer className="px-6 md:px-16 py-16" style={{ background: 'rgb(18, 18, 18)' }}>
         <div className="container mx-auto max-w-6xl">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-10 mb-12">
+
+            {/* Brand */}
             <div>
-              <Image src="/uveraa-logo.png" alt="uveraa" width={90} height={28} className="object-contain mb-4 brightness-200" />
-              <p className="text-xs leading-relaxed" style={{ color: '#666' }}>
-                Personalised supplement packs built from your biology.
-              </p>
-              <div className="flex gap-3 mt-5">
-                {['f', 'in', 'tw', 'ig'].map((s) => (
-                  <span key={s} className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold cursor-pointer hover:opacity-80" style={{ background: '#222', color: '#888' }}>
-                    {s}
+              <div className="flex items-center gap-2 mb-2">
+                <Image src="/uveraa-logo.png" alt="uveraa" width={32} height={32} className="object-contain" />
+                <span className="text-xl font-bold text-white">uveraa</span>
+              </div>
+              <p className="text-xs mb-6" style={{ color: 'rgba(255,255,255,0.45)' }}>All rights reserved</p>
+              <div className="flex gap-3">
+                {['/social-insta.svg', '/social-2.svg', '/social-3.svg', '/social-4.svg'].map((src) => (
+                  <span key={src} className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer hover:opacity-70 transition-opacity" style={{ background: '#2A2A2A' }}>
+                    <Image src={src} alt="" width={18} height={18} unoptimized />
                   </span>
                 ))}
               </div>
             </div>
 
+            {/* Company */}
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider mb-4" style={{ color: '#555' }}>Company</p>
-              {['About', 'Blog', 'Careers', 'Contact Us', 'Press'].map((l) => (
-                <p key={l} className="text-xs mb-2.5 cursor-pointer hover:opacity-80" style={{ color: '#666' }}>{l}</p>
+              <p className="text-base font-semibold text-white mb-5">Company</p>
+              {['About us', 'Blog', 'Contact us', 'Pricing', 'Testimonials'].map((l) => (
+                <p key={l} className="text-sm mb-3 cursor-pointer hover:opacity-70 transition-opacity" style={{ color: 'rgba(255,255,255,0.7)' }}>{l}</p>
               ))}
             </div>
 
+            {/* Support */}
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider mb-4" style={{ color: '#555' }}>Support</p>
-              {['FAQ', 'Privacy Policy', 'Terms of Service', 'Refund Policy', 'Shipping Info'].map((l) => (
-                <p key={l} className="text-xs mb-2.5 cursor-pointer hover:opacity-80" style={{ color: '#666' }}>{l}</p>
+              <p className="text-base font-semibold text-white mb-5">Support</p>
+              {['Terms of service', 'Legal', 'Privacy policy', 'Status'].map((l) => (
+                <p key={l} className="text-sm mb-3 cursor-pointer hover:opacity-70 transition-opacity" style={{ color: 'rgba(255,255,255,0.7)' }}>{l}</p>
               ))}
             </div>
 
+            {/* Newsletter */}
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider mb-4" style={{ color: '#555' }}>Stay up to date</p>
-              <p className="text-xs mb-4 leading-relaxed" style={{ color: '#666' }}>Get health tips and personalisation updates.</p>
-              <div className="flex gap-2">
+              <p className="text-base font-semibold text-white mb-5">Stay up to<br />date</p>
+              <div className="flex items-center rounded-xl overflow-hidden border" style={{ borderColor: '#333', background: '#1E1E1E' }}>
                 <input
                   type="email"
-                  placeholder="your@email.com"
-                  className="flex-1 bg-[#1A1A1A] border border-[#2A2A2A] rounded-lg px-3 py-2 text-xs text-white placeholder-[#555] outline-none focus:border-orange-500 transition-colors"
+                  placeholder="Your email address"
+                  className="flex-1 bg-transparent px-4 py-3 text-sm text-white placeholder-[#555] outline-none"
                 />
-                <button className="px-3 py-2 rounded-lg text-white text-xs font-semibold" style={{ background: C.orange }}>
-                  →
+                <button className="px-4 py-3 text-white hover:opacity-70 transition-opacity">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 2L11 13M22 2L15 22 11 13 2 9l20-7z" /></svg>
                 </button>
               </div>
             </div>
-          </div>
 
-          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3" style={{ borderTop: '1px solid #1E1E1E' }}>
-            <p className="text-[11px]" style={{ color: '#444' }}>© 2025 Uveraa. All rights reserved.</p>
-            <p className="text-[11px]" style={{ color: '#444' }}>Made with care for your biology.</p>
           </div>
         </div>
       </footer>
