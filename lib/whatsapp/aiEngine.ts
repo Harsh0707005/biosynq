@@ -155,20 +155,116 @@ async function callAI(
 }
 
 // ---------------------------------------------------------------------------
-// Build conversation turns from stored context
+// Context management — rolling window + auto-summary
 // ---------------------------------------------------------------------------
-export function buildTurns(context: unknown): ConversationTurn[] {
-    if (!Array.isArray(context)) return [];
+
+/** How many recent turns to keep verbatim */
+const RECENT_TURNS_KEEP = 14;
+/** When total turns exceed this, compress the older ones into a summary */
+const SUMMARIZE_THRESHOLD = 22;
+
+export interface BuiltContext {
+    /** Compact summary of older turns, or null if conversation is short */
+    summary: string | null;
+    /** Last RECENT_TURNS_KEEP turns, verbatim */
+    recentTurns: ConversationTurn[];
+}
+
+/** Parse the raw stored context array into BuiltContext */
+export function buildContext(context: unknown): BuiltContext {
+    if (!Array.isArray(context)) return { summary: null, recentTurns: [] };
+
+    let summary: string | null = null;
     const turns: ConversationTurn[] = [];
+
     for (const entry of context) {
         if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
         const e = entry as Record<string, unknown>;
+        // Special entry written by compressContext
+        if (e.role === 'context_summary' && typeof e.text === 'string') {
+            summary = e.text.trim();
+            continue;
+        }
         const role = e.role;
         const text = e.text;
         if ((role !== 'user' && role !== 'assistant') || typeof text !== 'string' || !text.trim()) continue;
         turns.push({ role: role as 'user' | 'assistant', content: text.trim() });
     }
-    return turns.slice(-20);
+
+    return { summary, recentTurns: turns.slice(-RECENT_TURNS_KEEP) };
+}
+
+/** Backward-compat alias — returns just the recent turns */
+export function buildTurns(context: unknown): ConversationTurn[] {
+    return buildContext(context).recentTurns;
+}
+
+/** Produce a compact summary of old turns (called from conversation.ts) */
+export async function summarizeOldTurns(turns: ConversationTurn[]): Promise<string> {
+    if (turns.length === 0) return '';
+
+    const systemPrompt = `You summarise WhatsApp conversations between a health-supplement sales agent (Uveraa) and a potential customer.
+Write a compact, factual summary in 3-6 sentences covering:
+- What the user's main health concern/goal is
+- What has been discussed (product, pricing, process, questionnaire progress)
+- Any safety flags mentioned (medications, conditions, pregnancy)
+- Where the conversation left off
+Write in third-person. Be specific, not generic. No bullet points.`;
+
+    const dialogue = turns.map((t) => `${t.role === 'user' ? 'User' : 'Agent'}: ${t.content}`).join('\n');
+    const result = await callAI(systemPrompt, [{ role: 'user', content: dialogue }], 300);
+    return result || turns.map((t) => `${t.role}: ${t.content}`).join(' | ').slice(0, 600);
+}
+
+/**
+ * Called from appendContext after adding a new turn.
+ * If total raw turns exceed SUMMARIZE_THRESHOLD, summarise the oldest chunk
+ * and replace them with a single context_summary entry.
+ * Returns the new context array to store in DB.
+ */
+export async function compressContextIfNeeded(
+    rawContext: unknown[]
+): Promise<unknown[]> {
+    // Separate existing summary entry and regular turns
+    let existingSummary: string | null = null;
+    const turns: Array<{ role: string; text: string; at: string }> = [];
+
+    for (const entry of rawContext) {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+        const e = entry as Record<string, unknown>;
+        if (e.role === 'context_summary' && typeof e.text === 'string') {
+            existingSummary = e.text;
+            continue;
+        }
+        if ((e.role === 'user' || e.role === 'assistant') && typeof e.text === 'string') {
+            turns.push({ role: e.role as string, text: e.text as string, at: (e.at as string) || '' });
+        }
+    }
+
+    if (turns.length <= SUMMARIZE_THRESHOLD) {
+        // No compression needed — return as-is (preserve existing summary if any)
+        if (existingSummary) {
+            return [{ role: 'context_summary', text: existingSummary, at: new Date().toISOString() }, ...turns];
+        }
+        return rawContext;
+    }
+
+    // Compress: summarise everything except the last RECENT_TURNS_KEEP turns
+    const toSummarise = turns.slice(0, turns.length - RECENT_TURNS_KEEP);
+    const toKeep = turns.slice(turns.length - RECENT_TURNS_KEEP);
+
+    const oldContent = toSummarise.map((t) => ({ role: t.role as 'user' | 'assistant', content: t.text }));
+    // Include existing summary as prefix context
+    if (existingSummary) {
+        oldContent.unshift({ role: 'assistant', content: `[Previous summary]: ${existingSummary}` });
+    }
+
+    const newSummary = await summarizeOldTurns(oldContent);
+
+    return [
+        { role: 'context_summary', text: newSummary, at: new Date().toISOString() },
+        ...toKeep,
+    ];
 }
 
 // ---------------------------------------------------------------------------
@@ -182,16 +278,30 @@ export async function generateSalesReply(options: {
     conversationState?: ConversationState;
     context: unknown;
 }): Promise<string> {
+    const { summary, recentTurns } = buildContext(options.context);
+
+    // Inject the conversation summary into the system prompt so the AI
+    // always knows the full picture even if older turns were compressed.
+    const summaryAddon = summary
+        ? `\n\n=== CONVERSATION SUMMARY (EARLIER MESSAGES) ===\n${summary}\n=== END SUMMARY ===`
+        : '';
+
     const systemPrompt = buildSystemPrompt({
         userName: options.userName,
         userSegment: options.userSegment,
         journeyPhase: options.journeyPhase,
         conversationState: options.conversationState,
-    });
+    }) + summaryAddon;
 
-    const turns = buildTurns(options.context);
+    // Build message array: recent turns + current user message at end (deduplicated)
+    const turns: ConversationTurn[] = [...recentTurns];
     const lastTurn = turns[turns.length - 1];
-    if (!lastTurn || lastTurn.role !== 'user') {
+    if (!lastTurn || lastTurn.role !== 'user' || lastTurn.content !== options.userMessage.trim()) {
+        turns.push({ role: 'user', content: options.userMessage });
+    }
+
+    // Ensure messages array is never empty
+    if (turns.length === 0) {
         turns.push({ role: 'user', content: options.userMessage });
     }
 
@@ -202,21 +312,69 @@ export async function generateSalesReply(options: {
 // ---------------------------------------------------------------------------
 // Extract structured action from user message
 // ---------------------------------------------------------------------------
+// Heuristic: detect obvious intents without an AI call
+function heuristicAction(
+    userMessage: string,
+    lastAssistantMessage: string
+): ExtractedAction['action'] | null {
+    const msg = userMessage.toLowerCase().trim();
+    const last = lastAssistantMessage.toLowerCase();
+
+    // Affirmative replies when last AI message was about starting the questionnaire
+    const questionnairePending =
+        last.includes('questionnaire') ||
+        last.includes('assessment') ||
+        last.includes('start with') ||
+        last.includes('want to start') ||
+        last.includes('ready to start') ||
+        last.includes('8 min') ||
+        last.includes('8-10 min') ||
+        last.includes('begin');
+
+    const affirmative = /^(yes|yeah|yep|sure|ok|okay|let'?s go|go ahead|start|begin|proceed|absolutely|definitely|yup|haan|ha|theek hai|chalte hain)$/i.test(msg);
+
+    if (affirmative && questionnairePending) return 'start_questionnaire';
+
+    // Explicit questionnaire intent regardless of context
+    if (/(start questionnaire|fill questionnaire|do questionnaire|start assessment|begin assessment|take assessment|start the quiz|do the quiz)/.test(msg)) {
+        return 'start_questionnaire';
+    }
+
+    // Blood work choices
+    if (/(upload.*report|send.*report|have.*report|my report)/.test(msg)) return 'upload_blood_report';
+    if (/(book.*test|home.*collection|book.*blood|schedule.*test)/.test(msg)) return 'book_blood_test';
+
+    // Escalation: medication names or keywords
+    if (/(levothyroxine|thyronorm|metformin|warfarin|clopidogrel|aspirin.*cardiac|insulin|medication|taking.*medicine|on.*medication|pregnant|nursing|breastfeeding|vegan supplement)/.test(msg)) {
+        if (/(pregnant|nursing|breastfeeding)/.test(msg)) return 'escalate_medical';
+        if (/(vegan supplement)/.test(msg)) return 'escalate_vegan';
+        return 'escalate_medical';
+    }
+
+    return null;
+}
+
 export async function extractAction(options: {
     userMessage: string;
     context: unknown;
     conversationState?: ConversationState;
 }): Promise<ExtractedAction> {
+    const { summary, recentTurns } = buildContext(options.context);
+    const lastAssistant = [...recentTurns].reverse().find((t) => t.role === 'assistant')?.content || '';
+
+    // Fast heuristic path — avoids an AI call for common patterns
+    const heuristic = heuristicAction(options.userMessage, lastAssistant);
+    if (heuristic) return { action: heuristic };
+
     const systemPrompt = buildActionExtractionPrompt();
 
-    const contextSummary = buildTurns(options.context)
-        .slice(-6)
-        .map((t) => `${t.role}: ${t.content}`)
-        .join('\n');
+    // Include summary + recent turns so classification is context-aware
+    const contextLines: string[] = [];
+    if (summary) contextLines.push(`[Conversation summary]: ${summary}`);
+    contextLines.push(...recentTurns.slice(-8).map((t) => `${t.role}: ${t.content}`));
 
-    const userPrompt = `Conversation context:\n${contextSummary}\n\nLatest user message: "${options.userMessage}"\nCurrent state: ${options.conversationState || 'sales_chat'}\n\nExtract the action as JSON.`;
+    const userPrompt = `Conversation context:\n${contextLines.join('\n')}\n\nLatest user message: "${options.userMessage}"\nCurrent state: ${options.conversationState || 'sales_chat'}\n\nExtract the action as JSON.`;
 
-    // Use a lean prompt for this classification call
     const result = await callAI(systemPrompt, [{ role: 'user', content: userPrompt }], 150);
 
     if (!result) return { action: 'continue_sales' };
@@ -260,13 +418,23 @@ export async function generateQuestionnaireMessage(options: {
         options.totalQuestions
     );
 
-    const systemPrompt = `You are Uveraa's friendly health guide. ${qPrompt}
-Keep your message under 80 words. Natural, warm tone. Acknowledge previous answer briefly if given.
-Never use em dashes or excessive punctuation. No bullet lists — just natural text with numbered options when needed.`;
+    const { summary, recentTurns } = buildContext(options.context);
 
-    const contextTurns = buildTurns(options.context).slice(-4);
+    // Summary tells the AI what health concerns, goals, and answers came up earlier
+    const summaryLine = summary ? `\nConversation so far: ${summary}` : '';
+
+    const systemPrompt = `You are Uveraa's friendly health guide conducting a health questionnaire over WhatsApp. ${qPrompt}${summaryLine}
+Keep your message under 80 words. Natural, warm tone. Acknowledge the previous answer briefly when transitioning between sections.
+Never use em dashes or excessive punctuation. No bullet lists — just natural text with numbered options when needed.
+Never send website links.`;
+
+    // Use last 6 recent turns for questionnaire context (enough to feel continuous)
+    const contextTurns: ConversationTurn[] = [...recentTurns.slice(-6)];
     if (options.previousAnswer) {
-        contextTurns.push({ role: 'user', content: options.previousAnswer });
+        const last = contextTurns[contextTurns.length - 1];
+        if (!last || last.role !== 'user' || last.content !== options.previousAnswer) {
+            contextTurns.push({ role: 'user', content: options.previousAnswer });
+        }
     }
     contextTurns.push({
         role: 'user',

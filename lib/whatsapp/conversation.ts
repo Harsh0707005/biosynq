@@ -29,6 +29,8 @@ import {
     mapMultiAnswer,
     detectSegment,
     buildTurns,
+    buildContext,
+    compressContextIfNeeded,
 } from '@/lib/whatsapp/aiEngine';
 import { JourneyPhase } from '@/lib/whatsapp/uveraaSystemPrompt';
 import { QUIZ_SCREENS } from '@/lib/data/quizQuestions';
@@ -200,14 +202,20 @@ const appendContext = async (
         where: { id: conversationId },
         select: { context: true },
     });
-    const history = Array.isArray(conv?.context) ? conv.context : [];
-    const next = [
+    const history = Array.isArray(conv?.context) ? (conv.context as unknown[]) : [];
+
+    // Append the new turn
+    const withNew: unknown[] = [
         ...history,
         { role, text, at: new Date().toISOString() },
-    ].slice(-24);
+    ];
+
+    // Auto-compress if conversation is getting long (summarises old turns, keeps recent verbatim)
+    const compressed = await compressContextIfNeeded(withNew);
+
     await prisma.whatsAppConversation.update({
         where: { id: conversationId },
-        data: { context: next },
+        data: { context: toJson(compressed) },
     });
 };
 
@@ -953,12 +961,11 @@ export const handleIncomingWhatsAppMessage = async (
     // ------------------------------------------------------------------
 
     // Detect and update user segment from early messages
-    let userSegment = (conversation.aiUserSegment || 'unknown') as ReturnType<typeof buildTurns> extends Array<infer T> ? string : string;
+    let userSegment = conversation.aiUserSegment || 'unknown';
     if (!conversation.aiUserSegment || conversation.aiUserSegment === 'unknown') {
-        const turns = buildTurns(context);
-        if (turns.length >= 1 && turns.length <= 6) {
-            // Detect segment early on, but not on very first message alone
-            const segment = await detectSegment([...turns, { role: 'user', content: incomingText }]);
+        const { recentTurns } = buildContext(context);
+        if (recentTurns.length >= 1 && recentTurns.length <= 8) {
+            const segment = await detectSegment([...recentTurns, { role: 'user', content: incomingText }]);
             if (segment !== 'unknown') {
                 userSegment = segment;
                 await prisma.whatsAppConversation.update({
