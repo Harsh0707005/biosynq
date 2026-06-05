@@ -186,6 +186,7 @@ function TestimonialCard({
   );
 }
 
+
 function FaqRow({ item }: { item: FaqItem }) {
   const [open, setOpen] = useState(false);
   return (
@@ -370,6 +371,35 @@ export default function Home() {
   const [ctaLabel, setCtaLabel] = useState('Begin Your Personalization');
   const scrollRef = useRef<HTMLDivElement>(null);
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
+  const [mounted, setMounted] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => { setMounted(true); }, []);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 40);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  /* Scroll-reveal: observe all [data-reveal] elements */
+  useEffect(() => {
+    const els = document.querySelectorAll<HTMLElement>('[data-reveal]');
+    const obs = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            (entry.target as HTMLElement).classList.add('reveal-visible');
+            (entry.target as HTMLElement).classList.remove('reveal-hidden');
+            obs.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.07 }
+    );
+    els.forEach((el) => obs.observe(el));
+    return () => obs.disconnect();
+  }, []);
 
   useEffect(() => {
     fetch('/api/faqs')
@@ -433,12 +463,19 @@ export default function Home() {
   }, []);
 
   return (
-    <div style={{ background: C.cream, color: C.text, fontFamily: "'Host Grotesk', sans-serif" }}>
+    <div
+      className={mounted ? 'animate-page-in' : 'opacity-0'}
+      style={{ background: C.cream, color: C.text, fontFamily: "'Host Grotesk', sans-serif" }}
+    >
 
       {/* ── NAV ─────────────────────────────────────────────────────── */}
       <nav
-        className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-6 md:px-12 h-16"
-        style={{ background: 'rgba(250,247,242,0.92)', backdropFilter: 'blur(10px)', borderBottom: `1px solid ${C.border}` }}
+        className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-6 md:px-12 h-16 transition-all duration-300"
+        style={{
+          background: scrolled ? 'rgba(250,247,242,0.95)' : 'transparent',
+          backdropFilter: scrolled ? 'blur(12px)' : 'none',
+          borderBottom: scrolled ? `1px solid ${C.border}` : '1px solid transparent',
+        }}
       >
         <Link href="/" className="flex items-center gap-2">
           <Image src="/uveraa-logo.png" alt="uveraa" width={56} height={56} className="object-contain" />
@@ -503,7 +540,7 @@ export default function Home() {
       </section>
 
       {/* ── YOUR ENTIRE BODY COVERED ─────────────────────────────────── */}
-      <section id="focus" className="py-20" style={{ background: '#FAF7F2' }}>
+      <section data-reveal  id="focus" className="reveal-hidden py-20" style={{ background: '#FAF7F2' }}>
         {/* Heading — constrained */}
         <div className="text-center mb-14 px-6 md:px-12">
           <h2 className="text-3xl md:text-5xl font-bold mb-5" style={{ color: C.dark }}>Your entire body — covered</h2>
@@ -530,7 +567,7 @@ export default function Home() {
       </section>
 
       {/* ── SYMPTOMS ─────────────────────────────────────────────────── */}
-      <section className="py-20 px-6 md:px-12" style={{ background: 'rgb(251, 241, 226)' }}>
+      <section data-reveal  className="reveal-hidden py-20 px-6 md:px-12" style={{ background: 'rgb(251, 241, 226)' }}>
         <div className="container mx-auto max-w-6xl">
           <div className="text-center mb-14">
             <h2 className="text-3xl md:text-5xl font-black mb-4" style={{ color: C.dark }}>
@@ -565,7 +602,7 @@ export default function Home() {
       </section>
 
       {/* ── WHY ROUTINES FAIL ────────────────────────────────────────── */}
-      <section className="py-20 px-[10%]" style={{ background: '#FDFAF6' }}>
+      <section data-reveal  className="reveal-hidden py-20 px-[10%]" style={{ background: '#FDFAF6' }}>
         <div className="container mx-auto">
           <div className="text-center mb-12">
             <h2 className="text-4xl md:text-5xl font-black mb-4" style={{ color: '#111111' }}>Why Most Supplement Routines Fail</h2>
@@ -590,7 +627,7 @@ export default function Home() {
       </section>
 
       {/* ── HOW IT ACTUALLY WORKS ────────────────────────────────────── */}
-      <section id="how-it-works" className="py-20 px-[10%]" style={{ background: '#FDFAF6' }}>
+      <section data-reveal  id="how-it-works" className="reveal-hidden py-20 px-[10%]" style={{ background: '#FDFAF6' }}>
         <div className="container mx-auto">
           <div className="text-center mb-12">
             <h2 className="text-4xl md:text-5xl font-black" style={{ color: '#111111' }}>How It Actually Works</h2>
@@ -614,7 +651,7 @@ export default function Home() {
       </section>
 
       {/* ── EVERYTHING YOU GET + CLEAR PRICING ───────────────────────── */}
-      <section className="py-20 px-[10%]" style={{ background: '#FDFAF6' }}>
+      <section data-reveal  className="reveal-hidden py-20 px-[10%]" style={{ background: '#FDFAF6' }}>
         <div className="container mx-auto">
 
           {/* Everything You Get */}
@@ -670,7 +707,7 @@ export default function Home() {
       </section>
 
       {/* ── TESTIMONIALS ─────────────────────────────────────────────── */}
-      <section id="testimonials" className="py-20" style={{ background: 'rgb(251, 241, 226)' }}>
+      <section data-reveal  id="testimonials" className="reveal-hidden py-20" style={{ background: 'rgb(251, 241, 226)' }}>
         <div className="text-center mb-12 px-6">
           <h2 className="text-4xl md:text-5xl font-black mb-3" style={{ color: '#111111' }}>People Like You Are Improving</h2>
           <p className="text-base" style={{ color: '#888' }}>Real results from real people</p>
@@ -687,7 +724,7 @@ export default function Home() {
       </section>
 
       {/* ── BUILT ON RIGOROUS STANDARDS ──────────────────────────────── */}
-      <section className="py-20 px-[10%]" style={{ background: '#FFFFFF' }}>
+      <section data-reveal  className="reveal-hidden py-20 px-[10%]" style={{ background: '#FFFFFF' }}>
         <div className="container mx-auto">
           <div className="text-center mb-14">
             <h2 className="text-4xl md:text-5xl font-black mb-4" style={{ color: '#111111' }}>Built on Rigorous Standards</h2>
@@ -707,7 +744,7 @@ export default function Home() {
       </section>
 
       {/* ── WHY THE DIFFERENCE MATTERS ───────────────────────────────── */}
-      <section className="py-20 px-[10%]" style={{ background: 'rgb(251, 241, 226)' }}>
+      <section data-reveal  className="reveal-hidden py-20 px-[10%]" style={{ background: 'rgb(251, 241, 226)' }}>
         <div className="container mx-auto">
           <div className="text-center mb-12">
             <h2 className="text-4xl md:text-5xl font-black mb-3" style={{ color: '#111111' }}>Why the difference matters</h2>
@@ -742,7 +779,7 @@ export default function Home() {
       </section>
 
       {/* ── FAQ ──────────────────────────────────────────────────────── */}
-      <section id="faq" className="py-20 px-6 md:px-12" style={{ background: '#FFFFFF' }}>
+      <section data-reveal  id="faq" className="reveal-hidden py-20 px-6 md:px-12" style={{ background: '#FFFFFF' }}>
         <div className="mx-auto w-full max-w-2xl">
           <div className="text-center mb-12">
             <h2 className="text-3xl md:text-4xl font-bold">Frequently Asked Questions</h2>
@@ -759,8 +796,8 @@ export default function Home() {
       </section>
 
       {/* ── BOTTOM CTA ───────────────────────────────────────────────── */}
-      <section
-        className="relative overflow-hidden py-20 px-12 md:px-24"
+      <section data-reveal 
+        className="reveal-hidden relative overflow-hidden py-20 px-12 md:px-24"
         style={{ background: 'rgb(36, 36, 36)' }}
       >
         {/* Union circles — right side, partially off-screen */}
