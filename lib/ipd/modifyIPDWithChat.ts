@@ -21,6 +21,8 @@ export interface ModifyIPDChatInput {
     provider?: 'openai' | 'claude';
     /** Optional context shown to the model (patient name, IPD state, etc.) */
     context?: Record<string, unknown>;
+    /** Faithful LLM transcription of the patient's blood report, if available. */
+    bloodReportText?: string | null;
 }
 
 export type IPDChatMode = 'answer' | 'edit';
@@ -113,6 +115,7 @@ DATA SOURCES (admin UI):
 - Supplement table (sections 07–08): stack.mandatory / stack.optional JSON
 - Pricing blocks: pricing JSON (finalMRP, tier, CBV, etc.)
 - Patient-facing narrative: ipdSections[].content HTML
+- Blood report transcription (when provided): authoritative lab values and markers from the patient's uploaded blood work. Use it when answering lab questions or editing section 02 (Blood Work Analysis).
 
 Output STRICT JSON only:
 {
@@ -143,7 +146,11 @@ function buildUserPayload(input: ModifyIPDChatInput): string {
             ? `\n\nDocument context:\n${JSON.stringify(input.context, null, 2)}`
             : '';
 
-    return `${historyBlock}${contextBlock}
+    const bloodBlock = input.bloodReportText?.trim()
+        ? `\n\nBlood report (full transcription — use for lab-related answers and section 02 edits):\n${input.bloodReportText.trim()}`
+        : '';
+
+    return `${historyBlock}${contextBlock}${bloodBlock}
 
 Current stack (authoritative for supplement table):
 ${JSON.stringify(input.stack, null, 2)}

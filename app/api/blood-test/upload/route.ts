@@ -6,6 +6,8 @@ import {
     validateBloodReportFile,
 } from '@/lib/storage/bloodReportUpload';
 import { isS3Configured } from '@/lib/storage/s3';
+import { saveBloodReportTextExtractFromBytes } from '@/lib/blood-report/bloodReportContext';
+import { enqueueAndDispatch } from '@/lib/ipd/worker';
 
 export async function POST(req: NextRequest) {
     try {
@@ -79,6 +81,29 @@ export async function POST(req: NextRequest) {
             where: { id: report.id },
             data: { fileUrl: storageKey },
         });
+
+        try {
+            await saveBloodReportTextExtractFromBytes({
+                reportId: report.id,
+                bytes,
+                contentType,
+                filename: file.name || 'blood-report',
+            });
+        } catch (extractErr) {
+            console.error('[BloodUpload] Text extraction failed (upload still saved):', extractErr);
+        }
+
+        const existingIpd = await prisma.iPD.findFirst({
+            where: { userId: session.userId },
+            orderBy: { version: 'desc' },
+        });
+        if (existingIpd) {
+            enqueueAndDispatch({
+                userId: session.userId,
+                ipdId: existingIpd.id,
+                triggeredBy: 'admin',
+            }).catch((err) => console.error('[BloodUpload] IPD regen enqueue failed:', err));
+        }
 
         return NextResponse.json({
             success: true,

@@ -23,6 +23,10 @@ import { generateNutrientPlan } from '@/lib/nutrients/generatePlan';
 import type { BloodMarkers } from '@/lib/plan-generation/evaluatePlan';
 import { enrichQuestionnaireSnapshot } from '@/lib/quiz/questionnaireProfile';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
+import {
+    getBloodReportContextForUser,
+    prepareBloodReportForIpdGeneration,
+} from '@/lib/blood-report/bloodReportContext';
 import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
 import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
 
@@ -82,7 +86,6 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
                 questionnaireResponse: true,
                 secondaryQuizResponses: true,
                 bloodReports: {
-                    where: { status: { in: ['completed', 'analyzed'] } },
                     orderBy: { createdAt: 'desc' },
                     take: 1,
                 },
@@ -97,8 +100,13 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
         if (!assessment) return { success: false, stage: 'plan', error: 'No assessment' };
 
         const bloodReport = user.bloodReports[0] ?? null;
+        const bloodCtx = await getBloodReportContextForUser(userId);
 
-        console.log(tag, 'Starting pipeline. Mode:', bloodReport ? `final (labs: ${bloodReport.id})` : 'preliminary (no labs)');
+        console.log(
+            tag,
+            'Starting pipeline. Mode:',
+            bloodCtx.hasBloodData ? `final (blood: ${bloodCtx.reportId})` : 'preliminary (no labs)',
+        );
 
         // ── STEP 1: Final Plan Generation (LLM) ────────────────────────
         console.log(tag, 'Step 1: Final plan generation...');
@@ -172,14 +180,15 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
         const nextVersion = (existingIpds[0]?.version ?? 0) + 1;
 
         // Create STACK_GENERATED IPD
-        const labs = bloodReport?.results ?? null;
+        const labs = bloodCtx.labs ?? (bloodReport?.results ?? null);
+        const bloodReportText = bloodCtx.bloodReportText;
 
         const ipdRecord = await prisma.iPD.create({
             data: {
                 userId,
                 version: nextVersion,
                 state: 'STACK_GENERATED',
-                reportType: labs ? 'final' : 'preliminary',
+                reportType: bloodCtx.hasBloodData ? 'final' : 'preliminary',
                 questionnaire: quizResponses as Prisma.InputJsonValue,
                 secondaryQuestionnaire: secondaryResponses as Prisma.InputJsonValue,
                 ...(labs != null ? { labs: labs as Prisma.InputJsonValue } : {}),
@@ -306,13 +315,18 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
         const dietGuidance = ((ipdRecord.nutrientPlan as Record<string, unknown> | null)?.dietGuidance ?? null) as Record<string, unknown> | null;
         const recommendedNutrients = (updatedClinical.recommendedNutrients ?? []) as Array<{ name: string; priority: string; reason: string; dosage?: string }>;
 
+        const bloodForIpd = await prepareBloodReportForIpdGeneration(userId);
+        const ipdLabs = (bloodForIpd.labs ?? labs) as Record<string, any> | null;
+        const ipdBloodReportText = bloodForIpd.bloodReportText ?? bloodReportText;
+
         const ipdResult = await generateIPD({
             patientId: userId,
             patientName: user.name || 'User',
             patientAge: user.age,
             patientGender: user.gender,
             questionnaire: quizResponses as Record<string, any>,
-            labs: labs as Record<string, any> | null,
+            labs: ipdLabs,
+            bloodReportText: ipdBloodReportText,
             severityIndices,
             domainScores,
             bodyScore,

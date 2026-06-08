@@ -113,6 +113,20 @@ export async function deleteFromS3(key: string): Promise<void> {
     );
 }
 
+export async function downloadFromS3(key: string): Promise<Buffer> {
+    const response = await getS3Client().send(
+        new GetObjectCommand({
+            Bucket: getS3Bucket(),
+            Key: key,
+        }),
+    );
+    const body = await response.Body?.transformToByteArray();
+    if (!body?.length) {
+        throw new Error(`Empty S3 object: ${key}`);
+    }
+    return Buffer.from(body);
+}
+
 export async function s3ObjectExists(key: string): Promise<boolean> {
     try {
         await getS3Client().send(

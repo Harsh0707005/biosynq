@@ -6,6 +6,7 @@ import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
 import { captureIpdGenerationFileRefs } from '@/lib/ipd/generationFileRefs';
 import { generationFileRefsCreatePayload } from '@/lib/ipd/generationFileRefsDb';
+import { prepareBloodReportForIpdGeneration } from '@/lib/blood-report/bloodReportContext';
 
 /**
  * POST /api/ipd/generate
@@ -54,11 +55,7 @@ export async function POST(req: NextRequest) {
       orderBy: { createdAt: 'desc' },
     });
 
-    // Fetch latest blood report
-    const bloodReport = await prisma.bloodReport.findFirst({
-      where: { userId, status: 'completed' },
-      orderBy: { createdAt: 'desc' },
-    });
+    const bloodCtx = await prepareBloodReportForIpdGeneration(userId);
 
     // Build input data from all sources
     const questionnaire = (assessment.answersJson ?? {}) as Record<string, any>;
@@ -71,9 +68,8 @@ export async function POST(req: NextRequest) {
       description: string;
     }>;
 
-    const labs = bloodReport?.results
-      ? (bloodReport.results as Record<string, any>)
-      : (existingIPD?.labs as Record<string, any> | null) ?? null;
+    const labs = bloodCtx.labs ?? (existingIPD?.labs as Record<string, any> | null) ?? null;
+    const bloodReportText = bloodCtx.bloodReportText;
 
     // Get stack and pricing from existing IPD if available
     const clinicalEval = (existingIPD?.clinicalEvaluation ?? null) as Record<string, any> | null;
@@ -99,6 +95,7 @@ export async function POST(req: NextRequest) {
       patientAge: user.age,
       questionnaire,
       labs,
+      bloodReportText,
       severityIndices,
       domainScores,
       bodyScore,

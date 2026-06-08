@@ -16,6 +16,10 @@ import { domainScoresFromBodyScoresJson } from '@/lib/funnel/domainScoresFromBod
 import { runFinalPlanEngine } from '@/lib/plan-generation/llmFinalPlan';
 import type { BloodMarkers } from '@/lib/plan-generation/evaluatePlan';
 import type { QuizResponses } from '@/lib/types/quiz';
+import {
+    getBloodReportContextForUser,
+    prepareBloodReportForIpdGeneration,
+} from '@/lib/blood-report/bloodReportContext';
 
 type NutrientRec = { name: string; priority: string; reason: string; dosage?: string };
 
@@ -183,14 +187,14 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
         orderBy: { createdAt: 'desc' },
     });
 
-    const bloodReport = await prisma.bloodReport.findFirst({
-        where: { userId: ipd.userId, status: { in: ['completed', 'analyzed'] } },
-        orderBy: { createdAt: 'desc' },
-    });
+    const bloodCtx = await getBloodReportContextForUser(ipd.userId, { ensureExtract: false });
+    const bloodReport = bloodCtx.reportId
+        ? await prisma.bloodReport.findUnique({ where: { id: bloodCtx.reportId } })
+        : null;
 
     const bodyScores = (ipd.bodyScores ?? {}) as Record<string, unknown>;
     let clinicalEval = (ipd.clinicalEvaluation ?? {}) as Record<string, unknown>;
-    const labs = (bloodReport?.results ?? ipd.labs ?? null) as Record<string, unknown> | null;
+    const labs = (bloodCtx.labs ?? ipd.labs ?? null) as Record<string, unknown> | null;
 
     const quizResponsesRaw: Record<string, unknown> = {};
     for (const r of ipd.user.quizResponses) {
@@ -340,6 +344,16 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
 
     console.log('[IPD AdminRegenerate] Patient:', ipd.user.name, '| Body score:', bodyScore, '| Deficiencies:', deficiencies.length, '| Stack:', stack.mandatory.length, 'mandatory SKUs | MRP:', (pricing as any).finalMRP ?? (pricing as any).price ?? 'N/A', '| Provider:', provider);
 
+    const bloodForIpd = await prepareBloodReportForIpdGeneration(ipd.userId);
+    const ipdLabs = (bloodForIpd.labs ?? labs) as Record<string, unknown> | null;
+    const bloodReportText = bloodForIpd.bloodReportText;
+    if (bloodForIpd.hasBloodData) {
+        console.log(
+            '[IPD AdminRegenerate] Blood data for IPD:',
+            bloodReportText ? `transcription (${bloodReportText.length} chars)` : 'structured labs only',
+        );
+    }
+
     const generateFn = provider === 'claude' ? generateIPDClaude : generateIPD;
     const ipdResult = await generateFn({
         patientId: ipd.userId,
@@ -347,7 +361,8 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
         patientAge: ipd.user.age,
         patientGender: ipd.user.gender,
         questionnaire,
-        labs,
+        labs: ipdLabs,
+        bloodReportText,
         severityIndices,
         domainScores,
         bodyScore,

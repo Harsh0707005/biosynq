@@ -22,6 +22,8 @@ export interface IPDInput {
   patientGender?: string | null;
   questionnaire: Record<string, any>;
   labs: Record<string, any> | null;
+  /** Faithful LLM transcription of uploaded blood report (plain text). */
+  bloodReportText?: string | null;
   // Preliminary assessment — deterministic scoring from UserAssessment
   severityIndices: Record<string, number>;
   domainScores: Record<string, number>;
@@ -96,8 +98,10 @@ SECTION 01 — Health Snapshot
   - plan_categories list
 
 SECTION 02 — Blood Work Analysis
-• If lab_results has data: show every biomarker — name, value+unit, Uveraa reference range (from Lab Rulebook), status flag (Normal/Low/High/Critical), 1-sentence plain-language interpretation
-• If lab_results is null/empty: "Blood work not yet available. Your plan is based on your lifestyle and symptom assessment."
+• If blood_report_text is provided: use it as the authoritative source. Show every biomarker — name, value+unit, Uveraa reference range (from Lab Rulebook), status flag (Normal/Low/High/Critical), 1-sentence plain-language interpretation. Do not omit markers present in the transcription.
+• Else if lab_results has structured data: show every biomarker the same way
+• If neither blood_report_text nor lab_results has data: "Blood work not yet available. Your plan is based on your lifestyle and symptom assessment."
+• When both blood_report_text and lab_results exist, prefer exact values from blood_report_text
 
 SECTION 03 — Priority Deficiencies
 • Use the deficiencies array. Show top 3 with: current status, plain-language health impact, what the plan targets
@@ -146,6 +150,7 @@ OUTPUT — strict JSON only, no markdown:
     preliminary_report: input.preliminaryLlmPack ?? null,
     questionnaire_answers: input.questionnaire,
     lab_results: input.labs,
+    blood_report_text: input.bloodReportText ?? null,
     supplement_stack_summary: {
       mandatory_count: input.stack?.mandatory?.length ?? 0,
       optional_count: input.stack?.optional?.length ?? 0,
@@ -389,7 +394,8 @@ export async function generateIPD(input: IPDInput): Promise<IPDOutput | null> {
   console.log('╔══════════════════════════════════════════════════════════╗');
   console.log(`║  IPD GENERATION STARTED                                  ║`);
   console.log(`║  Patient : ${(input.patientName + ' '.repeat(46)).slice(0, 46)}║`);
-  console.log(`║  Mode    : ${((input.labs ? 'FINAL (with labs)' : 'PRELIMINARY (no labs)') + ' '.repeat(46)).slice(0, 46)}║`);
+  const hasLabs = Boolean(input.labs && Object.keys(input.labs).length > 0) || Boolean(input.bloodReportText?.trim());
+  console.log(`║  Mode    : ${((hasLabs ? 'FINAL (with labs)' : 'PRELIMINARY (no labs)') + ' '.repeat(46)).slice(0, 46)}║`);
   console.log(`║  Score   : ${(String(input.bodyScore) + '/100, ' + input.deficiencies.length + ' deficiencies, ' + (input.stack?.mandatory?.length ?? 0) + ' SKUs' + ' '.repeat(46)).slice(0, 46)}║`);
   console.log('╚══════════════════════════════════════════════════════════╝');
   console.log('[generateIPD] Launching Batch A + B + C in parallel...');

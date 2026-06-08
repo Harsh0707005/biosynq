@@ -6,6 +6,7 @@ import { runIPDChat, type IPDAgentState } from '@/lib/ipd/ipdAgentEdit';
 import type { ChatHistoryMessage } from '@/lib/ipd/modifyIPDWithChat';
 import type { IPDSection } from '@/lib/ipd/generateIPD';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
+import { getBloodReportContextForUser } from '@/lib/blood-report/bloodReportContext';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -83,17 +84,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         : undefined;
 
     const state: IPDAgentState = { sections, stack, pricing };
+    const bloodCtx = await getBloodReportContextForUser(ipd.userId);
 
     const result = await runIPDChat({
         state,
         userMessage: message,
         history,
         provider,
+        bloodReportText: bloodCtx.bloodReportText,
         context: {
             ipdId: id,
             ipdState: ipd.state,
             userId: ipd.userId,
             version: ipd.version,
+            hasBloodReport: bloodCtx.hasBloodData,
         },
     });
 

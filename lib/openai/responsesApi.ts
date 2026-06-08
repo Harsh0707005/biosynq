@@ -6,11 +6,18 @@
  * can read the uploaded rulebook documents directly.
  */
 
+export interface ResponsesApiImageInput {
+  mimeType: string;
+  base64: string;
+}
+
 export interface ResponsesApiOptions {
   model: string;
   instructions: string;       // System-level instructions
   userText: string;            // The main user message text
   fileIds?: string[];          // Uploaded file IDs (rulebooks, SKU master, etc.)
+  /** Inline images (e.g. blood report photos) as data URLs. */
+  images?: ResponsesApiImageInput[];
   /** Request valid JSON object output (Responses API text.format). */
   jsonObject?: boolean;
 }
@@ -48,6 +55,15 @@ export async function callResponsesApi(opts: ResponsesApiOptions): Promise<strin
 
   for (const fid of (opts.fileIds ?? [])) {
     if (fid) userContent.push({ type: 'input_file', file_id: fid });
+  }
+
+  for (const img of opts.images ?? []) {
+    if (!img.base64) continue;
+    const mime = img.mimeType || 'image/jpeg';
+    userContent.push({
+      type: 'input_image',
+      image_url: `data:${mime};base64,${img.base64}`,
+    });
   }
 
   const userText = opts.jsonObject

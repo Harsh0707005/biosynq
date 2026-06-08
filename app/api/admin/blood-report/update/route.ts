@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { enqueueAndDispatch } from '@/lib/ipd/worker';
+import { ensureBloodReportTextExtract } from '@/lib/blood-report/bloodReportContext';
 
 /**
  * Admin API for updating blood report status
@@ -45,9 +46,21 @@ export async function POST(req: NextRequest) {
         });
 
         if (status === 'completed' || status === 'analyzed') {
-            enqueueAndDispatch({ userId: report.userId, triggeredBy: 'auto' }).catch(err =>
-                console.error('[BloodReport Update] Worker error:', err),
-            );
+            try {
+                await ensureBloodReportTextExtract(report.id);
+            } catch (err) {
+                console.error('[BloodReport Update] Text extraction error:', err);
+            }
+
+            const existingIpd = await prisma.iPD.findFirst({
+                where: { userId: report.userId },
+                orderBy: { version: 'desc' },
+            });
+            enqueueAndDispatch({
+                userId: report.userId,
+                ipdId: existingIpd?.id,
+                triggeredBy: existingIpd ? 'admin' : 'auto',
+            }).catch((err) => console.error('[BloodReport Update] Worker error:', err));
         }
 
         return NextResponse.json({

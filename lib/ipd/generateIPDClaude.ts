@@ -69,8 +69,10 @@ SECTION 01 — Health Snapshot
   - plan_categories list
 
 SECTION 02 — Blood Work Analysis
-• If lab_results has data: show every biomarker — name, value+unit, Uveraa reference range (from Lab Rulebook), status flag (Normal/Low/High/Critical), 1-sentence plain-language interpretation
-• If lab_results is null/empty: "Blood work not yet available. Your plan is based on your lifestyle and symptom assessment."
+• If blood_report_text is provided: use it as the authoritative source. Show every biomarker — name, value+unit, Uveraa reference range (from Lab Rulebook), status flag (Normal/Low/High/Critical), 1-sentence plain-language interpretation. Do not omit markers present in the transcription.
+• Else if lab_results has structured data: show every biomarker the same way
+• If neither blood_report_text nor lab_results has data: "Blood work not yet available. Your plan is based on your lifestyle and symptom assessment."
+• When both blood_report_text and lab_results exist, prefer exact values from blood_report_text
 
 SECTION 03 — Priority Deficiencies
 • Use the deficiencies array. Show top 3 with: current status, plain-language health impact, what the plan targets
@@ -119,6 +121,7 @@ OUTPUT — strict JSON only, no markdown:
     preliminary_report: input.preliminaryLlmPack ?? null,
     questionnaire_answers: input.questionnaire,
     lab_results: input.labs,
+    blood_report_text: input.bloodReportText ?? null,
     supplement_stack_summary: {
       mandatory_count: input.stack?.mandatory?.length ?? 0,
       optional_count: input.stack?.optional?.length ?? 0,

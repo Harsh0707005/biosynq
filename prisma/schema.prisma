@@ -301,6 +301,10 @@ model BloodReport {
   
   // Analysis results (JSON) - stores blood marker values
   results           Json?
+
+  // LLM faithful transcription of uploaded report (plain text, values unchanged)
+  textualExtract    String?  @db.Text
+  textualExtractAt  DateTime?
   
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt

@@ -154,6 +154,7 @@ export async function runIPDChat(input: {
     history?: ChatHistoryMessage[];
     provider?: 'openai' | 'claude';
     context?: Record<string, unknown>;
+    bloodReportText?: string | null;
 }): Promise<IPDAgentChatResult | null> {
     const deterministic = applyDeterministicStackEdits(
         input.userMessage,
@@ -168,6 +169,7 @@ export async function runIPDChat(input: {
         history: input.history,
         provider: input.provider,
         context: input.context,
+        bloodReportText: input.bloodReportText,
     });
 
     if (!llmResult) {
