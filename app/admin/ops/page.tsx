@@ -50,7 +50,7 @@ interface OpsOrder {
     user: { id: string; name: string; phoneNumber: string; uvPatientId?: string | null };
     uvPatientId?: string | null;
     hasPaidStack?: boolean;
-    stickerAssets?: { front?: StickerAssetState; back?: StickerAssetState };
+    stickerAssets?: { combined?: StickerAssetState };
     ipdStack: { mandatory: StackItem[]; optional: StackItem[]; kitDays?: number; fromPaidSnapshot?: boolean } | null;
 }
 
@@ -167,18 +167,16 @@ function stickerStatusLabel(s: StickerAssetStatus | undefined): string {
     }
 }
 
-function StickerSideRow({
+function StickerSheetRow({
     orderId,
-    side,
-    label,
     asset,
+    kitDays,
     disabled,
     onRefresh,
 }: {
     orderId: string;
-    side: 'front' | 'back';
-    label: string;
     asset?: StickerAssetState;
+    kitDays?: number;
     disabled: boolean;
     onRefresh: () => void;
 }) {
@@ -192,8 +190,6 @@ function StickerSideRow({
         try {
             const res = await fetch(`/api/admin/ops/orders/${orderId}/stickers/generate`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ side }),
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(data.error ?? 'Could not start generation');
@@ -209,12 +205,12 @@ function StickerSideRow({
         setBusy(true);
         setLocalError('');
         try {
-            const res = await fetch(`/api/admin/ops/orders/${orderId}/stickers/download?side=${side}`);
+            const res = await fetch(`/api/admin/ops/orders/${orderId}/stickers/download`);
             const data = await res.json();
             if (!res.ok) throw new Error(data.error ?? 'Download failed');
             const a = document.createElement('a');
             a.href = data.url;
-            a.download = data.filename ?? `SACHET_${side}.pdf`;
+            a.download = data.filename ?? 'SACHET_SHEETS.pdf';
             a.target = '_blank';
             a.rel = 'noopener';
             a.click();
@@ -228,7 +224,10 @@ function StickerSideRow({
     return (
         <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-700">{label}</span>
+                <span className="text-xs font-semibold text-slate-700">
+                    Sachet sticker sheets
+                    {kitDays ? ` · ${kitDays} days (front + back pairs)` : ''}
+                </span>
                 <span className={`text-[10px] font-medium ${
                     status === 'ready' ? 'text-emerald-700' :
                     status === 'processing' ? 'text-amber-700' :
@@ -237,6 +236,9 @@ function StickerSideRow({
                     {stickerStatusLabel(status)}
                 </span>
             </div>
+            <p className="text-[10px] text-slate-500 leading-relaxed">
+                One PDF per order: page 1 front, page 2 back, then the next day&apos;s pair.
+            </p>
             <div className="flex flex-wrap gap-2">
                 <button
                     type="button"
@@ -254,7 +256,7 @@ function StickerSideRow({
                         className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-md border border-slate-200 text-slate-700 text-[11px] font-semibold hover:bg-slate-50"
                     >
                         <Download size={12} />
-                        Download
+                        Download PDF
                     </button>
                 )}
             </div>
@@ -292,7 +294,7 @@ function OrderDetail({
             ...order,
             uvPatientId: data.uvPatientId ?? order.uvPatientId,
             hasPaidStack: data.hasPaidStack,
-            stickerAssets: { front: data.front, back: data.back },
+            stickerAssets: { combined: data.combined },
             ipdStack: order.ipdStack
                 ? { ...order.ipdStack, kitDays: data.kitDays ?? order.ipdStack.kitDays }
                 : order.ipdStack,
@@ -300,14 +302,13 @@ function OrderDetail({
     }, [order, onUpdated]);
 
     useEffect(() => {
-        const front = order.stickerAssets?.front?.status;
-        const back = order.stickerAssets?.back?.status;
-        if (front !== 'processing' && back !== 'processing') return;
+        const combined = order.stickerAssets?.combined?.status;
+        if (combined !== 'processing') return;
         const t = setInterval(() => {
             refreshStickerStatus();
         }, 2500);
         return () => clearInterval(t);
-    }, [order.stickerAssets?.front?.status, order.stickerAssets?.back?.status, refreshStickerStatus, stickerPoll]);
+    }, [order.stickerAssets?.combined?.status, refreshStickerStatus, stickerPoll]);
 
     const downloadPdf = async (type: 'pick-sheet' | 'supplement-summary') => {
         setDownloadError('');
@@ -506,27 +507,11 @@ function OrderDetail({
                             </div>
                         ) : null}
                         {order.hasPaidStack ? (
-                            <div className="mt-3 space-y-2">
-                                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                                    Sachet sticker sheets
-                                    {order.ipdStack?.kitDays ? ` · ${order.ipdStack.kitDays} days` : ''}
-                                </p>
-                                <StickerSideRow
+                            <div className="mt-3">
+                                <StickerSheetRow
                                     orderId={order.id}
-                                    side="front"
-                                    label="Fronts (motivational)"
-                                    asset={order.stickerAssets?.front}
-                                    disabled={!order.hasPaidStack}
-                                    onRefresh={() => {
-                                        setStickerPoll((n) => n + 1);
-                                        refreshStickerStatus();
-                                    }}
-                                />
-                                <StickerSideRow
-                                    orderId={order.id}
-                                    side="back"
-                                    label="Backs (daily stack)"
-                                    asset={order.stickerAssets?.back}
+                                    asset={order.stickerAssets?.combined}
+                                    kitDays={order.ipdStack?.kitDays}
                                     disabled={!order.hasPaidStack}
                                     onRefresh={() => {
                                         setStickerPoll((n) => n + 1);

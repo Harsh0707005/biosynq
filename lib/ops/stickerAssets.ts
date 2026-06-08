@@ -1,4 +1,4 @@
-export type StickerSide = 'front' | 'back';
+export type StickerSide = 'front' | 'back' | 'combined';
 
 export type StickerAssetStatus = 'idle' | 'pending' | 'processing' | 'ready' | 'failed';
 

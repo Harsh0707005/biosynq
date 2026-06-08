@@ -32,7 +32,6 @@ export async function GET(
         uvPatientId: order.user.uvPatientId,
         kitDays: snapshot?.kitDays ?? null,
         hasPaidStack: Boolean(snapshot),
-        front: getStickerAsset(assets, 'front'),
-        back: getStickerAsset(assets, 'back'),
+        combined: getStickerAsset(assets, 'combined'),
     });
 }

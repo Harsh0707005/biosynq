@@ -12,24 +12,25 @@ import {
     setStickerAsset,
     type StickerSide,
 } from '@/lib/ops/stickerAssets';
-import { SachetFrontDocument } from '@/lib/pdf/SachetFrontDocument';
-import { SachetBackDocument } from '@/lib/pdf/SachetBackDocument';
+import { SachetStickerDocument } from '@/lib/pdf/SachetStickerDocument';
 import { isS3Configured, uploadToS3 } from '@/lib/storage/s3';
 import { buildOrderStickerS3Key } from '@/lib/storage/orderStickerS3';
 
-export function dispatchStickerGeneration(orderId: string, side: StickerSide): void {
-    _processStickerGeneration(orderId, side).catch((err) => {
-        console.error(`[StickerGen] Unhandled error order=${orderId} side=${side}:`, err);
+const COMBINED_SIDE: StickerSide = 'combined';
+
+export function dispatchStickerGeneration(orderId: string): void {
+    _processStickerGeneration(orderId).catch((err) => {
+        console.error(`[StickerGen] Unhandled error order=${orderId}:`, err);
     });
 }
 
-async function markStickerFailed(orderId: string, side: StickerSide, message: string) {
+async function markStickerFailed(orderId: string, message: string) {
     const order = await prisma.order.findUnique({
         where: { id: orderId },
         select: { stickerAssets: true },
     });
     const assets = parseOrderStickerAssets(order?.stickerAssets);
-    const next = setStickerAsset(assets, side, {
+    const next = setStickerAsset(assets, COMBINED_SIDE, {
         status: 'failed',
         error: message,
     });
@@ -39,7 +40,7 @@ async function markStickerFailed(orderId: string, side: StickerSide, message: st
     });
 }
 
-async function _processStickerGeneration(orderId: string, side: StickerSide): Promise<void> {
+async function _processStickerGeneration(orderId: string): Promise<void> {
     await ensureSkuMasterLoaded();
 
     const order = await prisma.order.findUnique({
@@ -52,7 +53,6 @@ async function _processStickerGeneration(orderId: string, side: StickerSide): Pr
     if (!snapshot) {
         await markStickerFailed(
             orderId,
-            side,
             'No paid stack on this order. Customer checkout snapshot required.',
         );
         return;
@@ -62,40 +62,39 @@ async function _processStickerGeneration(orderId: string, side: StickerSide): Pr
     const firstName = order.user.name.trim().split(/\s+/)[0] || 'there';
 
     try {
-        let pdfBuffer: Buffer;
+        const dayMessages = await generateSachetFrontMessages({
+            snapshot,
+            firstName,
+            customerName: order.user.name,
+        });
+        const frontData = buildSachetFrontData({
+            snapshot,
+            patientId,
+            customerName: order.user.name,
+            dayMessages,
+        });
+        const backData = buildSachetBackData(snapshot, patientId);
 
-        if (side === 'front') {
-            const dayMessages = await generateSachetFrontMessages({
-                snapshot,
-                firstName,
-                customerName: order.user.name,
-            });
-            const data = buildSachetFrontData({
-                snapshot,
-                patientId,
-                customerName: order.user.name,
-                dayMessages,
-            });
-            pdfBuffer = Buffer.from(await renderToBuffer(<SachetFrontDocument data={data} />));
-        } else {
-            const data = buildSachetBackData(snapshot, patientId);
-            if (data.days[0]?.slots.length === 0) {
-                await markStickerFailed(orderId, side, 'No supplements in paid stack for sticker back.');
-                return;
-            }
-            pdfBuffer = Buffer.from(await renderToBuffer(<SachetBackDocument data={data} />));
+        if (backData.days[0]?.slots.length === 0) {
+            await markStickerFailed(orderId, 'No supplements in paid stack for sticker back.');
+            return;
         }
+
+        const pdfBuffer = Buffer.from(
+            await renderToBuffer(
+                <SachetStickerDocument frontData={frontData} backData={backData} />,
+            ),
+        );
 
         if (!isS3Configured()) {
             await markStickerFailed(
                 orderId,
-                side,
                 'S3 is not configured. Set AWS_S3_BUCKET and credentials.',
             );
             return;
         }
 
-        const s3Key = buildOrderStickerS3Key(orderId, patientId, side);
+        const s3Key = buildOrderStickerS3Key(orderId, patientId, COMBINED_SIDE);
         await uploadToS3({
             key: s3Key,
             body: pdfBuffer,
@@ -103,7 +102,7 @@ async function _processStickerGeneration(orderId: string, side: StickerSide): Pr
         });
 
         const assets = parseOrderStickerAssets(order.stickerAssets);
-        const next = setStickerAsset(assets, side, {
+        const next = setStickerAsset(assets, COMBINED_SIDE, {
             status: 'ready',
             s3Key,
             error: null,
@@ -117,13 +116,12 @@ async function _processStickerGeneration(orderId: string, side: StickerSide): Pr
         });
     } catch (err) {
         const message = err instanceof Error ? err.message : 'Sticker generation failed';
-        await markStickerFailed(orderId, side, message);
+        await markStickerFailed(orderId, message);
     }
 }
 
 export async function enqueueStickerGeneration(
     orderId: string,
-    side: StickerSide,
 ): Promise<{ started: boolean; error?: string }> {
     const order = await prisma.order.findUnique({
         where: { id: orderId },
@@ -139,12 +137,12 @@ export async function enqueueStickerGeneration(
     }
 
     const assets = parseOrderStickerAssets(order.stickerAssets);
-    const current = assets[side];
+    const current = assets[COMBINED_SIDE];
     if (current?.status === 'processing') {
         return { started: false, error: 'Generation already in progress' };
     }
 
-    const next = setStickerAsset(assets, side, {
+    const next = setStickerAsset(assets, COMBINED_SIDE, {
         status: 'processing',
         error: null,
         s3Key: null,
@@ -154,6 +152,6 @@ export async function enqueueStickerGeneration(
         data: { stickerAssets: next as unknown as Prisma.InputJsonValue },
     });
 
-    dispatchStickerGeneration(orderId, side);
+    dispatchStickerGeneration(orderId);
     return { started: true };
 }
