@@ -310,7 +310,9 @@ function OrderDetail({
         return () => clearInterval(t);
     }, [order.stickerAssets?.combined?.status, refreshStickerStatus, stickerPoll]);
 
-    const downloadPdf = async (type: 'pick-sheet' | 'supplement-summary') => {
+    const downloadPdf = async (
+        type: 'pick-sheet' | 'supplement-summary' | 'outer-box-sticker',
+    ) => {
         setDownloadError('');
         try {
             const res = await fetch(`/api/admin/ops/orders/${order.id}/${type}`);
@@ -322,8 +324,17 @@ function OrderDetail({
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            const prefix = type === 'pick-sheet' ? 'UVERAA_Pick_Sheet' : 'UVERAA_Supplement_Summary';
-            a.download = `${prefix}_${order.uvOrderId ?? order.id}.pdf`;
+            const prefix =
+                type === 'pick-sheet'
+                    ? 'UVERAA_Pick_Sheet'
+                    : type === 'supplement-summary'
+                      ? 'UVERAA_Supplement_Summary'
+                      : 'UVERAA_OuterBox_Sticker';
+            const suffix =
+                type === 'outer-box-sticker'
+                    ? (order.uvPatientId ?? order.user.uvPatientId ?? order.id)
+                    : (order.uvOrderId ?? order.id);
+            a.download = `${prefix}_${suffix}.pdf`;
             a.click();
             URL.revokeObjectURL(url);
         } catch (e) {
@@ -503,6 +514,14 @@ function OrderDetail({
                                 >
                                     <FileText size={14} />
                                     Supplement summary (PDF)
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => downloadPdf('outer-box-sticker')}
+                                    className="flex items-center justify-center gap-2 w-full px-3 py-2.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition"
+                                >
+                                    <Download size={14} />
+                                    Outer box sticker (75×100 mm)
                                 </button>
                             </div>
                         ) : null}
