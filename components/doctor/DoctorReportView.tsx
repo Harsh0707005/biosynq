@@ -7,6 +7,7 @@ import {
     labNoteKey,
     type DoctorReportDraft,
 } from '@/lib/doctor/doctorReportDraft';
+import { cloneElementForPrint, openPrintableHtmlDocument } from '@/lib/doctor/doctorReportPrint';
 import { formatQuestionnaireValue } from '@/lib/quiz/formatAnswer';
 import { formatStackDuration } from '@/lib/stack-generation/stackDuration';
 
@@ -245,7 +246,7 @@ td.label{font-family:var(--sans);font-weight:600;color:var(--ink);white-space:no
 .df-left{font-family:var(--mono);font-size:9px;color:var(--ink-xs);letter-spacing:0.06em;line-height:1.6}
 .df-right{font-family:var(--mono);font-size:9px;color:var(--ink-xs);text-align:right;line-height:1.6}
 .page-break{margin:0;height:1px;background:var(--rule-l)}
-@media print{body{background:white;font-size:11px}.page{box-shadow:none;max-width:100%}.page-break{page-break-after:always;height:0;background:none}.doc-header,.patient-banner,thead tr,.btn-approve,.btn-modify,.btn-hold{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+@media print{body{background:white;font-size:11px}.page{box-shadow:none;max-width:100%}.page-break{page-break-after:always;height:0;background:none}.doc-header,.patient-banner,thead tr,.btn-approve,.btn-modify,.btn-hold{-webkit-print-color-adjust:exact;print-color-adjust:exact}button{display:none!important}}
 `;
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
@@ -636,31 +637,15 @@ export default function DoctorReportView({
     const safetyChecks = asObj(ipdMeta?.safetyFlags ?? ipdMeta?.safety);
     const escalationClear = ipdMeta?.escalationMode === false || ipdMeta?.escalation === false || (activeModes.length === 0 && !activeModes.find(m => sv(m).toLowerCase().includes('escalat')));
 
-    // ── PDF download ─────────────────────────────────────────────────────────
+    // ── PDF download (snapshot visible doctor report, not raw IPD innerHTML) ───
     function handleDownload() {
         if (!docRef.current) return;
-        const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DR_${data.id}_${data.userName.replace(/\s+/g, '')}</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
-<style>${DR_PRINT_CSS}</style>
-</head>
-<body>
-<div class="page">
-${docRef.current.innerHTML}
-</div>
-</body>
-</html>`;
-        const blob = new Blob([html], { type: 'text/html' });
-        const url = URL.createObjectURL(blob);
-        const win = window.open(url, '_blank');
-        if (win) {
-            win.onload = () => setTimeout(() => { win.print(); URL.revokeObjectURL(url); }, 500);
-        }
+        const printable = cloneElementForPrint(docRef.current);
+        openPrintableHtmlDocument({
+            title: `DoctorReport_${data.id}_${data.userName.replace(/\s+/g, '')}`,
+            css: DR_PRINT_CSS,
+            bodyHtml: printable.innerHTML,
+        });
     }
 
     const secStyle: React.CSSProperties = { marginTop: isMobile ? '16px' : '22px' };
