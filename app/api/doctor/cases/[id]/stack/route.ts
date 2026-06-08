@@ -6,6 +6,7 @@ import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import { Prisma } from '@prisma/client';
 import { getAuthenticatedDoctor } from '@/lib/auth/doctorSession';
 import { assertDoctorCanAccessIpd } from '@/lib/ipd/adminApproval';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
 import { normalizeDurationWeeks } from '@/lib/stack-generation/stackDuration';
 
 interface StackItem {
@@ -51,10 +52,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         durationWeeks: normalizeDurationWeeks(item.durationWeeks ?? 4),
     });
 
-    const newStack = {
+    const newStack = enrichStack({
         mandatory: mandatory.map(normItem),
         optional: optional.map(normItem),
-    };
+    });
 
     const allSkus = [...newStack.mandatory, ...newStack.optional] as DynamicStackItem[];
     const pricing =

@@ -6,6 +6,7 @@ import { buildFallbackStackFromNutrients } from '@/lib/stack-generation/fallback
 import { calculateDynamicPricing, type DynamicStackItem } from '@/lib/pricing/dynamicPricing';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
 import { Prisma } from '@prisma/client';
 import { resetAdminApprovalFields } from '@/lib/ipd/adminApproval';
 import { captureIpdGenerationFileRefs } from '@/lib/ipd/generationFileRefs';
@@ -297,7 +298,7 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
                 error: `Stack & pricing generation failed — could not build mandatory SKUs from the stack engine or from assessment nutrients/deficiencies.${providerNote} Check OPENAI_API_KEY, SKU master, and Admin → OpenAI Files.`,
             };
         }
-        stack = stackResult.stack;
+        stack = enrichStack(stackResult.stack);
         pricing = { ...stackResult.pricing, finalMRP: stackResult.pricing.price };
         if (stackResult.diet) dietGuidance = stackResult.diet as unknown as Record<string, unknown>;
         console.log('[IPD AdminRegenerate] Stack resolved —', stack.mandatory.length, 'mandatory,', stack.optional.length, 'optional SKUs. MRP:', (pricing as any).finalMRP ?? 'N/A');
@@ -311,6 +312,7 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
     }
 
     if (stack?.mandatory?.length) {
+        stack = enrichStack(stack);
         pricing = await resolveStackPricingFromExcel(stack, pricing);
     }
 

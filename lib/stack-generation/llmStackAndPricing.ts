@@ -2,6 +2,7 @@ import { QuizResponses } from '@/lib/types/quiz';
 import { callResponsesApi } from '@/lib/openai/responsesApi';
 import { getLatestOpenAiFileIdsOrNull } from '@/lib/openai/latestFile';
 import { parseJsonFromLlm } from '@/lib/llm/parseJsonFromLlm';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
 import {
   MAX_STACK_DURATION_DAYS,
   MAX_STACK_DURATION_WEEKS,
@@ -17,6 +18,10 @@ export type StackSku = {
   category: string;
   dosagePerDay: string;
   durationWeeks: number;
+  durationDays?: number;
+  frequency?: string;
+  timing?: string;
+  timingSlot?: string;
   reason: string;
   notes?: string;
   userSelectable?: boolean;
@@ -126,8 +131,9 @@ export async function runStackAndPricingEngine(options: {
     '        "skuCode": "SKU_CODE",',
     '        "name": "SKU Name",',
     '        "category": "foundation|correction|optimizer|performance|other",',
-    '        "dosagePerDay": "string",',
+    '        "dosagePerDay": "string (e.g. 1 tablet/day)",',
     `        "durationWeeks": number (1-${MAX_STACK_DURATION_WEEKS} only),`,
+    '        "frequency": "timing label (e.g. With Breakfast, Morning Empty Stomach, Just before sleeping)",',
     '        "reason": "short reason",',
     '        "notes": "optional string"',
     '      }',
@@ -137,8 +143,9 @@ export async function runStackAndPricingEngine(options: {
     '        "skuCode": "SKU_CODE",',
     '        "name": "SKU Name",',
     '        "category": "foundation|correction|optimizer|performance|other",',
-    '        "dosagePerDay": "string",',
+    '        "dosagePerDay": "string (e.g. 1 tablet/day)",',
     `        "durationWeeks": number (1-${MAX_STACK_DURATION_WEEKS} only),`,
+    '        "frequency": "timing label (e.g. With Breakfast)",',
     '        "reason": "short reason",',
     '        "notes": "optional string",',
     '        "userSelectable": true',
@@ -196,6 +203,7 @@ export async function runStackAndPricingEngine(options: {
 
   parsed.stack.mandatory = (parsed.stack.mandatory ?? []).map(normalizeStackSkuDuration);
   parsed.stack.optional = (parsed.stack.optional ?? []).map(normalizeStackSkuDuration);
+  parsed.stack = enrichStack(parsed.stack) as StackAndPricingResult['stack'];
 
   console.log(`[StackPricing] ✓ Done — mandatory=${parsed.stack?.mandatory?.length ?? 0} SKUs, optional=${parsed.stack?.optional?.length ?? 0} SKUs, price=₹${parsed.pricing?.price ?? 'N/A'}, tier=${parsed.pricing?.finalTier ?? 'N/A'} (${Date.now() - t0}ms)`);
   return parsed;

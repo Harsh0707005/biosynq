@@ -1,5 +1,6 @@
 import { findSkuByName } from '@/lib/pricing/skuMasterServer';
 import { calculateDynamicPricing, type DynamicStackItem } from '@/lib/pricing/dynamicPricing';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
 import { normalizeStackSkuDuration } from '@/lib/stack-generation/stackDuration';
 import type { StackAndPricingResult, StackSku } from '@/lib/stack-generation/llmStackAndPricing';
 
@@ -51,10 +52,10 @@ export function buildFallbackStackFromNutrients(
   const dyn = calculateDynamicPricing(allSkus);
 
   return {
-    stack: {
+    stack: enrichStack({
       mandatory: mandatory.map(normalizeStackSkuDuration),
       optional: optional.map(normalizeStackSkuDuration),
-    },
+    }) as StackAndPricingResult['stack'],
     pricing: {
       cogsMonthly: dyn.cogs,
       cbv: dyn.cbv,

@@ -5,6 +5,7 @@ import {
     mergeLlmPricingWithDynamicBreakdown,
     type DynamicStackItem,
 } from '@/lib/pricing/dynamicPricing';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
 import { normalizeDurationWeeks } from '@/lib/stack-generation/stackDuration';
 
 export interface IPDStackState {
@@ -135,15 +136,15 @@ function sectionsFingerprint(sections: IPDSection[]): string {
 function normalizeStack(raw: unknown): IPDStackState | null {
     if (!raw || typeof raw !== 'object') return null;
     const o = raw as Record<string, unknown>;
-    return {
+    return enrichStack({
         mandatory: Array.isArray(o.mandatory) ? o.mandatory : [],
         optional: Array.isArray(o.optional) ? o.optional : [],
-    };
+    });
 }
 
 function normalizeStackFromLlm(raw: unknown, fallback: IPDStackState): IPDStackState {
     const parsed = normalizeStack(raw);
-    if (!parsed) return fallback;
+    if (!parsed) return enrichStack(fallback);
     return parsed;
 }
 
@@ -193,7 +194,7 @@ function runIPDAgentEditFromDeterministic(
     deterministic: { stack: IPDStackState; removed: string[] },
     reply: string,
 ): IPDAgentEditResult {
-    const stack = deterministic.stack;
+    const stack = enrichStack(deterministic.stack);
     const pricing = recalculatePricingForStack(stack, input.state.pricing);
     const beforeStackFp = JSON.stringify(input.state.stack);
     const stackChanged = JSON.stringify(stack) !== beforeStackFp;
@@ -256,6 +257,8 @@ async function runIPDAgentEditFromLlm(
     const stackChanged = JSON.stringify(stack) !== beforeStackFp;
     const sectionsChanged = sectionsFingerprint(sections) !== beforeSectionsFp;
     const pricingChanged = JSON.stringify(pricing ?? {}) !== beforePricingFp;
+
+    stack = enrichStack(stack);
 
     if (!stackChanged && !sectionsChanged && !pricingChanged) {
         return {

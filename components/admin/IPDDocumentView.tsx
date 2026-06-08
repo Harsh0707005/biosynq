@@ -11,6 +11,7 @@ import {
     stackDisplayRowsFromStack,
     type StackSkuTier,
 } from '@/lib/pricing/skuPricingLines';
+import { enrichStackItem } from '@/lib/stack-generation/enrichStackSku';
 import { formatStackDuration } from '@/lib/stack-generation/stackDuration';
 import { formatKitQuantity, kitQuantityMeta } from '@/lib/pricing/stackKitQuantity';
 import { findSkuByName } from '@/lib/pricing/skuMasterCore';
@@ -704,7 +705,8 @@ ${innerHTML}
                         {stackDisplayRows.length > 0 ? (
                             <Table headers={['Supplement', 'Dosage', 'Qty', 'Frequency', 'Duration', 'Trigger']}>
                                 {stackDisplayRows.map((row, i) => {
-                                    const so = row.raw;
+                                    const enriched = enrichStackItem(row.raw);
+                                    const so = enriched as Record<string, unknown>;
                                     const skuCode = sv(so.skuCode ?? so.sku);
                                     const sku =
                                         skuMaster?.[skuCode] ??
@@ -716,12 +718,12 @@ ${innerHTML}
                                             : null);
                                     const name = sv(so.name ?? so.displayName ?? so.skuCode);
                                     const dosage = sv(so.dosagePerDay ?? so.dosage ?? so.dose);
-                                    const kitQty = sku ? kitQuantityMeta(so, sku) : null;
+                                    const kitQty = sku ? kitQuantityMeta(enriched, sku) : null;
                                     const qtyLabel = kitQty
                                         ? formatKitQuantity(kitQty.qty, kitQty.qtyUnit)
                                         : '—';
                                     const freq = sv(so.frequency ?? so.timing ?? '—');
-                                    const dur = formatStackDuration(so);
+                                    const dur = formatStackDuration(enriched);
                                     const trigger = sv(so.triggerFlag ?? so.reason ?? so.category ?? '—');
                                     const triggerType: FlagType = trigger.toLowerCase().includes('high') || trigger.toLowerCase().includes('critical') || trigger.toLowerCase().includes('defici') || trigger.toLowerCase().includes('severe') ? 'red' : trigger.toLowerCase().includes('low') || trigger.toLowerCase().includes('moderate') ? 'amber' : 'green';
                                     return (

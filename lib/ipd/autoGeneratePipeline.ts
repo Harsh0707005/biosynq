@@ -24,6 +24,7 @@ import type { BloodMarkers } from '@/lib/plan-generation/evaluatePlan';
 import { enrichQuestionnaireSnapshot } from '@/lib/quiz/questionnaireProfile';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
 
 export interface PipelineResult {
     success: boolean;
@@ -237,7 +238,7 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
         }
 
         let updatedClinical = (ipdRecord.clinicalEvaluation ?? {}) as Record<string, unknown>;
-        updatedClinical = { ...updatedClinical, stack: stackResult.stack };
+        updatedClinical = { ...updatedClinical, stack: enrichStack(stackResult.stack) };
 
         let pricing: Record<string, unknown> | null = null;
         if (stackResult.pricing) {

@@ -2,6 +2,7 @@ import { callResponsesApi } from '@/lib/openai/responsesApi';
 import { callAnthropicMessages } from '@/lib/anthropic/messagesApi';
 import type { IPDSection } from '@/lib/ipd/generateIPD';
 import type { IPDStackState } from '@/lib/ipd/ipdAgentEdit';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
 
 const OPENAI_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-5-mini-2025-08-07';
 const CLAUDE_MODEL = 'claude-haiku-4-5-20251001';
@@ -79,12 +80,14 @@ function normalizeSections(raw: unknown, fallback: IPDSection[]): IPDSection[] {
 }
 
 function normalizeStack(raw: unknown, fallback: IPDStackState): IPDStackState {
-    if (!raw || typeof raw !== 'object') return fallback;
+    if (!raw || typeof raw !== 'object') {
+        return enrichStack(fallback);
+    }
     const s = raw as Record<string, unknown>;
-    return {
+    return enrichStack({
         mandatory: Array.isArray(s.mandatory) ? s.mandatory : fallback.mandatory,
         optional: Array.isArray(s.optional) ? s.optional : fallback.optional,
-    };
+    });
 }
 
 const SYSTEM_PROMPT = `You are the UVERAA IPD assistant for admins reviewing a patient Individualized Protocol Document (IPD).

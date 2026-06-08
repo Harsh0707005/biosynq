@@ -1,3 +1,4 @@
+import { enrichStackItem } from '@/lib/stack-generation/enrichStackSku';
 import { kitDurationLabel } from '@/lib/pricing/stackKitQuantity';
 import {
     stackItemsToPickLines,
@@ -92,13 +93,14 @@ export function buildSupplementSummaryRows(
                 String(i.skuCode ?? '') === line.skuCode ||
                 String(i.name ?? '').toLowerCase().includes(line.supplement.toLowerCase().slice(0, 8)),
         );
+        const enriched = raw ? enrichStackItem(raw) : null;
         return {
             skuCode: line.skuCode,
             name: line.supplement,
             form: line.form,
-            dosage: raw?.dosagePerDay ?? raw?.dosage ?? `${line.dailyUnits}/day`,
-            timing: slotLabel[line.timingSlot] ?? line.timingSlot,
-            duration: raw ? `${summaryDurationDays(raw)} days` : '30 days',
+            dosage: enriched?.dosagePerDay ?? enriched?.dosage ?? `${line.dailyUnits}/day`,
+            timing: enriched?.frequency ?? slotLabel[line.timingSlot] ?? line.timingSlot,
+            duration: enriched ? `${summaryDurationDays(enriched)} days` : '30 days',
             tier: line.tier === 'mandatory' ? 'Core' : 'Optional',
             pickQty: line.qty,
         };

@@ -4,6 +4,7 @@ import { getSession } from '@/lib/session';
 import { runStackAndPricingEngine } from '@/lib/stack-generation/llmStackAndPricing';
 import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
 
 export async function POST(req: NextRequest) {
   try {
@@ -58,7 +59,7 @@ export async function POST(req: NextRequest) {
     const updatedClinical =
       (ipd.clinicalEvaluation as any) ?? {};
 
-    updatedClinical.stack = result.stack;
+    updatedClinical.stack = enrichStack(result.stack);
 
     const updatedPricing = await resolveStackPricingFromExcel(
         result.stack,

@@ -1,5 +1,6 @@
 import type { DoctorReportDraft } from '@/lib/doctor/doctorReportDraft';
 import type { DynamicStackItem } from '@/lib/pricing/dynamicPricing';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
 import {
     MAX_STACK_DURATION_DAYS,
     MAX_STACK_DURATION_WEEKS,
@@ -10,6 +11,10 @@ export type DoctorStackShape = {
     mandatory: DynamicStackItem[];
     optional: DynamicStackItem[];
 };
+
+function asDynamicStackItems(items: ReturnType<typeof enrichStack>['mandatory']): DynamicStackItem[] {
+    return items as DynamicStackItem[];
+}
 
 function asObj(v: unknown): Record<string, unknown> | null {
     if (v && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>;
@@ -61,11 +66,15 @@ function customRowToStackItem(row: DoctorReportDraft['customStackRows'][number])
     const skuCode = row.sku.trim();
     const name = row.name.trim();
     if (!skuCode && !name) return null;
+    const frequency = row.frequency.trim();
     return {
         skuCode: skuCode || name,
         name: name || skuCode,
         dosagePerDay: row.dosage.trim() || undefined,
         durationWeeks: parseDurationWeeks(row.duration),
+        frequency: frequency || undefined,
+        timing: frequency || undefined,
+        duration: row.duration.trim() || undefined,
     };
 }
 
@@ -85,7 +94,14 @@ export function applyDoctorStackOverrides(
         .filter((item): item is DynamicStackItem => item != null);
 
     if (!overrides) {
-        return { stack: { mandatory: baseMandatory, optional: baseOptional }, changed: false };
+        const enriched = enrichStack({ mandatory: baseMandatory, optional: baseOptional });
+        return {
+            stack: {
+                mandatory: asDynamicStackItems(enriched.mandatory),
+                optional: asDynamicStackItems(enriched.optional),
+            },
+            changed: false,
+        };
     }
 
     const removed = new Set(
@@ -115,5 +131,12 @@ export function applyDoctorStackOverrides(
         mandatory.length !== baseMandatory.length ||
         (overrides.customStackRows ?? []).some((r) => r.sku?.trim() || r.name?.trim());
 
-    return { stack: { mandatory, optional }, changed };
+    const enriched = enrichStack({ mandatory, optional });
+    return {
+        stack: {
+            mandatory: asDynamicStackItems(enriched.mandatory),
+            optional: asDynamicStackItems(enriched.optional),
+        },
+        changed,
+    };
 }

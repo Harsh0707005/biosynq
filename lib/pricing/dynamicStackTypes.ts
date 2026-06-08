@@ -5,7 +5,13 @@ export interface DynamicStackItem {
   name: string;
   category?: string;
   dosagePerDay?: string;
+  dosage?: string;
   durationWeeks?: number;
+  durationDays?: number;
+  frequency?: string;
+  timing?: string;
+  timingSlot?: string;
+  duration?: string;
 }
 
 export interface DynamicPricingResult {

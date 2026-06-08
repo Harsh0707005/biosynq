@@ -9,6 +9,7 @@ import {
 } from '@/lib/doctor/doctorReportDraft';
 import { cloneElementForPrint, openPrintableHtmlDocument } from '@/lib/doctor/doctorReportPrint';
 import { formatQuestionnaireValue } from '@/lib/quiz/formatAnswer';
+import { enrichStackItem } from '@/lib/stack-generation/enrichStackSku';
 import { formatStackDuration } from '@/lib/stack-generation/stackDuration';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -878,14 +879,15 @@ export default function DoctorReportView({
                         >
                             {mandatory.map((sup, i) => {
                                 if (draft.removedMandatoryRows.includes(i)) return null;
-                                const so = asObj(sup);
+                                const enriched = enrichStackItem(sup);
+                                const so = asObj(enriched);
                                 if (!so) return null;
                                 const skuCode = sv(so.skuCode ?? so.sku ?? '').toUpperCase();
                                 const name = sv(so.name ?? so.displayName ?? so.skuCode);
                                 const form = sv(so.form ?? so.subText ?? so.chemicalForm ?? '');
                                 const dosage = sv(so.dosagePerDay ?? so.dosage ?? so.dose);
                                 const freq = sv(so.frequency ?? so.timing ?? '—');
-                                const durLabel = formatStackDuration(so);
+                                const durLabel = formatStackDuration(enriched);
                                 const trigger = sv(so.triggerFlag ?? so.reason ?? so.category ?? '—');
                                 const rationale = sv(so.clinicalRationale ?? so.rationale ?? so.reason ?? '—');
                                 const trigType: FlagVariant =

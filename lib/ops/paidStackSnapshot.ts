@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma/db';
 import type { OpsStackItem } from '@/lib/ops/skuOpsMeta';
 import { stackProtocolDays } from '@/lib/pricing/stackKitQuantity';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
 import { MAX_STACK_DURATION_DAYS } from '@/lib/stack-generation/stackDuration';
 
 export interface PaidStackSnapshot {
@@ -28,8 +29,12 @@ export function buildPaidStackSnapshot(input: {
     optional: OpsStackItem[];
     selectedOptionalSkuCodes: string[];
 }): PaidStackSnapshot {
-    const mandatory = input.mandatory.map((i) => ({ ...i, tier: 'mandatory' as const }));
-    const optional = input.optional.map((i) => ({ ...i, tier: 'optional' as const }));
+    const enriched = enrichStack({
+        mandatory: input.mandatory,
+        optional: input.optional,
+    });
+    const mandatory = enriched.mandatory.map((i) => ({ ...i, tier: 'mandatory' as const }));
+    const optional = enriched.optional.map((i) => ({ ...i, tier: 'optional' as const }));
     const kitDays = kitDaysFromStackItems([...mandatory, ...optional]);
     return {
         mandatory,
@@ -54,12 +59,13 @@ export function parsePaidStackSnapshot(raw: unknown): PaidStackSnapshot | null {
         typeof o.kitDays === 'number' && o.kitDays > 0
             ? Math.min(Math.round(o.kitDays), MAX_STACK_DURATION_DAYS)
             : kitDaysFromStackItems([...mandatory, ...optional]);
+    const enriched = enrichStack({ mandatory, optional });
     return {
-        mandatory,
-        optional,
+        mandatory: enriched.mandatory,
+        optional: enriched.optional,
         selectedOptionalSkuCodes: Array.isArray(o.selectedOptionalSkuCodes)
             ? (o.selectedOptionalSkuCodes as string[])
-            : optional.map((i) => String(i.skuCode ?? '')),
+            : enriched.optional.map((i) => String(i.skuCode ?? '')),
         kitDays,
         savedAt: typeof o.savedAt === 'string' ? o.savedAt : new Date().toISOString(),
     };
