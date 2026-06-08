@@ -112,7 +112,7 @@ export async function runStackAndPricingEngine(options: {
     '   - Optimisers and performance SKUs that are safe add-ons.',
     '   - Must have userSelectable=true so front-end can present toggles.',
     '3) For all SKUs, map to actual SKU codes and names from SKU Master.',
-    `4) durationWeeks per SKU: integer weeks for the initial protocol cycle only. MUST be between 1 and ${MAX_STACK_DURATION_WEEKS} (never more than ~${MAX_STACK_DURATION_DAYS} calendar days). Do NOT use months, do NOT put day counts in durationWeeks.`,
+    `4) durationWeeks per SKU: integer 1–${MAX_STACK_DURATION_WEEKS} for the initial protocol. Uveraa month = ${MAX_STACK_DURATION_DAYS} days (NOT 28). durationWeeks=4 means the full ${MAX_STACK_DURATION_DAYS}-day kit month. Do NOT put day counts in durationWeeks.`,
     '5) Compute pricing as per Pricing Rulebook V10:',
     '   - Use SKU costs to compute monthly COGS.',
     '   - Determine Base Tier (COGS Tier) with CM% >= CM_FLOOR.',

@@ -69,7 +69,7 @@ export function formatKitQuantity(qty: number, qtyUnit: string): string {
   return `${qty} ${unit}`;
 }
 
-/** Kit label when all SKUs share one protocol length (e.g. "28 days"). */
+/** Kit label when all SKUs share one protocol length (e.g. "30 days"). */
 export function kitDurationLabel(protocolDaysList: number[]): string {
   const days = protocolDaysList.filter((d) => d > 0);
   if (days.length === 0) return '30 days';

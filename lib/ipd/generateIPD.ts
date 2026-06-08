@@ -195,7 +195,7 @@ SECTION 05 — Personalized Supplement Stack
   - When to take it
   - Why it was chosen for this patient (connect to their specific domain score or deficiency — no mg/IU/mcg values)
   - Expected improvement timeline
-• sealedInternalBlock: Full clinical detail — skuCode, exact dosage (mg/IU/mcg/CFU), qtyPerMonth, triggerFlag (which index/domain triggered it), triggerClass, clinical rationale per Clinical Rulebook
+• sealedInternalBlock: Full clinical detail — skuCode, exact dosage (mg/IU/mcg/CFU), qtyPerMonth (Uveraa month = 30 days; full kit = 30 days, never 28), triggerFlag (which index/domain triggered it), triggerClass, clinical rationale per Clinical Rulebook
 
 SECTION 06 — Daily Protocol
 • Morning / lunchtime / evening breakdown of when to take each supplement from the stack

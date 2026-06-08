@@ -1,7 +1,10 @@
 /** Max calendar days for any single SKU protocol duration in generated stacks. */
 export const MAX_STACK_DURATION_DAYS = 30;
 
-/** Max weeks field value (4 × 7 = 28 days, within cap). */
+/** Uveraa kit month length — always 30 days, never 28. */
+export const KIT_MONTH_DAYS = 30;
+
+/** Max durationWeeks field value (4 = full 30-day month). */
 export const MAX_STACK_DURATION_WEEKS = 4;
 
 const DEFAULT_DURATION_WEEKS = 4;
@@ -16,10 +19,29 @@ export function normalizeDurationWeeks(raw: unknown): number {
 
   if (n > 8) {
     const days = Math.min(Math.round(n), MAX_STACK_DURATION_DAYS);
-    return Math.max(1, Math.ceil(days / 7));
+    return Math.max(
+      1,
+      Math.min(
+        MAX_STACK_DURATION_WEEKS,
+        Math.round((days / KIT_MONTH_DAYS) * MAX_STACK_DURATION_WEEKS),
+      ),
+    );
   }
 
   return Math.min(Math.max(1, Math.round(n)), MAX_STACK_DURATION_WEEKS);
+}
+
+/**
+ * Map durationWeeks → protocol days. Uveraa month = 30 days:
+ * durationWeeks 4 → 30 days (full kit month), not 28.
+ */
+export function weeksToProtocolDays(weeks: unknown): number {
+  const w = normalizeDurationWeeks(weeks);
+  if (w >= MAX_STACK_DURATION_WEEKS) return KIT_MONTH_DAYS;
+  return Math.min(
+    KIT_MONTH_DAYS,
+    Math.max(1, Math.round((w / MAX_STACK_DURATION_WEEKS) * KIT_MONTH_DAYS)),
+  );
 }
 
 export function stackDurationDays(item: {
@@ -30,7 +52,7 @@ export function stackDurationDays(item: {
   if (Number.isFinite(daysRaw) && daysRaw > 0) {
     return Math.min(Math.max(1, Math.round(daysRaw)), MAX_STACK_DURATION_DAYS);
   }
-  return Math.min(normalizeDurationWeeks(item.durationWeeks) * 7, MAX_STACK_DURATION_DAYS);
+  return weeksToProtocolDays(item.durationWeeks);
 }
 
 export function formatStackDuration(item: {

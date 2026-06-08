@@ -105,7 +105,7 @@ MODE: edit
 - Use ONLY when the user explicitly requests a change to the IPD.
 - Examples: "Remove zinc", "Rewrite section 3 to be simpler", "Add a note about vitamin D in section 2"
 - Apply minimal, precise edits. Preserve everything not requested.
-- When editing supplements: update stack.mandatory / stack.optional (authoritative for the supplement table in admin UI, NOT HTML alone). Each SKU durationWeeks must be 1–4 (max ~30 days).
+- When editing supplements: update stack.mandatory / stack.optional (authoritative for the supplement table in admin UI, NOT HTML alone). Each SKU durationWeeks must be 1–4. Uveraa month = 30 days (durationWeeks=4 → 30 days, never 28).
 - When removing/adding supplements: also update every ipdSection whose HTML mentions that product.
 - Return the full stack and all ipdSections after edits.
 
