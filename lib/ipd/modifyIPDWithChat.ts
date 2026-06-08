@@ -2,7 +2,7 @@ import { callResponsesApi } from '@/lib/openai/responsesApi';
 import { callAnthropicMessages } from '@/lib/anthropic/messagesApi';
 import type { IPDSection } from '@/lib/ipd/generateIPD';
 import type { IPDStackState } from '@/lib/ipd/ipdAgentEdit';
-import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSkuServer';
 
 const OPENAI_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-5-mini-2025-08-07';
 const CLAUDE_MODEL = 'claude-haiku-4-5-20251001';

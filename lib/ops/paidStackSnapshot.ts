@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma/db';
 import type { OpsStackItem } from '@/lib/ops/skuOpsMeta';
 import { stackProtocolDays } from '@/lib/pricing/stackKitQuantity';
-import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSkuServer';
 import { MAX_STACK_DURATION_DAYS } from '@/lib/stack-generation/stackDuration';
 
 export interface PaidStackSnapshot {

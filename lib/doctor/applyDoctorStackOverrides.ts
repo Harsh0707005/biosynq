@@ -1,6 +1,6 @@
 import type { DoctorReportDraft } from '@/lib/doctor/doctorReportDraft';
 import type { DynamicStackItem } from '@/lib/pricing/dynamicPricing';
-import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSkuServer';
 import {
     MAX_STACK_DURATION_DAYS,
     MAX_STACK_DURATION_WEEKS,

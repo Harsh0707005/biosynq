@@ -1,6 +1,6 @@
 import { findSkuByName } from '@/lib/pricing/skuMasterServer';
 import { calculateDynamicPricing, type DynamicStackItem } from '@/lib/pricing/dynamicPricing';
-import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSkuServer';
 import { normalizeStackSkuDuration } from '@/lib/stack-generation/stackDuration';
 import type { StackAndPricingResult, StackSku } from '@/lib/stack-generation/llmStackAndPricing';
 

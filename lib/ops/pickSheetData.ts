@@ -1,4 +1,4 @@
-import { enrichStackItem } from '@/lib/stack-generation/enrichStackSku';
+import { enrichStackItem } from '@/lib/stack-generation/enrichStackSkuServer';
 import { kitDurationLabel } from '@/lib/pricing/stackKitQuantity';
 import {
     stackItemsToPickLines,

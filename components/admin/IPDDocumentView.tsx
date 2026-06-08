@@ -705,7 +705,7 @@ ${innerHTML}
                         {stackDisplayRows.length > 0 ? (
                             <Table headers={['Supplement', 'Dosage', 'Qty', 'Frequency', 'Duration', 'Trigger']}>
                                 {stackDisplayRows.map((row, i) => {
-                                    const enriched = enrichStackItem(row.raw);
+                                    const enriched = enrichStackItem(row.raw, skuMaster);
                                     const so = enriched as Record<string, unknown>;
                                     const skuCode = sv(so.skuCode ?? so.sku);
                                     const sku =

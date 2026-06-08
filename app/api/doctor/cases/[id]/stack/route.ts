@@ -6,7 +6,7 @@ import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import { Prisma } from '@prisma/client';
 import { getAuthenticatedDoctor } from '@/lib/auth/doctorSession';
 import { assertDoctorCanAccessIpd } from '@/lib/ipd/adminApproval';
-import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSkuServer';
 import { normalizeDurationWeeks } from '@/lib/stack-generation/stackDuration';
 
 interface StackItem {

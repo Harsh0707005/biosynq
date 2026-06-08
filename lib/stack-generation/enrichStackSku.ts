@@ -1,5 +1,4 @@
 import { findSkuByName } from '@/lib/pricing/skuMasterCore';
-import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import type { SkuEntry } from '@/lib/pricing/skuMasterTypes';
 import {
     inferTimingSlot,
@@ -22,13 +21,16 @@ export type StackWithItems = {
     optional: unknown[];
 };
 
-function resolveSkuEntry(item: OpsStackItem): SkuEntry | null {
-    const master = getSkuMaster();
+function resolveSkuEntry(
+    item: OpsStackItem,
+    registry?: Record<string, SkuEntry> | null,
+): SkuEntry | null {
+    if (!registry) return null;
     const code = String(item.skuCode ?? '').trim();
-    if (code && master[code]) return master[code];
+    if (code && registry[code]) return registry[code];
     const name = String(item.name ?? item.displayName ?? '').trim();
     if (!name) return null;
-    return findSkuByName(name, master);
+    return findSkuByName(name, registry);
 }
 
 function defaultDosageFromSku(sku: SkuEntry): string {
@@ -62,13 +64,16 @@ function timingLabel(slot: TimingSlotId): string {
  * Fill dosage, frequency/timing, duration, and timing slot on a stack SKU row.
  * Safe to call repeatedly — preserves explicit doctor/LLM values when present.
  */
-export function enrichStackItem(raw: unknown): EnrichedStackItem {
+export function enrichStackItem(
+    raw: unknown,
+    registry?: Record<string, SkuEntry> | null,
+): EnrichedStackItem {
     const base =
         raw && typeof raw === 'object' && !Array.isArray(raw)
             ? ({ ...(raw as OpsStackItem) } as OpsStackItem)
             : ({} as OpsStackItem);
 
-    const sku = resolveSkuEntry(base);
+    const sku = resolveSkuEntry(base, registry);
     const durationWeeks = normalizeDurationWeeks(base.durationWeeks ?? 4);
     const durationDays = stackDurationDays({
         durationWeeks,
@@ -114,12 +119,15 @@ export function enrichStackItem(raw: unknown): EnrichedStackItem {
     };
 }
 
-export function enrichStack(stack: StackWithItems): {
+export function enrichStack(
+    stack: StackWithItems,
+    registry?: Record<string, SkuEntry> | null,
+): {
     mandatory: EnrichedStackItem[];
     optional: EnrichedStackItem[];
 } {
     return {
-        mandatory: (stack.mandatory ?? []).map(enrichStackItem),
-        optional: (stack.optional ?? []).map(enrichStackItem),
+        mandatory: (stack.mandatory ?? []).map((item) => enrichStackItem(item, registry)),
+        optional: (stack.optional ?? []).map((item) => enrichStackItem(item, registry)),
     };
 }

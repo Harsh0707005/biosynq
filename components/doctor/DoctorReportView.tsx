@@ -11,6 +11,7 @@ import { cloneElementForPrint, openPrintableHtmlDocument } from '@/lib/doctor/do
 import { formatQuestionnaireValue } from '@/lib/quiz/formatAnswer';
 import { enrichStackItem } from '@/lib/stack-generation/enrichStackSku';
 import { formatStackDuration } from '@/lib/stack-generation/stackDuration';
+import { useSkuMaster } from '@/lib/pricing/useSkuMaster';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 export interface DoctorReportData {
@@ -431,6 +432,7 @@ export default function DoctorReportView({
         feedback: { type: 'success' | 'error'; msg: string } | null;
     };
 }) {
+    const { master: skuMaster } = useSkuMaster();
     const [isMobile, setIsMobile] = useState(false);
     const docRef = useRef<HTMLDivElement>(null);
     const [draft, setDraft] = useState<DoctorReportDraft>(() =>
@@ -879,7 +881,7 @@ export default function DoctorReportView({
                         >
                             {mandatory.map((sup, i) => {
                                 if (draft.removedMandatoryRows.includes(i)) return null;
-                                const enriched = enrichStackItem(sup);
+                                const enriched = enrichStackItem(sup, skuMaster);
                                 const so = asObj(enriched);
                                 if (!so) return null;
                                 const skuCode = sv(so.skuCode ?? so.sku ?? '').toUpperCase();

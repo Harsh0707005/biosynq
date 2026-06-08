@@ -4,7 +4,7 @@ import { getSession } from '@/lib/session';
 import { runStackAndPricingEngine } from '@/lib/stack-generation/llmStackAndPricing';
 import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
-import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSkuServer';
 
 export async function POST(req: NextRequest) {
   try {

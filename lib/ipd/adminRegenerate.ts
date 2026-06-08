@@ -6,7 +6,7 @@ import { buildFallbackStackFromNutrients } from '@/lib/stack-generation/fallback
 import { calculateDynamicPricing, type DynamicStackItem } from '@/lib/pricing/dynamicPricing';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
-import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSkuServer';
 import { Prisma } from '@prisma/client';
 import { resetAdminApprovalFields } from '@/lib/ipd/adminApproval';
 import { captureIpdGenerationFileRefs } from '@/lib/ipd/generationFileRefs';

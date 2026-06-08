@@ -5,7 +5,7 @@ import {
     mergeLlmPricingWithDynamicBreakdown,
     type DynamicStackItem,
 } from '@/lib/pricing/dynamicPricing';
-import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSkuServer';
 import { normalizeDurationWeeks } from '@/lib/stack-generation/stackDuration';
 
 export interface IPDStackState {

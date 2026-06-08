@@ -2,7 +2,7 @@ import { QuizResponses } from '@/lib/types/quiz';
 import { callResponsesApi } from '@/lib/openai/responsesApi';
 import { getLatestOpenAiFileIdsOrNull } from '@/lib/openai/latestFile';
 import { parseJsonFromLlm } from '@/lib/llm/parseJsonFromLlm';
-import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSkuServer';
 import {
   MAX_STACK_DURATION_DAYS,
   MAX_STACK_DURATION_WEEKS,

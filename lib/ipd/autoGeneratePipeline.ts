@@ -28,7 +28,7 @@ import {
     prepareBloodReportForIpdGeneration,
 } from '@/lib/blood-report/bloodReportContext';
 import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
-import { enrichStack } from '@/lib/stack-generation/enrichStackSku';
+import { enrichStack } from '@/lib/stack-generation/enrichStackSkuServer';
 
 export interface PipelineResult {
     success: boolean;
