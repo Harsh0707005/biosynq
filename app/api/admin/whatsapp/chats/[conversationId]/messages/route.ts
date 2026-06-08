@@ -31,6 +31,7 @@ export async function GET(
                   templateLanguage: string | null;
                   mediaUrl: string | null;
                   status: string;
+                  errorText: string | null;
                   createdAt: Date;
               }>;
               context?: unknown;
@@ -56,6 +57,7 @@ export async function GET(
                         templateLanguage: true,
                         mediaUrl: true,
                         status: true,
+                        errorText: true,
                         createdAt: true,
                     },
                 },
@@ -90,6 +92,7 @@ export async function GET(
                     templateLanguage: null,
                     mediaUrl: null,
                     status: 'SENT',
+                    errorText: null,
                     createdAt: entry.at ? new Date(entry.at) : new Date(0),
                 })),
             };

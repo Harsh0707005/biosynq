@@ -113,9 +113,18 @@ const extractIncomingMessages = (payload: unknown): IncomingWhatsappMessage[] =>
     return collected;
 };
 
+interface MetaWebhookStatusError {
+    code?: number;
+    title?: string;
+    message?: string;
+    error_data?: { details?: string; messaging_product?: string };
+}
+
 interface MetaWebhookStatus {
     id?: string;
     status?: string;
+    recipient_id?: string;
+    errors?: MetaWebhookStatusError[];
 }
 
 const extractStatusUpdates = (payload: unknown): MetaWebhookStatus[] => {
@@ -135,7 +144,7 @@ const extractStatusUpdates = (payload: unknown): MetaWebhookStatus[] => {
                     : [];
             for (const s of statuses) {
                 if (s?.id && s?.status) {
-                    collected.push({ id: s.id, status: s.status });
+                    collected.push(s);
                 }
             }
         }
@@ -162,7 +171,10 @@ export async function POST(req: NextRequest) {
         const statusUpdates = extractStatusUpdates(body);
         for (const s of statusUpdates) {
             if (s.id && s.status) {
-                await applyWhatsAppDeliveryStatus(s.id, s.status);
+                await applyWhatsAppDeliveryStatus(s.id, s.status, {
+                    recipientId: s.recipient_id,
+                    errors: s.errors,
+                });
             }
         }
 

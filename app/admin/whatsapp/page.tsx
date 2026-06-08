@@ -85,6 +85,7 @@ interface ChatMessage {
     templateLanguage?: string | null;
     mediaUrl?: string | null;
     status: string;
+    errorText?: string | null;
     createdAt: string;
 }
 
@@ -115,12 +116,31 @@ function getChatMessagePreview(message: {
     return `[${message.messageType || 'message'}]`;
 }
 
+function formatDeliveryFailureTitle(errorText?: string | null): string {
+    if (!errorText?.trim()) return 'Failed to deliver';
+    try {
+        const parsed = JSON.parse(errorText) as {
+            errors?: Array<{ code?: number; title?: string; message?: string }>;
+        };
+        const parts = (parsed.errors ?? []).map((e) => {
+            const code = e.code != null ? `#${e.code}` : '';
+            const text = e.title || e.message || 'Unknown error';
+            return `${code} ${text}`.trim();
+        });
+        if (parts.length) return parts.join('; ');
+    } catch {
+        // fall through
+    }
+    return errorText.length > 200 ? `${errorText.slice(0, 200)}…` : errorText;
+}
+
 /** Renders beside the bubble on the chat pane (slate background), not inside the teal bubble. */
-function OutboundDeliveryTicks({ status }: { status: string }) {
+function OutboundDeliveryTicks({ status, errorText }: { status: string; errorText?: string | null }) {
     const s = (status || 'SENT').toUpperCase();
     if (s === 'FAILED') {
+        const title = formatDeliveryFailureTitle(errorText);
         return (
-            <span className="inline-flex shrink-0 text-red-600" title="Failed to send" aria-label="Failed to send">
+            <span className="inline-flex shrink-0 text-red-600" title={title} aria-label={title}>
                 <AlertCircle className="w-3.5 h-3.5" strokeWidth={2.25} />
             </span>
         );
@@ -655,7 +675,8 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                 (message) => !deletingIds.has(message.id)
             );
             setChatMessages((prev) => {
-                const sig = (msgs: ChatMessage[]) => msgs.map((m) => `${m.id}:${m.status}`).join('|');
+                const sig = (msgs: ChatMessage[]) =>
+                    msgs.map((m) => `${m.id}:${m.status}:${m.errorText ?? ''}`).join('|');
                 if (prev.length === newMessages.length && sig(prev) === sig(newMessages)) return prev;
                 return newMessages;
             });
@@ -2571,7 +2592,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                                     )}
                                                     {outbound && (
                                                         <div className="shrink-0 flex items-end pb-1 pr-0.5">
-                                                            <OutboundDeliveryTicks status={message.status} />
+                                                            <OutboundDeliveryTicks status={message.status} errorText={message.errorText} />
                                                         </div>
                                                     )}
                                                     <div
