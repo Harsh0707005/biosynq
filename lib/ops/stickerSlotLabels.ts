@@ -1,5 +1,5 @@
-import type { TimingSlotId } from '@/lib/ops/skuOpsMeta';
-import { TIMING_SLOT_ORDER } from '@/lib/ops/skuOpsMeta';
+import type { TimingSlotId } from '@/lib/ops/skuOpsMetaCore';
+import { TIMING_SLOT_ORDER } from '@/lib/ops/skuOpsMetaCore';
 
 /** User-facing timing labels for sachet backs (same slots as pick sheet). */
 export const TIMING_SLOT_USER_LABELS: Record<TimingSlotId, string> = {

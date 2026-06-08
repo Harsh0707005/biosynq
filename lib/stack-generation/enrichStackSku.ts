@@ -5,7 +5,7 @@ import {
     skuPickForm,
     type OpsStackItem,
     type TimingSlotId,
-} from '@/lib/ops/skuOpsMeta';
+} from '@/lib/ops/skuOpsMetaCore';
 import { TIMING_SLOT_USER_LABELS } from '@/lib/ops/stickerSlotLabels';
 import {
     normalizeDurationWeeks,
