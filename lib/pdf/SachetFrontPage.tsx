@@ -16,9 +16,6 @@ const styles = StyleSheet.create({
     },
     card: {
         flex: 1,
-        borderWidth: 4,
-        borderColor: ORANGE,
-        borderStyle: 'solid',
         paddingTop: 18,
         paddingBottom: 14,
         paddingHorizontal: 16,
@@ -42,10 +39,10 @@ const styles = StyleSheet.create({
     greeting: {
         fontSize: 22,
         fontWeight: 'bold',
-        marginBottom: 10,
+        marginBottom: 22,
     },
     day: {
-        fontSize: 18,
+        fontSize: 13,
         fontWeight: 'bold',
         marginBottom: 18,
     },
@@ -54,6 +51,7 @@ const styles = StyleSheet.create({
         fontSize: 11,
         lineHeight: 1.45,
         maxWidth: 170,
+        marginTop: 14,
     },
     footer: {
         flexDirection: 'row',
