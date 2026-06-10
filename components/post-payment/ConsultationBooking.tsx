@@ -41,32 +41,39 @@ export default function ConsultationBooking({ onNext, initialData }: { onNext: (
     return (
         <div className="space-y-6">
             <div>
-                <h2 className="text-2xl font-bold text-slate-800 mb-2">Would You Like a Free Consultation Call?</h2>
-                <p className="text-slate-500">
+                <h2 className="mb-2" style={{ fontFamily: 'DM Serif Display, Georgia, serif', fontSize: '24px', color: '#111111' }}>
+                    Would You Like a Free Consultation Call?
+                </h2>
+                <p className="text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>
                     Our expert will help review your current symptoms, goals, diet, and guide you on understanding your plan better.
                 </p>
             </div>
 
-            {/* Expert Photo Placeholder */}
-            <div className="bg-gradient-to-br from-teal-50 to-cyan-50 rounded-xl p-8 text-center border-2 border-teal-200">
-                <div className="w-24 h-24 bg-teal-200 rounded-full mx-auto mb-4 flex items-center justify-center">
-                    <Phone size={40} className="text-teal-600" />
+            <div className="p-6 text-center" style={{ background: '#F4F4F4', borderRadius: '6px', border: '1px solid #DDD' }}>
+                <div className="w-20 h-20 rounded-full mx-auto mb-4 flex items-center justify-center" style={{ background: '#DDD' }}>
+                    <Phone size={32} style={{ color: '#999' }} />
                 </div>
-                <p className="text-slate-600 text-sm mb-6">👤 Photo of the expert / nutritionist</p>
+                <p className="text-sm mb-6" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>Our senior nutritionist will review your plan with you.</p>
 
-                <div className="bg-white rounded-xl p-6 mb-6">
-                    <label className="block text-sm font-medium text-slate-700 mb-2">Preferred Date</label>
+                <div className="bg-white p-5 mb-5" style={{ borderRadius: '6px', border: '1px solid #DDD' }}>
+                    <label className="block text-sm font-semibold mb-2 text-left" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>Preferred Date</label>
                     <input
                         type="date"
                         min={new Date().toISOString().split('T')[0]}
-                        className="w-full p-3 border-2 border-slate-200 rounded-xl mb-4 bg-white focus:outline-none focus:border-teal-500"
+                        className="w-full p-3 mb-4 focus:outline-none"
+                        style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
+                        onFocus={(e) => (e.currentTarget.style.borderColor = '#FF4800')}
+                        onBlur={(e) => (e.currentTarget.style.borderColor = '#CCC')}
                         value={date}
                         onChange={(e) => setDate(e.target.value)}
                     />
 
-                    <label className="block text-sm font-medium text-slate-700 mb-2">Preferred Time</label>
+                    <label className="block text-sm font-semibold mb-2 text-left" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>Preferred Time</label>
                     <select
-                        className="w-full p-3 border-2 border-slate-200 rounded-xl bg-white focus:outline-none focus:border-teal-500"
+                        className="w-full p-3 focus:outline-none bg-white"
+                        style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
+                        onFocus={(e) => (e.currentTarget.style.borderColor = '#FF4800')}
+                        onBlur={(e) => (e.currentTarget.style.borderColor = '#CCC')}
                         value={time}
                         onChange={(e) => setTime(e.target.value)}
                     >
@@ -82,26 +89,29 @@ export default function ConsultationBooking({ onNext, initialData }: { onNext: (
                 <div className="flex gap-3">
                     <button
                         onClick={onNext}
-                        className="flex-1 py-3 rounded-xl font-bold text-slate-600 hover:bg-slate-100 border-2 border-slate-200 transition-colors"
+                        className="flex-1 py-3 text-sm font-semibold transition"
+                        style={{ border: '2px solid #CCC', borderRadius: '6px', color: '#111111', background: '#fff', fontFamily: 'DM Sans, sans-serif' }}
                     >
-                        🔁 Maybe Later
+                        Maybe Later
                     </button>
                     <button
                         onClick={handleBook}
                         disabled={loading || !date || !time}
-                        className="flex-1 bg-gradient-to-r from-teal-500 to-cyan-500 text-white py-3 rounded-xl font-bold hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="flex-1 py-3 text-white text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed transition"
+                        style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
                     >
-                        {loading ? 'Booking...' : '📞 Book a Call'}
+                        {loading ? 'Booking...' : 'Book a Call'}
                     </button>
                 </div>
             </div>
 
             <button
                 onClick={onNext}
-                className="w-full bg-gradient-to-r from-teal-500 to-cyan-500 text-white py-4 rounded-full font-bold text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2"
+                className="w-full text-white py-3 font-semibold text-sm flex items-center justify-center gap-2 transition"
+                style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
             >
                 Continue
-                <ArrowRight size={20} />
+                <ArrowRight size={16} />
             </button>
         </div>
     );

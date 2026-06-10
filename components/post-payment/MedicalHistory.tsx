@@ -192,13 +192,13 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
     return (
         <div className="space-y-6">
             <div>
-                <h2 className="text-2xl font-bold text-slate-800 mb-2">Your Health Background</h2>
-                <p className="text-slate-500">We ask this to personalize safely and avoid interactions with medications.</p>
+                <h2 className="mb-2" style={{ fontFamily: 'DM Serif Display, Georgia, serif', fontSize: '24px', color: '#111111' }}>Your Health Background</h2>
+                <p className="text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>We ask this to personalise safely and avoid interactions with medications.</p>
             </div>
 
             {/* Question 1: Medical Conditions */}
             <div>
-                <label className="block text-sm font-medium text-slate-700 mb-3">
+                <label className="block text-sm font-semibold mb-2">
                     <span className="text-red-500 mr-1">*</span>
                     1️⃣ Have you been diagnosed with any medical conditions?
                 </label>
@@ -207,7 +207,7 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                         <div
                             key={condition}
                             onClick={() => handleConditionSelect(condition)}
-                            className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.conditions.includes(condition)
+                            className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${formData.conditions.includes(condition)
                                 ? 'border-red-500 bg-red-50 text-red-700 font-bold'
                                 : 'border-slate-200 hover:border-red-200 text-slate-600'
                                 }`}
@@ -220,7 +220,7 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
 
             {/* Question 3: Current Supplements */}
             <div>
-                <label className="block text-sm font-medium text-slate-700 mb-3">
+                <label className="block text-sm font-semibold mb-2">
                     <span className="text-red-500 mr-1">*</span>
                     3️⃣ Are you currently taking any supplements?
                 </label>
@@ -229,9 +229,9 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                         <div
                             key={opt}
                             onClick={() => handleSelect('currentSupplements', opt)}
-                            className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.currentSupplements === opt
-                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
-                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
+                            className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${formData.currentSupplements === opt
+                                ? 'border-orange-500 bg-orange-50 text-gray-900 font-semibold'
+                                : 'border-gray-300 text-gray-900'
                                 }`}
                         >
                             {opt}
@@ -248,7 +248,7 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                     </p>
                     
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                        <label className="block text-sm font-semibold mb-2">
                             Which supplements do you currently take? (Select all that apply)
                         </label>
                         <div className="grid grid-cols-2 gap-2">
@@ -262,7 +262,7 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                                             toggleMultiSelect('supplementsList', opt);
                                         }
                                     }}
-                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all text-sm ${formData.supplementsList.includes(opt)
+                                    className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm text-sm ${formData.supplementsList.includes(opt)
                                         ? 'border-blue-500 bg-blue-100 text-blue-700 font-bold'
                                         : 'border-slate-200 hover:border-blue-200 text-slate-600'
                                         }`}
@@ -277,7 +277,10 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                                 placeholder="Please specify..."
                                 value={formData.otherSupplement}
                                 onChange={(e) => handleSelect('otherSupplement', e.target.value)}
-                                className="w-full mt-3 p-3 border-2 border-blue-300 rounded-xl focus:outline-none focus:border-blue-500"
+                                className="w-full mt-3 p-3 focus:outline-none"
+                                style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
+                                onFocus={(e) => (e.currentTarget.style.borderColor = '#FF4800')}
+                                onBlur={(e) => (e.currentTarget.style.borderColor = '#CCC')}
                             />
                         )}
                     </div>
@@ -286,7 +289,7 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
 
             {/* Question 4: Allergies */}
             <div>
-                <label className="block text-sm font-medium text-slate-700 mb-3">
+                <label className="block text-sm font-semibold mb-2">
                     <span className="text-red-500 mr-1">*</span>
                     4️⃣ Any known allergies?
                 </label>
@@ -295,9 +298,9 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                         <div
                             key={opt}
                             onClick={() => handleSelect('allergies', opt)}
-                            className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.allergies === opt
-                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
-                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
+                            className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${formData.allergies === opt
+                                ? 'border-orange-500 bg-orange-50 text-gray-900 font-semibold'
+                                : 'border-gray-300 text-gray-900'
                                 }`}
                         >
                             {opt}
@@ -310,7 +313,10 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                         placeholder="Please specify your allergies..."
                         value={formData.allergiesDetails}
                         onChange={(e) => handleSelect('allergiesDetails', e.target.value)}
-                        className="w-full p-3 border-2 border-teal-300 rounded-xl focus:outline-none focus:border-teal-500"
+                        className="w-full p-3 focus:outline-none"
+                        style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
+                        onFocus={(e) => (e.currentTarget.style.borderColor = '#FF4800')}
+                        onBlur={(e) => (e.currentTarget.style.borderColor = '#CCC')}
                     />
                 )}
             </div>
@@ -323,7 +329,7 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                     </p>
                     
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                        <label className="block text-sm font-semibold mb-2">
                             (a) How long have you been noticing this change?
                         </label>
                         <div className="space-y-2">
@@ -331,7 +337,7 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                                 <div
                                     key={opt}
                                     onClick={() => handleSelect('sexualChangesDuration', opt)}
-                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.sexualChangesDuration === opt
+                                    className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${formData.sexualChangesDuration === opt
                                         ? 'border-purple-500 bg-purple-100 text-purple-700 font-bold'
                                         : 'border-slate-200 hover:border-purple-200 text-slate-600'
                                         }`}
@@ -349,7 +355,7 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                     </p>
 
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                        <label className="block text-sm font-semibold mb-2">
                             (b) Do you experience morning erections regularly?
                         </label>
                         <div className="space-y-2">
@@ -357,7 +363,7 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                                 <div
                                     key={opt}
                                     onClick={() => handleSelect('morningErections', opt)}
-                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.morningErections === opt
+                                    className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${formData.morningErections === opt
                                         ? 'border-purple-500 bg-purple-100 text-purple-700 font-bold'
                                         : 'border-slate-200 hover:border-purple-200 text-slate-600'
                                         }`}
@@ -369,7 +375,7 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                     </div>
 
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                        <label className="block text-sm font-semibold mb-2">
                             (c) How would you describe your sexual drive?
                         </label>
                         <div className="space-y-2">
@@ -377,7 +383,7 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                                 <div
                                     key={opt}
                                     onClick={() => handleSelect('sexualDrive', opt)}
-                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.sexualDrive === opt
+                                    className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${formData.sexualDrive === opt
                                         ? 'border-purple-500 bg-purple-100 text-purple-700 font-bold'
                                         : 'border-slate-200 hover:border-purple-200 text-slate-600'
                                         }`}
@@ -400,7 +406,7 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                     </p>
                     
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                        <label className="block text-sm font-semibold mb-2">
                             (a) How long is your typical cycle?
                         </label>
                         <div className="space-y-2">
@@ -408,7 +414,7 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                                 <div
                                     key={opt}
                                     onClick={() => handleSelect('cycleLength', opt)}
-                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.cycleLength === opt
+                                    className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${formData.cycleLength === opt
                                         ? 'border-pink-500 bg-pink-100 text-pink-700 font-bold'
                                         : 'border-slate-200 hover:border-pink-200 text-slate-600'
                                         }`}
@@ -420,7 +426,7 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                     </div>
 
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                        <label className="block text-sm font-semibold mb-2">
                             (b) Are your periods usually heavy or painful?
                         </label>
                         <div className="space-y-2">
@@ -428,7 +434,7 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                                 <div
                                     key={opt}
                                     onClick={() => handleSelect('periodsHeavyPainful', opt)}
-                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.periodsHeavyPainful === opt
+                                    className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${formData.periodsHeavyPainful === opt
                                         ? 'border-pink-500 bg-pink-100 text-pink-700 font-bold'
                                         : 'border-slate-200 hover:border-pink-200 text-slate-600'
                                         }`}
@@ -440,7 +446,7 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                     </div>
 
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                        <label className="block text-sm font-semibold mb-2">
                             (c) Which PMS symptoms affect you most? (Select all that apply)
                         </label>
                         <div className="grid grid-cols-2 gap-2">
@@ -448,7 +454,7 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
                                 <div
                                     key={opt}
                                     onClick={() => toggleMultiSelect('pmsSymptoms', opt)}
-                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all text-sm ${formData.pmsSymptoms.includes(opt)
+                                    className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm text-sm ${formData.pmsSymptoms.includes(opt)
                                         ? 'border-pink-500 bg-pink-100 text-pink-700 font-bold'
                                         : 'border-slate-200 hover:border-pink-200 text-slate-600'
                                         }`}
@@ -462,8 +468,8 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
             )}
 
             {/* Micro-Prompt */}
-            <div className="bg-teal-50 border border-teal-200 rounded-xl p-4">
-                <p className="text-teal-800 text-sm">
+            <div className="p-4" style={{ background: '#FFF5F0', border: '1px solid #FF4800', borderRadius: '6px' }}>
+                <p className="text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>
                     This ensures your plan is accurate, safe & aligned with your biology.
                 </p>
             </div>
@@ -471,7 +477,8 @@ export default function MedicalHistory({ onNext, initialData }: { onNext: () => 
             <button
                 onClick={handleSave}
                 disabled={loading}
-                className="w-full bg-gradient-to-r from-teal-500 to-cyan-500 text-white py-4 rounded-full font-bold text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2 disabled:opacity-50"
+                className="w-full text-white py-3 font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 transition"
+                style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
             >
                 {loading ? 'Saving...' : 'Next'}
                 <ArrowRight size={20} />
@@ -547,7 +554,7 @@ function ConditionPopupForm({
     return (
         <div className="space-y-4">
             <div>
-                <label className="block text-sm font-medium text-slate-700 mb-3">
+                <label className="block text-sm font-semibold mb-2">
                     <span className="text-red-500 mr-1">*</span>
                     a. How long have you had this condition?
                 </label>
@@ -556,9 +563,9 @@ function ConditionPopupForm({
                         <div
                             key={opt}
                             onClick={() => setDuration(opt)}
-                            className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${duration === opt
-                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
-                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
+                            className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${duration === opt
+                                ? 'border-orange-500 bg-orange-50 text-gray-900 font-semibold'
+                                : 'border-gray-300 text-gray-900'
                                 }`}
                         >
                             {opt}
@@ -568,7 +575,7 @@ function ConditionPopupForm({
             </div>
 
             <div>
-                <label className="block text-sm font-medium text-slate-700 mb-3">
+                <label className="block text-sm font-semibold mb-2">
                     <span className="text-red-500 mr-1">*</span>
                     b. Are you taking any medication for this condition?
                 </label>
@@ -577,9 +584,9 @@ function ConditionPopupForm({
                         <div
                             key={opt}
                             onClick={() => setMedication(opt)}
-                            className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${medication === opt
-                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
-                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
+                            className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${medication === opt
+                                ? 'border-orange-500 bg-orange-50 text-gray-900 font-semibold'
+                                : 'border-gray-300 text-gray-900'
                                 }`}
                         >
                             {opt}
@@ -592,7 +599,10 @@ function ConditionPopupForm({
                         placeholder="Please enter medicine name and dosage"
                         value={medicationDetails}
                         onChange={(e) => setMedicationDetails(e.target.value)}
-                        className="w-full p-3 border-2 border-teal-300 rounded-xl focus:outline-none focus:border-teal-500"
+                        className="w-full p-3 focus:outline-none"
+                        style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
+                        onFocus={(e) => (e.currentTarget.style.borderColor = '#FF4800')}
+                        onBlur={(e) => (e.currentTarget.style.borderColor = '#CCC')}
                     />
                 )}
             </div>
@@ -600,13 +610,15 @@ function ConditionPopupForm({
             <div className="flex gap-3 mt-6">
                 <button
                     onClick={onCancel}
-                    className="flex-1 py-3 bg-slate-200 text-slate-700 rounded-xl font-semibold hover:bg-slate-300 transition-colors"
+                    className="flex-1 py-3 font-semibold text-sm transition"
+                    style={{ background: '#F4F4F4', borderRadius: '6px', color: '#111111', fontFamily: 'DM Sans, sans-serif' }}
                 >
                     Cancel
                 </button>
                 <button
                     onClick={handleSave}
-                    className="flex-1 py-3 bg-teal-600 text-white rounded-xl font-semibold hover:bg-teal-700 transition-colors"
+                    className="flex-1 py-3 text-white font-semibold text-sm transition"
+                    style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
                 >
                     Save
                 </button>

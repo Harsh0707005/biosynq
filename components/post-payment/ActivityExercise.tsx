@@ -82,13 +82,13 @@ export default function ActivityExercise({ onNext, initialData }: { onNext: () =
     return (
         <div className="space-y-6">
             <div>
-                <h2 className="text-2xl font-bold text-slate-800 mb-2">Your Daily Activity & Exercise</h2>
-                <p className="text-slate-500">Helps us customize your energy, metabolism & recovery support.</p>
+                <h2 className="mb-2" style={{ fontFamily: 'DM Serif Display, Georgia, serif', fontSize: '24px', color: '#111111' }}>Your Daily Activity & Exercise</h2>
+                <p className="text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>Helps us customise your energy, metabolism & recovery support.</p>
             </div>
 
             {/* Question 1: Activity Level */}
             <div>
-                <label className="block text-sm font-medium text-slate-700 mb-3">
+                <label className="block text-sm font-semibold mb-2">
                     <span className="text-red-500 mr-1">*</span>
                     1️⃣ How active are you during the day?
                 </label>
@@ -97,9 +97,9 @@ export default function ActivityExercise({ onNext, initialData }: { onNext: () =
                         <div
                             key={opt}
                             onClick={() => handleSelect('activityLevel', opt)}
-                            className={`p-4 border-2 rounded-xl cursor-pointer transition-all ${formData.activityLevel === opt
-                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
-                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
+                            className={`p-4 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${formData.activityLevel === opt
+                                ? 'border-orange-500 bg-orange-50 text-gray-900 font-semibold'
+                                : 'border-gray-300 text-gray-900'
                                 }`}
                         >
                             {opt}
@@ -110,7 +110,7 @@ export default function ActivityExercise({ onNext, initialData }: { onNext: () =
 
             {/* Question 2: Exercise Regular */}
             <div>
-                <label className="block text-sm font-medium text-slate-700 mb-3">
+                <label className="block text-sm font-semibold mb-2">
                     <span className="text-red-500 mr-1">*</span>
                     2️⃣ Do you exercise regularly?
                 </label>
@@ -119,9 +119,9 @@ export default function ActivityExercise({ onNext, initialData }: { onNext: () =
                         <div
                             key={opt}
                             onClick={() => handleSelect('exerciseRegular', opt)}
-                            className={`p-4 border-2 rounded-xl cursor-pointer transition-all ${formData.exerciseRegular === opt
-                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
-                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
+                            className={`p-4 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${formData.exerciseRegular === opt
+                                ? 'border-orange-500 bg-orange-50 text-gray-900 font-semibold'
+                                : 'border-gray-300 text-gray-900'
                                 }`}
                         >
                             {opt}
@@ -132,7 +132,7 @@ export default function ActivityExercise({ onNext, initialData }: { onNext: () =
 
             {/* Question 3: Exercise Days Per Week */}
             <div>
-                <label className="block text-sm font-medium text-slate-700 mb-3">
+                <label className="block text-sm font-semibold mb-2">
                     <span className="text-red-500 mr-1">*</span>
                     3️⃣ How many days per week do you exercise?
                 </label>
@@ -142,8 +142,8 @@ export default function ActivityExercise({ onNext, initialData }: { onNext: () =
                             key={opt}
                             onClick={() => handleSelect('exerciseDaysPerWeek', opt)}
                             className={`p-3 border-2 rounded-xl text-center cursor-pointer transition-all ${formData.exerciseDaysPerWeek === opt
-                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
-                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
+                                ? 'border-orange-500 bg-orange-50 text-gray-900 font-semibold'
+                                : 'border-gray-300 text-gray-900'
                                 }`}
                         >
                             {opt}
@@ -154,13 +154,13 @@ export default function ActivityExercise({ onNext, initialData }: { onNext: () =
 
             {/* Dynamic Follow-up: Stress Symptoms */}
             {hasStressSymptoms && (
-                <div className="bg-indigo-50 border-2 border-indigo-200 rounded-xl p-6 space-y-4">
+                <div className="p-5 space-y-4">
                     <p className="font-semibold text-indigo-900 mb-4">
                         You mentioned stress-related symptoms earlier. These quick questions help us fine-tune your stress & recovery support.
                     </p>
                     
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                        <label className="block text-sm font-semibold mb-2">
                             (a) What contributes most to your stress? (Select all that apply)
                         </label>
                         <div className="space-y-2">
@@ -168,9 +168,9 @@ export default function ActivityExercise({ onNext, initialData }: { onNext: () =
                                 <div
                                     key={opt}
                                     onClick={() => toggleMultiSelect('stressContributors', opt)}
-                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.stressContributors.includes(opt)
-                                        ? 'border-indigo-500 bg-indigo-100 text-indigo-700 font-bold'
-                                        : 'border-slate-200 hover:border-indigo-200 text-slate-600'
+                                    className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${formData.stressContributors.includes(opt)
+                                        ? 'border-orange-500 bg-orange-50 text-gray-900 font-semibold'
+                                        : 'border-gray-300 text-gray-900'
                                         }`}
                                 >
                                     {opt}
@@ -180,7 +180,7 @@ export default function ActivityExercise({ onNext, initialData }: { onNext: () =
                     </div>
 
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                        <label className="block text-sm font-semibold mb-2">
                             (b) How often do you feel mentally exhausted?
                         </label>
                         <div className="space-y-2">
@@ -188,9 +188,9 @@ export default function ActivityExercise({ onNext, initialData }: { onNext: () =
                                 <div
                                     key={opt}
                                     onClick={() => handleSelect('mentalExhaustion', opt)}
-                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.mentalExhaustion === opt
-                                        ? 'border-indigo-500 bg-indigo-100 text-indigo-700 font-bold'
-                                        : 'border-slate-200 hover:border-indigo-200 text-slate-600'
+                                    className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${formData.mentalExhaustion === opt
+                                        ? 'border-orange-500 bg-orange-50 text-gray-900 font-semibold'
+                                        : 'border-gray-300 text-gray-900'
                                         }`}
                                 >
                                     {opt}
@@ -202,8 +202,8 @@ export default function ActivityExercise({ onNext, initialData }: { onNext: () =
             )}
 
             {/* Micro-Prompt */}
-            <div className="bg-teal-50 border border-teal-200 rounded-xl p-4">
-                <p className="text-teal-800 text-sm">
+            <div className="p-4" style={{ background: '#FFF5F0', border: '1px solid #FF4800', borderRadius: '6px' }}>
+                <p className="text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>
                     Movement levels influence energy, recovery & nutrient depletion.
                 </p>
             </div>
@@ -211,7 +211,8 @@ export default function ActivityExercise({ onNext, initialData }: { onNext: () =
             <button
                 onClick={handleSave}
                 disabled={loading}
-                className="w-full bg-gradient-to-r from-teal-500 to-cyan-500 text-white py-4 rounded-full font-bold text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2 disabled:opacity-50"
+                className="w-full text-white py-3 font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 transition"
+                style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
             >
                 {loading ? 'Saving...' : 'Next'}
                 <ArrowRight size={20} />

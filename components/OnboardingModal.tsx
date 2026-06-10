@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Check } from 'lucide-react';
 import { ONBOARDING_QUESTIONS } from '@/lib/data/onboardingQuestions';
 
 interface OnboardingModalProps {
@@ -22,10 +22,7 @@ export default function OnboardingModal({ isOpen, onComplete }: OnboardingModalP
     const hasAnswer = !!responses[currentQuestion.id];
 
     const handleSelectOption = (option: string) => {
-        setResponses((prev) => ({
-            ...prev,
-            [currentQuestion.id]: option,
-        }));
+        setResponses((prev) => ({ ...prev, [currentQuestion.id]: option }));
     };
 
     const handleNext = () => {
@@ -52,60 +49,57 @@ export default function OnboardingModal({ isOpen, onComplete }: OnboardingModalP
     };
 
     return (
-        <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm flex justify-center items-center z-[3000]">
-            <div className="w-full max-w-2xl bg-white rounded-3xl p-8 shadow-2xl relative mx-4">
+        <div className="fixed inset-0 flex justify-center items-center z-[3000]" style={{ background: 'rgba(0,0,0,0.5)' }}>
+            <div className="w-full max-w-lg bg-white p-8 relative mx-4" style={{ borderRadius: '8px', border: '1px solid #EEE' }}>
                 {/* Header */}
-                <div className="mb-6">
-                    <h2 className="text-2xl font-bold text-slate-900 mb-2">
+                <div className="mb-5">
+                    <h2 className="text-2xl mb-1" style={{ fontFamily: 'DM Serif Display, Georgia, serif', color: '#111111' }}>
                         Complete Your Health Profile
                     </h2>
-                    <p className="text-sm text-slate-600">
-                        Help us personalize your Uveraa experience
+                    <p className="text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>
+                        Help us personalise your Uveraa experience
                     </p>
                 </div>
 
-                {/* Progress Bar */}
-                <div className="mb-8">
+                {/* Progress */}
+                <div className="mb-7">
                     <div className="flex justify-between items-center mb-2">
-                        <span className="text-sm font-medium text-slate-600">
+                        <span className="text-xs" style={{ fontFamily: 'DM Sans, sans-serif', color: '#999' }}>
                             Question {currentStep + 1} of {ONBOARDING_QUESTIONS.length}
                         </span>
-                        <span className="text-sm font-medium text-teal-600">
+                        <span className="text-xs font-semibold" style={{ fontFamily: 'DM Sans, sans-serif', color: '#FF4800' }}>
                             {Math.round(progress)}%
                         </span>
                     </div>
-                    <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                    <div className="w-full rounded-full overflow-hidden" style={{ background: '#DDD', height: '4px' }}>
                         <div
-                            className="h-full bg-gradient-to-r from-teal-500 to-cyan-500 transition-all duration-300"
-                            style={{ width: `${progress}%` }}
+                            className="h-full transition-all duration-300"
+                            style={{ width: `${progress}%`, background: '#FF4800', borderRadius: '2px' }}
                         />
                     </div>
                 </div>
 
                 {/* Question */}
-                <div className="mb-8">
-                    <h3 className="text-xl font-semibold text-slate-900 mb-6">
+                <div className="mb-7">
+                    <h3 className="text-base font-semibold mb-5" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>
                         {currentQuestion.question}
                     </h3>
 
-                    {/* Options */}
-                    <div className="grid grid-cols-1 gap-3">
+                    <div className="flex flex-col gap-2">
                         {currentQuestion.options.map((option) => (
                             <button
                                 key={option}
                                 onClick={() => handleSelectOption(option)}
-                                className={`p-4 rounded-xl border-2 text-left transition-all ${responses[currentQuestion.id] === option
-                                        ? 'border-teal-500 bg-teal-50 text-teal-900'
-                                        : 'border-slate-200 hover:border-teal-300 hover:bg-slate-50'
-                                    }`}
+                                className="px-4 py-3 text-left transition-all bg-white"
+                                style={responses[currentQuestion.id] === option
+                                    ? { border: '2px solid #FF4800', borderRadius: '6px', background: '#FFF5F0' }
+                                    : { border: '2px solid #CCC', borderRadius: '6px' }}
                             >
                                 <div className="flex items-center justify-between">
-                                    <span className="font-medium">{option}</span>
+                                    <span className="text-sm font-medium" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>{option}</span>
                                     {responses[currentQuestion.id] === option && (
-                                        <div className="w-6 h-6 bg-teal-500 rounded-full flex items-center justify-center">
-                                            <svg className="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                                            </svg>
+                                        <div className="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: '#FF4800' }}>
+                                            <Check className="w-3 h-3 text-white" />
                                         </div>
                                     )}
                                 </div>
@@ -119,9 +113,10 @@ export default function OnboardingModal({ isOpen, onComplete }: OnboardingModalP
                     <button
                         onClick={handlePrevious}
                         disabled={currentStep === 0}
-                        className="flex items-center gap-2 px-4 py-2 text-slate-600 hover:text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                        className="flex items-center gap-1.5 px-3 py-2 text-sm font-medium transition disabled:opacity-40 disabled:cursor-not-allowed"
+                        style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}
                     >
-                        <ChevronLeft size={20} />
+                        <ChevronLeft size={16} />
                         Previous
                     </button>
 
@@ -129,25 +124,26 @@ export default function OnboardingModal({ isOpen, onComplete }: OnboardingModalP
                         <button
                             onClick={handleNext}
                             disabled={!hasAnswer}
-                            className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-semibold shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed transition"
+                            className="flex items-center gap-1.5 px-6 py-2.5 text-sm font-semibold text-white transition disabled:opacity-40 disabled:cursor-not-allowed"
+                            style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
                         >
                             Next
-                            <ChevronRight size={20} />
+                            <ChevronRight size={16} />
                         </button>
                     ) : (
                         <button
                             onClick={handleSubmit}
                             disabled={!hasAnswer || loading}
-                            className="px-8 py-3 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-semibold shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed transition"
+                            className="px-6 py-2.5 text-sm font-semibold text-white transition disabled:opacity-40 disabled:cursor-not-allowed"
+                            style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
                         >
                             {loading ? 'Submitting...' : 'Complete Profile'}
                         </button>
                     )}
                 </div>
 
-                {/* Note */}
-                <p className="text-xs text-center text-slate-500 mt-6">
-                    Your responses help us provide personalized health insights
+                <p className="text-xs text-center mt-5" style={{ fontFamily: 'DM Sans, sans-serif', color: '#999' }}>
+                    Your responses help us provide personalised health insights
                 </p>
             </div>
         </div>

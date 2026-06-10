@@ -423,16 +423,16 @@ export default function QuizPage() {
     };
 
     return (
-        <div className="min-h-screen pt-20" style={{ background: '#f7f4ee' }}>
+        <div className="min-h-screen pt-20" style={{ background: '#FFFFFF' }}>
             <Header currentPage="home" />
             <div
-                className="container mx-auto px-4 sm:px-6 py-6 md:py-8 max-w-3xl"
+                className="mx-auto px-4 sm:px-6 py-8"
                 style={{
-                    /* Clears fixed bottom nav (~52–110px) + iOS safe area — pb-28 was too small when hint line shows */
-                    paddingBottom: 'calc(10.5rem + env(safe-area-inset-bottom, 0px))',
+                    maxWidth: '780px',
+                    paddingBottom: 'calc(9rem + env(safe-area-inset-bottom, 0px))',
                 }}
             >
-                {/* Progress Bar */}
+                {/* Progress */}
                 <QuizProgress
                     currentStep={safeScreenIndex + 1}
                     totalSteps={effectiveScreens.length || 1}
@@ -443,21 +443,21 @@ export default function QuizPage() {
                 />
 
                 {/* Screen Content */}
-                <div className="bg-white rounded-2xl md:rounded-3xl shadow-sm border p-4 sm:p-6 md:p-8 mt-6 md:mt-8" style={{ borderColor: '#d8d1c2' }}>
+                <div className="bg-white mt-8 p-6 md:p-10" style={{ border: '1px solid #EEE', borderRadius: '8px' }}>
                     {/* Title */}
-                    <div className="mb-6 md:mb-8">
-                        <h1 className="text-2xl sm:text-3xl font-bold mb-2" style={{ color: '#1c2b1f', fontFamily: 'Georgia, serif' }}>
+                    <div className="mb-7">
+                        <h1 className="mb-2" style={{ fontFamily: 'DM Serif Display, Georgia, serif', fontSize: '28px', color: '#111111', lineHeight: 1.2 }}>
                             {currentScreen.title}
                         </h1>
                         {currentScreen.subtitle && (
-                            <p className="text-sm md:text-base" style={{ color: '#6b7f71' }}>
+                            <p className="text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>
                                 {currentScreen.subtitle}
                             </p>
                         )}
                     </div>
 
                     {/* Questions */}
-                    <div className="space-y-6 md:space-y-8">
+                    <div className="space-y-7">
                         {visibleQuestions.map(question => (
                             <QuestionCard
                                 key={question.id}
@@ -475,7 +475,7 @@ export default function QuizPage() {
                 </div>
 
                 {/* Help Text */}
-                <p className="text-center text-xs md:text-sm mt-4 md:mt-6 px-2" style={{ color: '#6b7f71' }}>
+                <p className="text-center text-xs mt-4 px-2" style={{ fontFamily: 'DM Sans, sans-serif', color: '#999' }}>
                     {user
                         ? 'Your responses are automatically saved. You can come back anytime.'
                         : 'Your responses are saved locally. Login after completing to save permanently.'
@@ -483,32 +483,33 @@ export default function QuizPage() {
                 </p>
             </div>
 
-            {/* Sticky bottom navigation — fixed so always visible while scrolling */}
+            {/* Sticky bottom navigation */}
             <div
-                className="fixed bottom-0 left-0 right-0 z-40 border-t shadow-[0_-4px_24px_rgba(0,0,0,0.06)] backdrop-blur-md"
+                className="fixed bottom-0 left-0 right-0 z-40 border-t"
                 style={{
-                    background: 'rgba(247, 244, 238, 0.92)',
-                    borderColor: '#d8d1c2',
+                    background: 'rgba(255,255,255,0.95)',
+                    borderColor: '#EEE',
+                    backdropFilter: 'blur(8px)',
                     paddingBottom: 'max(12px, env(safe-area-inset-bottom, 0px))',
                 }}
             >
-                <div className="container mx-auto max-w-3xl px-4 sm:px-6 pt-3">
-                    <div className="flex flex-row items-center justify-between gap-3 sm:gap-4">
+                <div className="mx-auto px-4 sm:px-6 pt-3" style={{ maxWidth: '780px' }}>
+                    <div className="flex flex-row items-center justify-between gap-3">
                         <button
                             type="button"
                             onClick={handlePrevious}
                             disabled={safeScreenIndex === 0}
-                            className="flex shrink-0 items-center justify-center gap-2 px-3 py-2.5 text-sm md:text-base disabled:opacity-50 disabled:cursor-not-allowed transition"
-                            style={{ color: '#3d5244' }}
+                            className="flex shrink-0 items-center gap-1.5 px-3 py-2.5 text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed transition"
+                            style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}
                         >
-                            <ChevronLeft size={18} />
+                            <ChevronLeft size={16} />
                             Previous
                         </button>
 
                         {!isLastScreen ? (
-                            <div className="flex min-w-0 flex-1 flex-col items-stretch gap-1.5 sm:items-end sm:justify-center">
+                            <div className="flex flex-col items-end gap-1.5">
                                 {!allAnswered && (
-                                    <p className="text-[11px] sm:text-xs text-red-500 font-medium text-right leading-snug">
+                                    <p className="text-[11px] font-medium text-right" style={{ color: '#FF4800', fontFamily: 'DM Sans, sans-serif' }}>
                                         Please answer all questions to continue
                                     </p>
                                 )}
@@ -516,26 +517,26 @@ export default function QuizPage() {
                                     type="button"
                                     onClick={handleNext}
                                     disabled={!allAnswered || restoringFromServer}
-                                    className="flex w-full items-center justify-center gap-2 px-5 py-2.5 md:py-3 text-white rounded-full font-semibold shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition text-sm md:text-base sm:max-w-[220px] sm:self-end"
-                                    style={{ background: '#1e4a30' }}
+                                    className="flex items-center gap-1.5 px-6 py-2.5 text-white text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition"
+                                    style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
                                 >
                                     Next
-                                    <ChevronRight size={18} />
+                                    <ChevronRight size={16} />
                                 </button>
                             </div>
                         ) : (
-                            <div className="flex min-w-0 flex-1 flex-col items-stretch gap-1.5 sm:items-end sm:justify-center">
+                            <div className="flex flex-col items-end gap-1.5">
                                 {!allAnswered && (
-                                    <p className="text-[11px] sm:text-xs text-red-500 font-medium text-right leading-snug">
-                                        Please answer all questions to complete the quiz
+                                    <p className="text-[11px] font-medium text-right" style={{ color: '#FF4800', fontFamily: 'DM Sans, sans-serif' }}>
+                                        Please answer all questions to complete
                                     </p>
                                 )}
                                 <button
                                     type="button"
                                     onClick={handleSubmit}
                                     disabled={!allAnswered || loading}
-                                    className="w-full px-5 py-2.5 md:py-3 text-white rounded-full font-semibold shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition text-sm md:text-base sm:max-w-[220px] sm:self-end"
-                                    style={{ background: '#1e4a30' }}
+                                    className="px-6 py-2.5 text-white text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition"
+                                    style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
                                 >
                                     {loading ? 'Generating Report...' : 'Complete Quiz'}
                                 </button>

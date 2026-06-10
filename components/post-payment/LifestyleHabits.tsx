@@ -79,13 +79,13 @@ export default function LifestyleHabits({ onNext, initialData }: { onNext: () =>
     return (
         <div className="space-y-6">
             <div>
-                <h2 className="text-2xl font-bold text-slate-800 mb-2">Your Daily Lifestyle Habits</h2>
-                <p className="text-slate-500">Small patterns strongly influence metabolism, sleep, stress & nutrient needs.</p>
+                <h2 className="mb-2" style={{ fontFamily: 'DM Serif Display, Georgia, serif', fontSize: '24px', color: '#111111' }}>Your Daily Lifestyle Habits</h2>
+                <p className="text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>Small patterns strongly influence metabolism, sleep, stress & nutrient needs.</p>
             </div>
 
             {/* Question 1: Sitting Hours */}
             <div>
-                <label className="block text-sm font-medium text-slate-700 mb-3">
+                <label className="block text-sm font-semibold mb-2">
                     <span className="text-red-500 mr-1">*</span>
                     1️⃣ How many hours do you sit daily?
                 </label>
@@ -94,9 +94,9 @@ export default function LifestyleHabits({ onNext, initialData }: { onNext: () =>
                         <div
                             key={opt}
                             onClick={() => handleSelect('sittingHours', opt)}
-                            className={`p-3 border-2 rounded-xl text-center cursor-pointer transition-all ${formData.sittingHours === opt
-                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
-                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
+                            className={`p-3 border-2 rounded-[6px] text-center cursor-pointer transition-all text-sm ${formData.sittingHours === opt
+                                ? 'border-orange-500 bg-orange-50 text-gray-900 font-semibold'
+                                : 'border-gray-300 text-gray-900'
                                 }`}
                         >
                             {opt}
@@ -107,7 +107,7 @@ export default function LifestyleHabits({ onNext, initialData }: { onNext: () =>
 
             {/* Question 2: Dehydration */}
             <div>
-                <label className="block text-sm font-medium text-slate-700 mb-3">
+                <label className="block text-sm font-semibold mb-2">
                     <span className="text-red-500 mr-1">*</span>
                     2️⃣ How often do you feel dehydrated?
                 </label>
@@ -116,9 +116,9 @@ export default function LifestyleHabits({ onNext, initialData }: { onNext: () =>
                         <div
                             key={opt}
                             onClick={() => handleSelect('dehydrationFrequency', opt)}
-                            className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.dehydrationFrequency === opt
-                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
-                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
+                            className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${formData.dehydrationFrequency === opt
+                                ? 'border-orange-500 bg-orange-50 text-gray-900 font-semibold'
+                                : 'border-gray-300 text-gray-900'
                                 }`}
                         >
                             {opt}
@@ -129,7 +129,7 @@ export default function LifestyleHabits({ onNext, initialData }: { onNext: () =>
 
             {/* Question 3: Smoking */}
             <div>
-                <label className="block text-sm font-medium text-slate-700 mb-3">
+                <label className="block text-sm font-semibold mb-2">
                     <span className="text-red-500 mr-1">*</span>
                     3️⃣ Do you smoke?
                 </label>
@@ -138,9 +138,9 @@ export default function LifestyleHabits({ onNext, initialData }: { onNext: () =>
                         <div
                             key={opt}
                             onClick={() => handleSelect('smoking', opt)}
-                            className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.smoking === opt
-                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
-                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
+                            className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${formData.smoking === opt
+                                ? 'border-orange-500 bg-orange-50 text-gray-900 font-semibold'
+                                : 'border-gray-300 text-gray-900'
                                 }`}
                         >
                             {opt}
@@ -151,7 +151,7 @@ export default function LifestyleHabits({ onNext, initialData }: { onNext: () =>
 
             {/* Question 4: Appetite */}
             <div>
-                <label className="block text-sm font-medium text-slate-700 mb-3">
+                <label className="block text-sm font-semibold mb-2">
                     <span className="text-red-500 mr-1">*</span>
                     4️⃣ How is your appetite usually?
                 </label>
@@ -160,9 +160,9 @@ export default function LifestyleHabits({ onNext, initialData }: { onNext: () =>
                         <div
                             key={opt}
                             onClick={() => handleSelect('appetite', opt)}
-                            className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.appetite === opt
-                                ? 'border-teal-500 bg-teal-50 text-teal-700 font-bold'
-                                : 'border-slate-200 hover:border-teal-200 text-slate-600'
+                            className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${formData.appetite === opt
+                                ? 'border-orange-500 bg-orange-50 text-gray-900 font-semibold'
+                                : 'border-gray-300 text-gray-900'
                                 }`}
                         >
                             {opt}
@@ -173,13 +173,13 @@ export default function LifestyleHabits({ onNext, initialData }: { onNext: () =>
 
             {/* Dynamic Follow-up: Gut Symptoms */}
             {hasGutSymptoms && (
-                <div className="bg-green-50 border-2 border-green-200 rounded-xl p-6 space-y-4">
+                <div className="p-5 space-y-4">
                     <p className="font-semibold text-green-900 mb-4">
                         Since you reported some digestion or gut-related symptoms, we'd like to understand your pattern a little more
                     </p>
                     
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                        <label className="block text-sm font-semibold mb-2">
                             (a) When do you experience bloating the most?
                         </label>
                         <div className="space-y-2">
@@ -187,9 +187,9 @@ export default function LifestyleHabits({ onNext, initialData }: { onNext: () =>
                                 <div
                                     key={opt}
                                     onClick={() => handleSelect('bloatingWhen', opt)}
-                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.bloatingWhen === opt
-                                        ? 'border-green-500 bg-green-100 text-green-700 font-bold'
-                                        : 'border-slate-200 hover:border-green-200 text-slate-600'
+                                    className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${formData.bloatingWhen === opt
+                                        ? 'border-orange-500 bg-orange-50 text-gray-900 font-semibold'
+                                        : 'border-gray-300 text-gray-900'
                                         }`}
                                 >
                                     {opt}
@@ -199,7 +199,7 @@ export default function LifestyleHabits({ onNext, initialData }: { onNext: () =>
                     </div>
 
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                        <label className="block text-sm font-semibold mb-2">
                             (b) How would you describe your bowel patterns (motions)?
                         </label>
                         <div className="space-y-2">
@@ -207,9 +207,9 @@ export default function LifestyleHabits({ onNext, initialData }: { onNext: () =>
                                 <div
                                     key={opt}
                                     onClick={() => handleSelect('bowelPatterns', opt)}
-                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.bowelPatterns === opt
-                                        ? 'border-green-500 bg-green-100 text-green-700 font-bold'
-                                        : 'border-slate-200 hover:border-green-200 text-slate-600'
+                                    className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${formData.bowelPatterns === opt
+                                        ? 'border-orange-500 bg-orange-50 text-gray-900 font-semibold'
+                                        : 'border-gray-300 text-gray-900'
                                         }`}
                                 >
                                     {opt}
@@ -222,13 +222,13 @@ export default function LifestyleHabits({ onNext, initialData }: { onNext: () =>
 
             {/* Dynamic Follow-up: Sleep Issues */}
             {hasSleepIssues && (
-                <div className="bg-indigo-50 border-2 border-indigo-200 rounded-xl p-6 space-y-4">
+                <div className="p-5 space-y-4">
                     <p className="font-semibold text-indigo-900 mb-4">
                         You selected a sleep-related concern earlier. These details help us optimise your sleep & recovery nutrients.
                     </p>
                     
                     <div>
-                        <label className="block text-sm font-medium text-slate-700 mb-3">
+                        <label className="block text-sm font-semibold mb-2">
                             What affects your sleep the most?
                         </label>
                         <div className="space-y-2">
@@ -236,9 +236,9 @@ export default function LifestyleHabits({ onNext, initialData }: { onNext: () =>
                                 <div
                                     key={opt}
                                     onClick={() => handleSelect('sleepAffectedBy', opt)}
-                                    className={`p-3 border-2 rounded-xl cursor-pointer transition-all ${formData.sleepAffectedBy === opt
-                                        ? 'border-indigo-500 bg-indigo-100 text-indigo-700 font-bold'
-                                        : 'border-slate-200 hover:border-indigo-200 text-slate-600'
+                                    className={`p-3 border-2 rounded-[6px] cursor-pointer transition-all text-sm ${formData.sleepAffectedBy === opt
+                                        ? 'border-orange-500 bg-orange-50 text-gray-900 font-semibold'
+                                        : 'border-gray-300 text-gray-900'
                                         }`}
                                 >
                                     {opt}
@@ -250,16 +250,17 @@ export default function LifestyleHabits({ onNext, initialData }: { onNext: () =>
             )}
 
             {/* Micro-Prompt */}
-            <div className="bg-teal-50 border border-teal-200 rounded-xl p-4">
-                <p className="text-teal-800 text-sm">
-                    These insights help us customize your metabolism, sleep & gut optimization.
+            <div className="p-4" style={{ background: '#FFF5F0', border: '1px solid #FF4800', borderRadius: '6px' }}>
+                <p className="text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>
+                    These insights help us customise your metabolism, sleep & gut optimisation.
                 </p>
             </div>
 
             <button
                 onClick={handleSave}
                 disabled={loading}
-                className="w-full bg-gradient-to-r from-teal-500 to-cyan-500 text-white py-4 rounded-full font-bold text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2 disabled:opacity-50"
+                className="w-full text-white py-3 font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 transition"
+                style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
             >
                 {loading ? 'Saving...' : 'Continue'}
                 <ArrowRight size={20} />

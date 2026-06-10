@@ -310,17 +310,17 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
 
     return (
         <div>
-            <h3 className="text-lg font-semibold mb-4" style={{ color: '#1c2b1f' }}>
+            <h3 className="text-base font-semibold mb-4" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>
                 {question.question}
-                {!question.optional && <span className="text-red-500 ml-1">*</span>}
+                {!question.optional && <span className="ml-1" style={{ color: '#FF4800' }}>*</span>}
             </h3>
 
             {/* Question-level Micro Prompt */}
             {question.microPrompt && (
-                <div className="mb-4 p-4 rounded-r-xl border-l-4" style={{ background: '#f5e9e2', borderColor: '#b85c35' }}>
+                <div className="mb-4 p-4" style={{ background: '#FFF5F0', borderLeft: '4px solid #FF4800' }}>
                     <div className="flex items-start gap-3">
-                        <Info className="w-5 h-5 shrink-0 mt-0.5" style={{ color: '#b85c35' }} />
-                        <div className="text-sm whitespace-pre-line" style={{ color: '#7a3d22' }}>
+                        <Info className="w-4 h-4 shrink-0 mt-0.5" style={{ color: '#FF4800' }} />
+                        <div className="text-sm whitespace-pre-line" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>
                             {question.microPrompt.replace(/\\n/g, '\n')}
                         </div>
                     </div>
@@ -339,10 +339,10 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                                     onChange={(e) => handleHeightFeetInchChange(e.target.value, String(value?.inches ?? 0), e.target)}
                                     onKeyDown={handleHeightKeyDown}
                                     placeholder="Feet"
-                                    className="w-1/2 min-w-0 px-3 md:px-4 py-2.5 md:py-3 border-2 rounded-xl focus:outline-none transition text-sm md:text-base bg-white"
-                                    style={{ borderColor: '#d8d1c2' }}
-                                    onFocus={e => (e.currentTarget.style.borderColor = '#1e4a30')}
-                                    onBlur={e => (e.currentTarget.style.borderColor = '#d8d1c2')}
+                                    className="w-1/2 min-w-0 px-4 py-3 focus:outline-none transition text-sm bg-white"
+                                    style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
+                                    onFocus={e => (e.currentTarget.style.borderColor = '#FF4800')}
+                                    onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
                                 />
                                 <input
                                     type="text"
@@ -351,10 +351,10 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                                     onChange={(e) => handleHeightFeetInchChange(String(value?.feet ?? 0), e.target.value, undefined, e.target)}
                                     onKeyDown={handleHeightKeyDown}
                                     placeholder="Inches"
-                                    className="w-1/2 min-w-0 px-3 md:px-4 py-2.5 md:py-3 border-2 rounded-xl focus:outline-none transition text-sm md:text-base bg-white"
-                                    style={{ borderColor: '#d8d1c2' }}
-                                    onFocus={e => (e.currentTarget.style.borderColor = '#1e4a30')}
-                                    onBlur={e => (e.currentTarget.style.borderColor = '#d8d1c2')}
+                                    className="w-1/2 min-w-0 px-4 py-3 focus:outline-none transition text-sm bg-white"
+                                    style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
+                                    onFocus={e => (e.currentTarget.style.borderColor = '#FF4800')}
+                                    onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
                                 />
                             </div>
                         ) : (
@@ -365,10 +365,10 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                                 onChange={(e) => handleHeightChange(e.target.value, value?.unit || 'cm', e.target)}
                                 onKeyDown={handleHeightKeyDown}
                                 placeholder={question.placeholder}
-                                className="flex-1 min-w-0 px-3 md:px-4 py-2.5 md:py-3 border-2 rounded-xl focus:outline-none transition text-sm md:text-base bg-white"
-                                style={{ borderColor: '#d8d1c2' }}
-                                onFocus={e => (e.currentTarget.style.borderColor = '#1e4a30')}
-                                onBlur={e => (e.currentTarget.style.borderColor = '#d8d1c2')}
+                                className="flex-1 min-w-0 px-4 py-3 focus:outline-none transition text-sm bg-white"
+                                style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
+                                onFocus={e => (e.currentTarget.style.borderColor = '#FF4800')}
+                                onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
                             />
                         )}
                         <CustomDropdown
@@ -402,28 +402,28 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                             ]}
                         />
                     </div>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs" style={{ fontFamily: 'DM Sans, sans-serif', color: '#999' }}>
                         Enter height in cm, inch, or feet + inches
                     </p>
                 </div>
             )}
 
             {question.type === 'single' && question.options && (
-                <div className="grid grid-cols-1 gap-3">
+                <div className="flex flex-col gap-2">
                     {question.options.map(option => (
                         <button
                             key={option}
                             onClick={() => handleSingleSelect(option)}
-                            className="p-4 rounded-xl border-2 text-left transition-all"
+                            className="px-4 py-3 text-left transition-all bg-white"
                             style={value === option
-                                ? { borderColor: '#1e4a30', background: '#e4ede7', color: '#1c2b1f' }
-                                : { borderColor: '#d8d1c2', background: '#fff' }}
+                                ? { border: '2px solid #FF4800', borderRadius: '6px', background: '#FFF5F0' }
+                                : { border: '2px solid #CCC', borderRadius: '6px' }}
                         >
                             <div className="flex items-center justify-between">
-                                <span className="font-medium" style={{ color: value === option ? '#1c2b1f' : '#3d5244' }}>{option}</span>
+                                <span className="text-sm font-medium" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>{option}</span>
                                 {value === option && (
-                                    <div className="w-6 h-6 rounded-full flex items-center justify-center" style={{ background: '#1e4a30' }}>
-                                        <Check className="w-4 h-4 text-white" />
+                                    <div className="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: '#FF4800' }}>
+                                        <Check className="w-3 h-3 text-white" />
                                     </div>
                                 )}
                             </div>
@@ -433,23 +433,23 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
             )}
 
             {question.type === 'multi' && question.options && (
-                <div className="grid grid-cols-1 gap-3">
+                <div className="flex flex-col gap-2">
                     {question.options.map(option => {
                         const isSelected = normalizeMultiSelectAnswer(value).includes(option);
                         return (
                             <button
                                 key={option}
                                 onClick={() => handleMultiSelect(option)}
-                                className="p-4 rounded-xl border-2 text-left transition-all"
+                                className="px-4 py-3 text-left transition-all bg-white"
                                 style={isSelected
-                                    ? { borderColor: '#1e4a30', background: '#e4ede7' }
-                                    : { borderColor: '#d8d1c2', background: '#fff' }}
+                                    ? { border: '2px solid #FF4800', borderRadius: '6px', background: '#FFF5F0' }
+                                    : { border: '2px solid #CCC', borderRadius: '6px' }}
                             >
                                 <div className="flex items-center justify-between">
-                                    <span className="font-medium" style={{ color: isSelected ? '#1c2b1f' : '#3d5244' }}>{option}</span>
+                                    <span className="text-sm font-medium" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>{option}</span>
                                     {isSelected && (
-                                        <div className="w-6 h-6 rounded-full flex items-center justify-center" style={{ background: '#1e4a30' }}>
-                                            <Check className="w-4 h-4 text-white" />
+                                        <div className="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: '#FF4800' }}>
+                                            <Check className="w-3 h-3 text-white" />
                                         </div>
                                     )}
                                 </div>
@@ -461,7 +461,7 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
 
             {question.type === 'text' && question.id === 'whatsapp' && (
                 <div className="flex gap-2">
-                    <div className="flex items-center px-3 md:px-4 py-2.5 md:py-3 border-2 rounded-xl font-medium text-sm md:text-base shrink-0" style={{ borderColor: '#d8d1c2', background: '#efebe1', color: '#3d5244' }}>
+                    <div className="flex items-center px-3 py-3 font-medium text-sm shrink-0" style={{ border: '2px solid #CCC', borderRadius: '6px', background: '#F4F4F4', color: '#666', fontFamily: 'DM Sans, sans-serif' }}>
                         +91
                     </div>
                     <input
@@ -472,10 +472,10 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                         onKeyDown={handlePhoneKeyDown}
                         placeholder="Enter 10-digit phone number"
                         maxLength={10}
-                        className="flex-1 min-w-0 px-3 md:px-4 py-2.5 md:py-3 border-2 rounded-xl focus:outline-none transition text-sm md:text-base bg-white"
-                        style={{ borderColor: '#d8d1c2' }}
-                        onFocus={e => (e.currentTarget.style.borderColor = '#1e4a30')}
-                        onBlur={e => (e.currentTarget.style.borderColor = '#d8d1c2')}
+                        className="flex-1 min-w-0 px-4 py-3 focus:outline-none transition text-sm bg-white"
+                        style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
+                        onFocus={e => (e.currentTarget.style.borderColor = '#FF4800')}
+                        onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
                     />
                 </div>
             )}
@@ -490,16 +490,16 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                                 onChange={handleTagDraftChange}
                                 onKeyDown={handleTagInputKeyDown}
                                 placeholder={question.placeholder || 'Type and press Enter'}
-                                className="flex-1 px-4 py-3 border-2 rounded-xl focus:outline-none transition bg-white"
-                                style={{ borderColor: '#d8d1c2' }}
-                                onFocus={e => (e.currentTarget.style.borderColor = '#1e4a30')}
-                                onBlur={e => (e.currentTarget.style.borderColor = '#d8d1c2')}
+                                className="flex-1 px-4 py-3 focus:outline-none transition bg-white"
+                                style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
+                                onFocus={e => (e.currentTarget.style.borderColor = '#FF4800')}
+                                onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
                             />
                             <button
                                 type="button"
                                 onClick={addTag}
-                                className="px-4 py-3 rounded-xl text-white font-semibold transition"
-                                style={{ background: '#1e4a30' }}
+                                className="px-4 py-3 text-white font-semibold transition"
+                                style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
                                 aria-label="Add item"
                             >
                                 +
@@ -511,15 +511,15 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                                 {value.map((tag) => (
                                     <span
                                         key={String(tag)}
-                                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm border"
-                                        style={{ background: '#e4ede7', borderColor: '#c5d5ca', color: '#1c2b1f' }}
+                                        className="inline-flex items-center gap-2 px-3 py-1.5 text-sm"
+                                        style={{ background: '#F4F4F4', border: '1px solid #DDD', borderRadius: '4px', color: '#111111', fontFamily: 'DM Sans, sans-serif' }}
                                     >
                                         {String(tag)}
                                         <button
                                             type="button"
                                             onClick={() => removeTag(String(tag))}
                                             className="w-4 h-4 rounded-full flex items-center justify-center text-xs"
-                                            style={{ background: '#1e4a30', color: '#fff' }}
+                                            style={{ background: '#111111', color: '#fff' }}
                                             aria-label={`Remove ${String(tag)}`}
                                         >
                                             ×
@@ -535,10 +535,10 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                         value={value || ''}
                         onChange={handleTextChange}
                         placeholder={question.placeholder}
-                        className="w-full px-4 py-3 border-2 rounded-xl focus:outline-none transition bg-white"
-                        style={{ borderColor: '#d8d1c2' }}
-                        onFocus={e => (e.currentTarget.style.borderColor = '#1e4a30')}
-                        onBlur={e => (e.currentTarget.style.borderColor = '#d8d1c2')}
+                        className="w-full px-4 py-3 focus:outline-none transition bg-white"
+                        style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
+                        onFocus={e => (e.currentTarget.style.borderColor = '#FF4800')}
+                        onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
                     />
                 )
             )}
@@ -551,24 +551,24 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                     onChange={handleNumberChange}
                     onKeyDown={handleNumberKeyDown}
                     placeholder={question.placeholder}
-                    className="w-full px-3 md:px-4 py-2.5 md:py-3 border-2 rounded-xl focus:outline-none transition text-sm md:text-base bg-white"
-                    style={{ borderColor: '#d8d1c2' }}
-                    onFocus={e => (e.currentTarget.style.borderColor = '#1e4a30')}
-                    onBlur={e => (e.currentTarget.style.borderColor = '#d8d1c2')}
+                    className="w-full px-4 py-3 focus:outline-none transition text-sm bg-white"
+                    style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
+                    onFocus={e => (e.currentTarget.style.borderColor = '#FF4800')}
+                    onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
                 />
             )}
 
             {question.type === 'goals' && question.options && (
                 <div className="overflow-x-auto">
-                    <table className="w-full border-collapse">
+                    <table className="w-full" style={{ borderCollapse: 'collapse' }}>
                         <thead>
-                            <tr className="border-b-2" style={{ borderColor: '#d8d1c2', background: '#efebe1' }}>
-                                <th className="text-left py-3 px-4 font-semibold" style={{ color: '#3d5244' }}>Goal</th>
-                                <th className="text-center py-3 px-4 font-semibold" style={{ color: '#3d5244' }}>
-                                    Primary Goal
-                                    <span className="block text-xs font-normal mt-1" style={{ color: '#6b7f71' }}>(Max 2 selection)</span>
+                            <tr style={{ background: '#F4F4F4', borderBottom: '1px solid #DDD' }}>
+                                <th className="text-left py-3 px-4 font-semibold text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>Goal</th>
+                                <th className="text-center py-3 px-4 font-semibold text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>
+                                    Primary
+                                    <span className="block text-xs font-normal mt-0.5" style={{ color: '#999' }}>(max 2)</span>
                                 </th>
-                                <th className="text-center py-3 px-4 font-semibold" style={{ color: '#3d5244' }}>Secondary Goal</th>
+                                <th className="text-center py-3 px-4 font-semibold text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>Secondary</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -582,33 +582,41 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                                 const isSecondaryDisabled = primaryGoals.includes(goal);
 
                                 return (
-                                    <tr key={goal} className="border-b transition" style={{ borderColor: '#efebe1' }}>
-                                        <td className="py-4 px-4 font-medium" style={{ color: '#1c2b1f' }}>
+                                    <tr key={goal} style={{ borderBottom: '1px solid #DDD' }}>
+                                        <td className="py-3 px-4 text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>
                                             {index + 1}. {goal}
                                         </td>
-                                        <td className="py-4 px-4 text-center">
+                                        <td className="py-3 px-4 text-center">
                                             <button
                                                 type="button"
                                                 onClick={() => handlePrimaryGoalToggle(goal)}
                                                 disabled={isPrimaryDisabled}
-                                                className="w-6 h-6 rounded border-2 flex items-center justify-center transition"
-                                                style={isPrimarySelected ? { background: '#1e4a30', borderColor: '#1e4a30' } : isPrimaryDisabled ? { borderColor: '#d8d1c2', background: '#efebe1', cursor: 'not-allowed', opacity: 0.5 } : { borderColor: '#d8d1c2', background: '#fff' }}
+                                                className="w-5 h-5 rounded flex items-center justify-center mx-auto transition"
+                                                style={isPrimarySelected
+                                                    ? { background: '#FF4800', border: '2px solid #FF4800', accentColor: '#FF4800' }
+                                                    : isPrimaryDisabled
+                                                        ? { border: '2px solid #CCC', background: '#F4F4F4', cursor: 'not-allowed', opacity: 0.5 }
+                                                        : { border: '2px solid #CCC', background: '#fff', cursor: 'pointer' }}
                                             >
                                                 {isPrimarySelected && (
-                                                    <Check className="w-4 h-4 text-white" />
+                                                    <Check className="w-3 h-3 text-white" />
                                                 )}
                                             </button>
                                         </td>
-                                        <td className="py-4 px-4 text-center">
+                                        <td className="py-3 px-4 text-center">
                                             <button
                                                 type="button"
                                                 onClick={() => handleSecondaryGoalToggle(goal)}
                                                 disabled={isSecondaryDisabled}
-                                                className="w-6 h-6 rounded border-2 flex items-center justify-center transition"
-                                                style={isSecondarySelected ? { background: '#2d6644', borderColor: '#2d6644' } : isSecondaryDisabled ? { borderColor: '#d8d1c2', background: '#efebe1', cursor: 'not-allowed', opacity: 0.5 } : { borderColor: '#d8d1c2', background: '#fff' }}
+                                                className="w-5 h-5 rounded flex items-center justify-center mx-auto transition"
+                                                style={isSecondarySelected
+                                                    ? { background: '#FF4800', border: '2px solid #FF4800' }
+                                                    : isSecondaryDisabled
+                                                        ? { border: '2px solid #CCC', background: '#F4F4F4', cursor: 'not-allowed', opacity: 0.5 }
+                                                        : { border: '2px solid #CCC', background: '#fff', cursor: 'pointer' }}
                                             >
                                                 {isSecondarySelected && (
-                                                    <Check className="w-4 h-4 text-white" />
+                                                    <Check className="w-3 h-3 text-white" />
                                                 )}
                                             </button>
                                         </td>
