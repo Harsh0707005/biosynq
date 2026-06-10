@@ -24,11 +24,9 @@ import { isAutomationPausedForConversation } from '@/lib/whatsapp/adminPresence'
 import {
     generateSalesReply,
     extractAction,
-    generateQuestionnaireMessage,
     mapAnswerToOption,
     mapMultiAnswer,
     detectSegment,
-    buildTurns,
     buildContext,
     compressContextIfNeeded,
     type AgentReply,
@@ -448,15 +446,7 @@ const handleQuestionnaire = async (options: {
     const isFirstQuestion = !incomingText && !interactiveReplyId;
 
     if (isFirstQuestion) {
-        const aiMsg = await generateQuestionnaireMessage({
-            section: nextItem.sectionTitle,
-            question,
-            questionIndex: nextItem.overallIndex,
-            totalQuestions: getVisibleQuestions(responses).length,
-            userName: null,
-            context,
-        });
-        await sendQuizQuestion(waPhoneNumber, nextItem, aiMsg);
+        await sendQuizQuestion(waPhoneNumber, nextItem);
         return;
     }
 
@@ -492,15 +482,7 @@ const handleQuestionnaire = async (options: {
                 await sendBloodWorkGuidance(waPhoneNumber, context);
                 return;
             }
-            const aiMsg = await generateQuestionnaireMessage({
-                section: nextNext.sectionTitle,
-                question: nextNext.question,
-                questionIndex: nextNext.overallIndex,
-                totalQuestions: getVisibleQuestions(responses).length,
-                userName: null,
-                context,
-            });
-            await sendQuizQuestion(waPhoneNumber, nextNext, aiMsg);
+            await sendQuizQuestion(waPhoneNumber, nextNext);
             return;
         }
 
@@ -594,33 +576,16 @@ const handleQuestionnaire = async (options: {
         return;
     }
 
-    // Check if we're switching to a new section — add a brief section intro
-    const isSectionChange = nextItemAfterSave.sectionId !== nextItem.sectionId;
-    let aiMsg: string;
-
-    if (isSectionChange) {
-        aiMsg = await generateQuestionnaireMessage({
-            section: nextItemAfterSave.sectionTitle,
-            question: nextItemAfterSave.question,
-            questionIndex: nextItemAfterSave.overallIndex,
-            totalQuestions: getVisibleQuestions(responses).length,
-            previousAnswer: String(parsedAnswer),
-            userName: null,
-            context,
-        });
-    } else {
-        aiMsg = await generateQuestionnaireMessage({
-            section: nextItemAfterSave.sectionTitle,
-            question: nextItemAfterSave.question,
-            questionIndex: nextItemAfterSave.overallIndex,
-            totalQuestions: getVisibleQuestions(responses).length,
-            previousAnswer: String(parsedAnswer),
-            userName: null,
-            context,
-        });
+    // On section change, send a brief section intro using the screen's microPrompt
+    if (nextItemAfterSave.sectionId !== nextItem.sectionId) {
+        const screen = QUIZ_SCREENS.find((s) => s.id === nextItemAfterSave.sectionId);
+        const intro = screen?.microPrompt
+            ? `*${nextItemAfterSave.sectionTitle}*\n${screen.microPrompt}`
+            : `*${nextItemAfterSave.sectionTitle}*`;
+        await sendWhatsAppTextMessage(waPhoneNumber, intro);
     }
 
-    await sendQuizQuestion(waPhoneNumber, nextItemAfterSave, aiMsg);
+    await sendQuizQuestion(waPhoneNumber, nextItemAfterSave);
 };
 
 // ---------------------------------------------------------------------------
