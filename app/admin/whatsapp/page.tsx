@@ -1411,7 +1411,10 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                 if (matches.length) {
                     componentsToSend.push({
                         type: 'body',
-                        parameters: matches.map((m) => ({ type: 'text', text: templateValues[`c${componentIndex}_p${m[1]}`] || '' })),
+                        parameters: matches.map((m) => {
+                            const isNamed = !/^\d+$/.test(m[1]);
+                            return { type: 'text', text: templateValues[`c${componentIndex}_p${m[1]}`] || '', ...(isNamed ? { parameter_name: m[1] } : {}) };
+                        }),
                     });
                 }
             }
@@ -1422,7 +1425,10 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                     if (matches.length) {
                         componentsToSend.push({
                             type: 'header',
-                            parameters: matches.map((m) => ({ type: 'text', text: templateValues[`c${componentIndex}_p${m[1]}`] || '' })),
+                            parameters: matches.map((m) => {
+                                const isNamed = !/^\d+$/.test(m[1]);
+                                return { type: 'text', text: templateValues[`c${componentIndex}_p${m[1]}`] || '', ...(isNamed ? { parameter_name: m[1] } : {}) };
+                            }),
                         });
                     }
                 }

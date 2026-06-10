@@ -15,7 +15,7 @@ type WhatsAppPayload =
                   sub_type?: 'url' | 'quick_reply';
                   index?: string;
                   parameters: Array<
-                      | { type: 'text'; text: string }
+                      | { type: 'text'; text: string; parameter_name?: string }
                       | { type: 'image'; image: { link: string } }
                       | { type: 'video'; video: { link: string } }
                       | { type: 'document'; document: { link: string } }
@@ -286,7 +286,7 @@ export const sendWhatsAppTemplateMessage = async (
             sub_type?: 'url' | 'quick_reply';
             index?: string;
             parameters: Array<
-                | { type: 'text'; text: string }
+                | { type: 'text'; text: string; parameter_name?: string }
                 | { type: 'image'; image: { link: string } }
                 | { type: 'video'; video: { link: string } }
                 | { type: 'document'; document: { link: string } }
