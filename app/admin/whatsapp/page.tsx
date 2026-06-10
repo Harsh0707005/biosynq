@@ -196,36 +196,53 @@ function normalizeTemplateCategory(cat: string): (typeof CATEGORY_OPTIONS)[numbe
     return 'UTILITY';
 }
 
+function extractPlaceholderCount(text: string): number {
+    const nums = new Set<number>();
+    for (const m of text.matchAll(/\{\{(\d+)\}\}/g)) nums.add(Number(m[1]));
+    return nums.size ? Math.max(...nums) : 0;
+}
+
 function buildWhatsAppTemplateComponentsPayload(opts: {
     headerFormat: HeaderFormat;
     headerText: string;
+    headerTextExamples?: string[];
     headerMediaHandle?: string;
     bodyText: string;
+    bodyExamples?: string[];
     footerText: string;
     buttonMode: ButtonMode;
     quickReplyButtons: string[];
     ctaType: CtaType;
     ctaText: string;
     ctaUrl: string;
+    ctaUrlExamples?: string[];
     ctaPhone: string;
 }): Array<Record<string, unknown>> {
     const {
         headerFormat,
         headerText,
+        headerTextExamples,
         headerMediaHandle,
         bodyText,
+        bodyExamples,
         footerText,
         buttonMode,
         quickReplyButtons,
         ctaType,
         ctaText,
         ctaUrl,
+        ctaUrlExamples,
         ctaPhone,
     } = opts;
     const components: Array<Record<string, unknown>> = [];
 
     if (headerFormat === 'TEXT' && headerText.trim()) {
-        components.push({ type: 'HEADER', format: 'TEXT', text: headerText.trim() });
+        const comp: Record<string, unknown> = { type: 'HEADER', format: 'TEXT', text: headerText.trim() };
+        const count = extractPlaceholderCount(headerText);
+        if (count > 0 && headerTextExamples?.length) {
+            comp.example = { header_text: headerTextExamples.slice(0, count).map((v) => v || `value${headerTextExamples.indexOf(v) + 1}`) };
+        }
+        components.push(comp);
     } else if (['IMAGE', 'VIDEO', 'DOCUMENT'].includes(headerFormat)) {
         const comp: Record<string, unknown> = { type: 'HEADER', format: headerFormat };
         if (headerMediaHandle?.trim()) {
@@ -234,7 +251,13 @@ function buildWhatsAppTemplateComponentsPayload(opts: {
         components.push(comp);
     }
 
-    components.push({ type: 'BODY', text: bodyText.trim() });
+    const bodyComp: Record<string, unknown> = { type: 'BODY', text: bodyText.trim() };
+    const bodyCount = extractPlaceholderCount(bodyText);
+    if (bodyCount > 0 && bodyExamples?.length) {
+        const filled = Array.from({ length: bodyCount }, (_, i) => bodyExamples[i]?.trim() || `value${i + 1}`);
+        bodyComp.example = { body_text: [filled] };
+    }
+    components.push(bodyComp);
 
     if (footerText.trim()) {
         components.push({ type: 'FOOTER', text: footerText.trim() });
@@ -252,10 +275,11 @@ function buildWhatsAppTemplateComponentsPayload(opts: {
 
     if (buttonMode === 'CALL_TO_ACTION') {
         if (ctaType === 'URL' && ctaText.trim() && ctaUrl.trim()) {
-            components.push({
-                type: 'BUTTONS',
-                buttons: [{ type: 'URL', text: ctaText.trim(), url: ctaUrl.trim() }],
-            });
+            const urlBtn: Record<string, unknown> = { type: 'URL', text: ctaText.trim(), url: ctaUrl.trim() };
+            if (extractPlaceholderCount(ctaUrl) > 0 && ctaUrlExamples?.length) {
+                urlBtn.example = ctaUrlExamples.slice(0, 1).map((v) => v || 'https://example.com');
+            }
+            components.push({ type: 'BUTTONS', buttons: [urlBtn] });
         }
         if (ctaType === 'PHONE_NUMBER' && ctaText.trim() && ctaPhone.trim()) {
             components.push({
@@ -266,6 +290,44 @@ function buildWhatsAppTemplateComponentsPayload(opts: {
     }
 
     return components;
+}
+
+function PlaceholderExamplesInput({
+    text,
+    examples,
+    onChange,
+    label,
+}: {
+    text: string;
+    examples: string[];
+    onChange: (vals: string[]) => void;
+    label: string;
+}) {
+    const count = extractPlaceholderCount(text);
+    if (count === 0) return null;
+    const vals = Array.from({ length: count }, (_, i) => examples[i] ?? '');
+    return (
+        <div className="rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2.5 space-y-2">
+            <p className="text-[11px] font-semibold text-amber-800 uppercase tracking-wide">
+                Sample values for {label} — required by Meta
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {vals.map((val, i) => (
+                    <input
+                        key={i}
+                        value={val}
+                        onChange={(e) => {
+                            const next = [...vals];
+                            next[i] = e.target.value;
+                            onChange(next);
+                        }}
+                        placeholder={`Sample for {{${i + 1}}}`}
+                        className="px-2.5 py-1.5 rounded-lg border border-amber-200 bg-white text-sm focus:outline-none focus:border-amber-400"
+                    />
+                ))}
+            </div>
+        </div>
+    );
 }
 
 function parseTemplateForEditForm(template: WhatsAppTemplate): {
@@ -543,11 +605,19 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     const [ctaUrl, setCtaUrl] = useState('');
     const [ctaPhone, setCtaPhone] = useState('');
 
+    const [bodyExamples, setBodyExamples] = useState<string[]>([]);
+    const [headerTextExamples, setHeaderTextExamples] = useState<string[]>([]);
+    const [ctaUrlExamples, setCtaUrlExamples] = useState<string[]>([]);
+
     const [headerMediaHandle, setHeaderMediaHandle] = useState('');
     const [headerMediaUploading, setHeaderMediaUploading] = useState(false);
     const [headerMediaUploadError, setHeaderMediaUploadError] = useState<string | null>(null);
     const [headerMediaFileName, setHeaderMediaFileName] = useState<string | null>(null);
     const headerMediaFileInputRef = useRef<HTMLInputElement>(null);
+
+    const [editBodyExamples, setEditBodyExamples] = useState<string[]>([]);
+    const [editHeaderTextExamples, setEditHeaderTextExamples] = useState<string[]>([]);
+    const [editCtaUrlExamples, setEditCtaUrlExamples] = useState<string[]>([]);
 
     const [editHeaderMediaHandle, setEditHeaderMediaHandle] = useState('');
     const [editHeaderMediaUploading, setEditHeaderMediaUploading] = useState(false);
@@ -1061,14 +1131,17 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         return buildWhatsAppTemplateComponentsPayload({
             headerFormat,
             headerText,
+            headerTextExamples,
             headerMediaHandle,
             bodyText,
+            bodyExamples,
             footerText,
             buttonMode,
             quickReplyButtons,
             ctaType,
             ctaText,
             ctaUrl,
+            ctaUrlExamples,
             ctaPhone,
         });
     }
@@ -1450,16 +1523,19 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             setName('');
             setHeaderFormat('NONE');
             setHeaderText('');
+            setHeaderTextExamples([]);
             setHeaderMediaHandle('');
             setHeaderMediaFileName(null);
             setHeaderMediaUploadError(null);
             setBodyText('');
+            setBodyExamples([]);
             setFooterText('');
             setButtonMode('NONE');
             setQuickReplyButtons(['']);
             setCtaType('NONE');
             setCtaText('');
             setCtaUrl('');
+            setCtaUrlExamples([]);
             setCtaPhone('');
             await fetchTemplates();
         } catch (err) {
@@ -1558,6 +1634,9 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             setEditHeaderMediaHandle('');
             setEditHeaderMediaFileName(null);
             setEditHeaderMediaUploadError(null);
+            setEditBodyExamples([]);
+            setEditHeaderTextExamples([]);
+            setEditCtaUrlExamples([]);
         } catch (e) {
             setTemplateEditLoadError(e instanceof Error ? e.message : 'Failed to load template');
         } finally {
@@ -1582,14 +1661,17 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         const components = buildWhatsAppTemplateComponentsPayload({
             headerFormat: editHeaderFormat,
             headerText: editHeaderText,
+            headerTextExamples: editHeaderTextExamples,
             headerMediaHandle: editHeaderMediaHandle,
             bodyText: editBodyText,
+            bodyExamples: editBodyExamples,
             footerText: editFooterText,
             buttonMode: editButtonMode,
             quickReplyButtons: editQuickReplyButtons,
             ctaType: editCtaType,
             ctaText: editCtaText,
             ctaUrl: editCtaUrl,
+            ctaUrlExamples: editCtaUrlExamples,
             ctaPhone: editCtaPhone,
         });
         if (!editBodyText.trim()) {
@@ -1908,6 +1990,12 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                                 />
                                             )}
                                         </div>
+                                        <PlaceholderExamplesInput
+                                            text={editHeaderText}
+                                            examples={editHeaderTextExamples}
+                                            onChange={setEditHeaderTextExamples}
+                                            label="header"
+                                        />
                                         {['IMAGE', 'VIDEO', 'DOCUMENT'].includes(editHeaderFormat) && (
                                             <div className="flex flex-wrap items-center gap-2">
                                                 <input
@@ -1978,6 +2066,12 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                             rows={5}
                                             required
                                             className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm resize-none focus:outline-none focus:border-teal-400"
+                                        />
+                                        <PlaceholderExamplesInput
+                                            text={editBodyText}
+                                            examples={editBodyExamples}
+                                            onChange={setEditBodyExamples}
+                                            label="body"
                                         />
                                         <input
                                             value={editFooterText}
@@ -2051,12 +2145,20 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                                             className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
                                                         />
                                                         {editCtaType === 'URL' ? (
-                                                            <input
-                                                                value={editCtaUrl}
-                                                                onChange={(e) => setEditCtaUrl(e.target.value)}
-                                                                placeholder="https://example.com"
-                                                                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
-                                                            />
+                                                            <>
+                                                                <input
+                                                                    value={editCtaUrl}
+                                                                    onChange={(e) => setEditCtaUrl(e.target.value)}
+                                                                    placeholder="https://example.com/{{1}}"
+                                                                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                                                />
+                                                                <PlaceholderExamplesInput
+                                                                    text={editCtaUrl}
+                                                                    examples={editCtaUrlExamples}
+                                                                    onChange={setEditCtaUrlExamples}
+                                                                    label="button URL"
+                                                                />
+                                                            </>
                                                         ) : (
                                                             <input
                                                                 value={editCtaPhone}
@@ -2180,6 +2282,12 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                     />
                                 )}
                             </div>
+                            <PlaceholderExamplesInput
+                                text={headerText}
+                                examples={headerTextExamples}
+                                onChange={setHeaderTextExamples}
+                                label="header"
+                            />
                             {['IMAGE', 'VIDEO', 'DOCUMENT'].includes(headerFormat) && (
                                 <div className="flex flex-wrap items-center gap-2">
                                     <input
@@ -2251,6 +2359,12 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                 className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm resize-none focus:outline-none focus:border-teal-400"
                                 required
                             />
+                            <PlaceholderExamplesInput
+                                text={bodyText}
+                                examples={bodyExamples}
+                                onChange={setBodyExamples}
+                                label="body"
+                            />
                             <input
                                 value={footerText}
                                 onChange={(e) => setFooterText(e.target.value)}
@@ -2314,12 +2428,20 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                                 className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
                                             />
                                             {ctaType === 'URL' ? (
-                                                <input
-                                                    value={ctaUrl}
-                                                    onChange={(e) => setCtaUrl(e.target.value)}
-                                                    placeholder="https://example.com"
-                                                    className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
-                                                />
+                                                <>
+                                                    <input
+                                                        value={ctaUrl}
+                                                        onChange={(e) => setCtaUrl(e.target.value)}
+                                                        placeholder="https://example.com/{{1}}"
+                                                        className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                                    />
+                                                    <PlaceholderExamplesInput
+                                                        text={ctaUrl}
+                                                        examples={ctaUrlExamples}
+                                                        onChange={setCtaUrlExamples}
+                                                        label="button URL"
+                                                    />
+                                                </>
                                             ) : (
                                                 <input
                                                     value={ctaPhone}
