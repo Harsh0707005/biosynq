@@ -23,6 +23,32 @@ export interface ConversationTurn {
     content: string;
 }
 
+export interface AgentReply {
+    text: string;
+    quickReplies?: string[];
+}
+
+function parseAgentReply(raw: string): AgentReply {
+    const match = raw.match(/\{[\s\S]*\}/);
+    if (match) {
+        try {
+            const parsed = JSON.parse(match[0]) as { text?: unknown; quickReplies?: unknown };
+            if (typeof parsed.text === 'string' && parsed.text.trim()) {
+                const quickReplies = Array.isArray(parsed.quickReplies)
+                    ? (parsed.quickReplies as unknown[])
+                          .filter((r): r is string => typeof r === 'string' && r.trim().length > 0)
+                          .slice(0, 3)
+                    : undefined;
+                return {
+                    text: parsed.text.trim(),
+                    ...(quickReplies?.length ? { quickReplies } : {}),
+                };
+            }
+        } catch {}
+    }
+    return { text: raw };
+}
+
 export interface ExtractedAction {
     action:
         | 'continue_sales'
@@ -277,11 +303,9 @@ export async function generateSalesReply(options: {
     journeyPhase?: JourneyPhase | null;
     conversationState?: ConversationState;
     context: unknown;
-}): Promise<string> {
+}): Promise<AgentReply> {
     const { summary, recentTurns } = buildContext(options.context);
 
-    // Inject the conversation summary into the system prompt so the AI
-    // always knows the full picture even if older turns were compressed.
     const summaryAddon = summary
         ? `\n\n=== CONVERSATION SUMMARY (EARLIER MESSAGES) ===\n${summary}\n=== END SUMMARY ===`
         : '';
@@ -293,20 +317,19 @@ export async function generateSalesReply(options: {
         conversationState: options.conversationState,
     }) + summaryAddon;
 
-    // Build message array: recent turns + current user message at end (deduplicated)
     const turns: ConversationTurn[] = [...recentTurns];
     const lastTurn = turns[turns.length - 1];
     if (!lastTurn || lastTurn.role !== 'user' || lastTurn.content !== options.userMessage.trim()) {
         turns.push({ role: 'user', content: options.userMessage });
     }
 
-    // Ensure messages array is never empty
     if (turns.length === 0) {
         turns.push({ role: 'user', content: options.userMessage });
     }
 
-    const reply = await callAI(systemPrompt, turns, 400);
-    return reply || 'Let me check with our team and get back to you shortly.';
+    const raw = await callAI(systemPrompt, turns, 500);
+    if (!raw) return { text: 'Let me check with our team and get back to you shortly.' };
+    return parseAgentReply(raw);
 }
 
 // ---------------------------------------------------------------------------

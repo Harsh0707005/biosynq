@@ -31,12 +31,44 @@ import {
     buildTurns,
     buildContext,
     compressContextIfNeeded,
+    type AgentReply,
 } from '@/lib/whatsapp/aiEngine';
 import { JourneyPhase } from '@/lib/whatsapp/uveraaSystemPrompt';
 import { QUIZ_SCREENS } from '@/lib/data/quizQuestions';
 import { Prisma } from '@prisma/client';
 
 const toJson = (v: unknown): Prisma.InputJsonValue => v as Prisma.InputJsonValue;
+
+// ---------------------------------------------------------------------------
+// Send an AgentReply — routes to buttons / list / plain text automatically
+// ---------------------------------------------------------------------------
+
+const sendAgentReply = async (waPhoneNumber: string, reply: AgentReply): Promise<void> => {
+    const qr = reply.quickReplies;
+    if (qr && qr.length >= 2 && qr.length <= 3) {
+        await sendWhatsAppReplyButtons(
+            waPhoneNumber,
+            reply.text,
+            qr.map((title, i) => ({ id: `ai_qr_${i}`, title: title.slice(0, 20) }))
+        );
+        return;
+    }
+    if (qr && qr.length > 3) {
+        await sendWhatsAppListMessage(waPhoneNumber, {
+            bodyText: reply.text,
+            buttonText: 'Choose',
+            sections: [{
+                title: 'Options',
+                rows: qr.slice(0, 10).map((title, i) => ({
+                    id: `ai_qr_${i}`,
+                    title: title.slice(0, 24),
+                })),
+            }],
+        });
+        return;
+    }
+    await sendWhatsAppTextMessage(waPhoneNumber, reply.text);
+};
 
 export interface IncomingWhatsappMessage {
     from: string;
@@ -603,8 +635,8 @@ const sendBloodWorkGuidance = async (waPhoneNumber: string, context: unknown) =>
         context,
     });
 
-    const baseMsg = reply.includes('blood') || reply.includes('test')
-        ? reply
+    const baseMsg = reply.text.includes('blood') || reply.text.includes('test')
+        ? reply.text
         : "Questionnaire done — great work.\n\nNow for the blood test. It takes 5 minutes at home and is free for founding cohort members (reimbursed at checkout).\n\nYou have two options:\n1. Upload an existing blood report (within 3 months)\n2. Book a home collection via our lab partner\n\nWhich works better for you?";
 
     await sendWhatsAppReplyButtons(
@@ -898,8 +930,8 @@ export const handleIncomingWhatsAppMessage = async (
             conversationState: 'awaiting_blood_report',
             context,
         });
-        await sendWhatsAppTextMessage(waPhoneNumber, reply);
-        await appendContext(conversation.id, 'assistant', reply);
+        await sendAgentReply(waPhoneNumber, reply);
+        await appendContext(conversation.id, 'assistant', reply.text);
         return;
     }
 
@@ -951,8 +983,8 @@ export const handleIncomingWhatsAppMessage = async (
             conversationState: 'completed',
             context,
         });
-        await sendWhatsAppTextMessage(waPhoneNumber, reply);
-        await appendContext(conversation.id, 'assistant', reply);
+        await sendAgentReply(waPhoneNumber, reply);
+        await appendContext(conversation.id, 'assistant', reply.text);
         return;
     }
 
@@ -1091,8 +1123,8 @@ export const handleIncomingWhatsAppMessage = async (
                 conversationState: 'sales_chat',
                 context,
             });
-            await sendWhatsAppTextMessage(waPhoneNumber, reply);
-            await appendContext(conversation.id, 'assistant', reply);
+            await sendAgentReply(waPhoneNumber, reply);
+            await appendContext(conversation.id, 'assistant', reply.text);
         }
     }
 };
