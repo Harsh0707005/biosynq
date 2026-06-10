@@ -522,6 +522,7 @@ export default function DoctorReportView({
     const q = asObj(data.questionnaire);
     const stackData = asObj(data.stack);
     const mandatory = asArr(stackData?.mandatory);
+    const optionalSupplements = asArr(stackData?.optional);
     const ipdMeta = asObj(data.ipdMetadata);
     const activeModes = asArr(ipdMeta?.activeModes ?? (data as unknown as Record<string, unknown>)?.activeModes);
     const allModes = asArr(ipdMeta?.allModes ?? (data as unknown as Record<string, unknown>)?.allModes);
@@ -532,12 +533,14 @@ export default function DoctorReportView({
 
     type StackChangeRow = {
         sku: string;
-        action: 'Removed SKU' | 'Added SKU';
+        action: 'Removed SKU' | 'Added SKU' | 'Removed Booster' | 'Added Booster';
         modifiedValue: string;
         clinicalReason: string;
-        kind: 'removed' | 'added';
+        kind: 'removed' | 'added' | 'removed_booster' | 'added_booster';
         mandatoryIndex?: number;
         customStackIndex?: number;
+        optionalIndex?: number;
+        customBoosterIndex?: number;
     };
 
     const stackChangeRows = useMemo((): StackChangeRow[] => {
@@ -569,8 +572,36 @@ export default function DoctorReportView({
                 customStackIndex,
             }));
 
-        return [...removed, ...added];
-    }, [mandatory, draft.removedMandatoryRows, draft.customStackRows]);
+        const removedBoosters = optionalSupplements
+            .map((sup, idx) => ({ sup: asObj(sup), idx }))
+            .filter(({ sup, idx }) => sup && draft.removedOptionalRows.includes(idx))
+            .map(({ sup, idx }) => ({
+                sku: sv(sup?.skuCode ?? sup?.sku ?? ''),
+                action: 'Removed Booster' as const,
+                modifiedValue: 'Removed from booster recommendations',
+                clinicalReason: sv(sup?.clinicalRationale ?? sup?.rationale ?? sup?.reason, '—'),
+                kind: 'removed_booster' as const,
+                optionalIndex: idx,
+            }));
+
+        const addedBoosters = draft.customBoosterRows
+            .map((r, customBoosterIndex) => ({ r, customBoosterIndex }))
+            .filter(({ r }) =>
+                Boolean(r.sku || r.name || r.dosage || r.frequency || r.duration || r.trigger || r.rationale),
+            )
+            .map(({ r, customBoosterIndex }) => ({
+                sku: r.sku || '—',
+                action: 'Added Booster' as const,
+                modifiedValue:
+                    [r.name, r.dosage, r.frequency, r.duration].filter(Boolean).join(' · ') ||
+                    'Custom booster added',
+                clinicalReason: r.rationale || r.trigger || '—',
+                kind: 'added_booster' as const,
+                customBoosterIndex,
+            }));
+
+        return [...removed, ...added, ...removedBoosters, ...addedBoosters];
+    }, [mandatory, optionalSupplements, draft.removedMandatoryRows, draft.customStackRows, draft.removedOptionalRows, draft.customBoosterRows]);
 
     function undoStackChange(row: StackChangeRow) {
         if (isDecisionLocked) return;
@@ -585,6 +616,18 @@ export default function DoctorReportView({
                 return {
                     ...d,
                     customStackRows: d.customStackRows.filter((_, i) => i !== row.customStackIndex),
+                };
+            }
+            if (row.kind === 'removed_booster' && row.optionalIndex != null) {
+                return {
+                    ...d,
+                    removedOptionalRows: d.removedOptionalRows.filter((i) => i !== row.optionalIndex),
+                };
+            }
+            if (row.kind === 'added_booster' && row.customBoosterIndex != null) {
+                return {
+                    ...d,
+                    customBoosterRows: d.customBoosterRows.filter((_, i) => i !== row.customBoosterIndex),
                 };
             }
             return d;
@@ -632,9 +675,6 @@ export default function DoctorReportView({
     // Interactions
     const interactions = asArr((asObj(data.stack) as Record<string, unknown> | null)?.interactions ?? ipdMeta?.interactions);
     const llmSec9 = getLlmSec(9); // interactions in LLM
-
-    // Boosters
-    const boosterData = asArr(ipdMeta?.boosters ?? ipdMeta?.boosterCandidates);
 
     // Safety flags from ipdMeta
     const safetyChecks = asObj(ipdMeta?.safetyFlags ?? ipdMeta?.safety);
@@ -1053,87 +1093,208 @@ export default function DoctorReportView({
                     {/* ── SEC 09: Boosters ─────────────────────────────────────── */}
                     <div style={secStyle}>
                         <SecHead num="09" title="Booster (Add-On) Recommendation Summary" meta="No pricing shown per governance" />
-                        {boosterData.length > 0 ? (
-                            <DR_Table headers={['Add-On SKU', 'Trigger Rationale', 'Eligibility', 'Status', 'Doctor Action']}>
-                                {boosterData.map((item, i) => {
-                                    const o = asObj(item);
-                                    return (
-                                        <DR_TR key={i} even={i % 2 !== 0}>
-                                            <DR_TD label>
-                                                {sv(o?.skuCode ?? o?.sku ?? '')}<br />
-                                                <span style={{ fontWeight: 400, fontSize: '10.5px', color: INK_S }}>{sv(o?.name ?? o?.displayName)}</span>
-                                            </DR_TD>
-                                            <DR_TD><span style={{ fontSize: '10.5px' }}>{sv(o?.trigger ?? o?.rationale ?? o?.reason)}</span></DR_TD>
-                                            <DR_TD><Chip variant="na" text={sv(o?.eligibility ?? 'Evaluate at Month 2')} /></DR_TD>
-                                            <DR_TD><Flag v="grey" text={sv(o?.status ?? 'HOLD UNTIL MONTH 2')} /></DR_TD>
-                                            <DR_TD><span style={{ fontFamily: 'monospace', fontSize: '10px', color: INK_S }}>Review at next cycle</span></DR_TD>
-                                        </DR_TR>
-                                    );
-                                })}
-                            </DR_Table>
-                        ) : (
-                            <>
-                                <DR_Table headers={['Add-On SKU', 'Trigger Rationale', 'Eligibility', 'Status', 'Doctor Action']}>
-                                    <DR_TR>
-                                        <DR_TD label>—<br /><span style={{ fontWeight: 400, fontSize: '10.5px', color: INK_S }}>No boosters recommended</span></DR_TD>
-                                        <DR_TD><span style={{ fontSize: '10.5px' }}>Stack at tolerance ceiling</span></DR_TD>
-                                        <DR_TD><Chip variant="na" text="Month 1: Not eligible" /></DR_TD>
-                                        <DR_TD><Flag v="grey" text="HOLD UNTIL MONTH 2" /></DR_TD>
-                                        <DR_TD><span style={{ fontFamily: 'monospace', fontSize: '10px', color: INK_S }}>Review at Month 2</span></DR_TD>
+                        <DR_Table
+                            headers={['SKU / Name', 'Exact Dosage', 'Frequency', 'Duration', 'Trigger', 'Clinical Rationale']}
+                            scrollable={isMobile}
+                        >
+                            {optionalSupplements.map((sup, i) => {
+                                if (draft.removedOptionalRows.includes(i)) return null;
+                                const enriched = enrichStackItem(sup, skuMaster);
+                                const so = asObj(enriched);
+                                if (!so) return null;
+                                const skuCode = sv(so.skuCode ?? so.sku ?? '').toUpperCase();
+                                const name = sv(so.name ?? so.displayName ?? so.skuCode);
+                                const form = sv(so.form ?? so.subText ?? so.chemicalForm ?? '');
+                                const dosage = sv(so.dosagePerDay ?? so.dosage ?? so.dose);
+                                const freq = sv(so.frequency ?? so.timing ?? '—');
+                                const durLabel = formatStackDuration(enriched);
+                                const trigger = sv(so.triggerFlag ?? so.reason ?? so.category ?? '—');
+                                const rationale = sv(so.clinicalRationale ?? so.rationale ?? so.reason ?? '—');
+                                const trigType: FlagVariant =
+                                    trigger.toLowerCase().includes('severe') || trigger.toLowerCase().includes('critical') || trigger.toLowerCase().includes('defici') || trigger.toLowerCase().includes('pcos') || trigger.toLowerCase().includes('high') ? 'red'
+                                        : trigger.toLowerCase().includes('low') || trigger.toLowerCase().includes('moderate') || trigger.toLowerCase().includes('elevated') ? 'amber'
+                                            : 'green';
+                                return (
+                                    <DR_TR key={`optional-${i}`} even={i % 2 !== 0}>
+                                        <DR_TD label>
+                                            {skuCode && <>{skuCode}<br /></>}
+                                            <span style={{ fontWeight: 400, fontSize: '10.5px', color: INK_S }}>{name}</span>
+                                        </DR_TD>
+                                        <DR_TD dosage>
+                                            {dosage}
+                                            {form && <><br /><span style={{ fontSize: '10px', fontWeight: 400, color: INK_S }}>{form}</span></>}
+                                        </DR_TD>
+                                        <DR_TD mono>{freq}</DR_TD>
+                                        <DR_TD mono>{durLabel}</DR_TD>
+                                        <DR_TD><Flag v={trigType} text={trigger.length > 35 ? trigger.substring(0, 33) + '…' : trigger} /></DR_TD>
+                                        <DR_TD>
+                                            <div style={{ display: 'grid', gap: '4px' }}>
+                                                <span style={{ fontSize: '10.5px' }}>{rationale}</span>
+                                                <button
+                                                    type="button"
+                                                    disabled={isDecisionLocked}
+                                                    onClick={() => setDraft(d => ({
+                                                        ...d,
+                                                        removedOptionalRows: d.removedOptionalRows.includes(i)
+                                                            ? d.removedOptionalRows
+                                                            : [...d.removedOptionalRows, i],
+                                                    }))}
+                                                    style={{ justifySelf: 'flex-start', padding: '3px 8px', borderRadius: '4px', border: `1px solid ${RED}`, color: RED, background: WHITE, fontSize: '10px', cursor: isDecisionLocked ? 'not-allowed' : 'pointer', opacity: isDecisionLocked ? 0.6 : 1 }}
+                                                >
+                                                    Remove
+                                                </button>
+                                            </div>
+                                        </DR_TD>
                                     </DR_TR>
-                                </DR_Table>
-                                <p style={{ fontSize: '10.5px', color: INK_S, fontStyle: 'italic', marginTop: '6px', lineHeight: '1.5' }}>
-                                    No boosters recommended for Month 1 — patient at {mandatory.length} tablets/day. Review at Month 2 if patient confirms compliance.
-                                </p>
-                            </>
-                        )}
+                                );
+                            })}
+                            {draft.customBoosterRows.map((row, ri) => (
+                                <DR_TR key={`custom-booster-${ri}`} even={(optionalSupplements.length + ri) % 2 !== 0}>
+                                    <DR_TD>
+                                        <div style={{ display: 'grid', gap: '4px' }}>
+                                            <SkuSearchDropdown
+                                                value={row.sku}
+                                                options={skuOptions}
+                                                onChange={(sku) => {
+                                                    if (isDecisionLocked) return;
+                                                    setDraft(d => {
+                                                        const customBoosterRows = [...d.customBoosterRows];
+                                                        customBoosterRows[ri] = {
+                                                            ...customBoosterRows[ri],
+                                                            sku: sku.skuCode,
+                                                            name: sku.displayName,
+                                                        };
+                                                        return { ...d, customBoosterRows };
+                                                    });
+                                                }}
+                                            />
+                                            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '4px' }}>
+                                                <input
+                                                    type="text"
+                                                    value={row.sku}
+                                                    readOnly
+                                                    placeholder="SKU code (auto)"
+                                                    style={{ ...inp, fontFamily: 'monospace', fontSize: '10.5px', padding: '5px 7px', color: INK_S, background: RULE_L }}
+                                                />
+                                                <input
+                                                    type="text"
+                                                    value={row.name}
+                                                    readOnly
+                                                    placeholder="Supplement name (auto)"
+                                                    style={{ ...inp, fontSize: '10.5px', padding: '5px 7px', color: INK_S, background: RULE_L }}
+                                                />
+                                            </div>
+                                        </div>
+                                    </DR_TD>
+                                    <DR_TD><input disabled={isDecisionLocked} type="text" placeholder="e.g. 1 tab after breakfast" value={row.dosage} onChange={e => setDraft(d => { const customBoosterRows = [...d.customBoosterRows]; customBoosterRows[ri] = { ...customBoosterRows[ri], dosage: e.target.value }; return { ...d, customBoosterRows }; })} style={{ ...inp, fontFamily: 'monospace', fontSize: '10.5px', padding: '5px 7px', opacity: isDecisionLocked ? 0.7 : 1 }} /></DR_TD>
+                                    <DR_TD><input disabled={isDecisionLocked} type="text" placeholder="Frequency" value={row.frequency} onChange={e => setDraft(d => { const customBoosterRows = [...d.customBoosterRows]; customBoosterRows[ri] = { ...customBoosterRows[ri], frequency: e.target.value }; return { ...d, customBoosterRows }; })} style={{ ...inp, fontFamily: 'monospace', fontSize: '10.5px', padding: '5px 7px', opacity: isDecisionLocked ? 0.7 : 1 }} /></DR_TD>
+                                    <DR_TD><input disabled={isDecisionLocked} type="text" placeholder="Duration" value={row.duration} onChange={e => setDraft(d => { const customBoosterRows = [...d.customBoosterRows]; customBoosterRows[ri] = { ...customBoosterRows[ri], duration: e.target.value }; return { ...d, customBoosterRows }; })} style={{ ...inp, fontFamily: 'monospace', fontSize: '10.5px', padding: '5px 7px', opacity: isDecisionLocked ? 0.7 : 1 }} /></DR_TD>
+                                    <DR_TD><input disabled={isDecisionLocked} type="text" placeholder="Trigger" value={row.trigger} onChange={e => setDraft(d => { const customBoosterRows = [...d.customBoosterRows]; customBoosterRows[ri] = { ...customBoosterRows[ri], trigger: e.target.value }; return { ...d, customBoosterRows }; })} style={{ ...inp, fontFamily: 'monospace', fontSize: '10.5px', padding: '5px 7px', opacity: isDecisionLocked ? 0.7 : 1 }} /></DR_TD>
+                                    <DR_TD>
+                                        <div style={{ display: 'grid', gap: '4px' }}>
+                                            <input
+                                                disabled={isDecisionLocked}
+                                                type="text"
+                                                placeholder="Clinical rationale"
+                                                value={row.rationale}
+                                                onChange={e => setDraft(d => {
+                                                    const customBoosterRows = [...d.customBoosterRows];
+                                                    customBoosterRows[ri] = { ...customBoosterRows[ri], rationale: e.target.value };
+                                                    return { ...d, customBoosterRows };
+                                                })}
+                                                style={{ ...inp, fontSize: '10.5px', padding: '5px 7px', opacity: isDecisionLocked ? 0.7 : 1 }}
+                                            />
+                                            <button
+                                                type="button"
+                                                disabled={isDecisionLocked}
+                                                onClick={() => setDraft(d => ({
+                                                    ...d,
+                                                    customBoosterRows: d.customBoosterRows.filter((_, idx) => idx !== ri),
+                                                }))}
+                                                style={{ justifySelf: 'flex-start', padding: '3px 8px', borderRadius: '4px', border: `1px solid ${RED}`, color: RED, background: WHITE, fontSize: '10px', cursor: isDecisionLocked ? 'not-allowed' : 'pointer', opacity: isDecisionLocked ? 0.6 : 1 }}
+                                            >
+                                                Remove
+                                            </button>
+                                        </div>
+                                    </DR_TD>
+                                </DR_TR>
+                            ))}
+                            {optionalSupplements.length === 0 && draft.customBoosterRows.length === 0 && (
+                                <DR_TR>
+                                    <DR_TD colSpan={6}>
+                                        <span style={{ fontSize: '11px', color: INK_XS, fontFamily: 'monospace' }}>
+                                            No optional add-ons in stack. Use &quot;+ Add booster row&quot; to recommend one.
+                                        </span>
+                                    </DR_TD>
+                                </DR_TR>
+                            )}
+                        </DR_Table>
+                        <div style={{ marginTop: '8px' }}>
+                            <button
+                                type="button"
+                                disabled={isDecisionLocked}
+                                onClick={() => setDraft(d => ({
+                                    ...d,
+                                    customBoosterRows: [
+                                        ...d.customBoosterRows,
+                                        { sku: '', name: '', dosage: '', frequency: '', duration: '', trigger: '', rationale: '' },
+                                    ],
+                                }))}
+                                style={{ padding: '6px 10px', borderRadius: '6px', border: `1px solid ${FOREST}`, background: WHITE, color: FOREST, fontSize: '11px', fontWeight: 600, cursor: isDecisionLocked ? 'not-allowed' : 'pointer', opacity: isDecisionLocked ? 0.65 : 1 }}
+                            >
+                                + Add booster row
+                            </button>
+                        </div>
                     </div>
 
                     {/* ── SEC 10: Doctor Modification Panel ────────────────────── */}
                     <div style={secStyle}>
-                        <SecHead num="10" title="Doctor Modification Panel" meta="Undo reverts stack changes in section 06–07" />
+                        <SecHead num="10" title="Doctor Modification Panel" meta="Undo reverts stack/booster changes in sections 06–09" />
                         <DR_Table headers={['SKU', 'Action', 'Modified Value', 'Clinical Reason', 'Undo']}>
-                            {stackChangeRows.length > 0 ? stackChangeRows.map((row, ri) => (
-                                <DR_TR key={`${row.kind}-${row.mandatoryIndex ?? row.customStackIndex ?? ri}`} even={ri % 2 !== 0}>
-                                    <DR_TD mono>{row.sku}</DR_TD>
-                                    <DR_TD><Chip variant={row.action === 'Removed SKU' ? 'fail' : 'pass'} text={row.action === 'Removed SKU' ? '✗ Removed' : '✓ Added'} /></DR_TD>
-                                    <DR_TD><span style={{ fontSize: '10.5px' }}>{row.modifiedValue}</span></DR_TD>
-                                    <DR_TD><span style={{ fontSize: '10.5px' }}>{row.clinicalReason}</span></DR_TD>
-                                    <DR_TD>
-                                        <button
-                                            type="button"
-                                            disabled={isDecisionLocked}
-                                            onClick={() => undoStackChange(row)}
-                                            title={
-                                                row.kind === 'removed'
-                                                    ? 'Restore this SKU to the stack'
-                                                    : 'Remove this added SKU row'
-                                            }
-                                            style={{
-                                                display: 'inline-flex',
-                                                alignItems: 'center',
-                                                gap: '4px',
-                                                padding: '4px 8px',
-                                                borderRadius: '4px',
-                                                border: `1px solid ${FOREST}`,
-                                                color: FOREST,
-                                                background: WHITE,
-                                                fontSize: '10px',
-                                                fontWeight: 600,
-                                                cursor: isDecisionLocked ? 'not-allowed' : 'pointer',
-                                                opacity: isDecisionLocked ? 0.6 : 1,
-                                            }}
-                                        >
-                                            <RotateCcw size={11} />
-                                            Undo
-                                        </button>
-                                    </DR_TD>
-                                </DR_TR>
-                            )) : (
+                            {stackChangeRows.length > 0 ? stackChangeRows.map((row, ri) => {
+                                const isRemove = row.action === 'Removed SKU' || row.action === 'Removed Booster';
+                                return (
+                                    <DR_TR key={`${row.kind}-${row.mandatoryIndex ?? row.customStackIndex ?? row.optionalIndex ?? row.customBoosterIndex ?? ri}`} even={ri % 2 !== 0}>
+                                        <DR_TD mono>{row.sku}</DR_TD>
+                                        <DR_TD><Chip variant={isRemove ? 'fail' : 'pass'} text={isRemove ? '✗ Removed' : '✓ Added'} /></DR_TD>
+                                        <DR_TD><span style={{ fontSize: '10.5px' }}>{row.modifiedValue}</span></DR_TD>
+                                        <DR_TD><span style={{ fontSize: '10.5px' }}>{row.clinicalReason}</span></DR_TD>
+                                        <DR_TD>
+                                            <button
+                                                type="button"
+                                                disabled={isDecisionLocked}
+                                                onClick={() => undoStackChange(row)}
+                                                title={
+                                                    row.kind === 'removed' ? 'Restore this SKU to the stack'
+                                                    : row.kind === 'removed_booster' ? 'Restore this booster to the list'
+                                                    : 'Remove this added row'
+                                                }
+                                                style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: '4px',
+                                                    padding: '4px 8px',
+                                                    borderRadius: '4px',
+                                                    border: `1px solid ${FOREST}`,
+                                                    color: FOREST,
+                                                    background: WHITE,
+                                                    fontSize: '10px',
+                                                    fontWeight: 600,
+                                                    cursor: isDecisionLocked ? 'not-allowed' : 'pointer',
+                                                    opacity: isDecisionLocked ? 0.6 : 1,
+                                                }}
+                                            >
+                                                <RotateCcw size={11} />
+                                                Undo
+                                            </button>
+                                        </DR_TD>
+                                    </DR_TR>
+                                );
+                            }) : (
                                 <DR_TR>
                                     <DR_TD colSpan={5}>
                                         <span style={{ fontSize: '11px', color: INK_XS, fontFamily: 'monospace' }}>
-                                            No doctor changes detected in Recommended Nutrient Stack & Dosage Detail.
+                                            No doctor changes detected in stack or booster sections.
                                         </span>
                                     </DR_TD>
                                 </DR_TR>

@@ -76,6 +76,16 @@ export type DoctorReportDraft = {
         rationale: string;
     }>;
     removedMandatoryRows: number[];
+    removedOptionalRows: number[];
+    customBoosterRows: Array<{
+        sku: string;
+        name: string;
+        dosage: string;
+        frequency: string;
+        duration: string;
+        trigger: string;
+        rationale: string;
+    }>;
     doctorNote: string;
 };
 
@@ -192,6 +202,8 @@ export function buildDoctorReportDraft(data: DoctorReportSourceData): DoctorRepo
         ],
         customStackRows: [],
         removedMandatoryRows: [],
+        removedOptionalRows: [],
+        customBoosterRows: [],
         doctorNote: data.doctorNote ?? '',
     };
 
@@ -218,6 +230,18 @@ export function buildDoctorReportDraft(data: DoctorReportSourceData): DoctorRepo
         removedMandatoryRows: Array.isArray(saved.removedMandatoryRows)
             ? saved.removedMandatoryRows.map(v => Number(v)).filter(v => Number.isInteger(v) && v >= 0)
             : base.removedMandatoryRows,
+        removedOptionalRows: Array.isArray(saved.removedOptionalRows)
+            ? saved.removedOptionalRows.map(v => Number(v)).filter(v => Number.isInteger(v) && v >= 0)
+            : base.removedOptionalRows,
+        customBoosterRows: Array.isArray(saved.customBoosterRows) ? saved.customBoosterRows.map((row) => ({
+            sku: sv((row as Record<string, unknown>)?.sku, ''),
+            name: sv((row as Record<string, unknown>)?.name, ''),
+            dosage: sv((row as Record<string, unknown>)?.dosage, ''),
+            frequency: sv((row as Record<string, unknown>)?.frequency, ''),
+            duration: sv((row as Record<string, unknown>)?.duration, ''),
+            trigger: sv((row as Record<string, unknown>)?.trigger, ''),
+            rationale: sv((row as Record<string, unknown>)?.rationale, ''),
+        })) : base.customBoosterRows,
         doctorNote: saved.doctorNote ?? base.doctorNote,
     };
 }
