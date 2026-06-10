@@ -5,23 +5,23 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { DeficiencyForUI } from '@/lib/assessment/preliminaryLlmPack';
 
-// ── design tokens (match app/funnel/deficiencies/page.tsx) ───────────────────
+// ── design tokens ───────────────────────────────────────────────────────────
 
-const FD = '#122E25';
-const FM = '#246050';
-const FL = '#3D8A6A';
-const FXL = '#EAF3EF';
-const GLD = '#C9A84C';
-const CREAM = '#F7F3EC';
-const PARCH = '#EDE6D8';
+const FD = '#111111';
+const FM = '#FF4800';
+const FL = '#1B5E3F';
+const FXL = '#F4F4F4';
+const GLD = '#FF4800';
+const CREAM = '#FFFFFF';
+const PARCH = '#F4F4F4';
 const WH = '#FFFFFF';
-const INK_M = '#3D3B38';
-const INK_S = '#78756F';
-const INK_XS = '#AEA89F';
+const INK_M = '#111111';
+const INK_S = '#666666';
+const INK_XS = '#999999';
 const ROSE = '#B84040';
 const ROSE_L = '#FAE8E8';
-const AMB = '#C97B30';
-const AMB_L = '#FDF0E0';
+const AMB = '#FF4800';
+const AMB_L = '#FFF5F0';
 
 function scoreWord(s: number) {
     if (s >= 75) return 'Thriving';
@@ -41,8 +41,8 @@ function scoreCol(s: number) {
     return '#E57373';
 }
 function barCol(s: number) {
-    if (s >= 70) return '#66BB6A';
-    if (s >= 50) return '#F4A460';
+    if (s >= 70) return '#1B5E3F';
+    if (s >= 50) return '#FF4800';
     return '#E57373';
 }
 function sevLabel(sev: string) {
@@ -52,7 +52,7 @@ function sevLabel(sev: string) {
 }
 function sevBadge(sev: string): React.CSSProperties {
     if (sev === 'high') return { background: ROSE_L, color: ROSE };
-    if (sev === 'low') return { background: FXL, color: FM };
+    if (sev === 'low') return { background: '#F4F4F4', color: '#888888' };
     return { background: AMB_L, color: AMB };
 }
 
@@ -153,7 +153,7 @@ export default function FunnelDeficiencyReportView({
         const link = document.createElement('link');
         link.rel = 'stylesheet';
         link.href =
-            'https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;500;600;700;800&family=Lora:ital,wght@0,400;0,500;1,400&display=swap';
+            'https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital,wght@0,400;0,700;1,400&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap';
         document.head.appendChild(link);
         return () => {
             document.head.removeChild(link);
@@ -203,7 +203,8 @@ export default function FunnelDeficiencyReportView({
         background: CREAM,
         borderRadius: 14,
         overflow: 'hidden',
-        boxShadow: '0 20px 60px rgba(0,0,0,0.45)',
+        boxShadow: '0 20px 60px rgba(0,0,0,0.15)',
+        border: '1px solid #E8E8E8',
     };
     const panelDark: React.CSSProperties = {
         width: '100%',
@@ -216,7 +217,7 @@ export default function FunnelDeficiencyReportView({
     };
     const cp: React.CSSProperties = { padding: '24px 20px' };
     const eyebrow: React.CSSProperties = {
-        fontFamily: "'Syne', sans-serif",
+        fontFamily: "'DM Sans', sans-serif",
         fontSize: 10,
         fontWeight: 700,
         letterSpacing: '0.22em',
@@ -228,23 +229,22 @@ export default function FunnelDeficiencyReportView({
         marginBottom: 6,
     };
     const secTitle: React.CSSProperties = {
-        fontFamily: "'Playfair Display', serif",
+        fontFamily: "'DM Serif Display', serif",
         fontSize: 22,
         fontWeight: 400,
-        color: '#1A4A3A',
+        color: '#111111',
         letterSpacing: '-0.01em',
         marginBottom: 5,
         lineHeight: 1.25,
     };
     const secSub: React.CSSProperties = {
-        fontFamily: "'Lora', serif",
-        fontStyle: 'italic',
+        fontFamily: "'DM Sans', sans-serif",
         fontSize: 13,
         color: INK_S,
         marginBottom: 18,
-        lineHeight: 1.55,
+        lineHeight: 1.6,
     };
-    const rule: React.CSSProperties = { height: 1, background: 'rgba(26,74,58,0.12)', marginBottom: 18 };
+    const rule: React.CSSProperties = { height: 1, background: 'rgba(0,0,0,0.1)', marginBottom: 18 };
     const darkBg = (
         <>
             <div
@@ -252,7 +252,7 @@ export default function FunnelDeficiencyReportView({
                     position: 'absolute',
                     inset: 0,
                     background:
-                        'radial-gradient(ellipse 65% 60% at 95% 105%, rgba(61,138,106,0.28) 0%, transparent 55%), radial-gradient(ellipse 45% 50% at -5% -5%, rgba(201,168,76,0.10) 0%, transparent 55%)',
+                        'radial-gradient(ellipse 65% 60% at 95% 105%, rgba(255,72,0,0.15) 0%, transparent 55%), radial-gradient(ellipse 45% 50% at -5% -5%, rgba(255,72,0,0.06) 0%, transparent 55%)',
                     pointerEvents: 'none',
                 }}
             />
@@ -299,7 +299,7 @@ export default function FunnelDeficiencyReportView({
                     height: '100dvh',
                     maxHeight: '100dvh',
                     background: FD,
-                    fontFamily: "'Lora',Georgia,serif",
+                    fontFamily: "'DM Sans',sans-serif",
                     display: 'flex',
                     flexDirection: 'column',
                     overflow: 'hidden',
@@ -322,7 +322,7 @@ export default function FunnelDeficiencyReportView({
                 >
                     <span
                         style={{
-                            fontFamily: "'Syne',sans-serif",
+                            fontFamily: "'DM Sans',sans-serif",
                             fontSize: 13,
                             fontWeight: 800,
                             letterSpacing: '0.2em',
@@ -337,8 +337,8 @@ export default function FunnelDeficiencyReportView({
                             display: 'flex',
                             alignItems: 'center',
                             gap: 6,
-                            background: 'rgba(201,168,76,0.12)',
-                            border: '1px solid rgba(201,168,76,0.28)',
+                            background: 'rgba(255,72,0,0.12)',
+                            border: '1px solid rgba(255,72,0,0.28)',
                             borderRadius: 100,
                             padding: '4px 10px',
                         }}
@@ -354,7 +354,7 @@ export default function FunnelDeficiencyReportView({
                         />
                         <span
                             style={{
-                                fontFamily: "'Syne',sans-serif",
+                                fontFamily: "'DM Sans',sans-serif",
                                 fontSize: 9,
                                 fontWeight: 700,
                                 letterSpacing: '0.1em',
@@ -432,7 +432,7 @@ export default function FunnelDeficiencyReportView({
                         <div style={{ position: 'relative', zIndex: 1, ...cp }}>
                             <div
                                 style={{
-                                    fontFamily: "'Syne',sans-serif",
+                                    fontFamily: "'DM Sans',sans-serif",
                                     fontSize: 10,
                                     fontWeight: 700,
                                     letterSpacing: '0.22em',
@@ -452,8 +452,8 @@ export default function FunnelDeficiencyReportView({
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     gap: 7,
-                                    background: 'rgba(201,168,76,0.13)',
-                                    border: '1px solid rgba(201,168,76,0.28)',
+                                    background: 'rgba(255,72,0,0.13)',
+                                    border: '1px solid rgba(255,72,0,0.28)',
                                     borderRadius: 100,
                                     padding: '5px 12px',
                                     marginBottom: 18,
@@ -470,7 +470,7 @@ export default function FunnelDeficiencyReportView({
                                 />
                                 <span
                                     style={{
-                                        fontFamily: "'Syne',sans-serif",
+                                        fontFamily: "'DM Sans',sans-serif",
                                         fontSize: 9.5,
                                         fontWeight: 700,
                                         letterSpacing: '0.1em',
@@ -484,7 +484,7 @@ export default function FunnelDeficiencyReportView({
 
                             <div
                                 style={{
-                                    fontFamily: "'Playfair Display',serif",
+                                    fontFamily: "'DM Serif Display',serif",
                                     fontSize: 42,
                                     fontWeight: 400,
                                     color: WH,
@@ -498,7 +498,7 @@ export default function FunnelDeficiencyReportView({
                             </div>
                             <div
                                 style={{
-                                    fontFamily: "'Syne',sans-serif",
+                                    fontFamily: "'DM Sans',sans-serif",
                                     fontSize: 13,
                                     fontWeight: 600,
                                     color: 'rgba(255,255,255,0.42)',
@@ -513,7 +513,7 @@ export default function FunnelDeficiencyReportView({
                                 {deficiencies.length > 0 && (
                                     <span
                                         style={{
-                                            fontFamily: "'Syne',sans-serif",
+                                            fontFamily: "'DM Sans',sans-serif",
                                             fontSize: 10.5,
                                             fontWeight: 500,
                                             color: 'rgba(255,255,255,0.46)',
@@ -529,7 +529,7 @@ export default function FunnelDeficiencyReportView({
                                 {highCount > 0 && (
                                     <span
                                         style={{
-                                            fontFamily: "'Syne',sans-serif",
+                                            fontFamily: "'DM Sans',sans-serif",
                                             fontSize: 10.5,
                                             fontWeight: 500,
                                             color: 'rgba(255,255,255,0.46)',
@@ -545,7 +545,7 @@ export default function FunnelDeficiencyReportView({
                                 {bodyScore != null && (
                                     <span
                                         style={{
-                                            fontFamily: "'Syne',sans-serif",
+                                            fontFamily: "'DM Sans',sans-serif",
                                             fontSize: 10.5,
                                             fontWeight: 500,
                                             color: 'rgba(255,255,255,0.46)',
@@ -571,7 +571,7 @@ export default function FunnelDeficiencyReportView({
                                 >
                                     <div
                                         style={{
-                                            fontFamily: "'Syne',sans-serif",
+                                            fontFamily: "'DM Sans',sans-serif",
                                             fontSize: 9,
                                             fontWeight: 700,
                                             letterSpacing: '0.14em',
@@ -584,7 +584,7 @@ export default function FunnelDeficiencyReportView({
                                     </div>
                                     <div
                                         style={{
-                                            fontFamily: "'Syne',sans-serif",
+                                            fontFamily: "'DM Sans',sans-serif",
                                             fontSize: 12,
                                             fontWeight: 500,
                                             color: 'rgba(255,255,255,0.6)',
@@ -604,7 +604,7 @@ export default function FunnelDeficiencyReportView({
                                 >
                                     <div
                                         style={{
-                                            fontFamily: "'Syne',sans-serif",
+                                            fontFamily: "'DM Sans',sans-serif",
                                             fontSize: 9,
                                             fontWeight: 700,
                                             letterSpacing: '0.14em',
@@ -617,7 +617,7 @@ export default function FunnelDeficiencyReportView({
                                     </div>
                                     <div
                                         style={{
-                                            fontFamily: "'Syne',sans-serif",
+                                            fontFamily: "'DM Sans',sans-serif",
                                             fontSize: 12,
                                             fontWeight: 500,
                                             color: 'rgba(255,255,255,0.6)',
@@ -629,20 +629,20 @@ export default function FunnelDeficiencyReportView({
                                 </div>
                                 <div
                                     style={{
-                                        background: 'rgba(201,168,76,0.1)',
-                                        border: '1px solid rgba(201,168,76,0.22)',
+                                        background: 'rgba(255,72,0,0.1)',
+                                        border: '1px solid rgba(255,72,0,0.22)',
                                         borderRadius: 10,
                                         padding: '14px 16px',
                                     }}
                                 >
                                     <div
                                         style={{
-                                            fontFamily: "'Syne',sans-serif",
+                                            fontFamily: "'DM Sans',sans-serif",
                                             fontSize: 9,
                                             fontWeight: 700,
                                             letterSpacing: '0.14em',
                                             textTransform: 'uppercase',
-                                            color: 'rgba(201,168,76,0.6)',
+                                            color: 'rgba(255,72,0,0.6)',
                                             marginBottom: 5,
                                         }}
                                     >
@@ -650,7 +650,7 @@ export default function FunnelDeficiencyReportView({
                                     </div>
                                     <div
                                         style={{
-                                            fontFamily: "'Syne',sans-serif",
+                                            fontFamily: "'DM Sans',sans-serif",
                                             fontSize: 12,
                                             fontWeight: 500,
                                             color: 'rgba(255,255,255,0.5)',
@@ -671,10 +671,10 @@ export default function FunnelDeficiencyReportView({
                         <div style={panel}>
                             <div
                                 style={{
-                                    background: 'rgba(201,123,48,0.1)',
-                                    borderBottom: '1px solid rgba(201,123,48,0.2)',
+                                    background: 'rgba(255,72,0,0.1)',
+                                    borderBottom: '1px solid rgba(255,72,0,0.2)',
                                     padding: '10px 16px',
-                                    fontFamily: "'Syne',sans-serif",
+                                    fontFamily: "'DM Sans',sans-serif",
                                     fontSize: 10.5,
                                     color: AMB,
                                     lineHeight: 1.5,
@@ -721,10 +721,10 @@ export default function FunnelDeficiencyReportView({
                                             <div style={{ position: 'relative', zIndex: 1, textAlign: 'center' }}>
                                                 <div
                                                     style={{
-                                                        fontFamily: "'Playfair Display',serif",
+                                                        fontFamily: "'DM Serif Display',serif",
                                                         fontSize: 34,
                                                         fontWeight: 400,
-                                                        color: '#1A4A3A',
+                                                        color: '#111111',
                                                         lineHeight: 1,
                                                     }}
                                                 >
@@ -732,7 +732,7 @@ export default function FunnelDeficiencyReportView({
                                                 </div>
                                                 <div
                                                     style={{
-                                                        fontFamily: "'Syne',sans-serif",
+                                                        fontFamily: "'DM Sans',sans-serif",
                                                         fontSize: 10,
                                                         color: INK_XS,
                                                     }}
@@ -743,7 +743,7 @@ export default function FunnelDeficiencyReportView({
                                         </div>
                                         <div
                                             style={{
-                                                fontFamily: "'Syne',sans-serif",
+                                                fontFamily: "'DM Sans',sans-serif",
                                                 fontSize: 9.5,
                                                 fontWeight: 700,
                                                 letterSpacing: '0.12em',
@@ -756,7 +756,7 @@ export default function FunnelDeficiencyReportView({
                                         </div>
                                         <div
                                             style={{
-                                                fontFamily: "'Lora',serif",
+                                                fontFamily: "'DM Serif Display',serif",
                                                 fontStyle: 'italic',
                                                 fontSize: 11.5,
                                                 color: INK_S,
@@ -768,10 +768,10 @@ export default function FunnelDeficiencyReportView({
                                             style={{
                                                 marginTop: 10,
                                                 background: AMB_L,
-                                                border: '1px solid rgba(201,123,48,0.22)',
+                                                border: '1px solid rgba(255,72,0,0.22)',
                                                 borderRadius: 7,
                                                 padding: '8px 10px',
-                                                fontFamily: "'Syne',sans-serif",
+                                                fontFamily: "'DM Sans',sans-serif",
                                                 fontSize: 10,
                                                 color: AMB,
                                                 lineHeight: 1.5,
@@ -792,7 +792,7 @@ export default function FunnelDeficiencyReportView({
                                                     gridTemplateColumns: '1fr 32px 64px',
                                                     gap: 8,
                                                     paddingBottom: 6,
-                                                    borderBottom: '1px solid rgba(26,74,58,0.1)',
+                                                    borderBottom: '1px solid rgba(0,0,0,0.08)',
                                                     marginBottom: 2,
                                                 }}
                                             >
@@ -800,7 +800,7 @@ export default function FunnelDeficiencyReportView({
                                                     <div
                                                         key={h}
                                                         style={{
-                                                            fontFamily: "'Syne',sans-serif",
+                                                            fontFamily: "'DM Sans',sans-serif",
                                                             fontSize: 9.5,
                                                             fontWeight: 700,
                                                             letterSpacing: '0.1em',
@@ -823,12 +823,12 @@ export default function FunnelDeficiencyReportView({
                                                         gap: 8,
                                                         padding: '7px 0',
                                                         borderBottom:
-                                                            i < domains.length - 1 ? '1px solid rgba(26,74,58,0.07)' : 'none',
+                                                            i < domains.length - 1 ? '1px solid rgba(0,0,0,0.06)' : 'none',
                                                     }}
                                                 >
                                                     <div
                                                         style={{
-                                                            fontFamily: "'Syne',sans-serif",
+                                                            fontFamily: "'DM Sans',sans-serif",
                                                             fontSize: 11,
                                                             fontWeight: 500,
                                                             color: INK_M,
@@ -838,7 +838,7 @@ export default function FunnelDeficiencyReportView({
                                                     </div>
                                                     <div
                                                         style={{
-                                                            fontFamily: "'Playfair Display',serif",
+                                                            fontFamily: "'DM Serif Display',serif",
                                                             fontSize: 14,
                                                             textAlign: 'right',
                                                             color: barCol(val),
@@ -871,7 +871,7 @@ export default function FunnelDeficiencyReportView({
                                 </div>
                                 <div
                                     style={{
-                                        fontFamily: "'Syne',sans-serif",
+                                        fontFamily: "'DM Sans',sans-serif",
                                         fontSize: 10,
                                         color: INK_XS,
                                         fontStyle: 'italic',
@@ -899,7 +899,7 @@ export default function FunnelDeficiencyReportView({
                                     style={{
                                         borderRadius: 10,
                                         overflow: 'hidden',
-                                        border: '1px solid rgba(26,74,58,0.12)',
+                                        border: '1px solid rgba(0,0,0,0.1)',
                                     }}
                                 >
                                     {deficiencies.map((def, i) => (
@@ -908,8 +908,8 @@ export default function FunnelDeficiencyReportView({
                                             style={{
                                                 padding: '14px 16px',
                                                 borderBottom:
-                                                    i < deficiencies.length - 1 ? '1px solid rgba(26,74,58,0.08)' : 'none',
-                                                background: i % 2 === 1 ? 'rgba(26,74,58,0.018)' : WH,
+                                                    i < deficiencies.length - 1 ? '1px solid rgba(0,0,0,0.06)' : 'none',
+                                                background: i % 2 === 1 ? 'rgba(0,0,0,0.02)' : WH,
                                                 display: 'flex',
                                                 flexDirection: 'column',
                                                 gap: 5,
@@ -925,7 +925,7 @@ export default function FunnelDeficiencyReportView({
                                             >
                                                 <div
                                                     style={{
-                                                        fontFamily: "'Syne',sans-serif",
+                                                        fontFamily: "'DM Sans',sans-serif",
                                                         fontSize: 13,
                                                         fontWeight: 700,
                                                         color: INK_M,
@@ -940,7 +940,7 @@ export default function FunnelDeficiencyReportView({
                                                         gap: 4,
                                                         padding: '3px 10px',
                                                         borderRadius: 100,
-                                                        fontFamily: "'Syne',sans-serif",
+                                                        fontFamily: "'DM Sans',sans-serif",
                                                         fontSize: 9,
                                                         fontWeight: 700,
                                                         letterSpacing: '0.08em',
@@ -964,7 +964,7 @@ export default function FunnelDeficiencyReportView({
                                             </div>
                                             <div
                                                 style={{
-                                                    fontFamily: "'Lora',serif",
+                                                    fontFamily: "'DM Serif Display',serif",
                                                     fontStyle: 'italic',
                                                     fontSize: 12,
                                                     color: INK_S,
@@ -975,7 +975,7 @@ export default function FunnelDeficiencyReportView({
                                             </div>
                                             <div
                                                 style={{
-                                                    fontFamily: "'Syne',sans-serif",
+                                                    fontFamily: "'DM Sans',sans-serif",
                                                     fontSize: 10.5,
                                                     color: FM,
                                                     fontWeight: 600,
@@ -1006,12 +1006,12 @@ export default function FunnelDeficiencyReportView({
                                     style={{
                                         borderRadius: 10,
                                         overflow: 'hidden',
-                                        border: '1px solid rgba(26,74,58,0.12)',
+                                        border: '1px solid rgba(0,0,0,0.1)',
                                     }}
                                 >
                                     <div
                                         style={{
-                                            background: '#1A4A3A',
+                                            background: '#111111',
                                             padding: '12px 16px',
                                             display: 'grid',
                                             gridTemplateColumns: '1fr auto',
@@ -1022,7 +1022,7 @@ export default function FunnelDeficiencyReportView({
                                             <div
                                                 key={h}
                                                 style={{
-                                                    fontFamily: "'Syne',sans-serif",
+                                                    fontFamily: "'DM Sans',sans-serif",
                                                     fontSize: 9.5,
                                                     fontWeight: 700,
                                                     letterSpacing: '0.12em',
@@ -1041,8 +1041,8 @@ export default function FunnelDeficiencyReportView({
                                             style={{
                                                 padding: '14px 16px',
                                                 borderBottom:
-                                                    i < deficiencies.length - 1 ? '1px solid rgba(26,74,58,0.08)' : 'none',
-                                                background: i % 2 === 1 ? 'rgba(26,74,58,0.018)' : WH,
+                                                    i < deficiencies.length - 1 ? '1px solid rgba(0,0,0,0.06)' : 'none',
+                                                background: i % 2 === 1 ? 'rgba(0,0,0,0.02)' : WH,
                                             }}
                                         >
                                             <div
@@ -1057,7 +1057,7 @@ export default function FunnelDeficiencyReportView({
                                                 <div>
                                                     <div
                                                         style={{
-                                                            fontFamily: "'Syne',sans-serif",
+                                                            fontFamily: "'DM Sans',sans-serif",
                                                             fontSize: 13,
                                                             fontWeight: 700,
                                                             color: INK_M,
@@ -1067,7 +1067,7 @@ export default function FunnelDeficiencyReportView({
                                                     </div>
                                                     <div
                                                         style={{
-                                                            fontFamily: "'Lora',serif",
+                                                            fontFamily: "'DM Serif Display',serif",
                                                             fontStyle: 'italic',
                                                             fontSize: 11,
                                                             color: INK_XS,
@@ -1084,7 +1084,7 @@ export default function FunnelDeficiencyReportView({
                                                         gap: 4,
                                                         padding: '3px 9px',
                                                         borderRadius: 100,
-                                                        fontFamily: "'Syne',sans-serif",
+                                                        fontFamily: "'DM Sans',sans-serif",
                                                         fontSize: 9,
                                                         fontWeight: 700,
                                                         letterSpacing: '0.06em',
@@ -1099,7 +1099,7 @@ export default function FunnelDeficiencyReportView({
                                             </div>
                                             <div
                                                 style={{
-                                                    fontFamily: "'Syne',sans-serif",
+                                                    fontFamily: "'DM Sans',sans-serif",
                                                     fontSize: 11.5,
                                                     color: INK_S,
                                                     lineHeight: 1.55,
@@ -1111,7 +1111,7 @@ export default function FunnelDeficiencyReportView({
                                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                                 <div
                                                     style={{
-                                                        fontFamily: "'Syne',sans-serif",
+                                                        fontFamily: "'DM Sans',sans-serif",
                                                         fontSize: 10,
                                                         fontWeight: 600,
                                                         letterSpacing: '0.08em',
@@ -1123,7 +1123,7 @@ export default function FunnelDeficiencyReportView({
                                                 </div>
                                                 <div
                                                     style={{
-                                                        fontFamily: "'Syne',sans-serif",
+                                                        fontFamily: "'DM Sans',sans-serif",
                                                         fontSize: 12,
                                                         color: INK_XS,
                                                     }}
@@ -1136,24 +1136,24 @@ export default function FunnelDeficiencyReportView({
                                     <div
                                         style={{
                                             background: PARCH,
-                                            borderTop: '1px solid rgba(26,74,58,0.1)',
+                                            borderTop: '1px solid rgba(0,0,0,0.08)',
                                             padding: '12px 16px',
                                         }}
                                     >
                                         <div
                                             style={{
-                                                fontFamily: "'Syne',sans-serif",
+                                                fontFamily: "'DM Sans',sans-serif",
                                                 fontSize: 12,
                                                 color: INK_M,
                                                 marginBottom: 3,
                                             }}
                                         >
-                                            <strong style={{ color: '#1A4A3A' }}>{deficiencies.length} provisional supplements</strong>{' '}
+                                            <strong style={{ color: '#111111' }}>{deficiencies.length} provisional supplements</strong>{' '}
                                             shown · Final count confirmed by blood work
                                         </div>
                                         <div
                                             style={{
-                                                fontFamily: "'Lora',serif",
+                                                fontFamily: "'DM Serif Display',serif",
                                                 fontStyle: 'italic',
                                                 fontSize: 11,
                                                 color: INK_XS,
@@ -1215,7 +1215,7 @@ export default function FunnelDeficiencyReportView({
                                         key={title}
                                         style={{
                                             background: WH,
-                                            border: '1px solid rgba(26,74,58,0.1)',
+                                            border: '1px solid rgba(0,0,0,0.08)',
                                             borderRadius: 10,
                                             padding: 16,
                                             display: 'flex',
@@ -1227,10 +1227,10 @@ export default function FunnelDeficiencyReportView({
                                         <div>
                                             <div
                                                 style={{
-                                                    fontFamily: "'Syne',sans-serif",
+                                                    fontFamily: "'DM Sans',sans-serif",
                                                     fontSize: 12.5,
                                                     fontWeight: 700,
-                                                    color: '#1A4A3A',
+                                                    color: '#111111',
                                                     marginBottom: 4,
                                                 }}
                                             >
@@ -1238,7 +1238,7 @@ export default function FunnelDeficiencyReportView({
                                             </div>
                                             <div
                                                 style={{
-                                                    fontFamily: "'Syne',sans-serif",
+                                                    fontFamily: "'DM Sans',sans-serif",
                                                     fontSize: 11.5,
                                                     color: INK_S,
                                                     lineHeight: 1.6,
@@ -1276,7 +1276,7 @@ export default function FunnelDeficiencyReportView({
                             >
                                 <div
                                     style={{
-                                        fontFamily: "'Syne',sans-serif",
+                                        fontFamily: "'DM Sans',sans-serif",
                                         fontSize: 9.5,
                                         fontWeight: 700,
                                         letterSpacing: '0.18em',
@@ -1289,7 +1289,7 @@ export default function FunnelDeficiencyReportView({
                                 </div>
                                 <div
                                     style={{
-                                        fontFamily: "'Playfair Display',serif",
+                                        fontFamily: "'DM Serif Display',serif",
                                         fontSize: 38,
                                         fontWeight: 400,
                                         color: WH,
@@ -1301,7 +1301,7 @@ export default function FunnelDeficiencyReportView({
                                 </div>
                                 <div
                                     style={{
-                                        fontFamily: "'Syne',sans-serif",
+                                        fontFamily: "'DM Sans',sans-serif",
                                         fontSize: 11,
                                         color: 'rgba(255,255,255,0.38)',
                                         marginBottom: 14,
@@ -1311,7 +1311,7 @@ export default function FunnelDeficiencyReportView({
                                 </div>
                                 <div
                                     style={{
-                                        fontFamily: "'Syne',sans-serif",
+                                        fontFamily: "'DM Sans',sans-serif",
                                         fontSize: 11.5,
                                         color: 'rgba(255,255,255,0.38)',
                                         lineHeight: 1.65,
@@ -1332,7 +1332,7 @@ export default function FunnelDeficiencyReportView({
                                         key={label}
                                         style={{
                                             background: WH,
-                                            border: '1px solid rgba(26,74,58,0.1)',
+                                            border: '1px solid rgba(0,0,0,0.08)',
                                             borderRadius: 10,
                                             padding: '12px 14px',
                                             display: 'flex',
@@ -1343,7 +1343,7 @@ export default function FunnelDeficiencyReportView({
                                     >
                                         <div
                                             style={{
-                                                fontFamily: "'Syne',sans-serif",
+                                                fontFamily: "'DM Sans',sans-serif",
                                                 fontSize: 10,
                                                 fontWeight: 700,
                                                 letterSpacing: '0.08em',
@@ -1355,10 +1355,10 @@ export default function FunnelDeficiencyReportView({
                                         </div>
                                         <div
                                             style={{
-                                                fontFamily: "'Syne',sans-serif",
+                                                fontFamily: "'DM Sans',sans-serif",
                                                 fontSize: 11.5,
                                                 fontWeight: 600,
-                                                color: '#1A4A3A',
+                                                color: '#111111',
                                                 textAlign: 'right',
                                             }}
                                         >
@@ -1378,7 +1378,7 @@ export default function FunnelDeficiencyReportView({
                                         key={num}
                                         style={{
                                             background: FXL,
-                                            border: '1px solid rgba(26,74,58,0.1)',
+                                            border: '1px solid rgba(0,0,0,0.08)',
                                             borderRadius: 8,
                                             padding: '12px 10px',
                                             textAlign: 'center',
@@ -1386,9 +1386,9 @@ export default function FunnelDeficiencyReportView({
                                     >
                                         <div
                                             style={{
-                                                fontFamily: "'Playfair Display',serif",
+                                                fontFamily: "'DM Serif Display',serif",
                                                 fontSize: 20,
-                                                color: '#1A4A3A',
+                                                color: '#111111',
                                                 marginBottom: 4,
                                             }}
                                         >
@@ -1396,7 +1396,7 @@ export default function FunnelDeficiencyReportView({
                                         </div>
                                         <div
                                             style={{
-                                                fontFamily: "'Syne',sans-serif",
+                                                fontFamily: "'DM Sans',sans-serif",
                                                 fontSize: 10,
                                                 color: INK_S,
                                                 lineHeight: 1.4,
@@ -1418,7 +1418,7 @@ export default function FunnelDeficiencyReportView({
                         <div style={{ position: 'relative', zIndex: 1, padding: '36px 24px', textAlign: 'center' }}>
                             <div
                                 style={{
-                                    fontFamily: "'Syne',sans-serif",
+                                    fontFamily: "'DM Sans',sans-serif",
                                     fontSize: 9.5,
                                     fontWeight: 700,
                                     letterSpacing: '0.2em',
@@ -1431,7 +1431,7 @@ export default function FunnelDeficiencyReportView({
                             </div>
                             <div
                                 style={{
-                                    fontFamily: "'Playfair Display',serif",
+                                    fontFamily: "'DM Serif Display',serif",
                                     fontSize: 30,
                                     fontWeight: 400,
                                     color: WH,
@@ -1445,7 +1445,7 @@ export default function FunnelDeficiencyReportView({
                             </div>
                             <div
                                 style={{
-                                    fontFamily: "'Lora',serif",
+                                    fontFamily: "'DM Serif Display',serif",
                                     fontStyle: 'italic',
                                     fontSize: 14,
                                     color: 'rgba(255,255,255,0.44)',
@@ -1462,7 +1462,7 @@ export default function FunnelDeficiencyReportView({
                                     style={{
                                         background: GLD,
                                         color: FD,
-                                        fontFamily: "'Syne',sans-serif",
+                                        fontFamily: "'DM Sans',sans-serif",
                                         fontSize: 14,
                                         fontWeight: 800,
                                         letterSpacing: '0.05em',
@@ -1472,7 +1472,7 @@ export default function FunnelDeficiencyReportView({
                                         cursor: 'pointer',
                                         border: 'none',
                                         outline: 'none',
-                                        boxShadow: '0 6px 24px rgba(201,168,76,0.38)',
+                                        boxShadow: '0 6px 24px rgba(255,72,0,0.38)',
                                     }}
                                 >
                                     Unlock the Complete Picture →
@@ -1484,9 +1484,9 @@ export default function FunnelDeficiencyReportView({
                                     style={{
                                         display: 'block',
                                         width: '100%',
-                                        background: 'rgba(201,168,76,0.35)',
+                                        background: 'rgba(255,72,0,0.35)',
                                         color: FD,
-                                        fontFamily: "'Syne',sans-serif",
+                                        fontFamily: "'DM Sans',sans-serif",
                                         fontSize: 14,
                                         fontWeight: 800,
                                         letterSpacing: '0.05em',
@@ -1505,7 +1505,7 @@ export default function FunnelDeficiencyReportView({
                             <div
                                 style={{
                                     marginTop: 14,
-                                    fontFamily: "'Syne',sans-serif",
+                                    fontFamily: "'DM Sans',sans-serif",
                                     fontSize: 10.5,
                                     color: 'rgba(255,255,255,0.25)',
                                     lineHeight: 1.5,
@@ -1522,7 +1522,7 @@ export default function FunnelDeficiencyReportView({
                                     border: '1px solid rgba(255,255,255,0.07)',
                                     borderRadius: 10,
                                     padding: '14px 16px',
-                                    fontFamily: "'Syne',sans-serif",
+                                    fontFamily: "'DM Sans',sans-serif",
                                     fontSize: 10.5,
                                     color: 'rgba(255,255,255,0.26)',
                                     lineHeight: 1.65,
@@ -1540,7 +1540,7 @@ export default function FunnelDeficiencyReportView({
                     style={{
                         flexShrink: 0,
                         minHeight: showCta ? 84 : 70,
-                        background: 'rgba(14,38,30,0.96)',
+                        background: 'rgba(17,17,17,0.96)',
                         backdropFilter: 'blur(16px)',
                         WebkitBackdropFilter: 'blur(16px)',
                         borderTop: '1px solid rgba(255,255,255,0.06)',
@@ -1557,7 +1557,7 @@ export default function FunnelDeficiencyReportView({
                         disabled={slideIndex === 0}
                         onClick={() => setSlideIndex(i => Math.max(i - 1, 0))}
                         style={{
-                            fontFamily: "'Syne',sans-serif",
+                            fontFamily: "'DM Sans',sans-serif",
                             fontSize: 12,
                             fontWeight: 700,
                             letterSpacing: '0.06em',
@@ -1588,7 +1588,7 @@ export default function FunnelDeficiencyReportView({
                         <span
                             style={{
                                 textAlign: 'center',
-                                fontFamily: "'Syne',sans-serif",
+                                fontFamily: "'DM Sans',sans-serif",
                                 fontSize: 10.5,
                                 fontWeight: 600,
                                 color: 'rgba(255,255,255,0.28)',
@@ -1606,7 +1606,7 @@ export default function FunnelDeficiencyReportView({
                                 type="button"
                                 onClick={() => router.push('/funnel/blood-report')}
                                 style={{
-                                    fontFamily: "'Syne',sans-serif",
+                                    fontFamily: "'DM Sans',sans-serif",
                                     fontSize: 10.5,
                                     fontWeight: 700,
                                     letterSpacing: '0.05em',
@@ -1614,7 +1614,7 @@ export default function FunnelDeficiencyReportView({
                                     borderRadius: 100,
                                     cursor: 'pointer',
                                     border: `1px solid ${GLD}`,
-                                    background: 'rgba(201,168,76,0.12)',
+                                    background: 'rgba(255,72,0,0.12)',
                                     color: GLD,
                                     whiteSpace: 'nowrap',
                                     maxWidth: '100%',
@@ -1637,7 +1637,7 @@ export default function FunnelDeficiencyReportView({
                         }}
                         disabled={isLastSlide && !showCta}
                         style={{
-                            fontFamily: "'Syne',sans-serif",
+                            fontFamily: "'DM Sans',sans-serif",
                             fontSize: 12,
                             fontWeight: isLastSlide ? 800 : 700,
                             letterSpacing: '0.06em',
@@ -1649,7 +1649,7 @@ export default function FunnelDeficiencyReportView({
                             color: isLastSlide ? FD : WH,
                             minWidth: 80,
                             whiteSpace: 'nowrap',
-                            boxShadow: isLastSlide ? '0 4px 16px rgba(201,168,76,0.25)' : 'none',
+                            boxShadow: isLastSlide ? '0 4px 16px rgba(255,72,0,0.25)' : 'none',
                         }}
                     >
                         {isLastSlide ? 'Unlock →' : 'Next →'}
