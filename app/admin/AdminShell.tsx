@@ -1,0 +1,243 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import Link from 'next/link';
+import Image from 'next/image';
+import { usePathname, useRouter } from 'next/navigation';
+import {
+    LayoutDashboard,
+    Users,
+    TestTube,
+    ClipboardList,
+    Files,
+    Clock,
+    Stethoscope,
+    PhoneCall,
+    LogOut,
+    Menu,
+    X,
+    ChevronDown,
+    ChevronRight,
+    Package,
+    TicketPercent,
+    MessageCircle,
+    HelpCircle,
+} from 'lucide-react';
+
+const NAV = [
+    { href: '/admin',             label: 'Overview',    icon: LayoutDashboard, exact: true },
+    { href: '/admin/ops',         label: 'Ops',         icon: Package,         exact: false },
+    { href: '/admin/users',       label: 'Users',       icon: Users,           exact: false },
+    { href: '/admin/blood-tests', label: 'Blood Tests', icon: TestTube,        exact: false },
+    { href: '/admin/consultations',label:'Consultations',icon: PhoneCall,      exact: false },
+    { href: '/admin/ipds',        label: 'IPDs',        icon: ClipboardList,   exact: false },
+    { href: '/admin/questionnaire', label: 'Questionnaire', icon: ClipboardList, exact: false },
+    { href: '/admin/openai-files', label: 'Files',      icon: Files,           exact: false },
+    { href: '/admin/promo-codes', label: 'Promo Codes', icon: TicketPercent,   exact: false },
+    { href: '/admin/doctors',     label: 'Doctors',     icon: Stethoscope,     exact: false },
+    { href: '/admin/waitlist',    label: 'Waitlist',    icon: Clock,           exact: false },
+    { href: '/admin/faqs',        label: 'FAQs',        icon: HelpCircle,      exact: false },
+];
+
+const WHATSAPP_NAV = [
+    { href: '/admin/whatsapp/templates', label: 'Templates' },
+    { href: '/admin/whatsapp/send', label: 'Send Message' },
+    { href: '/admin/whatsapp/chat', label: 'Chat' },
+];
+
+export default function AdminShell({ children }: { children: React.ReactNode }) {
+    const pathname = usePathname();
+    const router = useRouter();
+    const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [whatsAppExpandedByUser, setWhatsAppExpandedByUser] = useState(false);
+    const [checking, setChecking] = useState(true);
+    const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string | null>(null);
+
+    const isLoginPage = pathname === '/admin/login';
+    const isPreviewPage = pathname.startsWith('/admin/ipd-preview/');
+    const isWhatsAppRoute =
+        pathname.startsWith('/admin/whatsapp/templates') ||
+        pathname.startsWith('/admin/whatsapp/send') ||
+        pathname.startsWith('/admin/whatsapp/chat');
+
+    useEffect(() => {
+        if (isLoginPage) return;
+        fetch('/api/admin/auth')
+            .then((res) => { if (!res.ok) router.replace('/admin/login'); else setChecking(false); })
+            .catch(() => router.replace('/admin/login'));
+    }, [isLoginPage, router]);
+
+    useEffect(() => {
+        if (isLoginPage || isPreviewPage) return;
+        fetch('/api/admin/meta/last-updated')
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data: { updatedAt?: string | null } | null) => {
+                if (!data?.updatedAt) return;
+                const dt = new Date(data.updatedAt);
+                if (Number.isNaN(dt.getTime())) return;
+                setLastUpdatedLabel(
+                    dt.toLocaleString('en-IN', {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                    }),
+                );
+            })
+            .catch(() => {});
+    }, [isLoginPage, isPreviewPage]);
+
+    const whatsAppOpen = isWhatsAppRoute || whatsAppExpandedByUser;
+
+    if (isLoginPage) return <>{children}</>;
+
+    if (checking) {
+        return (
+            <div className="min-h-screen bg-white flex items-center justify-center">
+                <div className="w-7 h-7 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+            </div>
+        );
+    }
+
+    if (isPreviewPage) return <>{children}</>;
+
+    async function handleLogout() {
+        await fetch('/api/admin/auth', { method: 'DELETE' });
+        router.replace('/admin/login');
+    }
+
+    function isActive(item: (typeof NAV)[0]) {
+        return item.exact ? pathname === item.href : pathname.startsWith(item.href);
+    }
+
+    return (
+        <div className="flex h-screen bg-slate-50 overflow-hidden">
+            {sidebarOpen && (
+                <div className="fixed inset-0 z-20 bg-black/20 lg:hidden" onClick={() => setSidebarOpen(false)} />
+            )}
+
+            {/* Sidebar */}
+            <aside className={`fixed inset-y-0 left-0 z-30 w-60 bg-white border-r border-slate-100 flex flex-col transform transition-transform duration-200 lg:relative lg:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+                {/* Brand */}
+                <div className="flex items-center gap-2.5 px-5 py-4 border-b border-slate-100">
+                    <div className="flex-1 min-w-0">
+                        <Image
+                            src="/uveraa-logo.png"
+                            alt="Uveraa logo"
+                            width={144}
+                            height={40}
+                            className="h-7 w-auto"
+                        />
+                        <span className="block text-slate-400 text-xs leading-none mt-0.5">Admin</span>
+                    </div>
+                    <button onClick={() => setSidebarOpen(false)} className="lg:hidden text-slate-400 hover:text-slate-600">
+                        <X size={16} />
+                    </button>
+                </div>
+
+                {/* Nav */}
+                <nav className="flex-1 px-3 py-3 space-y-0.5 overflow-y-auto">
+                    {NAV.map((item) => {
+                        const active = isActive(item);
+                        return (
+                            <Link
+                                key={item.href}
+                                href={item.href}
+                                onClick={() => setSidebarOpen(false)}
+                                className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
+                                    active
+                                        ? 'bg-teal-50 text-teal-700'
+                                        : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+                                }`}
+                            >
+                                <item.icon size={16} className={active ? 'text-teal-600' : 'text-slate-400'} />
+                                <span className="flex-1">{item.label}</span>
+                                {active && <ChevronRight size={13} className="text-teal-400" />}
+                            </Link>
+                        );
+                    })}
+
+                    <div className="pt-3 mt-1 border-t border-slate-100">
+                        <button
+                            type="button"
+                            onClick={() => setWhatsAppExpandedByUser((prev) => !prev)}
+                            className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-400 hover:bg-slate-50 rounded-lg"
+                        >
+                            <MessageCircle size={14} />
+                            <span className="flex-1 text-left">WhatsApp</span>
+                            <ChevronDown size={14} className={`transition-transform ${whatsAppOpen ? 'rotate-180' : ''}`} />
+                        </button>
+                        {whatsAppOpen && (
+                            <div className="space-y-0.5 pl-2">
+                                {WHATSAPP_NAV.map((item) => {
+                                    const active = pathname.startsWith(item.href);
+                                    return (
+                                        <Link
+                                            key={item.href}
+                                            href={item.href}
+                                            onClick={() => setSidebarOpen(false)}
+                                            className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
+                                                active
+                                                    ? 'bg-teal-50 text-teal-700'
+                                                    : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+                                            }`}
+                                        >
+                                            <span className="w-1.5 h-1.5 rounded-full bg-slate-300" />
+                                            <span className="flex-1">{item.label}</span>
+                                            {active && <ChevronRight size={13} className="text-teal-400" />}
+                                        </Link>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                </nav>
+
+                {/* Logout */}
+                <div className="px-3 py-3 border-t border-slate-100">
+                    <button
+                        onClick={handleLogout}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-slate-400 hover:bg-red-50 hover:text-red-500 transition-all"
+                    >
+                        <LogOut size={16} />
+                        Sign Out
+                    </button>
+                </div>
+            </aside>
+
+            {/* Main */}
+            <div className="flex-1 flex flex-col overflow-hidden">
+                <header className="bg-white border-b border-slate-100 px-4 lg:px-8 py-3.5 flex items-center gap-4 shrink-0">
+                    <button onClick={() => setSidebarOpen(true)} className="lg:hidden text-slate-400 hover:text-slate-700">
+                        <Menu size={18} />
+                    </button>
+                    <div className="flex-1">
+                        <nav className="flex items-center gap-1.5 text-sm">
+                            <span className="font-semibold text-slate-800">Admin</span>
+                            {pathname !== '/admin' && (
+                                <>
+                                    <ChevronRight size={13} className="text-slate-300" />
+                                    <span className="text-slate-500 capitalize">
+                                        {pathname.startsWith('/admin/openai-files')
+                                            ? 'Files'
+                                            : pathname.split('/').filter(Boolean).slice(1).join(' / ').replace(/-/g, ' ')}
+                                    </span>
+                                </>
+                            )}
+                        </nav>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-teal-400 animate-pulse" />
+                        <span className="text-xs text-slate-400">Live</span>
+                    </div>
+                </header>
+                <main className="flex-1 overflow-y-auto p-4 lg:p-8 relative">
+                    {children}
+                    {lastUpdatedLabel && (
+                        <div className="pointer-events-none fixed bottom-3 right-4 text-[11px] text-slate-400/70 select-none z-40">
+                            last updated: {lastUpdatedLabel}
+                        </div>
+                    )}
+                </main>
+            </div>
+        </div>
+    );
+}

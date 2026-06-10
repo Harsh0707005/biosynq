@@ -5,12 +5,15 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { MetaPixelPageView } from "@/components/analytics/MetaPixelPageView";
 
 export const metadata: Metadata = {
-  title: "Uveraa – AI Powered Health Platform",
+  title: {
+    default: "Uveraa – AI Powered Health Platform",
+    template: "%s | Uveraa",
+  },
   description:
     "Uveraa brings personalized nutrition, AI-driven insights, and clinically governed tools into one simple, beautiful health experience.",
   icons: {
     icon: "/icon.png",
-    shortcut: "/icon.png",
+    shortcut: "/favicon.ico",
     apple: "/icon.png",
   },
 };
