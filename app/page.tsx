@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
+import LoginModal from '@/components/LoginModal';
 import {
   ChevronRight,
   ChevronDown,
@@ -384,6 +385,8 @@ export default function Home() {
   const [mounted, setMounted] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isLoginOpen, setIsLoginOpen] = useState(false);
+  const [loginRedirectPath, setLoginRedirectPath] = useState<string | undefined>(undefined);
 
   useEffect(() => { setMounted(true); }, []);
 
@@ -479,6 +482,12 @@ export default function Home() {
       style={{ background: C.cream, color: C.text, fontFamily: "'Host Grotesk', sans-serif" }}
     >
 
+      <LoginModal
+        isOpen={isLoginOpen}
+        onClose={() => setIsLoginOpen(false)}
+        redirectPath={loginRedirectPath}
+      />
+
       {/* ── NAV ─────────────────────────────────────────────────────── */}
       <nav
         className="fixed top-0 left-0 right-0 z-50 transition-all duration-300"
@@ -503,8 +512,25 @@ export default function Home() {
             <NavLink href="#faq">FAQ</NavLink>
           </div>
 
-          {/* Right side: Get Started + hamburger */}
+          {/* Right side: Login + Get Started + hamburger */}
           <div className="flex items-center gap-3">
+            {!user ? (
+              <button
+                onClick={() => { setLoginRedirectPath(undefined); setIsLoginOpen(true); }}
+                className="hidden md:block text-sm font-semibold px-5 py-2 rounded-full border transition-colors"
+                style={{ color: C.dark, borderColor: C.border }}
+              >
+                Login
+              </button>
+            ) : (
+              <Link
+                href="/dashboard"
+                className="hidden md:block text-sm font-semibold px-5 py-2 rounded-full border transition-colors"
+                style={{ color: C.dark, borderColor: C.border }}
+              >
+                Dashboard
+              </Link>
+            )}
             <button
               onClick={handleCta}
               className="text-sm font-semibold px-5 py-2 rounded-full text-white transition-colors"
@@ -534,6 +560,17 @@ export default function Home() {
             <NavLink href="#how-it-works" onClick={() => setMobileMenuOpen(false)}>How It Works</NavLink>
             <NavLink href="#testimonials" onClick={() => setMobileMenuOpen(false)}>Testimonials</NavLink>
             <NavLink href="#faq" onClick={() => setMobileMenuOpen(false)}>FAQ</NavLink>
+            {!user ? (
+              <button
+                onClick={() => { setMobileMenuOpen(false); setLoginRedirectPath(undefined); setIsLoginOpen(true); }}
+                className="text-sm font-semibold text-left"
+                style={{ color: C.dark }}
+              >
+                Login
+              </button>
+            ) : (
+              <NavLink href="/dashboard" onClick={() => setMobileMenuOpen(false)}>Dashboard</NavLink>
+            )}
           </div>
         )}
       </nav>
