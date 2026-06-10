@@ -57,12 +57,14 @@ const shouldSimulate = (): boolean => {
     return !hasCredentials();
 };
 
+const TEMPLATE_FIELDS = 'id,name,language,status,category,previous_category,components';
+
 const buildTemplatesUrl = (): string => {
     const wabaId = getWabaId();
     if (!wabaId) {
         throw new Error('Missing WHATSAPP_BUSINESS_ACCOUNT_ID');
     }
-    return `https://graph.facebook.com/${DEFAULT_GRAPH_VERSION}/${wabaId}/message_templates`;
+    return `https://graph.facebook.com/${DEFAULT_GRAPH_VERSION}/${wabaId}/message_templates?fields=${encodeURIComponent(TEMPLATE_FIELDS)}`;
 };
 
 interface MetaTemplateRaw {
