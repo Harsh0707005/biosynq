@@ -3,7 +3,6 @@ import { Page, Text, View, StyleSheet } from '@react-pdf/renderer';
 import type { SachetBackData, SachetBackDay } from '@/lib/ops/stickerData';
 import {
     INK,
-    ORANGE,
     RULE,
     SLOT_HEADER,
     STICKER_PAGE_SIZE,
@@ -18,9 +17,6 @@ const styles = StyleSheet.create({
     },
     card: {
         flex: 1,
-        borderWidth: 4,
-        borderColor: ORANGE,
-        borderStyle: 'solid',
         paddingTop: 12,
         paddingBottom: 12,
         paddingHorizontal: 12,
