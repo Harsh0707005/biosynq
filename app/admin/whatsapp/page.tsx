@@ -1149,7 +1149,8 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     const sendVariables = useMemo(() => {
         if (!selectedTemplate?.components) return [];
         const out: Array<{ key: string; label: string; kind: 'placeholder' | 'buttonUrlVar' }> = [];
-        const re = /\{\{(\d+)\}\}/g;
+        // Match both numeric {{1}} and named {{name}} placeholders
+        const re = /\{\{([^}]+)\}\}/g;
 
         selectedTemplate.components.forEach((component, componentIndex) => {
             if (component.text) {
@@ -1406,7 +1407,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
 
         (selectedTemplate.components || []).forEach((component, componentIndex) => {
             if (component.type === 'BODY' && component.text) {
-                const matches = [...component.text.matchAll(/\{\{(\d+)\}\}/g)];
+                const matches = [...component.text.matchAll(/\{\{([^}]+)\}\}/g)];
                 if (matches.length) {
                     componentsToSend.push({
                         type: 'body',
@@ -1417,7 +1418,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
 
             if (component.type === 'HEADER') {
                 if (component.format === 'TEXT' && component.text) {
-                    const matches = [...component.text.matchAll(/\{\{(\d+)\}\}/g)];
+                    const matches = [...component.text.matchAll(/\{\{([^}]+)\}\}/g)];
                     if (matches.length) {
                         componentsToSend.push({
                             type: 'header',
@@ -1442,7 +1443,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             if (component.type === 'BUTTONS' && component.buttons) {
                 component.buttons.forEach((button, buttonIndex) => {
                     if (button.type !== 'URL' || !button.url) return;
-                    const matches = [...button.url.matchAll(/\{\{(\d+)\}\}/g)];
+                    const matches = [...button.url.matchAll(/\{\{([^}]+)\}\}/g)];
                     if (!matches.length) return;
                     componentsToSend.push({
                         type: 'button',
@@ -2722,8 +2723,8 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                     {sendVariables.map((variable, varIdx) => {
                                         const isNameField =
                                             selectedTemplateId === '3367253516782794' &&
-                                            varIdx === 0 &&
-                                            variable.kind === 'placeholder';
+                                            variable.kind === 'placeholder' &&
+                                            (variable.key.endsWith('_pname') || varIdx === 0);
                                         return (
                                             <input
                                                 key={variable.key}
