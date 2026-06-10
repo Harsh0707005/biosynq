@@ -1176,11 +1176,17 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
 
     const selectedTemplateHasMediaHeader = useMemo(() => {
         if (!selectedTemplate?.components) return false;
-        // VIDEO headers use media embedded at template creation time — no URL needed at send time
         return selectedTemplate.components.some(
-            (component) => component.type === 'HEADER' && ['IMAGE', 'DOCUMENT'].includes(component.format || '')
+            (component) => component.type === 'HEADER' && ['IMAGE', 'VIDEO', 'DOCUMENT'].includes(component.format || '')
         );
     }, [selectedTemplate]);
+
+    // Restore the last-used media URL for this template so the admin doesn't have to re-enter it
+    useEffect(() => {
+        if (!selectedTemplateId || !selectedTemplateHasMediaHeader) return;
+        const saved = localStorage.getItem(`wa_media_url_${selectedTemplateId}`);
+        if (saved) setHeaderMediaLink(saved);
+    }, [selectedTemplateId, selectedTemplateHasMediaHeader]);
 
     const normalizePhoneInput = useCallback((value: string): string => normalizePhoneForWhatsApp(value), []);
 
@@ -1483,6 +1489,11 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                         messageId: typeof data?.messageId === 'string' ? data.messageId : undefined,
                     });
                 }
+            }
+
+            // Persist the media URL so the field is pre-filled next time this template is used
+            if (selectedTemplateHasMediaHeader && headerMediaLink.trim()) {
+                localStorage.setItem(`wa_media_url_${selectedTemplateId}`, headerMediaLink.trim());
             }
 
             if (allRows.length > 0) {
