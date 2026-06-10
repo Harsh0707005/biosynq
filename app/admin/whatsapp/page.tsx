@@ -1176,8 +1176,9 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
 
     const selectedTemplateHasMediaHeader = useMemo(() => {
         if (!selectedTemplate?.components) return false;
+        // VIDEO headers use media embedded at template creation time — no URL needed at send time
         return selectedTemplate.components.some(
-            (component) => component.type === 'HEADER' && ['IMAGE', 'VIDEO', 'DOCUMENT'].includes(component.format || '')
+            (component) => component.type === 'HEADER' && ['IMAGE', 'DOCUMENT'].includes(component.format || '')
         );
     }, [selectedTemplate]);
 
@@ -1270,6 +1271,18 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         }, 1000);
         return () => clearTimeout(timer);
     }, [recipientDraft, fetchUserSearch]);
+
+    // For template 3367253516782794 the first {{1}} is the recipient's name.
+    // Auto-populate it when there is exactly one known-user chip; otherwise leave
+    // the input open for the admin to fill in manually (e.g. when sending to a raw phone number).
+    useEffect(() => {
+        if (selectedTemplateId !== '3367253516782794') return;
+        const firstVar = sendVariables.find((v) => v.kind === 'placeholder');
+        if (!firstVar) return;
+        if (recipientChips.length === 1 && recipientChips[0].userId) {
+            setTemplateValues((prev) => ({ ...prev, [firstVar.key]: recipientChips[0].displayName }));
+        }
+    }, [selectedTemplateId, recipientChips, sendVariables]);
 
     const commitRecipientDraft = useCallback(() => {
         const trimmed = recipientDraft.trim();
@@ -2695,17 +2708,23 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                             {sendVariables.length > 0 && (
                                 <div className="space-y-2">
                                     <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Template Inputs</p>
-                                    {sendVariables.map((variable) => (
-                                        <input
-                                            key={variable.key}
-                                            value={templateValues[variable.key] || ''}
-                                            onChange={(e) =>
-                                                setTemplateValues((prev) => ({ ...prev, [variable.key]: e.target.value }))
-                                            }
-                                            placeholder={variable.label}
-                                            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
-                                        />
-                                    ))}
+                                    {sendVariables.map((variable, varIdx) => {
+                                        const isNameField =
+                                            selectedTemplateId === '3367253516782794' &&
+                                            varIdx === 0 &&
+                                            variable.kind === 'placeholder';
+                                        return (
+                                            <input
+                                                key={variable.key}
+                                                value={templateValues[variable.key] || ''}
+                                                onChange={(e) =>
+                                                    setTemplateValues((prev) => ({ ...prev, [variable.key]: e.target.value }))
+                                                }
+                                                placeholder={isNameField ? 'Recipient Name' : variable.label}
+                                                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                            />
+                                        );
+                                    })}
                                 </div>
                             )}
 
