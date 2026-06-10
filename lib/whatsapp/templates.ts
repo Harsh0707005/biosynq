@@ -25,7 +25,7 @@ export interface CreateWhatsAppTemplateInput {
     allowCategoryChange?: boolean;
     components: Array<
         | { type: 'HEADER'; format: 'TEXT'; text: string }
-        | { type: 'HEADER'; format: 'IMAGE' | 'VIDEO' | 'DOCUMENT' }
+        | { type: 'HEADER'; format: 'IMAGE' | 'VIDEO' | 'DOCUMENT'; example?: { header_handle: string[] } }
         | { type: 'BODY'; text: string }
         | { type: 'FOOTER'; text: string }
         | {

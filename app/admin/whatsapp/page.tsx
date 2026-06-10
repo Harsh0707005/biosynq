@@ -199,6 +199,7 @@ function normalizeTemplateCategory(cat: string): (typeof CATEGORY_OPTIONS)[numbe
 function buildWhatsAppTemplateComponentsPayload(opts: {
     headerFormat: HeaderFormat;
     headerText: string;
+    headerMediaHandle?: string;
     bodyText: string;
     footerText: string;
     buttonMode: ButtonMode;
@@ -211,6 +212,7 @@ function buildWhatsAppTemplateComponentsPayload(opts: {
     const {
         headerFormat,
         headerText,
+        headerMediaHandle,
         bodyText,
         footerText,
         buttonMode,
@@ -225,7 +227,11 @@ function buildWhatsAppTemplateComponentsPayload(opts: {
     if (headerFormat === 'TEXT' && headerText.trim()) {
         components.push({ type: 'HEADER', format: 'TEXT', text: headerText.trim() });
     } else if (['IMAGE', 'VIDEO', 'DOCUMENT'].includes(headerFormat)) {
-        components.push({ type: 'HEADER', format: headerFormat });
+        const comp: Record<string, unknown> = { type: 'HEADER', format: headerFormat };
+        if (headerMediaHandle?.trim()) {
+            comp.example = { header_handle: [headerMediaHandle.trim()] };
+        }
+        components.push(comp);
     }
 
     components.push({ type: 'BODY', text: bodyText.trim() });
@@ -536,6 +542,18 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     const [ctaText, setCtaText] = useState('');
     const [ctaUrl, setCtaUrl] = useState('');
     const [ctaPhone, setCtaPhone] = useState('');
+
+    const [headerMediaHandle, setHeaderMediaHandle] = useState('');
+    const [headerMediaUploading, setHeaderMediaUploading] = useState(false);
+    const [headerMediaUploadError, setHeaderMediaUploadError] = useState<string | null>(null);
+    const [headerMediaFileName, setHeaderMediaFileName] = useState<string | null>(null);
+    const headerMediaFileInputRef = useRef<HTMLInputElement>(null);
+
+    const [editHeaderMediaHandle, setEditHeaderMediaHandle] = useState('');
+    const [editHeaderMediaUploading, setEditHeaderMediaUploading] = useState(false);
+    const [editHeaderMediaUploadError, setEditHeaderMediaUploadError] = useState<string | null>(null);
+    const [editHeaderMediaFileName, setEditHeaderMediaFileName] = useState<string | null>(null);
+    const editHeaderMediaFileInputRef = useRef<HTMLInputElement>(null);
 
     const [recipientChips, setRecipientChips] = useState<TemplateRecipientChip[]>([]);
     const [recipientDraft, setRecipientDraft] = useState('');
@@ -1043,6 +1061,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         return buildWhatsAppTemplateComponentsPayload({
             headerFormat,
             headerText,
+            headerMediaHandle,
             bodyText,
             footerText,
             buttonMode,
@@ -1234,6 +1253,37 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         setRecipientChips((prev) => prev.filter((c) => c.key !== key));
     }, []);
 
+    async function handleHeaderMediaUpload(
+        file: File,
+        format: HeaderFormat,
+        setHandle: (h: string) => void,
+        setUploading: (v: boolean) => void,
+        setError: (e: string | null) => void,
+        setFileName: (n: string | null) => void
+    ) {
+        setError(null);
+        setUploading(true);
+        try {
+            const fd = new FormData();
+            fd.append('file', file);
+            fd.append('headerFormat', format);
+            const res = await fetch('/api/admin/whatsapp/templates/upload-media', {
+                method: 'POST',
+                body: fd,
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(typeof data?.error === 'string' ? data.error : 'Upload failed');
+            setHandle(String(data.handle));
+            setFileName(file.name);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Upload failed');
+            setHandle('');
+            setFileName(null);
+        } finally {
+            setUploading(false);
+        }
+    }
+
     async function handleSendTemplate(e: React.FormEvent) {
         e.preventDefault();
         setSendError(null);
@@ -1400,6 +1450,9 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             setName('');
             setHeaderFormat('NONE');
             setHeaderText('');
+            setHeaderMediaHandle('');
+            setHeaderMediaFileName(null);
+            setHeaderMediaUploadError(null);
             setBodyText('');
             setFooterText('');
             setButtonMode('NONE');
@@ -1502,6 +1555,9 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             setEditCtaText(p.ctaText);
             setEditCtaUrl(p.ctaUrl);
             setEditCtaPhone(p.ctaPhone);
+            setEditHeaderMediaHandle('');
+            setEditHeaderMediaFileName(null);
+            setEditHeaderMediaUploadError(null);
         } catch (e) {
             setTemplateEditLoadError(e instanceof Error ? e.message : 'Failed to load template');
         } finally {
@@ -1526,6 +1582,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         const components = buildWhatsAppTemplateComponentsPayload({
             headerFormat: editHeaderFormat,
             headerText: editHeaderText,
+            headerMediaHandle: editHeaderMediaHandle,
             bodyText: editBodyText,
             footerText: editFooterText,
             buttonMode: editButtonMode,
@@ -1831,7 +1888,12 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                             <Dropdown
                                                 value={editHeaderFormat}
-                                                onChange={(value) => setEditHeaderFormat(value as HeaderFormat)}
+                                                onChange={(value) => {
+                                                    setEditHeaderFormat(value as HeaderFormat);
+                                                    setEditHeaderMediaHandle('');
+                                                    setEditHeaderMediaFileName(null);
+                                                    setEditHeaderMediaUploadError(null);
+                                                }}
                                                 options={HEADER_FORMAT_OPTIONS.map((option) => ({
                                                     value: option,
                                                     label: `Header: ${option}`,
@@ -1846,6 +1908,69 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                                 />
                                             )}
                                         </div>
+                                        {['IMAGE', 'VIDEO', 'DOCUMENT'].includes(editHeaderFormat) && (
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <input
+                                                    ref={editHeaderMediaFileInputRef}
+                                                    type="file"
+                                                    className="sr-only"
+                                                    accept={
+                                                        editHeaderFormat === 'IMAGE'
+                                                            ? 'image/jpeg,image/png'
+                                                            : editHeaderFormat === 'VIDEO'
+                                                              ? 'video/mp4,video/3gpp'
+                                                              : 'application/pdf'
+                                                    }
+                                                    onChange={(e) => {
+                                                        const file = e.target.files?.[0];
+                                                        if (file) {
+                                                            void handleHeaderMediaUpload(
+                                                                file,
+                                                                editHeaderFormat,
+                                                                setEditHeaderMediaHandle,
+                                                                setEditHeaderMediaUploading,
+                                                                setEditHeaderMediaUploadError,
+                                                                setEditHeaderMediaFileName
+                                                            );
+                                                        }
+                                                        if (editHeaderMediaFileInputRef.current) editHeaderMediaFileInputRef.current.value = '';
+                                                    }}
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => editHeaderMediaFileInputRef.current?.click()}
+                                                    disabled={editHeaderMediaUploading}
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                                >
+                                                    {editHeaderMediaUploading ? (
+                                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                    ) : (
+                                                        <Upload className="w-3.5 h-3.5" />
+                                                    )}
+                                                    {editHeaderMediaUploading
+                                                        ? 'Uploading…'
+                                                        : editHeaderMediaHandle
+                                                          ? `Change ${editHeaderFormat.toLowerCase()}`
+                                                          : `Upload sample ${editHeaderFormat.toLowerCase()}`}
+                                                </button>
+                                                {editHeaderMediaFileName && !editHeaderMediaUploading && (
+                                                    <span className="text-xs text-green-700 font-medium">
+                                                        {editHeaderMediaFileName} uploaded
+                                                    </span>
+                                                )}
+                                                {editHeaderMediaUploadError && (
+                                                    <span className="text-xs text-red-600">{editHeaderMediaUploadError}</span>
+                                                )}
+                                                <span className="text-xs text-slate-400">
+                                                    {editHeaderFormat === 'IMAGE'
+                                                        ? 'JPEG or PNG, max 5 MB'
+                                                        : editHeaderFormat === 'VIDEO'
+                                                          ? 'MP4 or 3GPP, max 16 MB'
+                                                          : 'PDF, max 100 MB'}
+                                                    {' · sample for Meta review'}
+                                                </span>
+                                            </div>
+                                        )}
                                         <textarea
                                             value={editBodyText}
                                             onChange={(e) => setEditBodyText(e.target.value)}
@@ -2038,7 +2163,12 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                 <Dropdown
                                     value={headerFormat}
-                                    onChange={(value) => setHeaderFormat(value as HeaderFormat)}
+                                    onChange={(value) => {
+                                        setHeaderFormat(value as HeaderFormat);
+                                        setHeaderMediaHandle('');
+                                        setHeaderMediaFileName(null);
+                                        setHeaderMediaUploadError(null);
+                                    }}
                                     options={HEADER_FORMAT_OPTIONS.map((option) => ({ value: option, label: `Header: ${option}` }))}
                                 />
                                 {headerFormat === 'TEXT' && (
@@ -2050,6 +2180,69 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                     />
                                 )}
                             </div>
+                            {['IMAGE', 'VIDEO', 'DOCUMENT'].includes(headerFormat) && (
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <input
+                                        ref={headerMediaFileInputRef}
+                                        type="file"
+                                        className="sr-only"
+                                        accept={
+                                            headerFormat === 'IMAGE'
+                                                ? 'image/jpeg,image/png'
+                                                : headerFormat === 'VIDEO'
+                                                  ? 'video/mp4,video/3gpp'
+                                                  : 'application/pdf'
+                                        }
+                                        onChange={(e) => {
+                                            const file = e.target.files?.[0];
+                                            if (file) {
+                                                void handleHeaderMediaUpload(
+                                                    file,
+                                                    headerFormat,
+                                                    setHeaderMediaHandle,
+                                                    setHeaderMediaUploading,
+                                                    setHeaderMediaUploadError,
+                                                    setHeaderMediaFileName
+                                                );
+                                            }
+                                            if (headerMediaFileInputRef.current) headerMediaFileInputRef.current.value = '';
+                                        }}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => headerMediaFileInputRef.current?.click()}
+                                        disabled={headerMediaUploading}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                                    >
+                                        {headerMediaUploading ? (
+                                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                        ) : (
+                                            <Upload className="w-3.5 h-3.5" />
+                                        )}
+                                        {headerMediaUploading
+                                            ? 'Uploading…'
+                                            : headerMediaHandle
+                                              ? `Change ${headerFormat.toLowerCase()}`
+                                              : `Upload sample ${headerFormat.toLowerCase()}`}
+                                    </button>
+                                    {headerMediaFileName && !headerMediaUploading && (
+                                        <span className="text-xs text-green-700 font-medium">
+                                            {headerMediaFileName} uploaded
+                                        </span>
+                                    )}
+                                    {headerMediaUploadError && (
+                                        <span className="text-xs text-red-600">{headerMediaUploadError}</span>
+                                    )}
+                                    <span className="text-xs text-slate-400">
+                                        {headerFormat === 'IMAGE'
+                                            ? 'JPEG or PNG, max 5 MB'
+                                            : headerFormat === 'VIDEO'
+                                              ? 'MP4 or 3GPP, max 16 MB'
+                                              : 'PDF, max 100 MB'}
+                                        {' · sample for Meta review'}
+                                    </span>
+                                </div>
+                            )}
                             <textarea
                                 value={bodyText}
                                 onChange={(e) => setBodyText(e.target.value)}
@@ -2165,8 +2358,12 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                         <div className="bg-[#efeae2] rounded-[20px] p-3 min-h-[440px]">
                             <div className="bg-white rounded-xl shadow-sm p-3 space-y-2">
                                 {headerFormat !== 'NONE' && (
-                                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs text-slate-600">
-                                        {headerFormat === 'TEXT' ? previewHeaderText : `Sample ${headerFormat} header`}
+                                    <div className={`rounded-lg border p-2 text-xs ${headerFormat !== 'TEXT' && headerMediaHandle ? 'border-green-200 bg-green-50 text-green-800' : 'border-slate-200 bg-slate-50 text-slate-600'}`}>
+                                        {headerFormat === 'TEXT'
+                                            ? previewHeaderText
+                                            : headerMediaHandle
+                                              ? `${headerFormat} sample uploaded`
+                                              : `${headerFormat} — upload a sample above`}
                                     </div>
                                 )}
                                 <p className="text-sm text-slate-800 whitespace-pre-wrap">{previewBody}</p>
