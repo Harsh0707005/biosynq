@@ -22,6 +22,7 @@ import {
     TicketPercent,
     MessageCircle,
     HelpCircle,
+    Image as ImageIcon,
 } from 'lucide-react';
 
 const NAV = [
@@ -33,6 +34,7 @@ const NAV = [
     { href: '/admin/ipds',        label: 'IPDs',        icon: ClipboardList,   exact: false },
     { href: '/admin/questionnaire', label: 'Questionnaire', icon: ClipboardList, exact: false },
     { href: '/admin/openai-files', label: 'Files',      icon: Files,           exact: false },
+    { href: '/admin/media',        label: 'Media',      icon: ImageIcon,       exact: false },
     { href: '/admin/promo-codes', label: 'Promo Codes', icon: TicketPercent,   exact: false },
     { href: '/admin/doctors',     label: 'Doctors',     icon: Stethoscope,     exact: false },
     { href: '/admin/waitlist',    label: 'Waitlist',    icon: Clock,           exact: false },

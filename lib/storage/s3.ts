@@ -3,6 +3,7 @@ import {
     DeleteObjectCommand,
     GetObjectCommand,
     HeadObjectCommand,
+    ListObjectsV2Command,
     PutObjectCommand,
     S3Client,
 } from '@aws-sdk/client-s3';
@@ -125,6 +126,53 @@ export async function downloadFromS3(key: string): Promise<Buffer> {
         throw new Error(`Empty S3 object: ${key}`);
     }
     return Buffer.from(body);
+}
+
+export const MEDIA_PREFIX = 'media/';
+
+export function buildMediaKey(filename: string): string {
+    return `${MEDIA_PREFIX}${randomUUID()}-${sanitizeFilename(filename)}`;
+}
+
+export interface MediaObject {
+    key: string;
+    size: number;
+    lastModified: string;
+}
+
+export async function listMediaObjects(): Promise<MediaObject[]> {
+    const bucket = getS3Bucket();
+    const results: MediaObject[] = [];
+    let continuationToken: string | undefined;
+
+    do {
+        const res = await getS3Client().send(
+            new ListObjectsV2Command({
+                Bucket: bucket,
+                Prefix: MEDIA_PREFIX,
+                ContinuationToken: continuationToken,
+            }),
+        );
+        for (const obj of res.Contents ?? []) {
+            if (!obj.Key || obj.Key === MEDIA_PREFIX) continue;
+            results.push({
+                key: obj.Key,
+                size: obj.Size ?? 0,
+                lastModified: obj.LastModified?.toISOString() ?? '',
+            });
+        }
+        continuationToken = res.IsTruncated ? (res.NextContinuationToken ?? undefined) : undefined;
+    } while (continuationToken);
+
+    return results.sort((a, b) => b.lastModified.localeCompare(a.lastModified));
+}
+
+export async function getPresignedViewUrl(key: string, expiresInSeconds = 3600): Promise<string> {
+    return getSignedUrl(
+        getS3Client(),
+        new GetObjectCommand({ Bucket: getS3Bucket(), Key: key }),
+        { expiresIn: expiresInSeconds },
+    );
 }
 
 export async function s3ObjectExists(key: string): Promise<boolean> {
