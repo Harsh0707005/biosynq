@@ -22,7 +22,8 @@ type FileTypeValue =
     | 'MASTER_QUESTIONNAIRE'
     | 'REPORTING_GOVERNANCE'
     | 'IPD_REPORT_SKILL'
-    | 'DOCTOR_REPORT_SKILL';
+    | 'DOCTOR_REPORT_SKILL'
+    | 'WHATSAPP_SALES_RULEBOOK';
 
 interface DbOpenAiFile {
     id: string;
@@ -68,6 +69,7 @@ const FILE_TYPE_OPTIONS: FileTypeOption[] = [
     { value: 'REPORTING_GOVERNANCE', label: 'Reporting Governance' },
     { value: 'IPD_REPORT_SKILL', label: 'IPD Report Skill' },
     { value: 'DOCTOR_REPORT_SKILL', label: 'Doctor Report Skill' },
+    { value: 'WHATSAPP_SALES_RULEBOOK', label: 'WhatsApp Sales Rulebook' },
 ];
 
 function formatBytes(bytes: number | null | undefined): string {
