@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { ADMIN_SESSION_COOKIE, isAdminAuthed } from '@/lib/admin/isAdminAuthed';
 import {
     buildMediaKey,
-    getPresignedViewUrl,
+    getMediaPublicUrl,
     isS3Configured,
     uploadToS3,
 } from '@/lib/storage/s3';
@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
 
     const key = buildMediaKey(filename);
     await uploadToS3({ key, body: bytes, contentType });
-    const url = await getPresignedViewUrl(key, 3600);
+    const url = getMediaPublicUrl(key);
 
     return NextResponse.json({ key, url, filename, size: bytes.length, contentType });
 }

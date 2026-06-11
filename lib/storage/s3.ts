@@ -167,6 +167,22 @@ export async function listMediaObjects(): Promise<MediaObject[]> {
     return results.sort((a, b) => b.lastModified.localeCompare(a.lastModified));
 }
 
+/**
+ * Returns the permanent public URL for an S3 object.
+ * Works for buckets/prefixes with public access enabled.
+ * Uses custom endpoint if AWS_S3_ENDPOINT is set, otherwise standard AWS virtual-hosted URL.
+ */
+export function getMediaPublicUrl(key: string): string {
+    const bucket = getS3Bucket();
+    const endpoint = process.env.AWS_S3_ENDPOINT?.trim();
+    const region = process.env.AWS_REGION?.trim() || 'us-east-1';
+    if (endpoint) {
+        const base = endpoint.replace(/\/$/, '');
+        return `${base}/${bucket}/${key}`;
+    }
+    return `https://${bucket}.s3.${region}.amazonaws.com/${key}`;
+}
+
 export async function getPresignedViewUrl(key: string, expiresInSeconds = 3600): Promise<string> {
     return getSignedUrl(
         getS3Client(),

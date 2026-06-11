@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { ADMIN_SESSION_COOKIE, isAdminAuthed } from '@/lib/admin/isAdminAuthed';
 import {
     deleteFromS3,
-    getPresignedViewUrl,
+    getMediaPublicUrl,
     isS3Configured,
     listMediaObjects,
     MEDIA_PREFIX,
@@ -31,20 +31,18 @@ export async function GET(req: NextRequest) {
 
     const objects = await listMediaObjects();
 
-    const items = await Promise.all(
-        objects.map(async (obj) => {
-            const url = await getPresignedViewUrl(obj.key, 3600);
-            const filename = obj.key.replace(MEDIA_PREFIX, '').replace(/^[0-9a-f-]{36}-/, '');
-            return {
-                key: obj.key,
-                filename,
-                size: obj.size,
-                lastModified: obj.lastModified,
-                type: mediaType(obj.key),
-                url,
-            };
-        }),
-    );
+    const items = objects.map((obj) => {
+        const url = getMediaPublicUrl(obj.key);
+        const filename = obj.key.replace(MEDIA_PREFIX, '').replace(/^[0-9a-f-]{36}-/, '');
+        return {
+            key: obj.key,
+            filename,
+            size: obj.size,
+            lastModified: obj.lastModified,
+            type: mediaType(obj.key),
+            url,
+        };
+    });
 
     return NextResponse.json({ items });
 }
