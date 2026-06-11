@@ -42,6 +42,7 @@ interface TemplateButton {
     text: string;
     url?: string;
     phone_number?: string;
+    example?: string[];
 }
 
 interface TemplateComponent {
@@ -49,6 +50,10 @@ interface TemplateComponent {
     format?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT';
     text?: string;
     buttons?: TemplateButton[];
+    example?: {
+        header_text?: string[];
+        body_text?: string[][];
+    };
 }
 
 interface WhatsAppTemplate {
@@ -262,8 +267,8 @@ function buildWhatsAppTemplateComponentsPayload(opts: {
         const normalizedHeader = normalizeToNumericPlaceholders(headerText.trim());
         const comp: Record<string, unknown> = { type: 'HEADER', format: 'TEXT', text: normalizedHeader };
         const count = extractPlaceholderCount(headerText);
-        if (count > 0 && headerTextExamples?.length) {
-            comp.example = { header_text: headerTextExamples.slice(0, count).map((v) => v || `value${headerTextExamples.indexOf(v) + 1}`) };
+        if (count > 0) {
+            comp.example = { header_text: Array.from({ length: count }, (_, i) => headerTextExamples?.[i]?.trim() || `value${i + 1}`) };
         }
         components.push(comp);
     } else if (['IMAGE', 'VIDEO', 'DOCUMENT'].includes(headerFormat)) {
@@ -277,8 +282,8 @@ function buildWhatsAppTemplateComponentsPayload(opts: {
     const normalizedBody = normalizeToNumericPlaceholders(bodyText.trim());
     const bodyComp: Record<string, unknown> = { type: 'BODY', text: normalizedBody };
     const bodyCount = extractPlaceholderCount(bodyText);
-    if (bodyCount > 0 && bodyExamples?.length) {
-        const filled = Array.from({ length: bodyCount }, (_, i) => bodyExamples[i]?.trim() || `value${i + 1}`);
+    if (bodyCount > 0) {
+        const filled = Array.from({ length: bodyCount }, (_, i) => bodyExamples?.[i]?.trim() || `value${i + 1}`);
         bodyComp.example = { body_text: [filled] };
     }
     components.push(bodyComp);
@@ -300,8 +305,8 @@ function buildWhatsAppTemplateComponentsPayload(opts: {
     if (buttonMode === 'CALL_TO_ACTION') {
         if (ctaType === 'URL' && ctaText.trim() && ctaUrl.trim()) {
             const urlBtn: Record<string, unknown> = { type: 'URL', text: ctaText.trim(), url: ctaUrl.trim() };
-            if (extractPlaceholderCount(ctaUrl) > 0 && ctaUrlExamples?.length) {
-                urlBtn.example = ctaUrlExamples.slice(0, 1).map((v) => v || 'https://example.com');
+            if (extractPlaceholderCount(ctaUrl) > 0) {
+                urlBtn.example = [ctaUrlExamples?.[0]?.trim() || 'https://example.com'];
             }
             components.push({ type: 'BUTTONS', buttons: [urlBtn] });
         }
@@ -358,24 +363,30 @@ function parseTemplateForEditForm(template: WhatsAppTemplate): {
     category: (typeof CATEGORY_OPTIONS)[number];
     headerFormat: HeaderFormat;
     headerText: string;
+    headerTextExamples: string[];
     bodyText: string;
+    bodyExamples: string[];
     footerText: string;
     buttonMode: ButtonMode;
     quickReplyButtons: string[];
     ctaType: CtaType;
     ctaText: string;
     ctaUrl: string;
+    ctaUrlExamples: string[];
     ctaPhone: string;
 } {
     let headerFormat: HeaderFormat = 'NONE';
     let headerText = '';
+    let headerTextExamples: string[] = [];
     let bodyText = '';
+    let bodyExamples: string[] = [];
     let footerText = '';
     let buttonMode: ButtonMode = 'NONE';
     let quickReplyButtons: string[] = [''];
     let ctaType: CtaType = 'NONE';
     let ctaText = '';
     let ctaUrl = '';
+    let ctaUrlExamples: string[] = [];
     let ctaPhone = '';
 
     const raw = template.components as TemplateComponent[] | undefined;
@@ -388,12 +399,19 @@ function parseTemplateForEditForm(template: WhatsAppTemplate): {
                 if (fmt === 'TEXT') {
                     headerFormat = 'TEXT';
                     headerText = comp.text?.trim() ?? '';
+                    if (Array.isArray(comp.example?.header_text)) {
+                        headerTextExamples = comp.example.header_text.map(String);
+                    }
                 } else if (fmt === 'IMAGE' || fmt === 'VIDEO' || fmt === 'DOCUMENT') {
                     headerFormat = fmt as HeaderFormat;
                 }
             }
             if (type === 'BODY') {
                 bodyText = comp.text?.trim() ?? '';
+                const bt = comp.example?.body_text;
+                if (Array.isArray(bt) && Array.isArray(bt[0])) {
+                    bodyExamples = bt[0].map(String);
+                }
             }
             if (type === 'FOOTER') {
                 footerText = comp.text?.trim() ?? '';
@@ -414,6 +432,9 @@ function parseTemplateForEditForm(template: WhatsAppTemplate): {
                         ctaType = 'URL';
                         ctaText = (b.text || '').trim();
                         ctaUrl = (b.url || '').trim();
+                        if (Array.isArray(b.example) && b.example[0]) {
+                            ctaUrlExamples = [String(b.example[0])];
+                        }
                     } else if (bt === 'PHONE_NUMBER') {
                         ctaType = 'PHONE_NUMBER';
                         ctaText = (b.text || '').trim();
@@ -428,13 +449,16 @@ function parseTemplateForEditForm(template: WhatsAppTemplate): {
         category: normalizeTemplateCategory(template.category),
         headerFormat,
         headerText,
+        headerTextExamples,
         bodyText,
+        bodyExamples,
         footerText,
         buttonMode,
         quickReplyButtons,
         ctaType,
         ctaText,
         ctaUrl,
+        ctaUrlExamples,
         ctaPhone,
     };
 }
@@ -1700,9 +1724,9 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             setEditHeaderMediaHandle('');
             setEditHeaderMediaFileName(null);
             setEditHeaderMediaUploadError(null);
-            setEditBodyExamples([]);
-            setEditHeaderTextExamples([]);
-            setEditCtaUrlExamples([]);
+            setEditBodyExamples(p.bodyExamples);
+            setEditHeaderTextExamples(p.headerTextExamples);
+            setEditCtaUrlExamples(p.ctaUrlExamples);
         } catch (e) {
             setTemplateEditLoadError(e instanceof Error ? e.message : 'Failed to load template');
         } finally {
