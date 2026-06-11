@@ -12,6 +12,7 @@ import {
     JourneyPhase,
     UserSegment,
 } from './uveraaSystemPrompt';
+import { resolveAnthropicFileId } from '@/lib/anthropic/resolveFile';
 
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
@@ -92,23 +93,54 @@ function parseJson<T>(text: string): T | null {
 async function callAnthropic(
     systemPrompt: string,
     messages: ConversationTurn[],
-    maxTokens = 512
+    maxTokens = 512,
+    rulebookFileIds?: string[]
 ): Promise<string | null> {
     if (!ANTHROPIC_API_KEY) return null;
 
+    const hasFiles = rulebookFileIds && rulebookFileIds.length > 0;
+
+    // When files are attached, the first user message must use an array of content
+    // blocks with document entries prepended (Anthropic Files API requirement).
+    let formattedMessages: unknown[];
+    if (hasFiles) {
+        let filesAttached = false;
+        formattedMessages = messages.map((turn) => {
+            if (!filesAttached && turn.role === 'user') {
+                filesAttached = true;
+                return {
+                    role: 'user',
+                    content: [
+                        ...rulebookFileIds.map((fid) => ({
+                            type: 'document',
+                            source: { type: 'file', file_id: fid },
+                        })),
+                        { type: 'text', text: turn.content },
+                    ],
+                };
+            }
+            return { role: turn.role, content: turn.content };
+        });
+    } else {
+        formattedMessages = messages;
+    }
+
     try {
+        const headers: Record<string, string> = {
+            'Content-Type': 'application/json',
+            'x-api-key': ANTHROPIC_API_KEY,
+            'anthropic-version': '2023-06-01',
+        };
+        if (hasFiles) headers['anthropic-beta'] = 'files-api-2025-04-14';
+
         const res = await fetch('https://api.anthropic.com/v1/messages', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'x-api-key': ANTHROPIC_API_KEY,
-                'anthropic-version': '2023-06-01',
-            },
+            headers,
             body: JSON.stringify({
                 model: CLAUDE_MODEL,
                 max_tokens: maxTokens,
                 system: systemPrompt,
-                messages,
+                messages: formattedMessages,
             }),
         });
 
@@ -173,10 +205,12 @@ async function callOpenAI(
 async function callAI(
     systemPrompt: string,
     messages: ConversationTurn[],
-    maxTokens = 512
+    maxTokens = 512,
+    rulebookFileIds?: string[]
 ): Promise<string | null> {
-    const result = await callAnthropic(systemPrompt, messages, maxTokens);
+    const result = await callAnthropic(systemPrompt, messages, maxTokens, rulebookFileIds);
     if (result) return result;
+    // OpenAI fallback: files not forwarded (different API); system prompt carries full knowledge if needed
     return callOpenAI(systemPrompt, messages, maxTokens);
 }
 
@@ -306,15 +340,21 @@ export async function generateSalesReply(options: {
 }): Promise<AgentReply> {
     const { summary, recentTurns } = buildContext(options.context);
 
+    // Resolve the WhatsApp rulebook file uploaded via admin panel (DB → env → Anthropic API list)
+    const rulebookFileId = await resolveAnthropicFileId('WHATSAPP_SALES_RULEBOOK').catch(() => null);
+    const rulebookFileIds = rulebookFileId ? [rulebookFileId] : undefined;
+
     const summaryAddon = summary
         ? `\n\n=== CONVERSATION SUMMARY (EARLIER MESSAGES) ===\n${summary}\n=== END SUMMARY ===`
         : '';
 
+    // When the file is available, omit hardcoded FAQ/segments/tone from the system prompt
     const systemPrompt = buildSystemPrompt({
         userName: options.userName,
         userSegment: options.userSegment,
         journeyPhase: options.journeyPhase,
         conversationState: options.conversationState,
+        withKnowledgeFile: !!rulebookFileId,
     }) + summaryAddon;
 
     const turns: ConversationTurn[] = [...recentTurns];
@@ -327,7 +367,7 @@ export async function generateSalesReply(options: {
         turns.push({ role: 'user', content: options.userMessage });
     }
 
-    const raw = await callAI(systemPrompt, turns, 500);
+    const raw = await callAI(systemPrompt, turns, 500, rulebookFileIds);
     if (!raw) return { text: 'Let me check with our team and get back to you shortly.' };
     return parseAgentReply(raw);
 }

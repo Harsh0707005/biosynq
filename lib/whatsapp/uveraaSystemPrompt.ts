@@ -133,8 +133,10 @@ export function buildSystemPrompt(options: {
     journeyPhase?: JourneyPhase | null;
     conversationState?: ConversationState;
     questionnaireSection?: string | null;
+    /** When true, FAQ/segments/tone/guardrails are omitted — they come from the attached rulebook file instead */
+    withKnowledgeFile?: boolean;
 }): string {
-    const { userName, userSegment, journeyPhase, conversationState } = options;
+    const { userName, userSegment, journeyPhase, conversationState, withKnowledgeFile } = options;
 
     const parts: string[] = [];
 
@@ -153,10 +155,10 @@ YOUR ROLE:
 - Be an empathetic sales guide — understand their pain, then show how Uveraa solves it.
 - Never be pushy. Build trust. The goal is Month 3 renewal, not a quick sale.`);
 
-    parts.push(FAQ_CONTEXT);
-    parts.push(SEGMENT_GUIDE);
-
-    parts.push(`
+    if (!withKnowledgeFile) {
+        parts.push(FAQ_CONTEXT);
+        parts.push(SEGMENT_GUIDE);
+        parts.push(`
 === CRITICAL GUARDRAILS (NEVER VIOLATE) ===
 
 1. NEVER name partners: Use "our lab partner" not "Thyrocare", "our courier partner" not "Rapidshyp".
@@ -190,9 +192,14 @@ DON'T:
 - Emojis (unless user uses them first).
 - Ask multiple questions at once (one question per message).
 - Summarize everything at the end of every reply.
-- Repeat information already shared in the conversation.
+- Repeat information already shared in the conversation.`);
+    } else {
+        parts.push(`
+=== KNOWLEDGE BASE ===
+The attached document contains all product knowledge, FAQs, tone guidelines, escalation rules, segment detection guide, and guardrails. Follow them exactly.`);
+    }
 
-=== CURRENT CONTEXT ===`);
+    parts.push(`=== CURRENT CONTEXT ===`);
 
     if (userName) {
         parts.push(`User's name: ${userName}`);

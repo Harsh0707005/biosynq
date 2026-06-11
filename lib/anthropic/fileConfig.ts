@@ -20,6 +20,7 @@ export const ANTHROPIC_ENV_FILE_MAP: Array<{
   { envKey: 'ANTHROPIC_LAB_RULEBOOK_FILE_ID', fileType: 'LAB_RULEBOOK', filename: 'UVERAA LAB INTERPRETATION & NORMALIZATION RULEBOOK.docx' },
   { envKey: 'ANTHROPIC_BSE_FILE_ID', fileType: 'BODY_SCORE_ENGINE', filename: 'UVERAA_-_BODY_SCORE_ENGINE_V1_1.docx' },
   { envKey: 'ANTHROPIC_QSM_FILE_ID', fileType: 'QUESTIONNAIRE_SCORING_MAP', filename: 'UVERAA_QUESTIONNAIRE_SCORING_MAP_V2_1.docx' },
+  { envKey: 'ANTHROPIC_WHATSAPP_RULEBOOK_FILE_ID', fileType: 'WHATSAPP_SALES_RULEBOOK', filename: 'UVERAA_WHATSAPP_CONVERSATIONAL_AI_RULEBOOK.md' },
 ];
 
 export function getEnvAnthropicFileId(fileType: OpenAiFileType): string | null {
@@ -43,5 +44,6 @@ export function inferAnthropicFileType(filename: string): OpenAiFileType | null 
   if (n.includes('REPORTING_GOVERNANCE')) return 'REPORTING_GOVERNANCE';
   if (n.includes('IPD_REPORT_SKILL')) return 'IPD_REPORT_SKILL';
   if (n.includes('DOCTOR_REPORT_SKILL')) return 'DOCTOR_REPORT_SKILL';
+  if (n.includes('WHATSAPP') && (n.includes('CONVERSATIONAL') || n.includes('RULEBOOK'))) return 'WHATSAPP_SALES_RULEBOOK';
   return null;
 }

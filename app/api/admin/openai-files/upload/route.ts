@@ -28,6 +28,7 @@ const OPENAI_FILE_TYPE_VALUES = [
     'REPORTING_GOVERNANCE',
     'IPD_REPORT_SKILL',
     'DOCTOR_REPORT_SKILL',
+    'WHATSAPP_SALES_RULEBOOK',
 ] as const;
 
 type OpenAiFileTypeValue = (typeof OPENAI_FILE_TYPE_VALUES)[number];
@@ -72,6 +73,11 @@ export async function POST(req: NextRequest) {
 
     const file = fileEntry as unknown as Blob & { name?: string };
     const filename = (file && 'name' in file ? file.name : undefined) || 'upload';
+
+    if (fileType === 'WHATSAPP_SALES_RULEBOOK' && !filename.toLowerCase().endsWith('.txt')) {
+        return NextResponse.json({ error: 'WHATSAPP_SALES_RULEBOOK only accepts .txt files' }, { status: 400 });
+    }
+
     const fileBytes = Buffer.from(await file.arrayBuffer());
     const contentType = file.type || 'application/octet-stream';
 

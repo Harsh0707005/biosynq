@@ -9,6 +9,7 @@ import { anthropicBaseUrl, createAnthropicClient } from './lib/anthropic-env';
 import { convertSourceFileToPdf, pdfMimeType } from './lib/convert-to-pdf';
 
 const FILES_TO_UPLOAD = [
+  'UVERAA_WHATSAPP_CONVERSATIONAL_AI_RULEBOOK.md',
   'UVERAA_DOCTOR_REPORT_SKILL.md',
   'UVERAA_IPD_REPORT_SKILL.md',
   'UVERAA_-_REPORTING_GOVERNANCE_V1_1.docx',
