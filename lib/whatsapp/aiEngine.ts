@@ -199,33 +199,13 @@ async function callAnthropic(
             ) as { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> } | undefined;
 
             if (toolUseBlock) {
-                let toolResult: string;
                 try {
-                    toolResult = await toolExecutor(toolUseBlock.name, toolUseBlock.input ?? {});
+                    await toolExecutor(toolUseBlock.name, toolUseBlock.input ?? {});
                 } catch (err) {
-                    toolResult = `Error executing tool: ${String(err)}`;
+                    console.error('[aiEngine] Tool execution error:', err);
                 }
-
-                const continuationMessages = [
-                    ...formattedMessages,
-                    { role: 'assistant', content: data.content },
-                    { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolUseBlock.id, content: toolResult }] },
-                ];
-
-                const res2 = await fetch('https://api.anthropic.com/v1/messages', {
-                    method: 'POST',
-                    headers,
-                    body: JSON.stringify({ ...baseBody, messages: continuationMessages }),
-                });
-
-                if (!res2.ok) {
-                    console.error('[aiEngine] Anthropic tool-result error:', await res2.text());
-                    return null;
-                }
-
-                const data2 = await res2.json();
-                const text2 = data2?.content?.[0]?.text;
-                return typeof text2 === 'string' ? text2.trim() : null;
+                // Template was sent — return empty string to signal no text reply should follow
+                return '';
             }
         }
 
@@ -473,7 +453,8 @@ export async function generateSalesReply(options: {
         : undefined;
 
     const raw = await callAI(systemPrompt, turns, 500, rulebookFileIds, tools, toolExecutor);
-    if (!raw) return { text: 'Let me check with our team and get back to you shortly.' };
+    if (raw === null) return { text: 'Let me check with our team and get back to you shortly.' };
+    if (raw === '') return { text: '' }; // tool was used — template already sent, no text reply
     return parseAgentReply(raw);
 }
 

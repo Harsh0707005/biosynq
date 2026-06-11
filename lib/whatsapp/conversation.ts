@@ -601,6 +601,8 @@ const sendBloodWorkGuidance = async (waPhoneNumber: string, context: unknown) =>
         recipientPhone: waPhoneNumber,
     });
 
+    if (!reply.text) return; // template was sent as the guidance message
+
     const baseMsg = reply.text.includes('blood') || reply.text.includes('test')
         ? reply.text
         : "Questionnaire done — great work.\n\nNow for the blood test. It takes 5 minutes at home and is free for founding cohort members (reimbursed at checkout).\n\nYou have two options:\n1. Upload an existing blood report (within 3 months)\n2. Book a home collection via our lab partner\n\nWhich works better for you?";
@@ -897,8 +899,10 @@ export const handleIncomingWhatsAppMessage = async (
             context,
             recipientPhone: waPhoneNumber,
         });
-        await sendAgentReply(waPhoneNumber, reply);
-        await appendContext(conversation.id, 'assistant', reply.text);
+        if (reply.text) {
+            await sendAgentReply(waPhoneNumber, reply);
+            await appendContext(conversation.id, 'assistant', reply.text);
+        }
         return;
     }
 
@@ -951,8 +955,10 @@ export const handleIncomingWhatsAppMessage = async (
             context,
             recipientPhone: waPhoneNumber,
         });
-        await sendAgentReply(waPhoneNumber, reply);
-        await appendContext(conversation.id, 'assistant', reply.text);
+        if (reply.text) {
+            await sendAgentReply(waPhoneNumber, reply);
+            await appendContext(conversation.id, 'assistant', reply.text);
+        }
         return;
     }
 
@@ -1092,8 +1098,10 @@ export const handleIncomingWhatsAppMessage = async (
                 context,
                 recipientPhone: waPhoneNumber,
             });
-            await sendAgentReply(waPhoneNumber, reply);
-            await appendContext(conversation.id, 'assistant', reply.text);
+            if (reply.text) {
+                await sendAgentReply(waPhoneNumber, reply);
+                await appendContext(conversation.id, 'assistant', reply.text);
+            }
         }
     }
 };

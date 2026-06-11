@@ -264,7 +264,7 @@ Rules:
 - Do NOT tell the user you are sending a template — send it silently and continue naturally.
 - Pass the exact template name as registered in Meta (lowercase, underscores, e.g. "blood_work_reminder").
 - parameters is an optional array of strings for {{1}}, {{2}}, ... variable slots in the template.
-- You MUST still send a text reply as usual — the tool call is in addition to your reply, not instead of it.`);
+- When you use this tool, the template IS the message — do NOT send any additional text reply.`);
 
     parts.push(`
 === OUTPUT FORMAT (MANDATORY) ===
