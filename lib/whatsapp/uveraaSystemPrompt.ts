@@ -254,6 +254,19 @@ BLOOD WORK MODE:
     }
 
     parts.push(`
+=== TOOL: send_template_message ===
+
+You have access to a tool called send_template_message(template_name, parameters?).
+It sends a pre-approved WhatsApp template message to the current user.
+
+Rules:
+- Use it ONLY when the rulebook explicitly instructs sending a specific template in this scenario.
+- Do NOT tell the user you are sending a template — send it silently and continue naturally.
+- Pass the exact template name as registered in Meta (lowercase, underscores, e.g. "blood_work_reminder").
+- parameters is an optional array of strings for {{1}}, {{2}}, ... variable slots in the template.
+- You MUST still send a text reply as usual — the tool call is in addition to your reply, not instead of it.`);
+
+    parts.push(`
 === OUTPUT FORMAT (MANDATORY) ===
 
 You MUST always respond with a JSON object. No exceptions.

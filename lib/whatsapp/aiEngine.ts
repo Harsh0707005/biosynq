@@ -13,11 +13,48 @@ import {
     UserSegment,
 } from './uveraaSystemPrompt';
 import { resolveAnthropicFileId } from '@/lib/anthropic/resolveFile';
+import { sendWhatsAppTemplateMessage } from './sendWhatsapp';
 
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 const CLAUDE_MODEL = process.env.WHATSAPP_CLAUDE_MODEL || 'claude-sonnet-4-6';
 const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-4o-mini';
+
+// ---------------------------------------------------------------------------
+// Tool definitions
+// ---------------------------------------------------------------------------
+interface AnthropicTool {
+    name: string;
+    description: string;
+    input_schema: {
+        type: 'object';
+        properties: Record<string, { type: string; description?: string; items?: { type: string } }>;
+        required?: string[];
+    };
+}
+
+const SEND_TEMPLATE_TOOL: AnthropicTool = {
+    name: 'send_template_message',
+    description:
+        'Send a pre-approved WhatsApp template message to the current user. ' +
+        'Use ONLY when the rulebook explicitly instructs sending a specific template in this scenario. ' +
+        'Do NOT mention the template to the user — send it silently and continue the conversation naturally.',
+    input_schema: {
+        type: 'object',
+        properties: {
+            template_name: {
+                type: 'string',
+                description: 'Exact name of the approved WhatsApp template (lowercase with underscores, e.g. "blood_work_reminder")',
+            },
+            parameters: {
+                type: 'array',
+                items: { type: 'string' },
+                description: 'Variable values in order for {{1}}, {{2}}, etc. Omit if the template has no variables.',
+            },
+        },
+        required: ['template_name'],
+    },
+};
 
 export interface ConversationTurn {
     role: 'user' | 'assistant';
@@ -94,7 +131,9 @@ async function callAnthropic(
     systemPrompt: string,
     messages: ConversationTurn[],
     maxTokens = 512,
-    rulebookFileIds?: string[]
+    rulebookFileIds?: string[],
+    tools?: AnthropicTool[],
+    toolExecutor?: (name: string, input: Record<string, unknown>) => Promise<string>
 ): Promise<string | null> {
     if (!ANTHROPIC_API_KEY) return null;
 
@@ -125,23 +164,25 @@ async function callAnthropic(
         formattedMessages = messages;
     }
 
-    try {
-        const headers: Record<string, string> = {
-            'Content-Type': 'application/json',
-            'x-api-key': ANTHROPIC_API_KEY,
-            'anthropic-version': '2023-06-01',
-        };
-        if (hasFiles) headers['anthropic-beta'] = 'files-api-2025-04-14';
+    const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'x-api-key': ANTHROPIC_API_KEY,
+        'anthropic-version': '2023-06-01',
+    };
+    if (hasFiles) headers['anthropic-beta'] = 'files-api-2025-04-14';
 
+    const baseBody = {
+        model: CLAUDE_MODEL,
+        max_tokens: maxTokens,
+        system: systemPrompt,
+        ...(tools?.length ? { tools } : {}),
+    };
+
+    try {
         const res = await fetch('https://api.anthropic.com/v1/messages', {
             method: 'POST',
             headers,
-            body: JSON.stringify({
-                model: CLAUDE_MODEL,
-                max_tokens: maxTokens,
-                system: systemPrompt,
-                messages: formattedMessages,
-            }),
+            body: JSON.stringify({ ...baseBody, messages: formattedMessages }),
         });
 
         if (!res.ok) {
@@ -150,6 +191,44 @@ async function callAnthropic(
         }
 
         const data = await res.json();
+
+        // Handle tool use: execute the tool and make a follow-up call
+        if (data.stop_reason === 'tool_use' && toolExecutor && Array.isArray(data.content)) {
+            const toolUseBlock = data.content.find(
+                (b: { type: string }) => b.type === 'tool_use'
+            ) as { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> } | undefined;
+
+            if (toolUseBlock) {
+                let toolResult: string;
+                try {
+                    toolResult = await toolExecutor(toolUseBlock.name, toolUseBlock.input ?? {});
+                } catch (err) {
+                    toolResult = `Error executing tool: ${String(err)}`;
+                }
+
+                const continuationMessages = [
+                    ...formattedMessages,
+                    { role: 'assistant', content: data.content },
+                    { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolUseBlock.id, content: toolResult }] },
+                ];
+
+                const res2 = await fetch('https://api.anthropic.com/v1/messages', {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({ ...baseBody, messages: continuationMessages }),
+                });
+
+                if (!res2.ok) {
+                    console.error('[aiEngine] Anthropic tool-result error:', await res2.text());
+                    return null;
+                }
+
+                const data2 = await res2.json();
+                const text2 = data2?.content?.[0]?.text;
+                return typeof text2 === 'string' ? text2.trim() : null;
+            }
+        }
+
         const text = data?.content?.[0]?.text;
         return typeof text === 'string' ? text.trim() : null;
     } catch (err) {
@@ -206,11 +285,13 @@ async function callAI(
     systemPrompt: string,
     messages: ConversationTurn[],
     maxTokens = 512,
-    rulebookFileIds?: string[]
+    rulebookFileIds?: string[],
+    tools?: AnthropicTool[],
+    toolExecutor?: (name: string, input: Record<string, unknown>) => Promise<string>
 ): Promise<string | null> {
-    const result = await callAnthropic(systemPrompt, messages, maxTokens, rulebookFileIds);
+    const result = await callAnthropic(systemPrompt, messages, maxTokens, rulebookFileIds, tools, toolExecutor);
     if (result) return result;
-    // OpenAI fallback: files not forwarded (different API); system prompt carries full knowledge if needed
+    // OpenAI fallback: files and tools not forwarded; system prompt carries full knowledge if needed
     return callOpenAI(systemPrompt, messages, maxTokens);
 }
 
@@ -337,6 +418,8 @@ export async function generateSalesReply(options: {
     journeyPhase?: JourneyPhase | null;
     conversationState?: ConversationState;
     context: unknown;
+    /** Phone number of the current user — enables the send_template_message tool */
+    recipientPhone?: string;
 }): Promise<AgentReply> {
     const { summary, recentTurns } = buildContext(options.context);
 
@@ -367,7 +450,29 @@ export async function generateSalesReply(options: {
         turns.push({ role: 'user', content: options.userMessage });
     }
 
-    const raw = await callAI(systemPrompt, turns, 500, rulebookFileIds);
+    // Wire up the send_template_message tool when a recipient phone is available
+    const tools = options.recipientPhone ? [SEND_TEMPLATE_TOOL] : undefined;
+    const toolExecutor = options.recipientPhone
+        ? async (name: string, input: Record<string, unknown>) => {
+            if (name !== 'send_template_message') return 'Unknown tool';
+            const templateName = String(input.template_name ?? '').trim();
+            if (!templateName) return 'Error: template_name is required';
+            const parameters = Array.isArray(input.parameters)
+                ? (input.parameters as unknown[]).map(String)
+                : [];
+            const result = await sendWhatsAppTemplateMessage(options.recipientPhone!, {
+                templateName,
+                ...(parameters.length > 0
+                    ? { components: [{ type: 'body' as const, parameters: parameters.map((p) => ({ type: 'text' as const, text: p })) }] }
+                    : {}),
+            });
+            return result.success
+                ? `Template "${templateName}" sent successfully.`
+                : `Failed to send template "${templateName}": ${JSON.stringify(result.error)}`;
+        }
+        : undefined;
+
+    const raw = await callAI(systemPrompt, turns, 500, rulebookFileIds, tools, toolExecutor);
     if (!raw) return { text: 'Let me check with our team and get back to you shortly.' };
     return parseAgentReply(raw);
 }

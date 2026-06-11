@@ -598,6 +598,7 @@ const sendBloodWorkGuidance = async (waPhoneNumber: string, context: unknown) =>
         conversationState: 'awaiting_blood_report',
         journeyPhase: 'blood_work',
         context,
+        recipientPhone: waPhoneNumber,
     });
 
     const baseMsg = reply.text.includes('blood') || reply.text.includes('test')
@@ -894,6 +895,7 @@ export const handleIncomingWhatsAppMessage = async (
             journeyPhase: 'blood_work',
             conversationState: 'awaiting_blood_report',
             context,
+            recipientPhone: waPhoneNumber,
         });
         await sendAgentReply(waPhoneNumber, reply);
         await appendContext(conversation.id, 'assistant', reply.text);
@@ -947,6 +949,7 @@ export const handleIncomingWhatsAppMessage = async (
             journeyPhase: 'active',
             conversationState: 'completed',
             context,
+            recipientPhone: waPhoneNumber,
         });
         await sendAgentReply(waPhoneNumber, reply);
         await appendContext(conversation.id, 'assistant', reply.text);
@@ -1087,6 +1090,7 @@ export const handleIncomingWhatsAppMessage = async (
                 journeyPhase: (conversation.aiJourneyPhase as JourneyPhase | null) || 'onboarding',
                 conversationState: 'sales_chat',
                 context,
+                recipientPhone: waPhoneNumber,
             });
             await sendAgentReply(waPhoneNumber, reply);
             await appendContext(conversation.id, 'assistant', reply.text);
