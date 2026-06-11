@@ -66,8 +66,19 @@ export async function POST(req: NextRequest) {
     });
 
     if (!result.success) {
+        console.error('[whatsapp/templates] Meta create error (full):', JSON.stringify(result.error, null, 2));
+        const metaErr = result.error as Record<string, unknown> | null | undefined;
+        const inner = metaErr?.error as Record<string, unknown> | null | undefined;
+        const metaMsg = typeof inner?.message === 'string' ? inner.message
+            : typeof metaErr?.message === 'string' ? metaErr.message
+            : null;
+        const userMsg = typeof inner?.error_user_msg === 'string' ? inner.error_user_msg : null;
+        const metaDetails = typeof (inner?.error_data as Record<string, unknown>)?.details === 'string'
+            ? (inner?.error_data as Record<string, unknown>).details as string
+            : null;
+        const errorText = [userMsg ?? metaMsg, metaDetails].filter(Boolean).join(' — ') || 'Failed to create template';
         return NextResponse.json(
-            { error: 'Failed to create template', detail: result.error },
+            { error: `Failed to create template: ${errorText}`, detail: result.error },
             { status: 500 }
         );
     }

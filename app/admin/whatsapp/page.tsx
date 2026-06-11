@@ -196,10 +196,32 @@ function normalizeTemplateCategory(cat: string): (typeof CATEGORY_OPTIONS)[numbe
     return 'UTILITY';
 }
 
+function extractPlaceholders(text: string): string[] {
+    const seen = new Set<string>();
+    const ordered: string[] = [];
+    for (const m of text.matchAll(/\{\{([^}]+)\}\}/g)) {
+        if (!seen.has(m[1])) { seen.add(m[1]); ordered.push(m[1]); }
+    }
+    return ordered;
+}
+
 function extractPlaceholderCount(text: string): number {
-    const nums = new Set<number>();
-    for (const m of text.matchAll(/\{\{(\d+)\}\}/g)) nums.add(Number(m[1]));
-    return nums.size ? Math.max(...nums) : 0;
+    return extractPlaceholders(text).length;
+}
+
+/**
+ * Meta template creation only accepts numeric positional placeholders {{1}}, {{2}}.
+ * Named placeholders like {{name}} are converted to {{1}}, {{2}} etc. in order of
+ * first appearance before the payload is sent to Meta. The UI textarea is unaffected.
+ */
+function normalizeToNumericPlaceholders(text: string): string {
+    const seen = new Map<string, number>();
+    let counter = 0;
+    return text.replace(/\{\{([^}]+)\}\}/g, (_match, name: string) => {
+        if (/^\d+$/.test(name)) return `{{${name}}}`; // already numeric, leave as-is
+        if (!seen.has(name)) seen.set(name, ++counter);
+        return `{{${seen.get(name)}}}`;
+    });
 }
 
 function buildWhatsAppTemplateComponentsPayload(opts: {
@@ -237,7 +259,8 @@ function buildWhatsAppTemplateComponentsPayload(opts: {
     const components: Array<Record<string, unknown>> = [];
 
     if (headerFormat === 'TEXT' && headerText.trim()) {
-        const comp: Record<string, unknown> = { type: 'HEADER', format: 'TEXT', text: headerText.trim() };
+        const normalizedHeader = normalizeToNumericPlaceholders(headerText.trim());
+        const comp: Record<string, unknown> = { type: 'HEADER', format: 'TEXT', text: normalizedHeader };
         const count = extractPlaceholderCount(headerText);
         if (count > 0 && headerTextExamples?.length) {
             comp.example = { header_text: headerTextExamples.slice(0, count).map((v) => v || `value${headerTextExamples.indexOf(v) + 1}`) };
@@ -251,7 +274,8 @@ function buildWhatsAppTemplateComponentsPayload(opts: {
         components.push(comp);
     }
 
-    const bodyComp: Record<string, unknown> = { type: 'BODY', text: bodyText.trim() };
+    const normalizedBody = normalizeToNumericPlaceholders(bodyText.trim());
+    const bodyComp: Record<string, unknown> = { type: 'BODY', text: normalizedBody };
     const bodyCount = extractPlaceholderCount(bodyText);
     if (bodyCount > 0 && bodyExamples?.length) {
         const filled = Array.from({ length: bodyCount }, (_, i) => bodyExamples[i]?.trim() || `value${i + 1}`);
@@ -303,9 +327,9 @@ function PlaceholderExamplesInput({
     onChange: (vals: string[]) => void;
     label: string;
 }) {
-    const count = extractPlaceholderCount(text);
-    if (count === 0) return null;
-    const vals = Array.from({ length: count }, (_, i) => examples[i] ?? '');
+    const placeholders = extractPlaceholders(text);
+    if (placeholders.length === 0) return null;
+    const vals = Array.from({ length: placeholders.length }, (_, i) => examples[i] ?? '');
     return (
         <div className="rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2.5 space-y-2">
             <p className="text-[11px] font-semibold text-amber-800 uppercase tracking-wide">
@@ -314,14 +338,14 @@ function PlaceholderExamplesInput({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {vals.map((val, i) => (
                     <input
-                        key={i}
+                        key={placeholders[i]}
                         value={val}
                         onChange={(e) => {
                             const next = [...vals];
                             next[i] = e.target.value;
                             onChange(next);
                         }}
-                        placeholder={`Sample for {{${i + 1}}}`}
+                        placeholder={`Sample for {{${placeholders[i]}}}`}
                         className="px-2.5 py-1.5 rounded-lg border border-amber-200 bg-white text-sm focus:outline-none focus:border-amber-400"
                     />
                 ))}
@@ -1533,6 +1557,17 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         e.preventDefault();
         setCreateError(null);
         setCreateSuccess(null);
+
+        // Meta forbids placeholders at the very start or end of body/header text
+        const trimmedBody = bodyText.trim();
+        if (/^\{\{[^}]+\}\}/.test(trimmedBody)) {
+            setCreateError("Variables can't be at the start of the template body. Add some text before {{" + extractPlaceholders(trimmedBody)[0] + "}} (e.g. \"Hi {{" + extractPlaceholders(trimmedBody)[0] + "}},\").");
+            return;
+        }
+        if (/\{\{[^}]+\}\}$/.test(trimmedBody)) {
+            setCreateError("Variables can't be at the end of the template body. Add some text after the last placeholder.");
+            return;
+        }
         setCreating(true);
         try {
             const components = buildComponentsPayload();
