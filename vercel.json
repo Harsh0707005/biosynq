@@ -1,8 +1,0 @@
-{
-  "crons": [
-    {
-      "path": "/api/cron/cleanup-stuck-ipd-jobs",
-      "schedule": "*/30 * * * *"
-    }
-  ]
-}

@@ -1,5 +1,4 @@
-# Daily full backup of PostgreSQL database (uveraa) at 00:00 (midnight).
-# Install: crontab -e
+# Uveraa crontab — install with: crontab -e
 # Adjust paths and timezone as needed.
 
 # Optional: server timezone for the timestamp in the filename
@@ -8,5 +7,12 @@
 SHELL=/bin/bash
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
+# ── Daily PostgreSQL backup at 00:00 (midnight) ──────────────────────────────
 # Replace /home/ubuntu/uveraa with your actual app deploy path
 0 0 * * * cd /home/ubuntu/uveraa && /usr/bin/env bash -lc 'set -a && [ -f .env ] && . ./.env && set +a && ./scripts/backup-uveraa-db.sh' >> /home/ubuntu/data_backups/backup-cron.log 2>&1
+
+# ── IPD stuck-job cleanup every 30 minutes ───────────────────────────────────
+# Marks any PENDING/PROCESSING IPD generation jobs older than 30 min as FAILED.
+# Prevents the admin panel from showing infinite "Regenerating" spinners after
+# server restarts or network hangs during Claude/OpenAI generation.
+*/30 * * * * curl -s -X POST http://localhost:3000/api/internal/cleanup-stuck-ipd-jobs >> /home/ubuntu/uveraa/logs/cron-cleanup.log 2>&1
