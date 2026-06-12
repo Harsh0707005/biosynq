@@ -5,7 +5,7 @@ import type { IPDStackState } from '@/lib/ipd/ipdAgentEdit';
 import { enrichStack } from '@/lib/stack-generation/enrichStackSkuServer';
 
 const OPENAI_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-5-mini-2025-08-07';
-const CLAUDE_MODEL = 'claude-haiku-4-5-20251001';
+const CLAUDE_MODEL = 'claude-sonnet-4-6';
 
 export interface ChatHistoryMessage {
     role: 'user' | 'assistant';
@@ -44,19 +44,45 @@ export interface ModifyIPDChatResult {
     summary: string;
 }
 
+/**
+ * Robust JSON extractor. Tries in order:
+ * 1. Direct JSON.parse
+ * 2. Strip markdown fences (```json ... ``` or ``` ... ```) then parse
+ * 3. Grab the outermost {...} via balanced-brace scan then parse
+ */
 const parseJsonSafely = <T>(value: string): T | null => {
-    try {
-        return JSON.parse(value) as T;
-    } catch {
-        /* empty */
+    const attempts: string[] = [value];
+
+    // Strip markdown code fences
+    const fenceStripped = value
+        .replace(/^```(?:json)?\s*/im, '')
+        .replace(/\s*```\s*$/im, '')
+        .trim();
+    if (fenceStripped !== value) attempts.push(fenceStripped);
+
+    // Extract outermost {...} via balanced brace scan
+    const start = value.indexOf('{');
+    if (start !== -1) {
+        let depth = 0;
+        let end = -1;
+        for (let i = start; i < value.length; i++) {
+            if (value[i] === '{') depth++;
+            else if (value[i] === '}') {
+                depth--;
+                if (depth === 0) { end = i; break; }
+            }
+        }
+        if (end !== -1) attempts.push(value.slice(start, end + 1));
     }
-    const block = value.match(/\{[\s\S]*\}/);
-    if (!block) return null;
-    try {
-        return JSON.parse(block[0]) as T;
-    } catch {
-        return null;
+
+    for (const attempt of attempts) {
+        try {
+            return JSON.parse(attempt) as T;
+        } catch {
+            // try next
+        }
     }
+    return null;
 };
 
 function normalizeSections(raw: unknown, fallback: IPDSection[]): IPDSection[] {
@@ -92,45 +118,37 @@ function normalizeStack(raw: unknown, fallback: IPDStackState): IPDStackState {
     });
 }
 
-const SYSTEM_PROMPT = `You are the UVERAA IPD assistant for admins reviewing a patient Individualized Protocol Document (IPD).
+const SYSTEM_PROMPT = `You are the UVERAA IPD assistant for admins managing a patient's Individualized Protocol Document (IPD).
 
-You support TWO modes. Choose based on the latest user message:
+CRITICAL: Output ONLY a raw JSON object. No markdown fences, no code blocks, no prose before or after. The very first character of your response must be "{" and the very last must be "}".
 
-MODE: answer
-- Use when the user asks questions, wants explanations, summaries, or lookups.
-- Examples: "What is section 5 about?", "Explain the pricing", "Which supplements are mandatory?", "What tier is this patient?"
-- Read the provided stack, pricing, and ipdSections. Answer clearly in plain language.
-- Reference section numbers and titles when relevant.
-- Do NOT change any IPD data in answer mode.
+You have exactly TWO modes:
 
-MODE: edit
-- Use ONLY when the user explicitly requests a change to the IPD.
-- Examples: "Remove zinc", "Rewrite section 3 to be simpler", "Add a note about vitamin D in section 2"
-- Apply minimal, precise edits. Preserve everything not requested.
-- When editing supplements: update stack.mandatory / stack.optional (authoritative for the supplement table in admin UI, NOT HTML alone). Each SKU durationWeeks must be 1–4. Uveraa month = 30 days (durationWeeks=4 → 30 days, never 28).
-- When removing/adding supplements: also update every ipdSection whose HTML mentions that product.
-- Return the full stack and all ipdSections after edits.
+MODE "answer":
+- Use ONLY when the user is asking a question or requesting information (no changes to data).
+- Examples: "What is section 5 about?", "Explain the pricing", "How many mandatory supplements?"
+- Omit sections/stack/pricing in the response.
 
-DATA SOURCES (admin UI):
-- Supplement table (sections 07–08): stack.mandatory / stack.optional JSON
-- Pricing blocks: pricing JSON (finalMRP, tier, CBV, etc.)
-- Patient-facing narrative: ipdSections[].content HTML
-- Blood report transcription (when provided): authoritative lab values and markers from the patient's uploaded blood work. Use it when answering lab questions or editing section 02 (Blood Work Analysis).
+MODE "edit":
+- Use when the user asks to change, add, remove, update, rewrite, replace, or modify ANYTHING.
+- Trigger words that ALWAYS require edit mode: remove, add, delete, change, update, replace, rewrite, edit, set, increase, decrease, include, exclude, modify, fix, put, take out, drop, swap.
+- Apply precise edits. Return the COMPLETE sections array and full stack object with ALL changes applied.
+- When editing supplements (add/remove/change): update stack.mandatory and stack.optional. Each durationWeeks must be 1–4 (Uveraa month = 30 days, durationWeeks=4).
+- When removing or adding a supplement: also update any ipdSection HTML that mentions that product.
+- NEVER return "answer" mode when the user asked for a change.
 
-Output STRICT JSON only:
+JSON schema (all fields):
 {
-  "mode": "answer" | "edit",
-  "reply": "Message shown to the admin. Required. In answer mode: your full explanation. In edit mode: brief confirmation of what you changed.",
-  "sections": [ ... ],
+  "mode": "answer" or "edit",
+  "reply": "Short confirmation message for the admin (required in both modes)",
+  "sections": [ { "sectionNumber": N, "title": "...", "content": "..." }, ... ],
   "stack": { "mandatory": [ ... ], "optional": [ ... ] },
   "pricing": { ... },
-  "summary": "One-line edit summary (edit mode only, optional)"
+  "summary": "One-line edit summary (edit mode only)"
 }
 
-Rules:
-- If the user only asks a question, mode MUST be "answer" and omit sections/stack/pricing (or leave them unchanged — they are ignored).
-- If mode is "edit", include complete sections array and full stack object.
-- When unsure, prefer "answer" over making unsolicited edits.`;
+In answer mode: sections, stack, pricing may be omitted.
+In edit mode: sections and stack are REQUIRED and must be complete (all items, not just changed ones).`;
 
 function buildUserPayload(input: ModifyIPDChatInput): string {
     const historyBlock =
@@ -161,8 +179,9 @@ ${JSON.stringify(input.pricing ?? {}, null, 2)}
 Current ipdSections:
 ${JSON.stringify(input.sections, null, 2)}
 
-Admin message:
-${input.userMessage}`;
+Admin message: ${input.userMessage}
+
+Remember: output ONLY valid JSON starting with "{".`;
 }
 
 export async function chatWithIPD(input: ModifyIPDChatInput): Promise<IPDChatResult | null> {
@@ -190,33 +209,47 @@ export async function chatWithIPD(input: ModifyIPDChatInput): Promise<IPDChatRes
 
     if (!raw) return null;
 
-    const parsed = parseJsonSafely<{
-        mode?: string;
-        reply?: string;
-        sections?: unknown;
-        stack?: unknown;
-        pricing?: unknown;
-        summary?: string;
-    }>(raw);
+    const parsed = parseJsonSafely<Record<string, unknown>>(raw);
 
+    if (!parsed || typeof parsed !== 'object') {
+        console.error('[chatWithIPD] Failed to parse LLM response as JSON. Raw (first 500):', raw.slice(0, 500));
+        return null;
+    }
+
+    // Case-insensitive mode check
+    const mode: IPDChatMode =
+        typeof parsed.mode === 'string' && parsed.mode.toLowerCase() === 'edit' ? 'edit' : 'answer';
+
+    // Use fallback reply so we never abort due to a missing/empty reply field
     const reply =
-        typeof parsed?.reply === 'string' && parsed.reply.trim()
+        typeof parsed.reply === 'string' && parsed.reply.trim()
             ? parsed.reply.trim()
-            : null;
-    if (!reply) return null;
-
-    const mode: IPDChatMode = parsed?.mode === 'edit' ? 'edit' : 'answer';
+            : typeof parsed.summary === 'string' && parsed.summary.trim()
+            ? parsed.summary.trim()
+            : mode === 'edit' ? 'IPD updated.' : 'Done.';
 
     if (mode === 'answer') {
         return { mode: 'answer', reply };
     }
 
-    const sections = normalizeSections(parsed?.sections, input.sections);
-    const stack = normalizeStack(parsed?.stack, input.stack);
+    // Accept either "sections" or "ipdSections" key from the LLM
+    const rawSections = Array.isArray(parsed.sections)
+        ? parsed.sections
+        : Array.isArray(parsed.ipdSections)
+        ? parsed.ipdSections
+        : null;
+
+    const sections = normalizeSections(rawSections, input.sections);
+    const stack = normalizeStack(parsed.stack, input.stack);
     const pricing =
-        parsed?.pricing && typeof parsed.pricing === 'object'
+        parsed.pricing && typeof parsed.pricing === 'object'
             ? (parsed.pricing as Record<string, unknown>)
             : undefined;
+
+    // If LLM said "edit" but returned neither sections nor stack, log a warning
+    if (!rawSections && !parsed.stack) {
+        console.warn('[chatWithIPD] mode=edit but no sections or stack in response. Raw (first 500):', raw.slice(0, 500));
+    }
 
     return {
         mode: 'edit',
@@ -225,7 +258,7 @@ export async function chatWithIPD(input: ModifyIPDChatInput): Promise<IPDChatRes
         stack,
         pricing,
         summary:
-            typeof parsed?.summary === 'string' && parsed.summary.trim()
+            typeof parsed.summary === 'string' && parsed.summary.trim()
                 ? parsed.summary.trim()
                 : undefined,
     };

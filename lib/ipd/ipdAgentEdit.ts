@@ -188,7 +188,19 @@ export async function runIPDChat(input: {
         return { mode: 'answer', reply: llmResult.reply };
     }
 
-    return runIPDAgentEditFromLlm(input, llmResult, deterministic);
+    const editResult = await runIPDAgentEditFromLlm(input, llmResult, deterministic);
+
+    // If the LLM made no detectable changes but the user clearly asked for an edit,
+    // log a warning so it shows up in server logs for debugging.
+    if (editResult && !editResult.stackChanged && !editResult.sectionsChanged && !editResult.pricingChanged) {
+        const lc = input.userMessage.toLowerCase();
+        const isEditIntent = /\b(remove|add|delete|change|update|replace|rewrite|edit|set|increase|decrease|include|exclude|modify|fix|drop|swap)\b/.test(lc);
+        if (isEditIntent) {
+            console.warn('[runIPDChat] Edit intent detected but no changes produced. Message:', input.userMessage);
+        }
+    }
+
+    return editResult;
 }
 
 function runIPDAgentEditFromDeterministic(
@@ -237,18 +249,17 @@ async function runIPDAgentEditFromLlm(
     const summaryParts: string[] = [];
 
     const deterministic = presetDeterministic ?? applyDeterministicStackEdits(input.userMessage, stack);
-    const stackAfterDeterministic = deterministic ? deterministic.stack : stack;
     if (deterministic) {
-        stack = stackAfterDeterministic;
+        stack = deterministic.stack;
         summaryParts.push(`Removed from stack: ${deterministic.removed.join(', ')}.`);
         pricing = recalculatePricingForStack(stack, pricing);
     }
 
-    if (!deterministic && llmResult.stack) {
+    // Apply LLM stack changes on top of (or instead of) deterministic ones
+    if (llmResult.stack) {
         stack = normalizeStackFromLlm(llmResult.stack, stack);
-    } else if (deterministic) {
-        stack = stackAfterDeterministic;
     }
+
     if (llmResult.summary) summaryParts.push(llmResult.summary);
     else summaryParts.push(llmResult.reply);
 
