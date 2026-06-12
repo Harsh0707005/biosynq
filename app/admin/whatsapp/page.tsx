@@ -1511,10 +1511,14 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             return out;
         };
 
-        // Personalize template values for a given Excel row
+        // Personalize template values for a given Excel row.
+        // Iterates sendVariables (not templateValues) so it works even when the admin
+        // left the manual input blank — the Excel column provides the value.
         const personalizeValues = (row: Record<string, string>): Record<string, string> => {
             const result = { ...templateValues };
-            for (const key of Object.keys(result)) {
+            for (const variable of sendVariables) {
+                if (variable.kind !== 'placeholder') continue;
+                const key = variable.key;
                 const match = key.match(/^c\d+_p(.+)$/);
                 if (!match) continue;
                 const placeholder = match[1]!;
