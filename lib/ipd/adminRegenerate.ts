@@ -20,6 +20,7 @@ import {
     getBloodReportContextForUser,
     prepareBloodReportForIpdGeneration,
 } from '@/lib/blood-report/bloodReportContext';
+import { parseBloodReportToLabs } from '@/lib/blood-report/parseBloodReportToLabs';
 
 type NutrientRec = { name: string; priority: string; reason: string; dosage?: string };
 
@@ -345,9 +346,25 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
     console.log('[IPD AdminRegenerate] Patient:', ipd.user.name, '| Body score:', bodyScore, '| Deficiencies:', deficiencies.length, '| Stack:', stack.mandatory.length, 'mandatory SKUs | MRP:', (pricing as any).finalMRP ?? (pricing as any).price ?? 'N/A', '| Provider:', provider);
 
     const bloodForIpd = await prepareBloodReportForIpdGeneration(ipd.userId);
-    const ipdLabs = (bloodForIpd.labs ?? labs) as Record<string, unknown> | null;
     const bloodReportText = bloodForIpd.bloodReportText;
-    if (bloodForIpd.hasBloodData) {
+
+    // Use structured labs if already parsed, otherwise derive from blood report text
+    let resolvedLabs = (bloodForIpd.labs ?? labs) as Record<string, unknown> | null;
+
+    if (!resolvedLabs && bloodReportText) {
+        console.log('[IPD AdminRegenerate] No structured labs found — parsing blood report text via Lab Rulebook LLM...');
+        const parsed = await parseBloodReportToLabs(bloodReportText, {
+            reportId: bloodForIpd.reportId ?? undefined,
+            patientGender: ipd.user.gender,
+            patientAge: ipd.user.age,
+        });
+        if (parsed) {
+            console.log(`[IPD AdminRegenerate] Blood report parsed — ${parsed.length} markers extracted`);
+            resolvedLabs = parsed as unknown as Record<string, unknown>;
+        } else {
+            console.warn('[IPD AdminRegenerate] Lab parsing returned null — IPD will proceed without structured labs');
+        }
+    } else if (bloodForIpd.hasBloodData) {
         console.log(
             '[IPD AdminRegenerate] Blood data for IPD:',
             bloodReportText ? `transcription (${bloodReportText.length} chars)` : 'structured labs only',
@@ -361,7 +378,7 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
         patientAge: ipd.user.age,
         patientGender: ipd.user.gender,
         questionnaire,
-        labs: ipdLabs,
+        labs: resolvedLabs,
         bloodReportText,
         severityIndices,
         domainScores,
@@ -419,7 +436,7 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
             userId: ipd.userId,
             version: nextVersion,
             state: 'STACK_GENERATED',
-            reportType: labs ? 'final' : ipd.reportType,
+            reportType: resolvedLabs ? 'final' : ipd.reportType,
             questionnaire: questionnaire as unknown as Prisma.InputJsonValue,
             secondaryQuestionnaire: secondaryQuestionnaire as Prisma.InputJsonValue,
             clinicalEvaluation: updatedClinical,
@@ -433,7 +450,7 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
                 ...(ipd.nutrientPlan as Record<string, unknown> ?? {}),
                 ...(dietGuidance ? { dietGuidance } : {}),
             })) as Prisma.InputJsonValue,
-            ...(labs != null ? { labs: JSON.parse(JSON.stringify(labs)) as Prisma.InputJsonValue } : {}),
+            ...(resolvedLabs != null ? { labs: JSON.parse(JSON.stringify(resolvedLabs)) as Prisma.InputJsonValue } : {}),
             ...(pricing != null ? { pricing: JSON.parse(JSON.stringify(pricing)) as Prisma.InputJsonValue } : {}),
             ...(ipd.rulebookVersions != null ? { rulebookVersions: ipd.rulebookVersions as Prisma.InputJsonValue } : {}),
             ...generationFileRefsPayload,
@@ -475,7 +492,7 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
             deficienciesCount: deficiencies.length,
             domainScoresCount: Object.keys(domainScores).length,
             severityIndicesCount: Object.keys(severityIndices).length,
-            hasLabs: labs != null,
+            hasLabs: resolvedLabs != null,
             hasPreliminaryPack: preliminaryLlmPack != null,
         },
     };
