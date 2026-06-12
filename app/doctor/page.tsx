@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
-import { ClipboardList, RefreshCw, Clock, AlertTriangle, ChevronRight, CheckCircle2 } from 'lucide-react';
+import { ClipboardList, RefreshCw, Clock, AlertTriangle, ChevronRight } from 'lucide-react';
 
 interface Case {
     id: string;
@@ -64,7 +64,6 @@ export default function DoctorQueuePage() {
     useEffect(() => { fetchCases(); }, [fetchCases]);
 
     const pending = cases.filter((c) => c.state === 'STACK_GENERATED');
-    const approved = cases.filter((c) => c.state === 'DOCTOR_APPROVED');
     const escalated = cases.filter((c) => c.state === 'ESCALATION_PENDING');
 
     return (
@@ -74,7 +73,7 @@ export default function DoctorQueuePage() {
                 <div>
                     <h1 className="text-xl font-bold text-slate-900">Case Queue</h1>
                     <p className="text-slate-400 text-sm mt-0.5">
-                        {loading ? 'Loading…' : `${pending.length} awaiting review · ${escalated.length} escalated · ${approved.length} approved`}
+                        {loading ? 'Loading…' : `${pending.length} awaiting review · ${escalated.length} escalated`}
                     </p>
                 </div>
                 <button
@@ -131,45 +130,6 @@ export default function DoctorQueuePage() {
                             </Link>
                         );
                     })}
-                </section>
-            )}
-
-            {/* Approved */}
-            {!loading && approved.length > 0 && (
-                <section className="space-y-2">
-                    <div className="flex items-center gap-2 mb-3">
-                        <CheckCircle2 size={13} className="text-teal-500" />
-                        <h2 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                            Approved ({approved.length})
-                        </h2>
-                    </div>
-                    {approved.map((c) => (
-                        <Link
-                            key={c.id}
-                            href={`/doctor/cases/${c.id}`}
-                            className="block bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-md hover:border-teal-200 transition-all group"
-                        >
-                            <div className="flex items-center gap-4 px-5 py-4">
-                                <div className="w-9 h-9 rounded-full bg-teal-50 flex items-center justify-center text-teal-600 text-sm font-bold shrink-0">
-                                    {c.userName.charAt(0).toUpperCase()}
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                        <p className="font-semibold text-slate-800 text-sm">{c.userName}</p>
-                                        {c.userAge && <span className="text-xs text-slate-400">{c.userAge}y</span>}
-                                        {c.userGender && <span className="text-xs text-slate-400 capitalize">{c.userGender}</span>}
-                                        <span className="text-xs bg-teal-50 text-teal-700 border border-teal-100 px-1.5 py-0.5 rounded-md font-medium">
-                                            Approved
-                                        </span>
-                                    </div>
-                                    <p className="text-xs text-slate-400 mt-1">
-                                        Updated {new Date(c.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-                                    </p>
-                                </div>
-                                <ChevronRight size={15} className="text-slate-300 group-hover:text-teal-400 transition-colors shrink-0" />
-                            </div>
-                        </Link>
-                    ))}
                 </section>
             )}
 
