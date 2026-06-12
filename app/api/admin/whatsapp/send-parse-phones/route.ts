@@ -29,6 +29,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
         phones: result.phones,
+        rows: result.rows,
+        extraColumns: result.extraColumns,
         count: result.phones.length,
         invalidRows: result.invalidRows,
     });

@@ -62,66 +62,88 @@ function decodeBufferAsCsvText(buf: Buffer): string {
     return text;
 }
 
-function parseCsvPhones(buf: Buffer): { raw: string[]; error?: string } {
+function parseCsvPhones(buf: Buffer): { raw: string[]; rows: Array<Record<string, string>>; extraColumns: string[]; error?: string } {
     const text = decodeBufferAsCsvText(buf);
     const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
     if (!lines.length) {
-        return { raw: [], error: 'CSV file is empty' };
+        return { raw: [], rows: [], extraColumns: [], error: 'CSV file is empty' };
     }
     const headers = parseCsvLine(lines[0]);
     const phoneIdx = headers.findIndex((h) => h === PHONE_HEADER);
     if (phoneIdx < 0) {
         return {
-            raw: [],
+            raw: [], rows: [], extraColumns: [],
             error: `No column named "${PHONE_HEADER}". The first row must include a column with that exact name.`,
         };
     }
+    const extraColumns = headers.filter((h, i) => i !== phoneIdx && h.trim());
     const raw: string[] = [];
+    const rows: Array<Record<string, string>> = [];
     for (let i = 1; i < lines.length; i++) {
         const cells = parseCsvLine(lines[i]);
-        const cell = cells[phoneIdx] ?? '';
-        if (cell.trim()) raw.push(cell);
+        const phone = cells[phoneIdx] ?? '';
+        if (!phone.trim()) continue;
+        raw.push(phone);
+        const row: Record<string, string> = { phone };
+        for (const col of extraColumns) {
+            const colIdx = headers.indexOf(col);
+            row[col] = cells[colIdx]?.trim() ?? '';
+        }
+        rows.push(row);
     }
-    return { raw };
+    return { raw, rows, extraColumns };
 }
 
-async function parseXlsxPhones(buf: Buffer): Promise<{ raw: string[]; error?: string }> {
+async function parseXlsxPhones(buf: Buffer): Promise<{ raw: string[]; rows: Array<Record<string, string>>; extraColumns: string[]; error?: string }> {
     const workbook = new ExcelJS.Workbook();
     try {
         await workbook.xlsx.load(buf as unknown as Parameters<ExcelJS.Xlsx['load']>[0]);
     } catch {
-        return { raw: [], error: 'Could not read Excel file (.xlsx)' };
+        return { raw: [], rows: [], extraColumns: [], error: 'Could not read Excel file (.xlsx)' };
     }
     const sheet = workbook.worksheets[0];
     if (!sheet) {
-        return { raw: [], error: 'Workbook has no sheets' };
+        return { raw: [], rows: [], extraColumns: [], error: 'Workbook has no sheets' };
     }
     const headerRow = sheet.getRow(1);
     let phoneCol = -1;
     const maxCol = Math.min(Math.max(sheet.columnCount || 0, headerRow.cellCount || 0, 1), 256);
+    const headers: Array<{ name: string; col: number }> = [];
     for (let c = 1; c <= maxCol; c++) {
-        if (cellDisplayText(headerRow.getCell(c)) === PHONE_HEADER) {
-            phoneCol = c;
-            break;
-        }
+        const name = cellDisplayText(headerRow.getCell(c));
+        if (!name) continue;
+        headers.push({ name, col: c });
+        if (name === PHONE_HEADER) phoneCol = c;
     }
     if (phoneCol < 0) {
         return {
-            raw: [],
+            raw: [], rows: [], extraColumns: [],
             error: `No column named "${PHONE_HEADER}". The first row must include a column with that exact name.`,
         };
     }
+    const extraHeaders = headers.filter((h) => h.col !== phoneCol);
+    const extraColumns = extraHeaders.map((h) => h.name);
     const raw: string[] = [];
+    const rows: Array<Record<string, string>> = [];
     const lastRow = sheet.lastRow?.number ?? 0;
     for (let rowNumber = 2; rowNumber <= lastRow; rowNumber++) {
-        const v = cellDisplayText(sheet.getRow(rowNumber).getCell(phoneCol));
-        if (v.trim()) raw.push(v);
+        const row = sheet.getRow(rowNumber);
+        const phone = cellDisplayText(row.getCell(phoneCol));
+        if (!phone.trim()) continue;
+        raw.push(phone);
+        const rowData: Record<string, string> = { phone };
+        for (const { name, col } of extraHeaders) {
+            rowData[name] = cellDisplayText(row.getCell(col));
+        }
+        rows.push(rowData);
     }
-    return { raw };
+    return { raw, rows, extraColumns };
 }
 
 export type ParsePhoneUploadResult = {
     phones: string[];
+    rows: Array<Record<string, string>>;
+    extraColumns: string[];
     invalidRows: number;
     error?: string;
 };
@@ -174,16 +196,16 @@ export async function parsePhoneColumnFromUpload(
 ): Promise<ParsePhoneUploadResult> {
     const kind = detectUploadKind(buf, filename, opts?.mimeType);
     let raw: string[] = [];
+    let rawRows: Array<Record<string, string>> = [];
+    let extraColumns: string[] = [];
     let err: string | undefined;
 
     if (kind === 'csv') {
         const r = parseCsvPhones(buf);
-        raw = r.raw;
-        err = r.error;
+        raw = r.raw; rawRows = r.rows; extraColumns = r.extraColumns; err = r.error;
     } else if (kind === 'xlsx') {
         const r = await parseXlsxPhones(buf);
-        raw = r.raw;
-        err = r.error;
+        raw = r.raw; rawRows = r.rows; extraColumns = r.extraColumns; err = r.error;
     } else {
         const lower = (filename || '').toLowerCase();
         const hint =
@@ -191,28 +213,28 @@ export async function parsePhoneColumnFromUpload(
                 ? ' Legacy .xls is not supported — save as .xlsx or .csv in Excel.'
                 : ' Use a .csv file or an Excel workbook saved as .xlsx.';
         return {
-            phones: [],
-            invalidRows: 0,
+            phones: [], rows: [], extraColumns: [], invalidRows: 0,
             error: `Unsupported file type.${hint}`,
         };
     }
 
     if (err) {
-        return { phones: [], invalidRows: 0, error: err };
+        return { phones: [], rows: [], extraColumns: [], invalidRows: 0, error: err };
     }
 
     if (raw.length > MAX_RAW_ROWS) {
         return {
-            phones: [],
-            invalidRows: 0,
+            phones: [], rows: [], extraColumns: [], invalidRows: 0,
             error: `Too many rows (max ${MAX_RAW_ROWS}).`,
         };
     }
 
     const seen = new Set<string>();
     const phones: string[] = [];
+    const rows: Array<Record<string, string>> = [];
     let invalidRows = 0;
-    for (const cell of raw) {
+    for (let i = 0; i < raw.length; i++) {
+        const cell = raw[i]!;
         const n = normalizePhoneForWhatsApp(cell);
         if (!n) {
             invalidRows++;
@@ -221,7 +243,9 @@ export async function parsePhoneColumnFromUpload(
         if (seen.has(n)) continue;
         seen.add(n);
         phones.push(n);
+        const rowData = rawRows[i];
+        if (rowData) rows.push({ ...rowData, phone: n });
     }
 
-    return { phones, invalidRows };
+    return { phones, rows, extraColumns, invalidRows };
 }

@@ -690,6 +690,8 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     const [bulkSendParsing, setBulkSendParsing] = useState(false);
     const [bulkSendParseError, setBulkSendParseError] = useState<string | null>(null);
     const [bulkSendInvalidRows, setBulkSendInvalidRows] = useState(0);
+    const [bulkSendRows, setBulkSendRows] = useState<Array<Record<string, string>>>([]);
+    const [bulkSendExtraColumns, setBulkSendExtraColumns] = useState<string[]>([]);
     const [sampleExcelDownloading, setSampleExcelDownloading] = useState(false);
     const phoneListFileInputRef = useRef<HTMLInputElement>(null);
     const [chatSearch, setChatSearch] = useState('');
@@ -1260,6 +1262,8 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
         setBulkSendFileLabel(null);
         setBulkSendParseError(null);
         setBulkSendInvalidRows(0);
+        setBulkSendRows([]);
+        setBulkSendExtraColumns([]);
         if (phoneListFileInputRef.current) {
             phoneListFileInputRef.current.value = '';
         }
@@ -1285,6 +1289,8 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             setBulkSendPhones(phones);
             setBulkSendFileLabel(file.name);
             setBulkSendInvalidRows(typeof data?.invalidRows === 'number' ? data.invalidRows : 0);
+            setBulkSendRows(Array.isArray(data?.rows) ? (data.rows as Array<Record<string, string>>) : []);
+            setBulkSendExtraColumns(Array.isArray(data?.extraColumns) ? (data.extraColumns as string[]) : []);
         } catch (err) {
             setBulkSendPhones([]);
             setBulkSendFileLabel(null);
@@ -1451,62 +1457,96 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             return;
         }
 
-        const componentsToSend: Array<{ type: 'body' | 'header' | 'button'; sub_type?: 'url' | 'quick_reply'; index?: string; parameters: Array<TemplateParamText | { type: 'image'; image: { link: string } } | { type: 'video'; video: { link: string } } | { type: 'document'; document: { link: string } }> }> = [];
-
-        (selectedTemplate.components || []).forEach((component, componentIndex) => {
-            if (component.type === 'BODY' && component.text) {
-                const matches = [...component.text.matchAll(/\{\{([^}]+)\}\}/g)];
-                if (matches.length) {
-                    componentsToSend.push({
-                        type: 'body',
-                        parameters: matches.map((m) => {
-                            const isNamed = !/^\d+$/.test(m[1]);
-                            return { type: 'text', text: templateValues[`c${componentIndex}_p${m[1]}`] || '', ...(isNamed ? { parameter_name: m[1] } : {}) };
-                        }),
-                    });
-                }
-            }
-
-            if (component.type === 'HEADER') {
-                if (component.format === 'TEXT' && component.text) {
+        // Build components for a given set of template values (used per-recipient for personalization)
+        type TemplateComponent = { type: 'body' | 'header' | 'button'; sub_type?: 'url' | 'quick_reply'; index?: string; parameters: Array<TemplateParamText | { type: 'image'; image: { link: string } } | { type: 'video'; video: { link: string } } | { type: 'document'; document: { link: string } }> };
+        const buildComponents = (values: Record<string, string>): TemplateComponent[] => {
+            const out: TemplateComponent[] = [];
+            (selectedTemplate!.components || []).forEach((component, componentIndex) => {
+                if (component.type === 'BODY' && component.text) {
                     const matches = [...component.text.matchAll(/\{\{([^}]+)\}\}/g)];
                     if (matches.length) {
-                        componentsToSend.push({
-                            type: 'header',
+                        out.push({
+                            type: 'body',
                             parameters: matches.map((m) => {
                                 const isNamed = !/^\d+$/.test(m[1]);
-                                return { type: 'text', text: templateValues[`c${componentIndex}_p${m[1]}`] || '', ...(isNamed ? { parameter_name: m[1] } : {}) };
+                                return { type: 'text', text: values[`c${componentIndex}_p${m[1]}`] || '', ...(isNamed ? { parameter_name: m[1] } : {}) };
                             }),
                         });
                     }
                 }
-                if (['IMAGE', 'VIDEO', 'DOCUMENT'].includes(component.format || '') && headerMediaLink.trim()) {
-                    const format = component.format?.toLowerCase() as 'image' | 'video' | 'document';
-                    if (format === 'image') {
-                        componentsToSend.push({ type: 'header', parameters: [{ type: 'image', image: { link: headerMediaLink.trim() } }] });
+                if (component.type === 'HEADER') {
+                    if (component.format === 'TEXT' && component.text) {
+                        const matches = [...component.text.matchAll(/\{\{([^}]+)\}\}/g)];
+                        if (matches.length) {
+                            out.push({
+                                type: 'header',
+                                parameters: matches.map((m) => {
+                                    const isNamed = !/^\d+$/.test(m[1]);
+                                    return { type: 'text', text: values[`c${componentIndex}_p${m[1]}`] || '', ...(isNamed ? { parameter_name: m[1] } : {}) };
+                                }),
+                            });
+                        }
                     }
-                    if (format === 'video') {
-                        componentsToSend.push({ type: 'header', parameters: [{ type: 'video', video: { link: headerMediaLink.trim() } }] });
-                    }
-                    if (format === 'document') {
-                        componentsToSend.push({ type: 'header', parameters: [{ type: 'document', document: { link: headerMediaLink.trim() } }] });
+                    if (['IMAGE', 'VIDEO', 'DOCUMENT'].includes(component.format || '') && headerMediaLink.trim()) {
+                        const format = component.format?.toLowerCase() as 'image' | 'video' | 'document';
+                        if (format === 'image') out.push({ type: 'header', parameters: [{ type: 'image', image: { link: headerMediaLink.trim() } }] });
+                        if (format === 'video') out.push({ type: 'header', parameters: [{ type: 'video', video: { link: headerMediaLink.trim() } }] });
+                        if (format === 'document') out.push({ type: 'header', parameters: [{ type: 'document', document: { link: headerMediaLink.trim() } }] });
                     }
                 }
-            }
-
-            if (component.type === 'BUTTONS' && component.buttons) {
-                component.buttons.forEach((button, buttonIndex) => {
-                    if (button.type !== 'URL' || !button.url) return;
-                    const matches = [...button.url.matchAll(/\{\{([^}]+)\}\}/g)];
-                    if (!matches.length) return;
-                    componentsToSend.push({
-                        type: 'button',
-                        sub_type: 'url',
-                        index: String(buttonIndex),
-                        parameters: matches.map((m) => ({ type: 'text', text: templateValues[`c${componentIndex}_b${buttonIndex}_p${m[1]}`] || '' })),
+                if (component.type === 'BUTTONS' && component.buttons) {
+                    component.buttons.forEach((button, buttonIndex) => {
+                        if (button.type !== 'URL' || !button.url) return;
+                        const matches = [...button.url.matchAll(/\{\{([^}]+)\}\}/g)];
+                        if (!matches.length) return;
+                        out.push({
+                            type: 'button',
+                            sub_type: 'url',
+                            index: String(buttonIndex),
+                            parameters: matches.map((m) => ({ type: 'text', text: values[`c${componentIndex}_b${buttonIndex}_p${m[1]}`] || '' })),
+                        });
                     });
-                });
+                }
+            });
+            return out;
+        };
+
+        // Personalize template values for a given Excel row
+        const personalizeValues = (row: Record<string, string>): Record<string, string> => {
+            const result = { ...templateValues };
+            for (const key of Object.keys(result)) {
+                const match = key.match(/^c\d+_p(.+)$/);
+                if (!match) continue;
+                const placeholder = match[1]!;
+                let colValue: string | undefined;
+                if (/^\d+$/.test(placeholder)) {
+                    // Numeric {{1}} → first extra column, {{2}} → second, etc.
+                    const col = bulkSendExtraColumns[parseInt(placeholder, 10) - 1];
+                    if (col) colValue = row[col];
+                } else {
+                    // Named {{name}} → find column matching case-insensitively
+                    const col = bulkSendExtraColumns.find((c) => c.toLowerCase() === placeholder.toLowerCase());
+                    if (col) colValue = row[col];
+                }
+                if (colValue !== undefined && colValue.trim()) result[key] = colValue.trim();
             }
+            return result;
+        };
+
+        const sharedComponents = buildComponents(templateValues);
+        const hasExtraColumns = bulkSendExtraColumns.length > 0 && sendVariables.some((v) => v.kind === 'placeholder');
+
+        // Build per-recipient send list: rows get personalized values, manual chips use shared values
+        const rowPhoneSet = new Set(bulkSendRows.map((r) => r.phone));
+        const perRecipient: Array<{ to: string; components: TemplateComponent[] | undefined }> = phones.map((phone) => {
+            if (hasExtraColumns) {
+                const row = bulkSendRows.find((r) => r.phone === phone);
+                if (row) {
+                    const personalized = buildComponents(personalizeValues(row));
+                    return { to: phone, components: personalized.length ? personalized : undefined };
+                }
+            }
+            return { to: phone, components: sharedComponents.length ? sharedComponents : undefined };
         });
 
         setSendLoading(true);
@@ -1517,18 +1557,22 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             const payloadBase = {
                 templateName: selectedTemplate.name,
                 languageCode: selectedTemplate.language || 'en_US',
-                components: componentsToSend.length ? componentsToSend : undefined,
             };
+            void rowPhoneSet; // used above
 
-            for (let i = 0; i < phones.length; i += SEND_BATCH) {
-                const slice = phones.slice(i, i + SEND_BATCH);
+            for (let i = 0; i < perRecipient.length; i += SEND_BATCH) {
+                const slice = perRecipient.slice(i, i + SEND_BATCH);
+                // If all components in this batch are identical, use the compact to[] format
+                const allSameComponents = slice.every(
+                    (r) => JSON.stringify(r.components) === JSON.stringify(slice[0]?.components)
+                );
+                const body = allSameComponents
+                    ? { ...payloadBase, to: slice.map((r) => r.to), components: slice[0]?.components }
+                    : { ...payloadBase, perRecipient: slice };
                 const res = await fetch('/api/admin/whatsapp/send-template', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        ...payloadBase,
-                        to: slice.length === 1 ? slice[0] : slice,
-                    }),
+                    body: JSON.stringify(body),
                 });
                 const data = await res.json();
                 if (!res.ok) {
@@ -1539,7 +1583,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                     allRows.push(...rows);
                 } else if (slice.length === 1) {
                     allRows.push({
-                        to: slice[0],
+                        to: slice[0]!.to,
                         success: true,
                         messageId: typeof data?.messageId === 'string' ? data.messageId : undefined,
                     });
@@ -2620,9 +2664,8 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                             Send Template Message
                         </h2>
                         <p className="text-xs text-slate-500 mt-1">
-                            Add recipients by uploading a list (.csv or .xlsx), search, or type a phone and press comma. The file must
-                            include a column named exactly <span className="font-mono text-slate-600">Phone</span> (other columns are
-                            ignored). Numbers without a country code default to +91; values with + keep their country prefix.
+                            Add recipients by uploading a .csv or .xlsx. The file must have a <span className="font-mono text-slate-600">Phone</span> column.
+                            Add extra columns (e.g. <span className="font-mono text-slate-600">Name</span>) to personalize each recipient's template placeholders automatically.
                         </p>
 
                         <form onSubmit={handleSendTemplate} className="space-y-4 mt-4">
@@ -2678,6 +2721,13 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                             {bulkSendPhones.length} loaded
                                             {bulkSendFileLabel ? ` · ${bulkSendFileLabel}` : ''}
                                             {bulkSendInvalidRows > 0 ? ` · ${bulkSendInvalidRows} empty/invalid row(s) skipped` : ''}
+                                            {bulkSendExtraColumns.length > 0 && (
+                                                <span className="ml-1 text-teal-700">
+                                                    · extra columns: {bulkSendExtraColumns.map((c, i) => (
+                                                        <span key={c}>{i > 0 ? ', ' : ''}<span className="font-mono">{c}</span> → <span className="font-mono">{`{{${/^\d/.test(String(i + 1)) ? i + 1 : c.toLowerCase()}}}`}</span></span>
+                                                    ))}
+                                                </span>
+                                            )}
                                         </span>
                                     )}
                                     {bulkSendPhones.length > 0 && (

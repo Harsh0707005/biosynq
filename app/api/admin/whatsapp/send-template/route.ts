@@ -29,29 +29,51 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const recipients = parseRecipients(body);
     const templateName = String(body?.templateName ?? '').trim();
-    const components = Array.isArray(body?.components) ? body.components : undefined;
     const languageCode = String(body?.languageCode ?? 'en_US').trim() || 'en_US';
 
-    if (!recipients.length) {
-        return NextResponse.json({ error: 'Recipient phone number is required' }, { status: 400 });
-    }
     if (!templateName) {
         return NextResponse.json({ error: 'Template name is required' }, { status: 400 });
+    }
+
+    // perRecipient mode: [{to, components?}] — each recipient gets their own component values
+    type PerRecipientItem = { to: string; components?: unknown };
+    const perRecipient: PerRecipientItem[] | null = Array.isArray(body?.perRecipient)
+        ? (body.perRecipient as PerRecipientItem[])
+        : null;
+
+    // Build send list: either perRecipient array or classic to + shared components
+    type SendItem = { to: string; components: unknown };
+    let sendList: SendItem[];
+
+    if (perRecipient && perRecipient.length > 0) {
+        sendList = perRecipient
+            .map((r) => ({ to: String(r.to ?? '').trim(), components: r.components ?? undefined }))
+            .filter((r) => r.to);
+    } else {
+        const recipients = parseRecipients(body);
+        const components = Array.isArray(body?.components) ? body.components : undefined;
+        if (!recipients.length) {
+            return NextResponse.json({ error: 'Recipient phone number is required' }, { status: 400 });
+        }
+        sendList = recipients.map((to) => ({ to, components }));
+    }
+
+    if (!sendList.length) {
+        return NextResponse.json({ error: 'Recipient phone number is required' }, { status: 400 });
     }
 
     type SendRow = { to: string; success: boolean; messageId?: string; error?: string };
     const results: SendRow[] = [];
 
-    for (const to of recipients) {
-        const result = await sendWhatsAppTemplateMessage(to, {
+    for (const item of sendList) {
+        const result = await sendWhatsAppTemplateMessage(item.to, {
             templateName,
             languageCode,
-            components,
+            components: Array.isArray(item.components) ? item.components : undefined,
         });
         results.push({
-            to,
+            to: item.to,
             success: result.success,
             messageId: result.messageId,
             error: result.success ? undefined : formatSendError(result.error),
