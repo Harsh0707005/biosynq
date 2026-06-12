@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     RefreshCw,
     MessageCircle,
@@ -12,6 +12,8 @@ import {
     CheckCheck,
     Eye,
     AlertCircle,
+    X,
+    ExternalLink,
 } from 'lucide-react';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -75,6 +77,21 @@ interface AnalyticsData {
     dailyMessages: DailyMessage[];
 }
 
+interface SegmentConversation {
+    id: string;
+    waPhoneNumber: string;
+    userName: string | null;
+    state: string;
+    onboardingCursor: number;
+    createdAt: string;
+    lastInboundAt: string | null;
+}
+
+interface SelectedSegment {
+    key: string;
+    label: string;
+}
+
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 function pct(num: number, denom: number): string {
@@ -134,6 +151,151 @@ function fmtDate(iso: string): string {
     return d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' });
 }
 
+function timeAgo(iso: string): string {
+    const diff = Date.now() - new Date(iso).getTime();
+    const mins = Math.floor(diff / 60000);
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    return `${Math.floor(hrs / 24)}d ago`;
+}
+
+// ── Segment panel ──────────────────────────────────────────────────────────────
+
+function SegmentPanel({
+    segment,
+    days,
+    onClose,
+}: {
+    segment: SelectedSegment;
+    days: number;
+    onClose: () => void;
+}) {
+    const [convs, setConvs] = useState<SegmentConversation[]>([]);
+    const [loading, setLoading] = useState(true);
+    const panelRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        setLoading(true);
+        fetch(`/api/admin/whatsapp/analytics/segment?segment=${encodeURIComponent(segment.key)}&days=${days}`)
+            .then((r) => r.json())
+            .then((d) => setConvs(d.conversations ?? []))
+            .catch(() => {})
+            .finally(() => setLoading(false));
+    }, [segment.key, days]);
+
+    useEffect(() => {
+        const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+        window.addEventListener('keydown', handler);
+        return () => window.removeEventListener('keydown', handler);
+    }, [onClose]);
+
+    return (
+        <>
+            <div
+                className="fixed inset-0 bg-black/20 backdrop-blur-[1px] z-40"
+                onClick={onClose}
+            />
+            <div
+                ref={panelRef}
+                className="fixed inset-y-0 right-0 w-96 bg-white shadow-2xl z-50 flex flex-col"
+            >
+                <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100 shrink-0">
+                    <div>
+                        <p className="text-sm font-semibold text-slate-800">{segment.label}</p>
+                        {!loading && (
+                            <p className="text-xs text-slate-400 mt-0.5">
+                                {convs.length} conversation{convs.length !== 1 ? 's' : ''} · last {days}d
+                            </p>
+                        )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                        <a
+                            href="/admin/whatsapp/chat"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-teal-600 hover:bg-teal-50 transition-colors"
+                            title="Open chat"
+                        >
+                            <ExternalLink size={14} />
+                        </a>
+                        <button
+                            onClick={onClose}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                        >
+                            <X size={14} />
+                        </button>
+                    </div>
+                </div>
+
+                <div className="flex-1 overflow-y-auto">
+                    {loading ? (
+                        <div className="p-4 space-y-3">
+                            {[1, 2, 3, 4, 5].map((i) => (
+                                <div key={i} className="flex items-center gap-3 animate-pulse">
+                                    <div className="w-9 h-9 rounded-full bg-slate-100 shrink-0" />
+                                    <div className="flex-1 space-y-1.5">
+                                        <div className="h-3.5 bg-slate-100 rounded w-32" />
+                                        <div className="h-3 bg-slate-100 rounded w-20" />
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    ) : convs.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center h-48 gap-2 text-slate-300">
+                            <MessageCircle size={28} />
+                            <p className="text-sm">No conversations</p>
+                        </div>
+                    ) : (
+                        <div className="divide-y divide-slate-50">
+                            {convs.map((c) => {
+                                const display = c.userName ?? c.waPhoneNumber;
+                                return (
+                                    <div
+                                        key={c.id}
+                                        className="flex items-start gap-3 px-4 py-3 hover:bg-slate-50 transition-colors"
+                                    >
+                                        <div
+                                            className={`w-9 h-9 rounded-full ${avatarColor(display)} flex items-center justify-center text-white text-xs font-bold shrink-0 mt-0.5`}
+                                        >
+                                            {initials(c.userName, c.waPhoneNumber)}
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                <span className="text-sm font-medium text-slate-800 truncate">
+                                                    {display}
+                                                </span>
+                                                {c.userName && (
+                                                    <span className="text-xs text-slate-400 font-mono truncate">
+                                                        {c.waPhoneNumber}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                                                <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${stateColor(c.state)}`}>
+                                                    {stateLabel(c.state)}
+                                                </span>
+                                                {c.onboardingCursor > 0 && (
+                                                    <span className="text-xs text-slate-400">
+                                                        Q{c.onboardingCursor}
+                                                    </span>
+                                                )}
+                                                <span className="text-xs text-slate-400 ml-auto">
+                                                    {timeAgo(c.createdAt)}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+            </div>
+        </>
+    );
+}
+
 // ── Sub-components ─────────────────────────────────────────────────────────────
 
 function StatTile({
@@ -142,15 +304,22 @@ function StatTile({
     value,
     sub,
     color,
+    onClick,
 }: {
     icon: React.ElementType;
     label: string;
     value: number;
     sub: string;
     color: string;
+    onClick?: () => void;
 }) {
     return (
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-2">
+        <div
+            onClick={onClick}
+            className={`bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-col gap-2 ${
+                onClick ? 'cursor-pointer hover:border-slate-200 hover:shadow-md transition-all' : ''
+            }`}
+        >
             <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${color}`}>
                 <Icon size={15} className="text-white" />
             </div>
@@ -169,16 +338,23 @@ function BarRow({
     maxCount,
     barClass,
     pctLabel,
+    onClick,
 }: {
     label: string;
     count: number;
     maxCount: number;
     barClass: string;
     pctLabel?: string;
+    onClick?: () => void;
 }) {
     const width = maxCount === 0 ? 0 : Math.round((count / maxCount) * 100);
     return (
-        <div className="flex items-center gap-3">
+        <div
+            onClick={onClick}
+            className={`flex items-center gap-3 ${
+                onClick ? 'cursor-pointer rounded-lg px-2 -mx-2 py-1 -my-1 hover:bg-slate-50 transition-colors' : ''
+            }`}
+        >
             <span className="text-xs text-slate-500 w-40 shrink-0 truncate">{label}</span>
             <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
                 <div className={`h-full rounded-full ${barClass}`} style={{ width: `${width}%` }} />
@@ -197,6 +373,7 @@ export default function WhatsAppAnalyticsPage() {
     const [data, setData] = useState<AnalyticsData | null>(null);
     const [days, setDays] = useState<7 | 14 | 30>(7);
     const [loading, setLoading] = useState(true);
+    const [selectedSegment, setSelectedSegment] = useState<SelectedSegment | null>(null);
 
     const fetchData = useCallback(async () => {
         setLoading(true);
@@ -214,17 +391,18 @@ export default function WhatsAppAnalyticsPage() {
 
     useEffect(() => { fetchData(); }, [fetchData]);
 
+    const openSegment = (key: string, label: string) => setSelectedSegment({ key, label });
+    const closeSegment = useCallback(() => setSelectedSegment(null), []);
+
     const p = data?.pipeline;
     const d = data?.delivery;
 
-    // Derived percentages
     const introReplyPct = pct(p?.introReplied ?? 0, p?.totalConversations ?? 0);
     const qStartedPct = pct(p?.qStarted ?? 0, p?.introReplied ?? 0);
     const qCompletedPct = pct(p?.qCompleted ?? 0, p?.qStarted ?? 0);
     const labBookedPct = pct(p?.labBooked ?? 0, p?.qCompleted ?? 0);
     const qIncompletePct = pct(p?.qIncomplete ?? 0, p?.qStarted ?? 0);
 
-    // Delivery
     const deliveredNotRead = Math.max(0, (d?.delivered ?? 0) - (d?.read ?? 0));
     const maxDropoff = Math.max(1, ...(data?.dropoffByQuestion.map((x) => x.count) ?? [1]));
     const maxState = Math.max(1, ...(data?.conversationsByState.map((x) => x.count) ?? [1]));
@@ -234,7 +412,6 @@ export default function WhatsAppAnalyticsPage() {
         ...(data?.dailyMessages.map((x) => x.inbound + x.outbound) ?? [1]),
     );
 
-    // Drop-off stats
     const totalIncomplete = data?.dropoffByQuestion.reduce((s, x) => s + x.count, 0) ?? 0;
     const avgCursor =
         data && data.dropoffByQuestion.length > 0
@@ -246,12 +423,18 @@ export default function WhatsAppAnalyticsPage() {
 
     return (
         <div className="space-y-5 max-w-7xl">
+            {selectedSegment && (
+                <SegmentPanel segment={selectedSegment} days={days} onClose={closeSegment} />
+            )}
+
             {/* ── Header ── */}
             <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div>
                     <h1 className="text-xl font-bold text-slate-900">WhatsApp Analytics</h1>
                     <p className="text-slate-400 text-sm mt-0.5">
-                        {loading ? 'Loading…' : `${(p?.totalConversations ?? 0).toLocaleString()} conversations in last ${days} days`}
+                        {loading
+                            ? 'Loading…'
+                            : `${(p?.totalConversations ?? 0).toLocaleString()} conversations in last ${days} days · click any stat to drill down`}
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -283,8 +466,10 @@ export default function WhatsAppAnalyticsPage() {
             <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
                 <h2 className="text-sm font-semibold text-slate-700 mb-4">Onboarding Pipeline</h2>
                 <div className="flex items-start gap-2 overflow-x-auto pb-2">
-                    {/* Step 1 */}
-                    <div className="flex-1 min-w-[140px] bg-violet-50 rounded-2xl p-4 flex flex-col gap-2">
+                    <div
+                        onClick={() => openSegment('total', 'New Conversations')}
+                        className="flex-1 min-w-[140px] bg-violet-50 rounded-2xl p-4 flex flex-col gap-2 cursor-pointer hover:bg-violet-100 transition-colors"
+                    >
                         <MessageCircle size={18} className="text-violet-500" />
                         <p className="text-2xl font-bold text-slate-900">{(p?.totalConversations ?? 0).toLocaleString()}</p>
                         <p className="text-xs font-medium text-slate-600">New Conversations</p>
@@ -293,8 +478,10 @@ export default function WhatsAppAnalyticsPage() {
 
                     <div className="self-center text-slate-300 text-lg font-light shrink-0">→</div>
 
-                    {/* Step 2 */}
-                    <div className="flex-1 min-w-[140px] bg-violet-50 rounded-2xl p-4 flex flex-col gap-2">
+                    <div
+                        onClick={() => openSegment('intro_replied', 'Intro Replied')}
+                        className="flex-1 min-w-[140px] bg-violet-50 rounded-2xl p-4 flex flex-col gap-2 cursor-pointer hover:bg-violet-100 transition-colors"
+                    >
                         <Reply size={18} className="text-violet-500" />
                         <p className="text-2xl font-bold text-slate-900">{(p?.introReplied ?? 0).toLocaleString()}</p>
                         <p className="text-xs font-medium text-slate-600">Intro Replied</p>
@@ -303,14 +490,19 @@ export default function WhatsAppAnalyticsPage() {
 
                     <div className="self-center text-slate-300 text-lg font-light shrink-0">→</div>
 
-                    {/* Step 3 */}
-                    <div className="flex-1 min-w-[160px] bg-blue-50 rounded-2xl p-4 flex flex-col gap-2">
+                    <div
+                        onClick={() => openSegment('q_started', 'Questionnaire Started')}
+                        className="flex-1 min-w-[160px] bg-blue-50 rounded-2xl p-4 flex flex-col gap-2 cursor-pointer hover:bg-blue-100 transition-colors"
+                    >
                         <ClipboardList size={18} className="text-blue-500" />
                         <p className="text-2xl font-bold text-slate-900">{(p?.qStarted ?? 0).toLocaleString()}</p>
                         <p className="text-xs font-medium text-slate-600">Q Started</p>
                         <span className="text-xs bg-blue-100 text-blue-600 px-2 py-0.5 rounded-full self-start font-medium">{qStartedPct} of replied</span>
                         {(p?.qIncomplete ?? 0) > 0 && (
-                            <p className="text-xs text-amber-600 mt-1">
+                            <p
+                                onClick={(e) => { e.stopPropagation(); openSegment('q_incomplete', 'Questionnaire Incomplete'); }}
+                                className="text-xs text-amber-600 mt-1 hover:text-amber-800 hover:underline"
+                            >
                                 {(p?.qIncomplete ?? 0).toLocaleString()} incomplete ({qIncompletePct})
                             </p>
                         )}
@@ -318,8 +510,10 @@ export default function WhatsAppAnalyticsPage() {
 
                     <div className="self-center text-slate-300 text-lg font-light shrink-0">→</div>
 
-                    {/* Step 4 */}
-                    <div className="flex-1 min-w-[140px] bg-green-50 rounded-2xl p-4 flex flex-col gap-2">
+                    <div
+                        onClick={() => openSegment('q_completed', 'Questionnaire Completed')}
+                        className="flex-1 min-w-[140px] bg-green-50 rounded-2xl p-4 flex flex-col gap-2 cursor-pointer hover:bg-green-100 transition-colors"
+                    >
                         <CheckCircle2 size={18} className="text-green-500" />
                         <p className="text-2xl font-bold text-slate-900">{(p?.qCompleted ?? 0).toLocaleString()}</p>
                         <p className="text-xs font-medium text-slate-600">Q Completed</p>
@@ -328,8 +522,10 @@ export default function WhatsAppAnalyticsPage() {
 
                     <div className="self-center text-slate-300 text-lg font-light shrink-0">→</div>
 
-                    {/* Step 5 */}
-                    <div className="flex-1 min-w-[140px] bg-teal-50 rounded-2xl p-4 flex flex-col gap-2">
+                    <div
+                        onClick={() => openSegment('lab_booked', 'Lab Booked')}
+                        className="flex-1 min-w-[140px] bg-teal-50 rounded-2xl p-4 flex flex-col gap-2 cursor-pointer hover:bg-teal-100 transition-colors"
+                    >
                         <FlaskConical size={18} className="text-teal-500" />
                         <p className="text-2xl font-bold text-slate-900">{(p?.labBooked ?? 0).toLocaleString()}</p>
                         <p className="text-xs font-medium text-slate-600">Lab Booked</p>
@@ -346,6 +542,7 @@ export default function WhatsAppAnalyticsPage() {
                     value={d?.outbound ?? 0}
                     sub="Total sent"
                     color="bg-blue-500"
+                    onClick={() => openSegment('delivery:SENT', 'Outbound — All Sent')}
                 />
                 <StatTile
                     icon={CheckCheck}
@@ -353,6 +550,7 @@ export default function WhatsAppAnalyticsPage() {
                     value={d?.delivered ?? 0}
                     sub={`${pct(d?.delivered ?? 0, d?.outbound ?? 0)} of outbound`}
                     color="bg-green-500"
+                    onClick={() => openSegment('delivery:DELIVERED', 'Outbound — Delivered')}
                 />
                 <StatTile
                     icon={Eye}
@@ -360,6 +558,7 @@ export default function WhatsAppAnalyticsPage() {
                     value={d?.read ?? 0}
                     sub={`${pct(d?.read ?? 0, d?.outbound ?? 0)} of outbound`}
                     color="bg-teal-500"
+                    onClick={() => openSegment('delivery:READ', 'Outbound — Read')}
                 />
                 <StatTile
                     icon={AlertCircle}
@@ -367,6 +566,7 @@ export default function WhatsAppAnalyticsPage() {
                     value={d?.failed ?? 0}
                     sub={`${pct(d?.failed ?? 0, d?.outbound ?? 0)} of outbound`}
                     color="bg-red-500"
+                    onClick={() => openSegment('delivery:FAILED', 'Outbound — Failed')}
                 />
             </div>
 
@@ -386,6 +586,7 @@ export default function WhatsAppAnalyticsPage() {
                                     count={item.count}
                                     maxCount={maxDropoff}
                                     barClass="bg-amber-400"
+                                    onClick={() => openSegment(`dropoff:${item.cursor}`, `Dropped at Question ${item.cursor}`)}
                                 />
                             ))}
                         </div>
@@ -412,6 +613,7 @@ export default function WhatsAppAnalyticsPage() {
                             maxCount={d?.outbound ?? 1}
                             barClass="bg-green-500"
                             pctLabel={pct(d?.read ?? 0, d?.outbound ?? 0)}
+                            onClick={() => openSegment('delivery:READ', 'Outbound — Read')}
                         />
                         <BarRow
                             label="Delivered (not read)"
@@ -419,6 +621,7 @@ export default function WhatsAppAnalyticsPage() {
                             maxCount={d?.outbound ?? 1}
                             barClass="bg-teal-400"
                             pctLabel={pct(deliveredNotRead, d?.outbound ?? 0)}
+                            onClick={() => openSegment('delivery:DELIVERED', 'Outbound — Delivered')}
                         />
                         <BarRow
                             label="Sent (pending delivery)"
@@ -426,6 +629,7 @@ export default function WhatsAppAnalyticsPage() {
                             maxCount={d?.outbound ?? 1}
                             barClass="bg-blue-400"
                             pctLabel={pct(d?.sent ?? 0, d?.outbound ?? 0)}
+                            onClick={() => openSegment('delivery:SENT', 'Outbound — Sent')}
                         />
                         <BarRow
                             label="Failed"
@@ -433,6 +637,7 @@ export default function WhatsAppAnalyticsPage() {
                             maxCount={d?.outbound ?? 1}
                             barClass="bg-red-400"
                             pctLabel={pct(d?.failed ?? 0, d?.outbound ?? 0)}
+                            onClick={() => openSegment('delivery:FAILED', 'Outbound — Failed')}
                         />
                     </div>
                     <div className="pt-2 border-t border-slate-100 mt-auto">
@@ -455,7 +660,11 @@ export default function WhatsAppAnalyticsPage() {
                             .slice()
                             .sort((a, b) => b.count - a.count)
                             .map((item) => (
-                                <div key={item.state} className="flex items-center gap-3">
+                                <div
+                                    key={item.state}
+                                    onClick={() => openSegment(`state:${item.state}`, stateLabel(item.state))}
+                                    className="flex items-center gap-3 cursor-pointer rounded-lg px-2 -mx-2 py-1 -my-1 hover:bg-slate-50 transition-colors"
+                                >
                                     <span className="text-xs text-slate-500 w-52 shrink-0">{stateLabel(item.state)}</span>
                                     <div className="flex-1 h-2.5 bg-slate-100 rounded-full overflow-hidden">
                                         <div
@@ -534,7 +743,11 @@ export default function WhatsAppAnalyticsPage() {
                     ) : (
                         <div className="space-y-3">
                             {data?.templateUsage.map((t) => (
-                                <div key={t.templateName} className="flex items-center gap-3">
+                                <div
+                                    key={t.templateName}
+                                    onClick={() => openSegment(`template:${t.templateName}`, `Template: ${t.templateName}`)}
+                                    className="flex items-center gap-3 cursor-pointer rounded-lg px-2 -mx-2 py-1 -my-1 hover:bg-slate-50 transition-colors"
+                                >
                                     <span className="text-xs text-slate-500 flex-1 truncate" title={t.templateName}>
                                         {t.templateName}
                                     </span>
