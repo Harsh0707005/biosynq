@@ -55,11 +55,25 @@ function fmt(date: string | null) {
     return new Date(date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-// Inline date picker cell
+function fmtDateTime(date: string | null) {
+    if (!date) return '—';
+    const d = new Date(date);
+    const datePart = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    const timePart = d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+    return `${datePart}, ${timePart}`;
+}
+
+function toLocalDatetimeInput(isoDate: string) {
+    const d = new Date(isoDate);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// Inline date+time picker cell
 function AppointmentCell({ report, onSave }: { report: BloodTestReport; onSave: (id: string, date: string) => Promise<void> }) {
     const [editing, setEditing] = useState(false);
     const [value, setValue] = useState(
-        report.appointmentDate ? new Date(report.appointmentDate).toISOString().slice(0, 10) : ''
+        report.appointmentDate ? toLocalDatetimeInput(report.appointmentDate) : ''
     );
     const [saving, setSaving] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
@@ -67,7 +81,7 @@ function AppointmentCell({ report, onSave }: { report: BloodTestReport; onSave: 
     async function handleSave() {
         if (!value) return;
         setSaving(true);
-        await onSave(report.id, value);
+        await onSave(report.id, new Date(value).toISOString());
         setSaving(false);
         setEditing(false);
     }
@@ -77,10 +91,10 @@ function AppointmentCell({ report, onSave }: { report: BloodTestReport; onSave: 
             <div className="flex items-center gap-1.5">
                 <input
                     ref={inputRef}
-                    type="date"
+                    type="datetime-local"
                     value={value}
                     onChange={(e) => setValue(e.target.value)}
-                    className="text-xs border border-slate-200 rounded-lg px-2 py-1 focus:outline-none focus:border-teal-400 w-32"
+                    className="text-xs border border-slate-200 rounded-lg px-2 py-1 focus:outline-none focus:border-teal-400 w-40"
                     autoFocus
                 />
                 <button
@@ -99,12 +113,12 @@ function AppointmentCell({ report, onSave }: { report: BloodTestReport; onSave: 
         <button
             onClick={() => setEditing(true)}
             className="flex items-center gap-1 text-xs text-slate-500 hover:text-teal-600 group"
-            title="Set appointment date"
+            title="Set appointment date & time"
         >
             {report.appointmentDate ? (
-                <span>{fmt(report.appointmentDate)}</span>
+                <span className="whitespace-nowrap">{fmtDateTime(report.appointmentDate)}</span>
             ) : (
-                <span className="text-slate-300 group-hover:text-teal-500">+ Set date</span>
+                <span className="text-slate-300 group-hover:text-teal-500">+ Set date & time</span>
             )}
             <Calendar size={11} className="opacity-0 group-hover:opacity-100 transition-opacity text-teal-500" />
         </button>
