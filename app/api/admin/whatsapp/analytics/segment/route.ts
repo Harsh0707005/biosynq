@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSession } from '@/lib/auth/adminSession';
 import { prisma } from '@/lib/prisma/db';
+import { Prisma } from '@prisma/client';
 
 export async function GET(req: NextRequest) {
     const isAuthed = await getAdminSession();
@@ -12,42 +13,43 @@ export async function GET(req: NextRequest) {
     const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
     const segment = sp.get('segment') ?? 'total';
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let where: Record<string, any> = { createdAt: { gte: since } };
+    const base: Prisma.WhatsAppConversationWhereInput = { createdAt: { gte: since } };
+
+    let where: Prisma.WhatsAppConversationWhereInput = base;
 
     if (segment === 'intro_replied') {
-        where = { ...where, messages: { some: { direction: 'INBOUND' } } };
+        where = { ...base, messages: { some: { direction: 'INBOUND' } } };
     } else if (segment === 'q_started') {
-        where = { ...where, onboardingCursor: { gt: 0 } };
+        where = { ...base, onboardingCursor: { gt: 0 } };
     } else if (segment === 'q_completed') {
-        where = { ...where, state: { in: ['awaiting_blood_report', 'completed'] } };
+        where = { ...base, state: { in: ['awaiting_blood_report', 'completed'] } };
     } else if (segment === 'q_incomplete') {
         where = {
-            ...where,
+            ...base,
             onboardingCursor: { gt: 0 },
             state: { notIn: ['awaiting_blood_report', 'completed'] },
         };
     } else if (segment === 'lab_booked') {
-        where = { ...where, userId: { not: null }, user: { bloodReports: { some: {} } } };
+        where = { ...base, userId: { not: null }, user: { bloodReports: { some: {} } } };
     } else if (segment.startsWith('state:')) {
-        where = { ...where, state: segment.slice(6) };
+        where = { ...base, state: segment.slice(6) };
     } else if (segment.startsWith('dropoff:')) {
         const cursor = parseInt(segment.slice(8), 10);
         where = {
-            ...where,
+            ...base,
             onboardingCursor: cursor,
             state: { notIn: ['awaiting_blood_report', 'completed'] },
         };
     } else if (segment.startsWith('template:')) {
         const templateName = segment.slice(9);
         where = {
-            ...where,
+            ...base,
             messages: { some: { messageType: 'template', templateName } },
         };
     } else if (segment.startsWith('delivery:')) {
         const status = segment.slice(9).toUpperCase();
         where = {
-            ...where,
+            ...base,
             messages: { some: { direction: 'OUTBOUND', status } },
         };
     }
