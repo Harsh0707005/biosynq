@@ -939,8 +939,8 @@ export default function DoctorReportView({
                                 return (
                                     <DR_TR key={`fixed-${i}`} even={i % 2 !== 0}>
                                         <DR_TD label>
-                                            {skuCode && <>{skuCode}<br /></>}
-                                            <span style={{ fontWeight: 400, fontSize: '10.5px', color: INK_S }}>{name}</span>
+                                            {name}
+                                            {skuCode && <><br /><span style={{ fontWeight: 400, fontSize: '10px', color: INK_S, fontFamily: 'monospace' }}>{skuCode}</span></>}
                                         </DR_TD>
                                         <DR_TD dosage>
                                             {dosage}
@@ -1117,8 +1117,8 @@ export default function DoctorReportView({
                                 return (
                                     <DR_TR key={`optional-${i}`} even={i % 2 !== 0}>
                                         <DR_TD label>
-                                            {skuCode && <>{skuCode}<br /></>}
-                                            <span style={{ fontWeight: 400, fontSize: '10.5px', color: INK_S }}>{name}</span>
+                                            {name}
+                                            {skuCode && <><br /><span style={{ fontWeight: 400, fontSize: '10px', color: INK_S, fontFamily: 'monospace' }}>{skuCode}</span></>}
                                         </DR_TD>
                                         <DR_TD dosage>
                                             {dosage}
