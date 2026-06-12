@@ -108,6 +108,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         );
     }
 
+    // Persist user message + assistant reply in background (don't block response)
+    const assistantReply =
+        result.mode === 'answer'
+            ? result.reply
+            : result.reply || result.summary || '';
+
+    prisma.ipdChatMessage.createMany({
+        data: [
+            { ipdId: id, role: 'user', content: message },
+            { ipdId: id, role: 'assistant', content: assistantReply ?? '' },
+        ],
+    }).catch((err) => console.error('[chat-modify] Failed to persist messages:', err));
+
     if (result.mode === 'answer') {
         return NextResponse.json({
             mode: 'answer',

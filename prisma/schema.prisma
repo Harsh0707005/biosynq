@@ -383,8 +383,21 @@ model IPD {
 
   user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   changeLogs       IPDChangeLog[]
+  chatMessages     IpdChatMessage[]
 
   @@index([userId, version])
+}
+
+model IpdChatMessage {
+  id        String   @id @default(cuid())
+  ipdId     String
+  role      String   // 'user' | 'assistant'
+  content   String
+  createdAt DateTime @default(now())
+
+  ipd       IPD      @relation(fields: [ipdId], references: [id], onDelete: Cascade)
+
+  @@index([ipdId, createdAt])
 }
 
 model IPDGenerationJob {

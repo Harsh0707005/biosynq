@@ -404,7 +404,21 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
         setLoading(false);
     }, [ipdId]);
 
+    const fetchChatHistory = useCallback(async () => {
+        try {
+            const res = await fetch(`/api/admin/ipd/${ipdId}/chat-history`);
+            if (!res.ok) return;
+            const data = await res.json();
+            if (Array.isArray(data.messages)) {
+                setChatMessages(data.messages as IPDChatMessage[]);
+            }
+        } catch {
+            // non-fatal
+        }
+    }, [ipdId]);
+
     useEffect(() => { fetchIPD(); }, [fetchIPD]);
+    useEffect(() => { fetchChatHistory(); }, [fetchChatHistory]);
 
     useEffect(() => {
         setDraft(null);
@@ -632,7 +646,6 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                 return;
             }
             setDraft(null);
-            setChatMessages([]);
             setLastEditSummary(null);
             setLastUserMessage(null);
             if (data.ipdId && onNavigateToIpd) {
