@@ -198,14 +198,26 @@ SECTION 05 — Personalized Supplement Stack
 • Patient-facing content: For each supplement in recommended_nutrients or supplement_stack, show:
   - Display name (User Display Name from SKU Master, not clinical name)
   - What it does (plain English, no dosages)
-  - When to take it
+  - When to take it (use the timingSlot value: e.g. "After Breakfast", "Bedtime", "Empty Stomach")
+  - Frequency in plain English (e.g. "Every day", "Every other day", "Twice daily")
   - Why it was chosen for this patient (connect to their specific domain score or deficiency — no mg/IU/mcg values)
   - Expected improvement timeline
-• sealedInternalBlock: Full clinical detail — skuCode, exact dosage (mg/IU/mcg/CFU), qtyPerMonth (Uveraa month = 30 days; full kit = 30 days, never 28), triggerFlag (which index/domain triggered it), triggerClass, clinical rationale per Clinical Rulebook
+• sealedInternalBlock: Full clinical detail per Clinical Rulebook v2.0 — for each supplement output ALL of:
+  - skuCode: exact SKU code from SKU Master
+  - dosage: exact dose (mg/IU/mcg/CFU)
+  - frequency: MUST be exactly one closed taxonomy code — DAILY | TWICE_DAILY | EOD | E3D | WEEKLY | TWICE_WEEKLY | 6ON1OFF | LOADING | SPECIFIC. NEVER infer frequency from duration. NEVER use free-text here.
+  - timingSlot: exact slot label — After Breakfast | Empty Stomach | Bedtime | Post Workout | Intra Workout | After Dinner | After Breakfast + After Dinner (for TWICE_DAILY)
+  - duration: e.g. "3 months", "6-week hard stop", "3 months minimum (12 weeks)", "3 months — retest Day 60"
+  - qtyPerMonth: computed as units_per_active_day × active_days where active_days comes from frequency code (DAILY=30, TWICE_DAILY=60, EOD=15, E3D=10, WEEKLY=4, TWICE_WEEKLY=8, 6ON1OFF=26, LOADING=per phase). NEVER derived from duration field.
+  - sachet_days: for non-DAILY and non-TWICE_DAILY supplements only — explicit array of active day numbers (e.g. EOD: [1,3,5,7,9,11,13,15,17,19,21,23,25,27,29])
+  - triggerFlag: which lab value or index/domain score triggered this supplement
+  - triggerClass: lab | lifestyle | mode
+  - clinicalRationale: per Clinical Rulebook v2.0 Section 10
 
 SECTION 06 — Daily Protocol
-• Morning / lunchtime / evening breakdown of when to take each supplement from the stack
-• Meal pairing requirements (e.g. "with fat-containing meal" for D3, "away from meals" for iron)
+• Group supplements by their timingSlot from Section 05 — use these exact slot headings: Empty Stomach | After Breakfast | After Dinner | Bedtime | Post Workout | Intra Workout
+• For each slot list every supplement assigned to it with its frequency code in plain English
+• Note any critical meal pairing requirements (e.g. Curcumin must be taken with fat-containing meal, Iron must be separate from minerals by 2+ hours)
 • Simple HTML table or list format
 
 SECTION 08 — Nutrition & Lifestyle Guide
