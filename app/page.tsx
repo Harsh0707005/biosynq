@@ -387,8 +387,23 @@ export default function Home() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [loginRedirectPath, setLoginRedirectPath] = useState<string | undefined>(undefined);
+  const [heroSlide, setHeroSlide] = useState(0);
+
+  const HERO_IMAGES = [
+    '/hero-packets.svg',
+    '/hero-bg-1.png',
+    '/hero-bg-2.png',
+    '/hero-bg-3.png',
+  ];
 
   useEffect(() => { setMounted(true); }, []);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setHeroSlide((prev) => (prev + 1) % HERO_IMAGES.length);
+    }, 2000);
+    return () => clearInterval(id);
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 40);
@@ -580,16 +595,23 @@ export default function Home() {
         className="pt-16 min-h-screen flex items-center relative overflow-hidden"
         style={{ background: C.orange }}
       >
-        {/* Full-bleed background photo */}
-        <Image
-          src="/hero-packets.svg"
-          alt=""
-          fill
-          priority
-          unoptimized
-          className="object-cover object-right"
-          sizes="100vw"
-        />
+        {/* Full-bleed background slideshow */}
+        {HERO_IMAGES.map((src, i) => (
+          <Image
+            key={src}
+            src={src}
+            alt=""
+            fill
+            priority={i === 0}
+            unoptimized
+            className="object-cover object-right"
+            sizes="100vw"
+            style={{
+              opacity: heroSlide === i ? 1 : 0,
+              transition: 'opacity 1s ease-in-out',
+            }}
+          />
+        ))}
         {/* Left-side fade so text stays legible */}
         <div className="absolute inset-0" style={{ background: 'linear-gradient(to right, rgba(249,99,50,0.92) 0%, rgba(249,99,50,0.80) 45%, rgba(249,99,50,0.10) 75%, transparent 100%)' }} />
 
