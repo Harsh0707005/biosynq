@@ -42,6 +42,7 @@ async function batchA(input: IPDInput): Promise<{ sections: IPDSection[]; metada
   const fileIds = await getLatestAnthropicFileIdsOrNull([
     'BODY_SCORE_ENGINE',
     'LAB_RULEBOOK',
+    'MASTER_QUESTIONNAIRE',
     'QUESTIONNAIRE_SCORING_MAP',
   ]);
   if (!fileIds) {
@@ -235,7 +236,11 @@ OUTPUT — strict JSON only:
 async function batchC(input: IPDInput): Promise<IPDSection[] | null> {
   console.log('[IPD-Claude Batch C] ▶ Starting — Sections 07, 10-17');
   const t0 = Date.now();
-  const fileIds = await getLatestAnthropicFileIdsOrNull(['IPD_REPORT_SKILL']);
+  const fileIds = await getLatestAnthropicFileIdsOrNull([
+    'IPD_REPORT_SKILL',
+    'PRICING_RULEBOOK',
+    'REPORTING_GOVERNANCE',
+  ]);
   if (!fileIds) { console.error('[IPD-Claude Batch C] ✗ Missing Anthropic file IDs — aborting'); return null; }
 
   const system = `You are the UVERAA IPD ENGINE — Journey, Commercial & ESI module.

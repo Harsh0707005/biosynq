@@ -78,6 +78,7 @@ async function batchA(input: IPDInput): Promise<{ sections: IPDSection[]; metada
   const fileIds = await getLatestOpenAiFileIdsOrNull([
     'BODY_SCORE_ENGINE',
     'LAB_RULEBOOK',
+    'MASTER_QUESTIONNAIRE',
     'QUESTIONNAIRE_SCORING_MAP',
   ]);
   if (!fileIds) {
@@ -273,7 +274,11 @@ async function batchC(input: IPDInput): Promise<IPDSection[] | null> {
   console.log('[IPD Batch C]   Files needed: IPD_REPORT_SKILL');
   console.log(`[IPD Batch C]   Pricing: finalMRP=${((input.pricing as any)?.finalMRP ?? (input.pricing as any)?.price) ?? 'N/A'}`);
   const t0 = Date.now();
-  const fileIds = await getLatestOpenAiFileIdsOrNull(['IPD_REPORT_SKILL']);
+  const fileIds = await getLatestOpenAiFileIdsOrNull([
+    'IPD_REPORT_SKILL',
+    'PRICING_RULEBOOK',
+    'REPORTING_GOVERNANCE',
+  ]);
   if (!fileIds) {
     console.error('[IPD Batch C] ✗ Missing OpenAI file IDs — aborting');
     return null;

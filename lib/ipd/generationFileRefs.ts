@@ -35,6 +35,7 @@ export const STACK_GENERATION_FILE_TYPES: OpenAiFileType[] = [
 const IPD_BATCH_A_TYPES: OpenAiFileType[] = [
     'BODY_SCORE_ENGINE',
     'LAB_RULEBOOK',
+    'MASTER_QUESTIONNAIRE',
     'QUESTIONNAIRE_SCORING_MAP',
 ];
 
@@ -44,7 +45,11 @@ const IPD_BATCH_B_TYPES: OpenAiFileType[] = [
     'DIETARY_RULEBOOK',
 ];
 
-const IPD_BATCH_C_TYPES: OpenAiFileType[] = ['IPD_REPORT_SKILL'];
+const IPD_BATCH_C_TYPES: OpenAiFileType[] = [
+    'IPD_REPORT_SKILL',
+    'PRICING_RULEBOOK',
+    'REPORTING_GOVERNANCE',
+];
 
 function roleForType(fileType: OpenAiFileType): GenerationFileRole[] {
     const roles: GenerationFileRole[] = [];
