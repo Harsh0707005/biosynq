@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type CSSProperties } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -84,15 +84,28 @@ function SymptomCard({
   badge,
   desc,
   orange,
+  hoverStyle,
 }: {
   title: string;
   badge: string;
   desc: string;
   orange?: boolean;
+  hoverStyle?: CSSProperties;
 }) {
+  const [hovered, setHovered] = useState(false);
   const bg = orange ? '#F04D23' : '#222220';
   return (
-    <div className="rounded-3xl p-7 flex flex-row h-full gap-5" style={{ background: bg }}>
+    <div
+      className="p-7 flex flex-row h-full gap-5 cursor-pointer"
+      style={{
+        background: bg,
+        borderRadius: '24px',
+        transition: 'border-radius 0.3s ease',
+        ...(hovered && hoverStyle ? hoverStyle : {}),
+      }}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
       {/* Left — text content */}
       <div className="flex flex-col flex-1 min-w-0">
         <p className="text-3xl md:text-4xl font-black leading-tight text-white mb-5">{title}</p>
@@ -102,7 +115,17 @@ function SymptomCard({
       {/* Right — arrow circle */}
       <div className="flex-shrink-0 flex items-start pt-1">
         <div className="w-12 h-12 rounded-full flex items-center justify-center" style={{ background: 'rgb(251, 241, 226)' }}>
-          <Image src="/arrow-down.svg" alt="↓" width={14} height={22} unoptimized />
+          <Image
+            src="/arrow-down.svg"
+            alt="↓"
+            width={14}
+            height={22}
+            unoptimized
+            style={{
+              transform: hovered ? 'rotate(30deg)' : 'rotate(0deg)',
+              transition: 'transform 0.3s ease',
+            }}
+          />
         </div>
       </div>
     </div>
@@ -243,37 +266,42 @@ const SYMPTOMS = [
     badge: 'B12 / Iron Deficiency',
     desc: 'You think: "I\'m working too hard." Your body says: "I can\'t produce enough red blood cells to carry oxygen."',
     orange: true,
+    hoverStyle: { borderBottomRightRadius: '56px' },
   },
   {
     title: "Can't Sleep / Brain Fog",
     badge: 'Magnesium Gap',
     desc: "You think: I'm too stressed. Your body says: I need magnesium for neurotransmitter regulation and sleep-wake cycles.",
     orange: false,
-    tall: true,
+    hoverStyle: { borderTopLeftRadius: '56px', borderTopRightRadius: '56px' },
   },
   {
     title: 'Weight Resistance',
     badge: 'Nutrient Malabsorption',
     desc: 'You think: My metabolism is broken. Your body says: Fix digestion and absorption first.',
     orange: true,
+    hoverStyle: { borderTopRightRadius: '56px' },
   },
   {
     title: 'Hair Loss / Dull Skin',
     badge: 'Zinc / Collagen Deficit',
     desc: "You think: Bad genetics. Your body says: I'm missing the building blocks for hair growth and skin regeneration.",
     orange: false,
+    hoverStyle: { borderBottomLeftRadius: '56px' },
   },
   {
     title: 'Irregular Cycles',
     badge: 'Iodine / Selenium Gap',
     desc: "You think: This is normal for me. Your body says: My thyroid and endocrine system need specific trace minerals.",
     orange: true,
+    hoverStyle: { borderBottomLeftRadius: '56px', borderBottomRightRadius: '56px' },
   },
   {
     title: 'Anxiety & Mood Swings',
     badge: 'Vitamin D / Omega-3',
     desc: "You think: I need therapy. Your body says: I'm missing key nutrients that regulate serotonin and dopamine.",
     orange: false,
+    hoverStyle: { borderTopLeftRadius: '56px', borderBottomRightRadius: '56px' },
   },
 ];
 
@@ -677,22 +705,21 @@ export default function Home() {
             <p className="text-base" style={{ color: C.muted }}>Here&apos;s how your body is sending you signals.</p>
           </div>
 
-          {/* Mobile: single column, auto height. Desktop (lg+): 3 flex columns with fixed height */}
-          <div className="flex flex-col gap-3 lg:flex-row lg:h-[528px]">
+          <div className="flex flex-col gap-3 lg:flex-row">
 
-            {/* Col 1 — orange 40 % / dark 60 % */}
+            {/* Col 1 — orange 40% / dark 60% */}
             <div className="flex flex-col gap-3 lg:flex-1">
               <div className="lg:flex-[2]"><SymptomCard {...SYMPTOMS[0]} /></div>
               <div className="lg:flex-[3]"><SymptomCard {...SYMPTOMS[3]} /></div>
             </div>
 
-            {/* Col 2 — dark 60 % / orange 40 % (inverted) */}
+            {/* Col 2 — dark 60% / orange 40% (inverted) */}
             <div className="flex flex-col gap-3 lg:flex-1">
               <div className="lg:flex-[3]"><SymptomCard {...SYMPTOMS[1]} /></div>
               <div className="lg:flex-[2]"><SymptomCard {...SYMPTOMS[4]} /></div>
             </div>
 
-            {/* Col 3 — orange 40 % / dark 60 % */}
+            {/* Col 3 — orange 40% / dark 60% */}
             <div className="flex flex-col gap-3 lg:flex-1">
               <div className="lg:flex-[2]"><SymptomCard {...SYMPTOMS[2]} /></div>
               <div className="lg:flex-[3]"><SymptomCard {...SYMPTOMS[5]} /></div>
