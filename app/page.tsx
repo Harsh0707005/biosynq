@@ -344,7 +344,6 @@ const EVERYTHING_YOU_GET = [
   '30-day personalized supplement kit (daily pre-measured sachets)',
   'Body Score tracking across 6 health dimensions',
   'Expert guidance via WhatsApp + dashboard support',
-  '30-day money-back guarantee',
   'Complete health report with deficiency breakdown',
   'Monthly plan refinement based on your progress',
   'Access to health insights & quarterly interpretations',
@@ -407,7 +406,7 @@ const COMPARISON_ROWS = [
 export default function Home() {
   const { user } = useAuth();
   const router = useRouter();
-  const [ctaLabel, setCtaLabel] = useState('Begin Your Personalization');
+  const [ctaLabel, setCtaLabel] = useState('Build your personalized Supplement kit');
   const scrollRef = useRef<HTMLDivElement>(null);
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
   const [mounted, setMounted] = useState(false);
@@ -489,7 +488,7 @@ export default function Home() {
       }
     } catch {}
 
-    return { path: '/start', label: 'Begin Your Personalization' };
+    return { path: '/start', label: 'Build your personalized Supplement kit' };
   };
 
   useEffect(() => {
