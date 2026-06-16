@@ -11,118 +11,118 @@ datasource db {
 }
 
 model User {
-  id                      String                 @id @default(cuid())
-  phoneNumber             String                 @unique
-  firebaseUid             String?                @unique
-  name                    String
-  age                     Int?
-  gender                  String?
-  whatsappNumber          String?
-  heightCm                Float?
-  weightKg                Float?
-  hasCompletedOnboarding  Boolean                @default(false)
-  hasCompletedQuiz        Boolean                @default(false)
+  id                     String                  @id @default(cuid())
+  phoneNumber            String                  @unique
+  firebaseUid            String?                 @unique
+  name                   String
+  age                    Int?
+  gender                 String?
+  whatsappNumber         String?
+  heightCm               Float?
+  weightKg               Float?
+  hasCompletedOnboarding Boolean                 @default(false)
+  hasCompletedQuiz       Boolean                 @default(false)
   /// Sequential patient ID for labels: UV-2026-0001
-  uvPatientId             String?                @unique
-  createdAt               DateTime               @default(now())
-  updatedAt               DateTime               @updatedAt
-  sessions                Session[]
-  questionnaireResponse   QuestionnaireResponse?
-  quizResponses           QuizResponse[]
-  healthReports           HealthReport[]
-  orders                  Order[]
-  bloodReports            BloodReport[]
-  secondaryQuizResponses  SecondaryQuizResponse[]
-  consultations           Consultation[]
-  supplementLogs          SupplementLog[]
-  whatsappConversations   WhatsAppConversation[]
-  whatsappMessages        WhatsAppMessage[]
-  assessments             UserAssessment[]
-  ipds                    IPD[]
-  generationJobs          IPDGenerationJob[]
+  uvPatientId            String?                 @unique
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+  sessions               Session[]
+  questionnaireResponse  QuestionnaireResponse?
+  quizResponses          QuizResponse[]
+  healthReports          HealthReport[]
+  orders                 Order[]
+  bloodReports           BloodReport[]
+  secondaryQuizResponses SecondaryQuizResponse[]
+  consultations          Consultation[]
+  supplementLogs         SupplementLog[]
+  whatsappConversations  WhatsAppConversation[]
+  whatsappMessages       WhatsAppMessage[]
+  assessments            UserAssessment[]
+  ipds                   IPD[]
+  generationJobs         IPDGenerationJob[]
 
   @@index([uvPatientId])
 }
 
 model Consultation {
-  id              String   @id @default(cuid())
-  userId          String
-  status          String   // 'requested', 'scheduled', 'completed', 'cancelled'
-  preferredDate   DateTime?
-  scheduledDate   DateTime?
-  notes           String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-  
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
+  id            String    @id @default(cuid())
+  userId        String
+  status        String // 'requested', 'scheduled', 'completed', 'cancelled'
+  preferredDate DateTime?
+  scheduledDate DateTime?
+  notes         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId, status])
 }
 
 model SecondaryQuizResponse {
-  id          String   @id @default(cuid())
-  userId      String
-  category    String   // 'diet', 'activity', 'medical', 'lifestyle'
-  questionId  String
-  answer      Json
-  createdAt   DateTime @default(now())
-  
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
+  id         String   @id @default(cuid())
+  userId     String
+  category   String // 'diet', 'activity', 'medical', 'lifestyle'
+  questionId String
+  answer     Json
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId, category])
 }
 
 model Order {
-  id                String   @id @default(cuid())
-  userId            String
-  promoCodeId       String?
-  promoCode         String?
-  originalAmount    Float?
-  discountAmount    Float?
+  id             String  @id @default(cuid())
+  userId         String
+  promoCodeId    String?
+  promoCode      String?
+  originalAmount Float?
+  discountAmount Float?
 
   // Uveraa human-readable order ID: UV-ORD-YYYYMMDD-XXXXX
-  uvOrderId         String?  @unique
+  uvOrderId String? @unique
 
-  amount            Float
-  currency          String   @default("INR")
+  amount   Float
+  currency String @default("INR")
 
   // Ops lifecycle status
   // Payment states:  pending | failed
   // Ops states:      NEW | IN_PROCESSING | PRINTED | PACKING | QC_PASSED
   //                  INVOICED | READY_FOR_PICKUP | SHIPPED | DELIVERED | ACTIVE
   // Legacy (kept for compat): completed | processing | dispatched
-  status            String
+  status String
 
-  paymentGateway    String   // 'razorpay'
-  paymentId         String?
-  orderId           String?  @unique  // Razorpay order ID
+  paymentGateway String // 'razorpay'
+  paymentId      String?
+  orderId        String? @unique // Razorpay order ID
 
   // Kit dispatch tracking
-  labelPrinted      Boolean  @default(false)
-  labelPrintedAt    DateTime?
-  dispatchedAt      DateTime?
-  trackingNumber    String?
-  deliveryDate      DateTime?
+  labelPrinted   Boolean   @default(false)
+  labelPrintedAt DateTime?
+  dispatchedAt   DateTime?
+  trackingNumber String?
+  deliveryDate   DateTime?
 
   // Ops metadata
-  opsNotes          String?          // free-text notes from ops
-  qcChecks          Json?            // { skuCount: bool, stickerAccuracy: bool, sealIntegrity: bool }
+  opsNotes String? // free-text notes from ops
+  qcChecks Json? // { skuCount: bool, stickerAccuracy: bool, sealIntegrity: bool }
 
   // Day 1 activation
-  day1ConfirmedAt   DateTime?
-  day1ConfirmedBy   String?          // 'whatsapp' | 'web' | 'phone:<agent>'
+  day1ConfirmedAt DateTime?
+  day1ConfirmedBy String? // 'whatsapp' | 'web' | 'phone:<agent>'
 
   /// Snapshot of mandatory + paid optional SKUs at checkout
   paidStackSnapshot Json?
 
   /// Sachet sticker PDFs: { front?: StickerAsset, back?: StickerAsset }
-  stickerAssets     Json?
+  stickerAssets Json?
 
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  appliedPromoCode  PromoCode? @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appliedPromoCode PromoCode? @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
 
   @@index([userId, status])
   @@index([uvOrderId])
@@ -131,15 +131,15 @@ model Order {
 }
 
 model PromoCode {
-  id          String   @id @default(cuid())
-  code        String   @unique
-  type        String   // 'PERCENT' | 'FIXED'
-  value       Float
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id        String   @id @default(cuid())
+  code      String   @unique
+  type      String // 'PERCENT' | 'FIXED'
+  value     Float
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  orders      Order[]
+  orders Order[]
 }
 
 model Session {
@@ -155,65 +155,122 @@ model Session {
 }
 
 model AuthOtp {
-  id              String   @id @default(cuid())
-  phoneNumber     String
-  codeHash        String
-  purpose         String
-  conversationId  String?
-  expiresAt       DateTime
-  verifiedAt      DateTime?
-  attempts        Int      @default(0)
-  createdAt       DateTime @default(now())
+  id             String    @id @default(cuid())
+  phoneNumber    String
+  codeHash       String
+  purpose        String
+  conversationId String?
+  expiresAt      DateTime
+  verifiedAt     DateTime?
+  attempts       Int       @default(0)
+  createdAt      DateTime  @default(now())
 
   @@index([phoneNumber, expiresAt])
   @@index([conversationId])
 }
 
 model WhatsAppConversation {
-  id                   String   @id @default(cuid())
-  waPhoneNumber        String   @unique
+  id                    String    @id @default(cuid())
+  waPhoneNumber         String    @unique
   /// sales_chat | questionnaire_in_progress | awaiting_blood_report | escalated | completed
-  state                String   @default("sales_chat")
-  authIntent           String?
-  authPhoneChoice      String?
-  draftPhoneNumber     String?
-  draftName            String?
-  onboardingCursor     Int      @default(0)
-  onboardingResponses  Json?
-  context              Json?
-  userId               String?
-  lastInboundAt        DateTime?
+  state                 String    @default("sales_chat")
+  onboardingCursor      Int       @default(0)
+  onboardingResponses   Json?
+  context               Json?
+  userId                String?
+  lastInboundAt         DateTime?
   /// First outbound: Meta template welcome (founding cohort). Null = not sent yet.
   foundingWelcomeSentAt DateTime?
   /// welcome_sent | benefits_shown | awaiting_name | waitlist_done
-  foundingFlowStep     String?
-  foundingDraftName    String?
-  foundingDraftGender  String?
-  foundingDraftAge     Int?
-  /// Detected segment: A–L (from UVERAA segment detection)
-  aiUserSegment        String?
-  /// Journey phase: onboarding | questionnaire | blood_work | payment | kit | active
-  aiJourneyPhase       String?
-  /// Reason this conversation was escalated to human team
-  aiEscalationReason   String?
-  /// Section of questionnaire currently in focus
-  aiQuestSection       String?
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  foundingFlowStep      String?
+  foundingDraftName     String?
+  foundingDraftGender   String?
+  foundingDraftAge      Int?
+  /// Deterministic journey phase (UVERAA_AUTOMATED_JOURNEY_SPEC): 1 lead, 2 questionnaire, 3 blood work/plan, 4 payment/delivery, 5 first 30 days
+  phase                 Int       @default(1)
+  phaseEnteredAt        DateTime  @default(now())
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 
-  user                 User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  messages             WhatsAppMessage[]
+  user             User?                     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  messages         WhatsAppMessage[]
+  automationEvents WhatsAppAutomationEvent[]
+  inboxItems       WhatsAppInboxItem[]
 
   @@index([state])
   @@index([userId])
+  @@index([phase])
+}
+
+model WhatsAppFaqRule {
+  id                    String   @id @default(cuid())
+  /// Stable slug, e.g. "faq_1_price", "escalation_pregnancy", "gi_discomfort_3plus"
+  key                   String   @unique
+  /// ESCALATION rules are always evaluated before FAQ rules
+  category              String
+  /// Evaluation order within its category — first match wins
+  order                 Int      @default(0)
+  /// string[] — lowercase, partial-match phrases
+  keywords              Json
+  /// string[] — if any present in the message, this rule is skipped (implements the G5 "never escalate" exclusion list)
+  excludeKeywords       Json?
+  replyText             String   @db.Text
+  isActive              Boolean  @default(true)
+  /// 'HIGH' | 'NORMAL' — only set for category=ESCALATION
+  escalationPriority    String?
+  escalationSlaMinutes  Int?
+  /// Pregnancy special case: send the ack but don't flag a human callback
+  noHumanFlag           Boolean  @default(false)
+  /// Inclusive phase gate, e.g. allergy/rash wording differs Phase 1-2 vs Phase 5
+  phaseMin              Int?
+  phaseMax              Int?
+  /// GI-discomfort style frequency gating: only match if this rule's groupKey has fired
+  /// >= minOccurrenceInWindow times in the trailing occurrenceWindowDays
+  minOccurrenceInWindow Int?
+  occurrenceWindowDays  Int?
+  /// Shared key across variants of the same topic, used for occurrence counting
+  groupKey              String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([category, order])
+}
+
+model WhatsAppAutomationEvent {
+  id             String   @id @default(cuid())
+  conversationId String
+  eventKey       String
+  firedAt        DateTime @default(now())
+  meta           Json?
+
+  conversation WhatsAppConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, eventKey, firedAt])
+}
+
+model WhatsAppInboxItem {
+  id             String    @id @default(cuid())
+  conversationId String
+  reason         String
+  /// 'HIGH' | 'NORMAL'
+  priority       String    @default("NORMAL")
+  slaDeadline    DateTime?
+  /// 'OPEN' | 'RESOLVED'
+  status         String    @default("OPEN")
+  createdAt      DateTime  @default(now())
+  resolvedAt     DateTime?
+
+  conversation WhatsAppConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([status, priority, slaDeadline])
 }
 
 model WhatsAppMessage {
   id                String   @id @default(cuid())
   conversationId    String
   userId            String?
-  direction         String   // INBOUND | OUTBOUND
-  messageType       String   // text | template | image | interactive | etc.
+  direction         String // INBOUND | OUTBOUND
+  messageType       String // text | template | image | interactive | etc.
   contentText       String?
   templateName      String?
   templateLanguage  String?
@@ -224,8 +281,8 @@ model WhatsAppMessage {
   rawPayload        Json?
   createdAt         DateTime @default(now())
 
-  conversation      WhatsAppConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  user              User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  conversation WhatsAppConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([conversationId, createdAt])
   @@index([userId, createdAt])
@@ -241,149 +298,149 @@ model QuestionnaireResponse {
 }
 
 model QuizResponse {
-  id          String   @id @default(cuid())
-  userId      String
-  section     String   // 'lifestyle', 'secondary'
-  questionId  String
-  answer      Json     // Supports single or multi-select
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
+  id         String   @id @default(cuid())
+  userId     String
+  section    String // 'lifestyle', 'secondary'
+  questionId String
+  answer     Json // Supports single or multi-select
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId, section])
 }
 
 model HealthReport {
-  id                    String   @id @default(cuid())
-  userId                String
-  reportType            String   // 'preliminary', 'final'
-  
+  id         String @id @default(cuid())
+  userId     String
+  reportType String // 'preliminary', 'final'
+
   // Body Scores
-  energyScore           Int?
-  sleepScore            Int?
-  stressScore           Int?
-  gutScore              Int?
-  skinHairScore         Int?
-  hormonalScore         Int?
-  overallScore          Int?
-  
+  energyScore   Int?
+  sleepScore    Int?
+  stressScore   Int?
+  gutScore      Int?
+  skinHairScore Int?
+  hormonalScore Int?
+  overallScore  Int?
+
   // Deficiencies (JSON array of deficiency objects)
-  deficiencies          Json?
-  
+  deficiencies Json?
+
   // Nutrient Plan (JSON array of nutrient recommendations)
-  nutrientPlan          Json?
-  
+  nutrientPlan Json?
+
   // PDF URL
-  pdfUrl                String?
-  
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
-  
-  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
+  pdfUrl String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId, reportType])
 }
 
 model BloodReport {
-  id                String   @id @default(cuid())
-  userId            String
-  reportType        String   // 'uploaded', 'thyrocare'
-  fileUrl           String?
-  status            String   // 'pending', 'scheduled', 'sample_collected', 'processing', 'completed', 'analyzed'
-  
+  id         String  @id @default(cuid())
+  userId     String
+  reportType String // 'uploaded', 'thyrocare'
+  fileUrl    String?
+  status     String // 'pending', 'scheduled', 'sample_collected', 'processing', 'completed', 'analyzed'
+
   // Thyrocare specific
-  appointmentId     String?
-  appointmentDate   DateTime?
-  sampleCollectedAt DateTime?
+  appointmentId       String?
+  appointmentDate     DateTime?
+  sampleCollectedAt   DateTime?
   processingStartedAt DateTime?
-  completedAt      DateTime?
-  
+  completedAt         DateTime?
+
   // Analysis results (JSON) - stores blood marker values
-  results           Json?
+  results Json?
 
   // LLM faithful transcription of uploaded report (plain text, values unchanged)
-  textualExtract    String?  @db.Text
-  textualExtractAt  DateTime?
-  
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-  
-  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
+  textualExtract   String?   @db.Text
+  textualExtractAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId, status])
 }
 
 model SupplementLog {
-  id        String   @id @default(cuid())
-  userId    String
-  takenAt   DateTime @default(now())
-  
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
+  id      String   @id @default(cuid())
+  userId  String
+  takenAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId])
 }
 
 model UserAssessment {
-  id                    String   @id @default(cuid())
-  userId                String?
-  answersJson           Json
-  severityIndices       Json?
-  domainScores          Json?
-  bodyScore             Int?
-  deficiencies          Json?
-  planCategories        Json?
+  id                 String    @id @default(cuid())
+  userId             String?
+  answersJson        Json
+  severityIndices    Json?
+  domainScores       Json?
+  bodyScore          Int?
+  deficiencies       Json?
+  planCategories     Json?
   /// Cached LLM copy for preliminary report (short + detailed); keyed to this assessment row
-  preliminaryLlmPack    Json?
-  createdAt             DateTime @default(now())
-  attachedAt            DateTime?
+  preliminaryLlmPack Json?
+  createdAt          DateTime  @default(now())
+  attachedAt         DateTime?
 
-  user                  User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([userId])
 }
 
 model WaitlistUser {
-  id          String   @id @default(cuid())
-  name        String
-  gender      String?
+  id                       String    @id @default(cuid())
+  name                     String
+  gender                   String?
   /// Selected “what resonates” options (JSON string[])
-  resonance   Json     @default("[]")
-  age         Int?
-  phoneNumber String   @unique
-  email       String?  @unique
+  resonance                Json      @default("[]")
+  age                      Int?
+  phoneNumber              String    @unique
+  email                    String?   @unique
   /// Set when user completes WhatsApp founding-cohort reserve flow.
   foundingCohortReservedAt DateTime?
-  createdAt   DateTime @default(now())
+  createdAt                DateTime  @default(now())
 
   @@index([phoneNumber])
 }
 
 model IPD {
-  id               String   @id @default(cuid())
-  userId           String
-  version          Int
-  state            String   // DATA_CAPTURED, STACK_GENERATED, DOCTOR_APPROVED, ACTIVE_CYCLE, REVIEW_WINDOW, PAUSED, TERMINATED
-  reportType       String   // 'preliminary', 'final'
+  id         String @id @default(cuid())
+  userId     String
+  version    Int
+  state      String // DATA_CAPTURED, STACK_GENERATED, DOCTOR_APPROVED, ACTIVE_CYCLE, REVIEW_WINDOW, PAUSED, TERMINATED
+  reportType String // 'preliminary', 'final'
 
   // Snapshotted data layers
-  questionnaire           Json?
-  secondaryQuestionnaire  Json?
-  labs                    Json?
-  bodyScores              Json?
-  clinicalEvaluation      Json?
-  nutrientPlan            Json?
-  pricing                 Json?
-  rulebookVersions        Json?
+  questionnaire          Json?
+  secondaryQuestionnaire Json?
+  labs                   Json?
+  bodyScores             Json?
+  clinicalEvaluation     Json?
+  nutrientPlan           Json?
+  pricing                Json?
+  rulebookVersions       Json?
   /// OpenAI/Anthropic file IDs + names captured at IPD generation time (debug).
-  generationFileRefs      Json?
+  generationFileRefs     Json?
 
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  changeLogs       IPDChangeLog[]
-  chatMessages     IpdChatMessage[]
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  changeLogs   IPDChangeLog[]
+  chatMessages IpdChatMessage[]
 
   @@index([userId, version])
 }
@@ -391,41 +448,41 @@ model IPD {
 model IpdChatMessage {
   id        String   @id @default(cuid())
   ipdId     String
-  role      String   // 'user' | 'assistant'
+  role      String // 'user' | 'assistant'
   content   String
   createdAt DateTime @default(now())
 
-  ipd       IPD      @relation(fields: [ipdId], references: [id], onDelete: Cascade)
+  ipd IPD @relation(fields: [ipdId], references: [id], onDelete: Cascade)
 
   @@index([ipdId, createdAt])
 }
 
 model IPDGenerationJob {
-  id           String    @id @default(cuid())
-  userId       String
-  ipdId        String?
-  status       String    // PENDING | PROCESSING | DONE | FAILED
-  triggeredBy  String    // 'auto' | 'admin'
-  error        String?
-  startedAt    DateTime  @default(now())
-  completedAt  DateTime?
+  id          String    @id @default(cuid())
+  userId      String
+  ipdId       String?
+  status      String // PENDING | PROCESSING | DONE | FAILED
+  triggeredBy String // 'auto' | 'admin'
+  error       String?
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
 
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, status])
   @@index([status])
 }
 
 model IPDChangeLog {
-  id          String   @id @default(cuid())
-  ipdId       String
-  actor       String   // 'admin' | 'doctor' | 'system'
-  action      String   // 'stack_edit' | 'approve' | 'note' | 'regenerate' | 'pricing_update'
-  summary     String   // human-readable description
-  diff        Json?    // { field, oldValue, newValue } or array of changes
-  createdAt   DateTime @default(now())
+  id        String   @id @default(cuid())
+  ipdId     String
+  actor     String // 'admin' | 'doctor' | 'system'
+  action    String // 'stack_edit' | 'approve' | 'note' | 'regenerate' | 'pricing_update'
+  summary   String // human-readable description
+  diff      Json? // { field, oldValue, newValue } or array of changes
+  createdAt DateTime @default(now())
 
-  ipd         IPD      @relation(fields: [ipdId], references: [id], onDelete: Cascade)
+  ipd IPD @relation(fields: [ipdId], references: [id], onDelete: Cascade)
 
   @@index([ipdId, createdAt])
 }
@@ -506,7 +563,6 @@ model AnthropicFile {
   @@index([fileType])
   @@index([anthropicCreatedAt])
 }
-
 
 model Faq {
   id        String   @id @default(cuid())

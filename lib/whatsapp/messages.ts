@@ -1,8 +1,8 @@
 import { logAppError } from '@/lib/logging/appErrorLog';
 import { prisma } from '@/lib/prisma/db';
-import { buildPhoneCandidates, normalizePhoneToE164 } from '@/lib/whatsapp/phone';
 import { Prisma } from '@prisma/client';
 import { publishWhatsAppEvent } from '@/lib/whatsapp/realtime';
+import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
 
 type OutboundLogInput = {
     to: string;
@@ -135,36 +135,6 @@ export async function applyWhatsAppDeliveryStatus(
     } catch (error) {
         logAppError('whatsapp.delivery_status', error, { externalMessageId, rawStatus, extras });
     }
-}
-
-async function getOrCreateConversationByPhone(phoneInput: string) {
-    const normalized = normalizePhoneToE164(phoneInput) || `+${phoneInput.replace(/\D/g, '')}`;
-    const waPhoneNumber = normalized === '+' ? phoneInput : normalized;
-
-    const existingConversation = await prisma.whatsAppConversation.findUnique({
-        where: { waPhoneNumber },
-        select: { id: true, userId: true },
-    });
-    if (existingConversation) return { waPhoneNumber, ...existingConversation };
-
-    const userCandidates = buildPhoneCandidates(phoneInput);
-    const linkedUser = userCandidates.length
-        ? await prisma.user.findFirst({
-              where: { phoneNumber: { in: userCandidates } },
-              select: { id: true },
-          })
-        : null;
-
-    const conversation = await prisma.whatsAppConversation.create({
-        data: {
-            waPhoneNumber,
-            state: 'completed',
-            userId: linkedUser?.id,
-        },
-        select: { id: true, userId: true },
-    });
-
-    return { waPhoneNumber, ...conversation };
 }
 
 export async function logInboundWhatsAppMessage(input: InboundLogInput) {

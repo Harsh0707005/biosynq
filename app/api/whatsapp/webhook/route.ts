@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { logAppError } from '@/lib/logging/appErrorLog';
-import { handleIncomingWhatsAppMessage, IncomingWhatsappMessage } from '@/lib/whatsapp/conversation';
 import { applyWhatsAppDeliveryStatus, logInboundWhatsAppMessage } from '@/lib/whatsapp/messages';
+import { handleInboundJourneyMessage, type IncomingWhatsappMessage } from '@/lib/whatsapp/journey/inboundHandler';
 
 interface MetaWebhookMessage {
     from?: string;
@@ -189,7 +189,7 @@ export async function POST(req: NextRequest) {
                     contentText: incoming.text || incoming.interactiveReplyTitle || (incoming.mediaId ? `[${incoming.messageType}: ${incoming.mediaCaption || incoming.mediaMimeType || 'media'}]` : ''),
                     payload: incoming,
                 });
-                await handleIncomingWhatsAppMessage(incoming);
+                await handleInboundJourneyMessage(incoming);
             } catch (error) {
                 logAppError('whatsapp.webhook.message', error, { incoming });
             }

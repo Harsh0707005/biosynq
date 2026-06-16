@@ -4,6 +4,10 @@ import { getSession } from '@/lib/session';
 import { calculateAllScores } from '@/lib/scoring/calculateScores';
 import { detectDeficiencies } from '@/lib/deficiency/detectDeficiencies';
 import { generateNutrientPlan } from '@/lib/nutrients/generatePlan';
+import { logAppError } from '@/lib/logging/appErrorLog';
+import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
+import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
+import { sendT3 } from '@/lib/whatsapp/journey/phase1Messages';
 
 export async function POST(req: NextRequest) {
     try {
@@ -82,6 +86,22 @@ export async function POST(req: NextRequest) {
             where: { id: session.userId },
             data: { hasCompletedQuiz: true },
         });
+
+        // 8. WhatsApp journey: questionnaire submitted -> fire T3, advance to Phase 2,
+        // cancel pending R-B nudges (the Phase-1 tick checks for this event before nudging).
+        try {
+            const { id: conversationId, waPhoneNumber } = await getOrCreateConversationByPhone(user.phoneNumber);
+            if (!(await hasAutomationEventFired(conversationId, 'questionnaire_submitted'))) {
+                await recordAutomationEvent(conversationId, 'questionnaire_submitted');
+                await prisma.whatsAppConversation.update({
+                    where: { id: conversationId },
+                    data: { phase: 2, phaseEnteredAt: new Date() },
+                });
+                await sendT3(conversationId, waPhoneNumber, user.name);
+            }
+        } catch (err) {
+            logAppError('whatsapp.journey.questionnaire_submitted', err, { userId: session.userId });
+        }
 
         return NextResponse.json({ success: true, reportId: report.id });
     } catch (error) {

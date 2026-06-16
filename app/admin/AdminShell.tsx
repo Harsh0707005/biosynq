@@ -46,6 +46,8 @@ const WHATSAPP_NAV = [
     { href: '/admin/whatsapp/send', label: 'Send Message' },
     { href: '/admin/whatsapp/chat', label: 'Chat' },
     { href: '/admin/whatsapp/analytics', label: 'Analytics' },
+    { href: '/admin/whatsapp/faq-rules', label: 'Keyword Rules' },
+    { href: '/admin/whatsapp/inbox', label: 'Inbox' },
 ];
 
 export default function AdminShell({ children }: { children: React.ReactNode }) {
@@ -62,7 +64,9 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         pathname.startsWith('/admin/whatsapp/templates') ||
         pathname.startsWith('/admin/whatsapp/send') ||
         pathname.startsWith('/admin/whatsapp/chat') ||
-        pathname.startsWith('/admin/whatsapp/analytics');
+        pathname.startsWith('/admin/whatsapp/analytics') ||
+        pathname.startsWith('/admin/whatsapp/faq-rules') ||
+        pathname.startsWith('/admin/whatsapp/inbox');
 
     useEffect(() => {
         if (isLoginPage) return;

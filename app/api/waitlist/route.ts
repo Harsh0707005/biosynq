@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma/db";
 import { normalizeResonanceList } from "@/lib/waitlist-resonance";
+import { logAppError } from "@/lib/logging/appErrorLog";
+import { getOrCreateConversationByPhone } from "@/lib/whatsapp/journey/getOrCreateConversationByPhone";
 
 const WAITLIST_LIMIT = 200;
 
@@ -81,6 +83,14 @@ export async function POST(req: NextRequest) {
       email: email.toLowerCase(),
     },
   });
+
+  // New lead -> Phase 1 of the WhatsApp journey. T1 itself goes out via the automation
+  // tick, not synchronously here.
+  try {
+    await getOrCreateConversationByPhone(phone, { state: "sales_chat" });
+  } catch (err) {
+    logAppError("whatsapp.journey.waitlist_lead", err, { phone });
+  }
 
   return NextResponse.json({ success: true, user: { id: user.id, name: user.name } });
 }

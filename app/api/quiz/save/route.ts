@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
+import { logAppError } from '@/lib/logging/appErrorLog';
+import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
+import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
 
 export async function POST(req: NextRequest) {
     try {
@@ -24,6 +27,10 @@ export async function POST(req: NextRequest) {
         // Gender-specific questions (like hormonal balance) are only saved when visible/answered
         // due to frontend conditional filtering
         
+        // Snapshot before this save lands, to detect "this is the user's first ever answer"
+        // for the WhatsApp journey's questionnaire_started tracking (spec Part 2, R-B trigger).
+        const hadAnyPriorResponse = (await prisma.quizResponse.count({ where: { userId: session.userId } })) > 0;
+
         // We check if a response exists for this user, section, and question
         // Since we don't have a unique constraint on (userId, questionId), we find first
         const existingResponse = await prisma.quizResponse.findFirst({
@@ -80,6 +87,23 @@ export async function POST(req: NextRequest) {
                     where: { id: session.userId },
                     data: updateData,
                 });
+            }
+        }
+
+        if (!hadAnyPriorResponse) {
+            try {
+                const user = await prisma.user.findUnique({
+                    where: { id: session.userId },
+                    select: { phoneNumber: true },
+                });
+                if (user?.phoneNumber) {
+                    const { id: conversationId } = await getOrCreateConversationByPhone(user.phoneNumber);
+                    if (!(await hasAutomationEventFired(conversationId, 'questionnaire_started'))) {
+                        await recordAutomationEvent(conversationId, 'questionnaire_started');
+                    }
+                }
+            } catch (err) {
+                logAppError('whatsapp.journey.questionnaire_started', err, { userId: session.userId });
             }
         }
 
