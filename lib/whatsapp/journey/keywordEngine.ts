@@ -50,6 +50,9 @@ async function findFirstMatch(
     return null;
 }
 
+const log = (tag: string, data?: Record<string, unknown>) =>
+    console.log(`[whatsapp:keyword:${tag}]`, JSON.stringify(data ?? {}, null, 2));
+
 /**
  * Part 1 of the journey spec — pure keyword matching, no LLM involved.
  * Escalation rules are always checked before FAQ rules, regardless of each rule's `order`.
@@ -67,11 +70,17 @@ export async function evaluateIncomingMessage(input: {
         prisma.whatsAppFaqRule.findMany({ where: { category: 'FAQ', isActive: true }, orderBy: { order: 'asc' } }),
     ]);
 
+    log('scan', { conversationId: input.conversationId, phase: input.phase, text: normalizedText, escalationRules: escalationRules.length, faqRules: faqRules.length });
+
     const escalationMatch = await findFirstMatch(escalationRules, input.conversationId, input.phase, normalizedText);
     const rule = escalationMatch ?? (await findFirstMatch(faqRules, input.conversationId, input.phase, normalizedText));
 
-    if (!rule) return { matched: false };
+    if (!rule) {
+        log('no_match', { conversationId: input.conversationId, text: normalizedText });
+        return { matched: false };
+    }
 
+    log('match', { conversationId: input.conversationId, ruleKey: rule.key, category: rule.category });
     await recordAutomationEvent(input.conversationId, rule.groupKey ?? rule.key);
     return { matched: true, rule };
 }
