@@ -106,6 +106,22 @@ type WhatsAppPayload =
                   }>;
               };
           };
+      }
+    | {
+          messaging_product: 'whatsapp';
+          recipient_type: 'individual';
+          to: string;
+          type: 'interactive';
+          interactive: {
+              type: 'cta_url';
+              header?: { type: 'image'; image: { link: string } };
+              body: { text: string };
+              footer?: { text: string };
+              action: {
+                  name: 'cta_url';
+                  parameters: { display_text: string; url: string };
+              };
+          };
       };
 
 type WhatsAppSendResult = {
@@ -474,6 +490,36 @@ export const sendWhatsAppCatalogMessage = async (
                         product_retailer_id: productRetailerId,
                     })),
                 })),
+            },
+        },
+    };
+
+    return sendWhatsAppPayload(payload);
+};
+
+export const sendWhatsAppCtaUrlMessage = async (
+    to: string,
+    options: {
+        bodyText: string;
+        ctaText: string;
+        ctaUrl: string;
+        imageUrl?: string;
+        footerText?: string;
+    }
+): Promise<WhatsAppSendResult> => {
+    const payload: WhatsAppPayload = {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: normalizePhoneNumber(to),
+        type: 'interactive',
+        interactive: {
+            type: 'cta_url',
+            ...(options.imageUrl ? { header: { type: 'image', image: { link: options.imageUrl } } } : {}),
+            body: { text: options.bodyText.slice(0, 1024) },
+            ...(options.footerText ? { footer: { text: options.footerText.slice(0, 60) } } : {}),
+            action: {
+                name: 'cta_url',
+                parameters: { display_text: options.ctaText.slice(0, 20), url: options.ctaUrl },
             },
         },
     };
