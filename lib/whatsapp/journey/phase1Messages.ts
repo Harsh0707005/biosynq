@@ -37,8 +37,13 @@ export async function sendT1(conversationId: string, waPhoneNumber: string, name
 }
 
 export async function sendT2(conversationId: string, waPhoneNumber: string, _name: string) {
-    // Template has no variable fields (header and body are fully static in approved version).
-    await sendWhatsAppTemplateMessage(waPhoneNumber, { templateName: TEMPLATES.T2.name });
+    // Template has a variable image header (URL passed per-send) but static body (no {{n}} vars).
+    await sendWhatsAppTemplateMessage(waPhoneNumber, {
+        templateName: TEMPLATES.T2.name,
+        components: [
+            { type: 'header', parameters: [{ type: 'image', image: { link: TEMPLATES.T2.mediaUrl } }] },
+        ],
+    });
     await recordAutomationEvent(conversationId, 't2_sent');
 }
 
