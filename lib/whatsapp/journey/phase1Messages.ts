@@ -37,12 +37,10 @@ export async function sendT1(conversationId: string, waPhoneNumber: string, name
 }
 
 export async function sendT2(conversationId: string, waPhoneNumber: string, name: string) {
+    // Header image is static in the approved template (baked in, no variable) — only pass body param.
     await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: TEMPLATES.T2.name,
-        components: [
-            { type: 'header', parameters: [{ type: 'image', image: { link: TEMPLATES.T2.mediaUrl } }] },
-            { type: 'body', parameters: [{ type: 'text', text: name }] },
-        ],
+        components: [{ type: 'body', parameters: [{ type: 'text', text: name }] }],
     });
     await recordAutomationEvent(conversationId, 't2_sent');
 }
