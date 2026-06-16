@@ -36,25 +36,13 @@ export async function sendT1(conversationId: string, waPhoneNumber: string, name
     await recordAutomationEvent(conversationId, 't1_sent');
 }
 
-const T2_BODY = `Here's what founding cohort members get:
-
-🩸 Blood work — ₹1,000 (powered by Thyrocare, NABL certified)
-🎁 100% redeemable when you start your plan
-💊 10% discount on supplement subscription
-👩‍⚕️ Dietitian + clinical team
-📦 Curated Uveraa welcome kit
-Offer Valid till June 2026 only*
-
-30-Day Supplement package, personalised to your blood work, delivered to your doorstep
-
-Step 1: A 5-minute questionnaire to help us understand your body better. Then you upload or schedule for blood work.`;
-
-export async function sendT2(conversationId: string, waPhoneNumber: string, _name: string) {
-    await sendWhatsAppCtaUrlMessage(waPhoneNumber, {
-        imageUrl: TEMPLATES.T2.mediaUrl,
-        bodyText: T2_BODY,
-        ctaText: 'Start My Questionnaire',
-        ctaUrl: 'https://uveraa.com/start',
+export async function sendT2(conversationId: string, waPhoneNumber: string, name: string) {
+    await sendWhatsAppTemplateMessage(waPhoneNumber, {
+        templateName: TEMPLATES.T2.name,
+        components: [
+            { type: 'header', parameters: [{ type: 'image', image: { link: TEMPLATES.T2.mediaUrl } }] },
+            { type: 'body', parameters: [{ type: 'text', text: name }] },
+        ],
     });
     await recordAutomationEvent(conversationId, 't2_sent');
 }
