@@ -202,6 +202,19 @@ model WhatsAppConversation {
   @@index([phase])
 }
 
+model WhatsAppMagicLink {
+  id             String    @id @default(cuid())
+  token          String    @unique
+  phoneNumber    String
+  conversationId String
+  expiresAt      DateTime
+  usedAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([token])
+  @@index([phoneNumber])
+}
+
 model WhatsAppFaqRule {
   id                    String   @id @default(cuid())
   /// Stable slug, e.g. "faq_1_price", "escalation_pregnancy", "gi_discomfort_3plus"

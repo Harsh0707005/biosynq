@@ -1,5 +1,6 @@
 import { sendWhatsAppTemplateMessage, sendWhatsAppTextMessage, sendWhatsAppCtaUrlMessage } from '@/lib/whatsapp/sendWhatsapp';
 import { recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
+import { generateMagicLink } from '@/lib/whatsapp/journey/magicLink';
 
 /**
  * Phase 1 (lead -> questionnaire) Meta templates, per UVERAA_AUTOMATED_JOURNEY_SPEC_V8 Part 2.
@@ -37,11 +38,17 @@ export async function sendT1(conversationId: string, waPhoneNumber: string, name
 }
 
 export async function sendT2(conversationId: string, waPhoneNumber: string, _name: string) {
-    // Template has a variable image header (URL passed per-send) but static body (no {{n}} vars).
+    // Generate a one-time magic link token — the template button URL suffix is this token,
+    // so tapping "Start My Questionnaire" auto-logs the user in and opens the quiz directly.
+    // Template button URL in Meta must be: https://uveraa.com/api/auth/whatsapp-link/
+    // Meta appends the token as the dynamic {{1}} suffix.
+    const token = await generateMagicLink(waPhoneNumber, conversationId);
+
     await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: TEMPLATES.T2.name,
         components: [
             { type: 'header', parameters: [{ type: 'image', image: { link: TEMPLATES.T2.mediaUrl } }] },
+            { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: token }] },
         ],
     });
     await recordAutomationEvent(conversationId, 't2_sent');
