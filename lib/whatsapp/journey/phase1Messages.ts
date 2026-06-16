@@ -27,23 +27,20 @@ const TEMPLATES = {
 } as const;
 
 export async function sendT1(conversationId: string, waPhoneNumber: string, name: string) {
+    // Header (video) is static in the approved template — Meta uses it automatically.
+    // Only pass body params for variable fields.
     await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: TEMPLATES.T1.name,
-        components: [
-            { type: 'header', parameters: [{ type: 'video', video: { link: TEMPLATES.T1.mediaUrl } }] },
-            { type: 'body', parameters: [{ type: 'text', text: name }] },
-        ],
+        components: [{ type: 'body', parameters: [{ type: 'text', text: name }] }],
     });
     await recordAutomationEvent(conversationId, 't1_sent');
 }
 
 export async function sendT2(conversationId: string, waPhoneNumber: string, name: string) {
+    // Header (image) is static in the approved template — only pass body params.
     await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: TEMPLATES.T2.name,
-        components: [
-            { type: 'header', parameters: [{ type: 'image', image: { link: TEMPLATES.T2.mediaUrl } }] },
-            { type: 'body', parameters: [{ type: 'text', text: name }] },
-        ],
+        components: [{ type: 'body', parameters: [{ type: 'text', text: name }] }],
     });
     await recordAutomationEvent(conversationId, 't2_sent');
 }
@@ -57,12 +54,10 @@ export async function sendT3(conversationId: string, waPhoneNumber: string, name
 }
 
 export async function sendRA(conversationId: string, waPhoneNumber: string, name: string) {
+    // Header (image) is static in the approved template — only pass body params.
     await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: TEMPLATES.RA.name,
-        components: [
-            { type: 'header', parameters: [{ type: 'image', image: { link: TEMPLATES.RA.mediaUrl } }] },
-            { type: 'body', parameters: [{ type: 'text', text: name }] },
-        ],
+        components: [{ type: 'body', parameters: [{ type: 'text', text: name }] }],
     });
     await recordAutomationEvent(conversationId, 'ra_sent');
 }
