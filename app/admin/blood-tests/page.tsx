@@ -12,6 +12,7 @@ interface BloodTestReport {
     userPhone: string;
     reportType: 'uploaded' | 'thyrocare';
     status: string;
+    notes: string | null;
     appointmentId: string | null;
     appointmentDate: string | null;
     sampleCollectedAt: string | null;
@@ -348,12 +349,19 @@ export default function AdminBloodTestsPage() {
                                             </div>
                                         </td>
                                         <td className="px-4 py-3.5">
-                                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${
-                                                r.reportType === 'thyrocare' ? 'bg-blue-50 text-blue-600 border-blue-200' : 'bg-slate-50 text-slate-600 border-slate-200'
-                                            }`}>
-                                                {r.reportType === 'thyrocare' ? '🧪 Thyrocare' : '📄 Upload'}
-                                            </span>
-                                            {r.appointmentId && <p className="text-xs text-slate-400 mt-0.5">#{r.appointmentId}</p>}
+                                            <div className="flex flex-col gap-1">
+                                                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border w-fit ${
+                                                    r.reportType === 'thyrocare' ? 'bg-blue-50 text-blue-600 border-blue-200' : 'bg-slate-50 text-slate-600 border-slate-200'
+                                                }`}>
+                                                    {r.reportType === 'thyrocare' ? '🧪 Thyrocare' : '📄 Upload'}
+                                                </span>
+                                                {r.appointmentId && <p className="text-xs text-slate-400">#{r.appointmentId}</p>}
+                                                {r.notes && (
+                                                    <div className="text-xs text-slate-500 bg-green-50 border border-green-100 rounded-lg px-2 py-1 max-w-[200px] whitespace-pre-line leading-relaxed">
+                                                        {r.notes}
+                                                    </div>
+                                                )}
+                                            </div>
                                         </td>
                                         <td className="px-4 py-3.5">
                                             <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium border ${STATUS_COLORS[r.status] || 'bg-slate-100 text-slate-600 border-slate-200'}`}>

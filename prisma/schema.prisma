@@ -369,6 +369,9 @@ model BloodReport {
   processingStartedAt DateTime?
   completedAt         DateTime?
 
+  // Free-text notes — used for WhatsApp booking details (address, requested date/time)
+  notes String? @db.Text
+
   // Analysis results (JSON) - stores blood marker values
   results Json?
 

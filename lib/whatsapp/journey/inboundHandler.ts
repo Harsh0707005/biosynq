@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma/db';
-import { normalizePhoneToE164 } from '@/lib/whatsapp/phone';
+import { normalizePhoneToE164, buildPhoneCandidates } from '@/lib/whatsapp/phone';
 import { sendWhatsAppTextMessage, sendWhatsAppReplyButtons } from '@/lib/whatsapp/sendWhatsapp';
 import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
 import { evaluateIncomingMessage } from '@/lib/whatsapp/journey/keywordEngine';
@@ -160,6 +160,39 @@ async function handleBookingStep(
             `Our team will confirm your slot shortly. Please keep your phone handy — we'll call before the phlebotomist arrives.`;
 
         await sendWhatsAppTextMessage(waPhoneNumber, summary);
+
+        // Create a BloodReport record so it appears in the admin blood-tests panel.
+        try {
+            const conv = await prisma.whatsAppConversation.findUnique({
+                where: { id: conversationId },
+                select: { userId: true, waPhoneNumber: true },
+            });
+            let userId = conv?.userId ?? null;
+            if (!userId) {
+                const phone = conv?.waPhoneNumber ?? waPhoneNumber;
+                const candidates = buildPhoneCandidates(phone);
+                const user = await prisma.user.findFirst({
+                    where: { OR: [{ phoneNumber: { in: candidates } }, { whatsappNumber: { in: candidates } }] },
+                    select: { id: true },
+                });
+                userId = user?.id ?? null;
+            }
+            if (userId) {
+                await prisma.bloodReport.create({
+                    data: {
+                        userId,
+                        reportType: 'thyrocare',
+                        status: 'pending',
+                        notes: `WhatsApp booking\nAddress: ${ctx.bookingAddress}\nRequested date: ${ctx.bookingDate}\nRequested time: ${text}`,
+                    },
+                });
+                log('blood_report_created', { conversationId, userId });
+            } else {
+                log('blood_report_skipped_no_user', { conversationId });
+            }
+        } catch (err) {
+            log('blood_report_create_error', { conversationId, error: String(err) });
+        }
 
         await createInboxItem({
             conversationId,

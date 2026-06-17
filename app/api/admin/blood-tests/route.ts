@@ -56,6 +56,7 @@ export async function GET(req: NextRequest) {
             userPhone: r.user.phoneNumber,
             reportType: r.reportType,
             status: r.status,
+            notes: r.notes ?? null,
             appointmentId: r.appointmentId,
             appointmentDate: r.appointmentDate,
             sampleCollectedAt: r.sampleCollectedAt,
