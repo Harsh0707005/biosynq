@@ -57,6 +57,13 @@ export async function POST(req: NextRequest) {
         // Mock ID
         const mockAppointmentId = `APT_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
 
+        const notes = [
+            'Website booking',
+            `Address: ${String(address).trim()}`,
+            `Requested date: ${date}`,
+            `Requested time: ${time}`,
+        ].join('\n');
+
         // Save to database
         await prisma.bloodReport.create({
             data: {
@@ -65,6 +72,7 @@ export async function POST(req: NextRequest) {
                 status: 'scheduled',
                 appointmentId: mockAppointmentId,
                 appointmentDate: scheduledDateTime,
+                notes,
             }
         });
 

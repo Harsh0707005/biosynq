@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma/db';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 import { checkReadiness, runAutoGeneratePipeline } from '@/lib/ipd/autoGeneratePipeline';
+import { parseBookingNotes } from '@/lib/blood-report/parseBookingNotes';
 import { resolveStoredFileUrl } from '@/lib/storage/resolveFileUrl';
 import {
     sendPhase2BookingConfirmation,
@@ -54,21 +55,28 @@ export async function GET(req: NextRequest) {
     ]);
 
     const reportsWithUrls = await Promise.all(
-        reports.map(async (r) => ({
-            id: r.id,
-            userId: r.userId,
-            userName: r.user.name,
-            userPhone: r.user.phoneNumber,
-            reportType: r.reportType,
-            status: r.status,
-            notes: r.notes ?? null,
-            appointmentId: r.appointmentId,
-            appointmentDate: r.appointmentDate,
-            sampleCollectedAt: r.sampleCollectedAt,
-            completedAt: r.completedAt,
-            fileUrl: await resolveStoredFileUrl(r.fileUrl),
-            createdAt: r.createdAt,
-        })),
+        reports.map(async (r) => {
+            const booking = parseBookingNotes(r.notes);
+            return {
+                id: r.id,
+                userId: r.userId,
+                userName: r.user.name,
+                userPhone: r.user.phoneNumber,
+                reportType: r.reportType,
+                status: r.status,
+                notes: r.notes ?? null,
+                bookingSource: booking.source,
+                collectionAddress: booking.address,
+                requestedDate: booking.requestedDate,
+                requestedTime: booking.requestedTime,
+                appointmentId: r.appointmentId,
+                appointmentDate: r.appointmentDate,
+                sampleCollectedAt: r.sampleCollectedAt,
+                completedAt: r.completedAt,
+                fileUrl: await resolveStoredFileUrl(r.fileUrl),
+                createdAt: r.createdAt,
+            };
+        }),
     );
 
     return NextResponse.json({

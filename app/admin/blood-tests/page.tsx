@@ -13,6 +13,10 @@ interface BloodTestReport {
     reportType: 'uploaded' | 'thyrocare';
     status: string;
     notes: string | null;
+    bookingSource: string | null;
+    collectionAddress: string | null;
+    requestedDate: string | null;
+    requestedTime: string | null;
     appointmentId: string | null;
     appointmentDate: string | null;
     sampleCollectedAt: string | null;
@@ -308,6 +312,7 @@ export default function AdminBloodTestsPage() {
                             <tr className="border-b border-slate-100 bg-slate-50/60">
                                 <th className="text-left px-5 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">User</th>
                                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Type</th>
+                                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider min-w-[220px]">Address</th>
                                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Status</th>
                                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Appointment</th>
                                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Sample</th>
@@ -320,14 +325,14 @@ export default function AdminBloodTestsPage() {
                             {loading ? (
                                 Array.from({ length: 8 }).map((_, i) => (
                                     <tr key={i}>
-                                        {Array.from({ length: 8 }).map((_, j) => (
+                                        {Array.from({ length: 9 }).map((_, j) => (
                                             <td key={j} className="px-5 py-4"><div className="h-4 bg-slate-100 rounded animate-pulse" /></td>
                                         ))}
                                     </tr>
                                 ))
                             ) : reports.length === 0 ? (
                                 <tr>
-                                    <td colSpan={8} className="text-center py-16">
+                                    <td colSpan={9} className="text-center py-16">
                                         <div className="flex flex-col items-center gap-2 text-slate-300">
                                             <TestTube size={28} />
                                             <p className="text-sm">No blood test requests found.</p>
@@ -356,12 +361,30 @@ export default function AdminBloodTestsPage() {
                                                     {r.reportType === 'thyrocare' ? '🧪 Thyrocare' : '📄 Upload'}
                                                 </span>
                                                 {r.appointmentId && <p className="text-xs text-slate-400">#{r.appointmentId}</p>}
-                                                {r.notes && (
-                                                    <div className="text-xs text-slate-500 bg-green-50 border border-green-100 rounded-lg px-2 py-1 max-w-[200px] whitespace-pre-line leading-relaxed">
-                                                        {r.notes}
-                                                    </div>
+                                                {r.bookingSource && (
+                                                    <p className="text-[11px] text-slate-400">{r.bookingSource}</p>
                                                 )}
                                             </div>
+                                        </td>
+                                        <td className="px-4 py-3.5">
+                                            {r.collectionAddress ? (
+                                                <div className="max-w-[260px]">
+                                                    <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                                                        {r.collectionAddress}
+                                                    </p>
+                                                    {(r.requestedDate || r.requestedTime) && (
+                                                        <p className="text-[11px] text-slate-400 mt-1">
+                                                            {[r.requestedDate, r.requestedTime].filter(Boolean).join(' · ')}
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            ) : r.notes ? (
+                                                <p className="text-xs text-slate-500 max-w-[260px] whitespace-pre-line leading-relaxed">
+                                                    {r.notes}
+                                                </p>
+                                            ) : (
+                                                <span className="text-xs text-slate-300">—</span>
+                                            )}
                                         </td>
                                         <td className="px-4 py-3.5">
                                             <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium border ${STATUS_COLORS[r.status] || 'bg-slate-100 text-slate-600 border-slate-200'}`}>
