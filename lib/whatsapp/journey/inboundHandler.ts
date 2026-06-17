@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma/db';
 import { normalizePhoneToE164 } from '@/lib/whatsapp/phone';
-import { sendWhatsAppTextMessage } from '@/lib/whatsapp/sendWhatsapp';
+import { sendWhatsAppTextMessage, sendWhatsAppReplyButtons } from '@/lib/whatsapp/sendWhatsapp';
 import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
 import { evaluateIncomingMessage } from '@/lib/whatsapp/journey/keywordEngine';
 import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
@@ -77,7 +77,102 @@ async function handleKnownButtonTap(
         return true;
     }
 
+    // T3 CTA — "Schedule Blood Test"
+    if (titleContains(incoming, 'schedule') || titleContains(incoming, 'blood test') || idContains(incoming, 'schedule_blood_test')) {
+        log('button_matched', { conversationId, button: 'T3_SCHEDULE_BLOOD_TEST', title, id });
+        await recordAutomationEvent(conversationId, 'schedule_blood_test_tapped');
+        await startBookingFlow(conversationId, waPhoneNumber);
+        return true;
+    }
+
     log('button_unrecognized', { conversationId, title, id });
+    return false;
+}
+
+type BookingContext = {
+    bookingStep?: 'address' | 'date' | 'last_meal';
+    bookingAddress?: string;
+    bookingDate?: string;
+    bookingLastMeal?: string;
+};
+
+async function startBookingFlow(conversationId: string, waPhoneNumber: string): Promise<void> {
+    await prisma.whatsAppConversation.update({
+        where: { id: conversationId },
+        data: { context: { bookingStep: 'address' } },
+    });
+    await sendWhatsAppTextMessage(
+        waPhoneNumber,
+        'Please share your complete address for at-home sample collection. (Include flat/house no., street, area, city, and pincode)'
+    );
+    log('booking_flow_started', { conversationId, step: 'address' });
+}
+
+async function handleBookingStep(
+    conversationId: string,
+    waPhoneNumber: string,
+    text: string,
+    ctx: BookingContext
+): Promise<boolean> {
+    const step = ctx.bookingStep;
+    if (!step) return false;
+
+    if (step === 'address') {
+        const updatedCtx: BookingContext = { ...ctx, bookingAddress: text, bookingStep: 'date' };
+        await prisma.whatsAppConversation.update({
+            where: { id: conversationId },
+            data: { context: updatedCtx as any },
+        });
+        await sendWhatsAppTextMessage(
+            waPhoneNumber,
+            'Got it! 📍\n\nWhat date works for sample collection? Please share a date (e.g. 20 June or tomorrow) and we\'ll confirm the slot.'
+        );
+        log('booking_step_done', { conversationId, step: 'address', next: 'date' });
+        return true;
+    }
+
+    if (step === 'date') {
+        const updatedCtx: BookingContext = { ...ctx, bookingDate: text, bookingStep: 'last_meal' };
+        await prisma.whatsAppConversation.update({
+            where: { id: conversationId },
+            data: { context: updatedCtx as any },
+        });
+        await sendWhatsAppTextMessage(
+            waPhoneNumber,
+            'Almost done! 🕐\n\nWhen did you last eat or drink anything (other than water)? This helps us confirm the fasting window for accurate results.'
+        );
+        log('booking_step_done', { conversationId, step: 'date', next: 'last_meal' });
+        return true;
+    }
+
+    if (step === 'last_meal') {
+        const updatedCtx: BookingContext = { ...ctx, bookingLastMeal: text, bookingStep: undefined };
+        await prisma.whatsAppConversation.update({
+            where: { id: conversationId },
+            data: { context: updatedCtx as any },
+        });
+
+        const summary =
+            `✅ Booking request received!\n\n` +
+            `📍 Address: ${ctx.bookingAddress}\n` +
+            `📅 Date: ${ctx.bookingDate}\n` +
+            `🕐 Last meal: ${text}\n\n` +
+            `Our team will confirm your slot shortly. Please keep your phone handy — we'll call before the phlebotomist arrives.`;
+
+        await sendWhatsAppTextMessage(waPhoneNumber, summary);
+
+        await createInboxItem({
+            conversationId,
+            reason: 'blood_test_booking_requested',
+            priority: 'HIGH',
+            slaMinutes: 120,
+        });
+
+        await recordAutomationEvent(conversationId, 'blood_test_booking_requested');
+        log('booking_complete', { conversationId, address: ctx.bookingAddress, date: ctx.bookingDate, lastMeal: text });
+        return true;
+    }
+
     return false;
 }
 
@@ -102,7 +197,7 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
     const conversation = await prisma.whatsAppConversation.update({
         where: { id: conversationId },
         data: { lastInboundAt: new Date() },
-        select: { phase: true },
+        select: { phase: true, context: true },
     });
 
     log('phase', { conversationId, phase: conversation.phase });
@@ -125,6 +220,14 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
             log('empty_message', { conversationId });
         }
         return;
+    }
+
+    // Booking flow — takes priority over keyword engine when a booking step is active.
+    const bookingCtx = (conversation.context ?? {}) as BookingContext;
+    if (bookingCtx.bookingStep) {
+        log('booking_step_active', { conversationId, step: bookingCtx.bookingStep, text });
+        const handled = await handleBookingStep(conversationId, waPhoneNumber, text, bookingCtx);
+        if (handled) return;
     }
 
     log('keyword_scan', { conversationId, text });

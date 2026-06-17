@@ -1,4 +1,4 @@
-import { sendWhatsAppTemplateMessage, sendWhatsAppTextMessage, sendWhatsAppCtaUrlMessage } from '@/lib/whatsapp/sendWhatsapp';
+import { sendWhatsAppTemplateMessage, sendWhatsAppTextMessage, sendWhatsAppCtaUrlMessage, sendWhatsAppReplyButtons } from '@/lib/whatsapp/sendWhatsapp';
 import { recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
 import { generateMagicLink } from '@/lib/whatsapp/journey/magicLink';
 
@@ -63,11 +63,13 @@ export async function sendT2(conversationId: string, waPhoneNumber: string, _nam
     await recordAutomationEvent(conversationId, 't2_sent');
 }
 
+const T3_BODY = (name: string) =>
+    `Thanks for completing your profile, ${name}\n\nLast step: Book your blood work.\n\n🩸 40+ biomarkers · Powered by Thyrocare\n💳 ₹1,000 on sample collection — 100% redeemed when you subscribe for supplement package\n🏠 At-home sample collection · 24-hour scheduling\n\nOnce results are in (7-8 hours), we'll build your personalised supplement kit.`;
+
 export async function sendT3(conversationId: string, waPhoneNumber: string, name: string) {
-    await sendWhatsAppTemplateMessage(waPhoneNumber, {
-        templateName: TEMPLATES.T3.name,
-        components: [{ type: 'body', parameters: [{ type: 'text', text: name }] }],
-    });
+    await sendWhatsAppReplyButtons(waPhoneNumber, T3_BODY(name), [
+        { id: 'schedule_blood_test', title: 'Schedule Blood Test' },
+    ]);
     await recordAutomationEvent(conversationId, 't3_sent');
 }
 
