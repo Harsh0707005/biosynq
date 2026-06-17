@@ -1,7 +1,7 @@
 /**
  * Server entry for dynamic pricing.
- * Loads pricing variables from the rulebook PDF via LLM (cached 24h).
- * Falls back to V12 hard-coded values if PDF is missing or LLM fails.
+ * Loads pricing variables from the latest PRICING_RULEBOOK file in OpenAI (file ID from DB, cached 24h).
+ * Falls back to V12 hard-coded values if no file is found or LLM fails.
  * Client components: import from `./dynamicPricingCore` and pass registry + config.
  */
 
@@ -18,7 +18,7 @@ import { getPricingConfigSync, warmPricingConfig } from './pricingConfig';
 export type { DynamicStackItem, DynamicPricingResult } from './dynamicStackTypes';
 export { RESET_DEPOSIT, RESET_DISCOUNT };
 
-// Kick off the PDF load immediately on module import so it's ready
+// Kick off the config load immediately on module import so it's ready
 // before the first IPD generation call arrives.
 warmPricingConfig().catch(() => {});
 
