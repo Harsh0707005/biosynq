@@ -176,7 +176,7 @@ async function handleBookingStep(
             `📍 Address: ${ctx.bookingAddress}\n` +
             `📅 Date: ${ctx.bookingDate}\n` +
             `🕐 Time: ${result.normalized}\n\n` +
-            `Our team will confirm your slot shortly. Please keep your phone handy — we'll call before the phlebotomist arrives.`;
+            `Our team will confirm your slot shortly.`;
 
         await sendWhatsAppTextMessage(waPhoneNumber, summary);
 
