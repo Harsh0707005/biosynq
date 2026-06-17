@@ -7,6 +7,7 @@ import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/j
 import { createInboxItem } from '@/lib/whatsapp/journey/inbox';
 import { sendT2, sendFaqReplyText } from '@/lib/whatsapp/journey/phase1Messages';
 import { resolveConversationName } from '@/lib/whatsapp/journey/resolveName';
+import { normalizeBookingField } from '@/lib/whatsapp/journey/bookingNormalizer';
 
 export interface IncomingWhatsappMessage {
     from: string;
@@ -118,21 +119,33 @@ async function handleBookingStep(
     if (!step) return false;
 
     if (step === 'address') {
-        const updatedCtx: BookingContext = { ...ctx, bookingAddress: text, bookingStep: 'date' };
+        const result = await normalizeBookingField('address', text);
+        if (!result.valid) {
+            await sendWhatsAppTextMessage(waPhoneNumber, result.hint);
+            log('booking_validation_failed', { conversationId, step, input: text, hint: result.hint });
+            return true;
+        }
+        const updatedCtx: BookingContext = { ...ctx, bookingAddress: result.normalized, bookingStep: 'date' };
         await prisma.whatsAppConversation.update({
             where: { id: conversationId },
             data: { context: updatedCtx as any },
         });
         await sendWhatsAppTextMessage(
             waPhoneNumber,
-            'Got it! 📍\n\nWhat date works for sample collection? Please share a date (e.g. 20 June or tomorrow) and we\'ll confirm the slot.'
+            'Got it! 📍\n\nWhat date works for sample collection? (e.g. 20 June, tomorrow)'
         );
-        log('booking_step_done', { conversationId, step: 'address', next: 'date' });
+        log('booking_step_done', { conversationId, step: 'address', normalized: result.normalized, next: 'date' });
         return true;
     }
 
     if (step === 'date') {
-        const updatedCtx: BookingContext = { ...ctx, bookingDate: text, bookingStep: 'time' };
+        const result = await normalizeBookingField('date', text);
+        if (!result.valid) {
+            await sendWhatsAppTextMessage(waPhoneNumber, result.hint);
+            log('booking_validation_failed', { conversationId, step, input: text, hint: result.hint });
+            return true;
+        }
+        const updatedCtx: BookingContext = { ...ctx, bookingDate: result.normalized, bookingStep: 'time' };
         await prisma.whatsAppConversation.update({
             where: { id: conversationId },
             data: { context: updatedCtx as any },
@@ -141,12 +154,18 @@ async function handleBookingStep(
             waPhoneNumber,
             'Perfect! 📅\n\nWhat time would you prefer for the collection? (e.g. 8 AM, 10:30 AM)'
         );
-        log('booking_step_done', { conversationId, step: 'date', next: 'time' });
+        log('booking_step_done', { conversationId, step: 'date', normalized: result.normalized, next: 'time' });
         return true;
     }
 
     if (step === 'time') {
-        const updatedCtx: BookingContext = { ...ctx, bookingTime: text, bookingStep: undefined };
+        const result = await normalizeBookingField('time', text);
+        if (!result.valid) {
+            await sendWhatsAppTextMessage(waPhoneNumber, result.hint);
+            log('booking_validation_failed', { conversationId, step, input: text, hint: result.hint });
+            return true;
+        }
+        const updatedCtx: BookingContext = { ...ctx, bookingTime: result.normalized, bookingStep: undefined };
         await prisma.whatsAppConversation.update({
             where: { id: conversationId },
             data: { context: updatedCtx as any },
@@ -156,7 +175,7 @@ async function handleBookingStep(
             `✅ Booking request received!\n\n` +
             `📍 Address: ${ctx.bookingAddress}\n` +
             `📅 Date: ${ctx.bookingDate}\n` +
-            `🕐 Time: ${text}\n\n` +
+            `🕐 Time: ${result.normalized}\n\n` +
             `Our team will confirm your slot shortly. Please keep your phone handy — we'll call before the phlebotomist arrives.`;
 
         await sendWhatsAppTextMessage(waPhoneNumber, summary);
@@ -183,7 +202,7 @@ async function handleBookingStep(
                         userId,
                         reportType: 'thyrocare',
                         status: 'pending',
-                        notes: `WhatsApp booking\nAddress: ${ctx.bookingAddress}\nRequested date: ${ctx.bookingDate}\nRequested time: ${text}`,
+                        notes: `WhatsApp booking\nAddress: ${ctx.bookingAddress}\nRequested date: ${ctx.bookingDate}\nRequested time: ${result.normalized}`,
                     },
                 });
                 log('blood_report_created', { conversationId, userId });
@@ -202,7 +221,7 @@ async function handleBookingStep(
         });
 
         await recordAutomationEvent(conversationId, 'blood_test_booking_requested');
-        log('booking_complete', { conversationId, address: ctx.bookingAddress, date: ctx.bookingDate, time: text });
+        log('booking_complete', { conversationId, address: ctx.bookingAddress, date: ctx.bookingDate, time: result.normalized });
         return true;
     }
 
