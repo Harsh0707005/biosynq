@@ -52,13 +52,10 @@ async function handleKnownButtonTap(
     if (titleContains(incoming, 'know') || idContains(incoming, 'know')) {
         log('button_matched', { conversationId, button: 'T1_CTA', title, id });
         await recordAutomationEvent(conversationId, 'cta_t1_know_more_tapped');
-        if (!(await hasAutomationEventFired(conversationId, 't2_sent'))) {
-            const name = await resolveConversationName(conversationId, waPhoneNumber);
-            log('sending_t2', { conversationId, waPhoneNumber, name });
-            await sendT2(conversationId, waPhoneNumber, name);
-        } else {
-            log('t2_already_sent', { conversationId });
-        }
+        // TODO: restore the hasAutomationEventFired guard after testing
+        const name = await resolveConversationName(conversationId, waPhoneNumber);
+        log('sending_t2', { conversationId, waPhoneNumber, name });
+        await sendT2(conversationId, waPhoneNumber, name);
         return true;
     }
 
