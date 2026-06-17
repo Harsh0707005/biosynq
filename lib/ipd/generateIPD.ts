@@ -12,6 +12,7 @@
 
 import { callResponsesApi } from '@/lib/openai/responsesApi';
 import { getLatestOpenAiFileIdsOrNull } from '@/lib/openai/latestFile';
+import { getPricingConfigSync } from '@/lib/pricing/pricingConfig';
 
 const IPD_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-5-mini-2025-08-07';
 
@@ -325,7 +326,7 @@ SECTION 12 — Guarantee & Refund Policy
 SECTION 13 — Plan Investment
 • Patient-facing: monthly kit cost from pricing (pricing.price or pricing.finalMRP), per-day cost, what's included (number of supplements, sachets, delivery, doctor review, WhatsApp support)
 • Reset Advantage subscription option briefly described
-• sealedInternalBlock: full pricing engine detail — COGS, OC, CBV, Min/Max/Internal/Market/Candidate/Final prices, GM%, all pricing variables used
+• sealedInternalBlock: full pricing engine detail — COGS, OC, CBV, Min/Max/Internal/Market/Candidate/Final prices, GM%, and the rate variables. IMPORTANT: for rate variables (SHIPPING_COST, PACKAGING_COST, GATEWAY_RATE, GST_RATE, CM_FLOOR, TARGET_CM, PREMIUM_MULTIPLIER, MAX_PRICE_RATIO, RESET_DEPOSIT, RESET_DISCOUNT) use EXACTLY the values from pricing_config in the input data — do NOT infer or hallucinate these values from the rulebook file or from prior knowledge
 
 SECTION 14 — Month 2 & 3 Adaptation Preview
 • Based on current lowest domain scores: which areas are likely to improve and which may need stack adjustment
@@ -376,6 +377,7 @@ OUTPUT — strict JSON only:
       ...(input.recommendedNutrients ?? []).map((n: any) => n.name),
     ].filter(Boolean),
     pricing: input.pricing,
+    pricing_config: getPricingConfigSync(),
     questionnaire_highlights: {
       diet_type: (input.questionnaire as any)?.diet_type ?? (input.questionnaire as any)?.dietPreference ?? null,
       primary_goal: (input.questionnaire as any)?.primary_goal ?? (input.questionnaire as any)?.goals ?? null,
