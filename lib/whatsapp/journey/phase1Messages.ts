@@ -58,7 +58,7 @@ export async function sendT2(conversationId: string, waPhoneNumber: string, _nam
         imageUrl: TEMPLATES.T2.mediaUrl,
         bodyText: T2_BODY,
         ctaText: 'Start My Questionnaire',
-        ctaUrl: `https://uveraa.com/api/auth/whatsapp-link/${token}`,
+        ctaUrl: `${(process.env.NEXTAUTH_URL ?? 'https://uveraa.com').replace(/\/$/, '')}/api/auth/whatsapp-link/${token}`,
     });
     await recordAutomationEvent(conversationId, 't2_sent');
 }

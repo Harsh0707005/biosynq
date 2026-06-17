@@ -11,6 +11,8 @@ export async function GET(
         const { token } = await params;
         const result = await consumeMagicLink(token);
 
+        const base = process.env.NEXTAUTH_URL?.replace(/\/$/, '') || 'https://uveraa.com';
+
         if (!result.ok) {
             const messages: Record<string, string> = {
                 not_found: 'This link is invalid.',
@@ -19,13 +21,13 @@ export async function GET(
                 no_user: 'Account not found. Please sign up first.',
             };
             return NextResponse.redirect(
-                new URL(`/start?error=${encodeURIComponent(messages[result.reason] ?? 'Invalid link')}`, _req.url)
+                `${base}/start?error=${encodeURIComponent(messages[result.reason] ?? 'Invalid link')}`
             );
         }
 
         const { session: _session, token: sessionToken } = await createSession(result.userId);
 
-        const response = NextResponse.redirect(new URL('/quiz', _req.url));
+        const response = NextResponse.redirect(`${base}/quiz`);
         response.cookies.set('session_token', sessionToken, {
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',
