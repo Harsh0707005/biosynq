@@ -15,24 +15,33 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const ipd = await prisma.iPD.findFirst({
-      where: { userId: session.userId },
-      orderBy: { createdAt: 'desc' },
-      select: {
-        id: true,
-        state: true,
-        version: true,
-        reportType: true,
-        clinicalEvaluation: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-    });
+    const [ipd, healthReport] = await Promise.all([
+      prisma.iPD.findFirst({
+        where: { userId: session.userId },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          state: true,
+          version: true,
+          reportType: true,
+          clinicalEvaluation: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      }),
+      prisma.healthReport.findFirst({
+        where: { userId: session.userId },
+        select: { id: true },
+      }),
+    ]);
+
+    const quizSubmitted = !!healthReport;
 
     if (!ipd) {
       return NextResponse.json({
         state: 'NO_IPD',
         userReportReady: false,
+        quizSubmitted,
       });
     }
 
@@ -45,6 +54,7 @@ export async function GET(req: NextRequest) {
       state: ipd.state,
       version: ipd.version,
       reportType: ipd.reportType,
+      quizSubmitted,
       userReportReady:
         ipd.state === 'ACTIVE_CYCLE' ||
         (ipd.state === 'DOCTOR_APPROVED' && approvalBlock.user_report_released === true),
