@@ -90,10 +90,10 @@ async function handleKnownButtonTap(
 }
 
 type BookingContext = {
-    bookingStep?: 'address' | 'date' | 'last_meal';
+    bookingStep?: 'address' | 'date' | 'time';
     bookingAddress?: string;
     bookingDate?: string;
-    bookingLastMeal?: string;
+    bookingTime?: string;
 };
 
 async function startBookingFlow(conversationId: string, waPhoneNumber: string): Promise<void> {
@@ -132,21 +132,21 @@ async function handleBookingStep(
     }
 
     if (step === 'date') {
-        const updatedCtx: BookingContext = { ...ctx, bookingDate: text, bookingStep: 'last_meal' };
+        const updatedCtx: BookingContext = { ...ctx, bookingDate: text, bookingStep: 'time' };
         await prisma.whatsAppConversation.update({
             where: { id: conversationId },
             data: { context: updatedCtx as any },
         });
         await sendWhatsAppTextMessage(
             waPhoneNumber,
-            'Almost done! 🕐\n\nWhen did you last eat or drink anything (other than water)? This helps us confirm the fasting window for accurate results.'
+            'Perfect! 📅\n\nWhat time would you prefer for the collection? (e.g. 8 AM, 10:30 AM)'
         );
-        log('booking_step_done', { conversationId, step: 'date', next: 'last_meal' });
+        log('booking_step_done', { conversationId, step: 'date', next: 'time' });
         return true;
     }
 
-    if (step === 'last_meal') {
-        const updatedCtx: BookingContext = { ...ctx, bookingLastMeal: text, bookingStep: undefined };
+    if (step === 'time') {
+        const updatedCtx: BookingContext = { ...ctx, bookingTime: text, bookingStep: undefined };
         await prisma.whatsAppConversation.update({
             where: { id: conversationId },
             data: { context: updatedCtx as any },
@@ -156,7 +156,7 @@ async function handleBookingStep(
             `✅ Booking request received!\n\n` +
             `📍 Address: ${ctx.bookingAddress}\n` +
             `📅 Date: ${ctx.bookingDate}\n` +
-            `🕐 Last meal: ${text}\n\n` +
+            `🕐 Time: ${text}\n\n` +
             `Our team will confirm your slot shortly. Please keep your phone handy — we'll call before the phlebotomist arrives.`;
 
         await sendWhatsAppTextMessage(waPhoneNumber, summary);
@@ -169,7 +169,7 @@ async function handleBookingStep(
         });
 
         await recordAutomationEvent(conversationId, 'blood_test_booking_requested');
-        log('booking_complete', { conversationId, address: ctx.bookingAddress, date: ctx.bookingDate, lastMeal: text });
+        log('booking_complete', { conversationId, address: ctx.bookingAddress, date: ctx.bookingDate, time: text });
         return true;
     }
 
