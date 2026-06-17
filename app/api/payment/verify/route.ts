@@ -4,6 +4,7 @@ import { getSession } from '@/lib/session';
 import crypto from 'crypto';
 import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
 import { finalizePaidOrderExtras } from '@/lib/payment/persistPaidOrder';
+import { sendPhase3PaymentConfirmed } from '@/lib/whatsapp/journey/phase3Messages';
 
 /** Generate UV-ORD-YYYYMMDD-XXXXX — sequential per calendar day */
 async function generateUvOrderId(): Promise<string> {
@@ -57,6 +58,11 @@ export async function POST(req: NextRequest) {
                     console.error('Bypass DB create failed (ignoring for dev mode):', createError);
                 }
             }
+            setImmediate(() => {
+                sendPhase3PaymentConfirmed(session.userId).catch(err =>
+                    console.error('[payment/verify] phase3 payment_confirmed hook error:', err)
+                );
+            });
             return NextResponse.json({ success: true });
         }
 
@@ -86,21 +92,11 @@ export async function POST(req: NextRequest) {
             });
             await finalizePaidOrderExtras(session.userId, updated.id);
 
-            // Send confirmation WhatsApp
-            try {
-                const user = await prisma.user.findUnique({ where: { id: session.userId } });
-                if (user?.phoneNumber) {
-                    const { sendWhatsAppMessage } = await import('@/lib/whatsapp/sendWhatsapp');
-                    await sendWhatsAppMessage(
-                        user.phoneNumber,
-                        'order_confirmation',
-                        [user.name, orderId]
-                    );
-                }
-            } catch (err) {
-                console.error('Failed to send WhatsApp:', err);
-                // Don't fail the request if notification fails
-            }
+            setImmediate(() => {
+                sendPhase3PaymentConfirmed(session.userId).catch(err =>
+                    console.error('[payment/verify] phase3 payment_confirmed hook error:', err)
+                );
+            });
 
             return NextResponse.json({ success: true });
         } else {
