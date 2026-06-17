@@ -37,21 +37,29 @@ export async function sendT1(conversationId: string, waPhoneNumber: string, name
     await recordAutomationEvent(conversationId, 't1_sent');
 }
 
-export async function sendT2(conversationId: string, waPhoneNumber: string, _name: string) {
-    // T2 template has a variable image header but a static URL button (no dynamic {{1}} in button URL).
-    // Send the template first, then follow up with a personal magic-link as plain text.
-    await sendWhatsAppTemplateMessage(waPhoneNumber, {
-        templateName: TEMPLATES.T2.name,
-        components: [
-            { type: 'header', parameters: [{ type: 'image', image: { link: TEMPLATES.T2.mediaUrl } }] },
-        ],
-    });
+const T2_BODY = `Here's what founding cohort members get:
 
+🩸 Blood work — ₹1,000 (powered by Thyrocare, NABL certified)
+🎁 100% redeemable when you start your plan
+💊 10% discount on supplement subscription
+👩‍⚕️ Dietitian + clinical team
+📦 Curated Uveraa welcome kit
+Offer Valid till June 2026 only*
+
+30-Day Supplement package, personalised to your blood work, delivered to your doorstep
+
+Step 1: A 5-minute questionnaire to help us understand your body better. Then you upload or schedule for blood work.`;
+
+export async function sendT2(conversationId: string, waPhoneNumber: string, _name: string) {
     const token = await generateMagicLink(waPhoneNumber, conversationId);
     console.log(`[whatsapp:t2_magic_link] conversationId=${conversationId} token=${token}`);
-    const magicUrl = `https://uveraa.com/api/auth/whatsapp-link/${token}`;
-    await sendWhatsAppTextMessage(waPhoneNumber, `👉 Your personal link to start (valid 48h):\n${magicUrl}`);
 
+    await sendWhatsAppCtaUrlMessage(waPhoneNumber, {
+        imageUrl: TEMPLATES.T2.mediaUrl,
+        bodyText: T2_BODY,
+        ctaText: 'Start My Questionnaire',
+        ctaUrl: `https://uveraa.com/api/auth/whatsapp-link/${token}`,
+    });
     await recordAutomationEvent(conversationId, 't2_sent');
 }
 
