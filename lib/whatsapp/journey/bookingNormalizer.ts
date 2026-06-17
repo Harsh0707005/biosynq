@@ -13,7 +13,7 @@ const FIELD_CONFIG: Record<BookingField, { context: string; format: string; exam
         example: 'Flat 4B, Sunrise Apartments, MG Road, Koramangala, Bengaluru 560034',
     },
     date: {
-        context: 'The user is providing a date for their blood test appointment. Today is 2026-06-17.',
+        context: `The user is providing a date for their blood test appointment. Today is ${new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })}.`,
         format: 'DD Month YYYY — e.g. "20 June 2026". If only day/month given, assume year 2026. If "today" or "tomorrow", resolve to the actual date.',
         example: '20 June 2026',
     },

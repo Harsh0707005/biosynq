@@ -26,13 +26,13 @@ async function resolveConv(userId: string) {
 }
 
 function fmtDate(d: Date): string {
-    return d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+    return d.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
 }
 
 function fmtTimeWindow(d: Date): string {
     const minus30 = new Date(d.getTime() - 30 * 60 * 1000);
     const plus30  = new Date(d.getTime() + 30 * 60 * 1000);
-    const fmt = (x: Date) => x.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true });
+    const fmt = (x: Date) => x.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
     return `${fmt(minus30)} – ${fmt(plus30)}`;
 }
 
