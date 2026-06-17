@@ -22,19 +22,15 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const key = String(body?.key ?? '').trim();
     const category = body?.category === 'ESCALATION' ? 'ESCALATION' : 'FAQ';
     const replyText = String(body?.replyText ?? '').trim();
     const keywords = Array.isArray(body?.keywords) ? body.keywords.filter((k: unknown) => typeof k === 'string') : [];
 
-    if (!key || !replyText || keywords.length === 0) {
-        return NextResponse.json({ error: 'key, replyText, and at least one keyword are required' }, { status: 400 });
+    if (!replyText || keywords.length === 0) {
+        return NextResponse.json({ error: 'replyText and at least one keyword are required' }, { status: 400 });
     }
 
-    const existing = await prisma.whatsAppFaqRule.findUnique({ where: { key } });
-    if (existing) {
-        return NextResponse.json({ error: 'A rule with this key already exists' }, { status: 409 });
-    }
+    const key = `rule_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
     const rule = await prisma.whatsAppFaqRule.create({
         data: {

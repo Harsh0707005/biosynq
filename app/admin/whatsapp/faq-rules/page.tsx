@@ -103,12 +103,11 @@ export default function WhatsAppFaqRulesPage() {
         const q = search.trim().toLowerCase();
         if (!q) return rules;
         return rules.filter(
-            (r) => r.key.toLowerCase().includes(q) || r.keywords.some((k) => k.toLowerCase().includes(q)) || r.replyText.toLowerCase().includes(q)
+            (r) => r.keywords.some((k) => k.toLowerCase().includes(q)) || r.replyText.toLowerCase().includes(q)
         );
     }, [rules, search]);
 
     /* create form */
-    const [newKey, setNewKey] = useState('');
     const [newCategory, setNewCategory] = useState<'ESCALATION' | 'FAQ'>('FAQ');
     const [newKeywords, setNewKeywords] = useState('');
     const [newReplyText, setNewReplyText] = useState('');
@@ -122,7 +121,6 @@ export default function WhatsAppFaqRulesPage() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    key: newKey,
                     category: newCategory,
                     order: rules.length,
                     keywords: fromCsv(newKeywords),
@@ -133,7 +131,7 @@ export default function WhatsAppFaqRulesPage() {
             const data = await res.json();
             if (!res.ok) throw new Error(data?.error || 'Failed to create');
             setRules((prev) => [...prev, data.rule as FaqRule]);
-            setNewKey(''); setNewKeywords(''); setNewReplyText('');
+            setNewKeywords(''); setNewReplyText('');
             toast('Rule created.');
         } catch (e) {
             toast(e instanceof Error ? e.message : 'Failed to create', 'error');
@@ -235,10 +233,6 @@ export default function WhatsAppFaqRulesPage() {
                 <form onSubmit={handleCreate} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4">
                     <h2 className="text-sm font-semibold text-slate-900 mb-3">Add New Rule</h2>
                     <div className="flex flex-wrap gap-3 items-end">
-                        <div className="min-w-[160px] space-y-1">
-                            <label className="text-xs text-slate-500 font-medium">Key (slug)</label>
-                            <input value={newKey} onChange={(e) => setNewKey(e.target.value)} required className={INPUT} placeholder="faq_my_new_rule" />
-                        </div>
                         <div className="min-w-[140px] space-y-1">
                             <label className="text-xs text-slate-500 font-medium">Category</label>
                             <select value={newCategory} onChange={(e) => setNewCategory(e.target.value as 'ESCALATION' | 'FAQ')} className={INPUT}>
@@ -352,7 +346,6 @@ export default function WhatsAppFaqRulesPage() {
                                                         <span className="text-[10px] text-amber-600">callback: {rule.escalationPriority}{rule.escalationSlaMinutes ? ` (${rule.escalationSlaMinutes}m)` : ''}</span>
                                                     )}
                                                 </div>
-                                                <p className="text-sm font-semibold text-slate-800 mb-0.5">{rule.key}</p>
                                                 <p className="text-xs text-slate-500 mb-1">{rule.keywords.join(', ')}</p>
                                                 <p className="text-xs text-slate-400 line-clamp-2">{rule.replyText}</p>
                                             </div>
