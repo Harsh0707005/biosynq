@@ -4,6 +4,11 @@ import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 import { checkReadiness, runAutoGeneratePipeline } from '@/lib/ipd/autoGeneratePipeline';
 import { resolveStoredFileUrl } from '@/lib/storage/resolveFileUrl';
+import {
+    sendPhase2BookingConfirmation,
+    sendPhase2SampleCollected,
+    sendPhase2ResultsReceived,
+} from '@/lib/whatsapp/journey/phase2Messages';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -113,7 +118,26 @@ export async function PATCH(req: NextRequest) {
     const report = await prisma.bloodReport.update({
         where: { id: reportId },
         data: updateData,
-        select: { id: true, status: true, userId: true },
+        select: { id: true, status: true, userId: true, appointmentDate: true },
+    });
+
+    // WhatsApp Phase 2 hooks — fire-and-forget, never block the admin response.
+    const finalStatus = report.status;
+    setImmediate(async () => {
+        try {
+            // Booking confirmed (appointmentDate was set in this request).
+            if (appointmentDate && report.appointmentDate) {
+                await sendPhase2BookingConfirmation(report.userId, report.appointmentDate);
+            }
+            if (finalStatus === 'sample_collected') {
+                await sendPhase2SampleCollected(report.userId);
+            }
+            if (finalStatus === 'completed' || finalStatus === 'analyzed') {
+                await sendPhase2ResultsReceived(report.userId);
+            }
+        } catch (err) {
+            console.error('[BloodTests PATCH] WhatsApp phase2 hook error:', err);
+        }
     });
 
     // Auto-trigger IPD pipeline when blood report is completed/analyzed
