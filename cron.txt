@@ -1,68 +1,11 @@
-# ============================================================
-# UVERAA WHATSAPP AUTOMATION — EC2 CRON JOBS
-# ============================================================
-# Place these in crontab (crontab -e) on the EC2 instance.
-# BASE_URL = your production domain, e.g. https://uveraa.com
-# ADMIN_COOKIE = the admin_session cookie value (grab from browser DevTools → Application → Cookies after logging in to /admin)
-#
-# All endpoints require the admin_session cookie. Pass it via -b flag.
-# All endpoints are GET requests.
-# ============================================================
 
-
-# ── Phase 1 Tick ─────────────────────────────────────────────
-# Checks: T1 (new leads), T2 (Day-2 fallback), R-A (Day-4 no reply),
-#         R-B (questionnaire started >2h, not submitted), R-C (Day-6 no blood booking).
-# Spec says R-B runs every 2h. Run this every 2 hours during business hours.
-#
 0 8,10,12,14,16,18,20 * * * curl -s -b "admin_session=ADMIN_COOKIE_VALUE" https://BASE_URL/api/admin/whatsapp/automation/run-tick >> /var/log/uveraa-cron.log 2>&1
 
 
-# ── Phase 2 Tick ─────────────────────────────────────────────
-# Checks: Biotin advisory (23-25h before appointment),
-#         Morning reminder (7 AM IST on collection day),
-#         Results delayed (>10h after sample_collected with no completion).
-# Run every 30 minutes to catch the time windows accurately.
-#
 */30 * * * * curl -s -b "admin_session=ADMIN_COOKIE_VALUE" https://BASE_URL/api/admin/whatsapp/phase2-tick >> /var/log/uveraa-cron.log 2>&1
 
 
-# ── Phase 3 Tick ─────────────────────────────────────────────
-# Checks: Doctor review delayed (>24h after results, no plan approved),
-#         30-min plan follow-up, Payment link (24h after plan ready),
-#         Plan expiry Day-5 reminder, Plan expiry Day-7 closed.
-# Run every 30 minutes.
-#
 */30 * * * * curl -s -b "admin_session=ADMIN_COOKIE_VALUE" https://BASE_URL/api/admin/whatsapp/phase3-tick >> /var/log/uveraa-cron.log 2>&1
 
+0 0 * * * cd /home/ubuntu/uveraa && /usr/bin/env bash -lc 'set -a && [ -f .env ] && . ./.env && set +a && ./scripts/backup-uveraa-db.sh' >> /home/ubuntu/data_backups/backup-cron.log 2>&1
 
-# ============================================================
-# SETUP NOTES
-# ============================================================
-#
-# 1. Get your ADMIN_COOKIE_VALUE:
-#    - Open https://BASE_URL/admin in a browser and log in.
-#    - Open DevTools → Application → Cookies → select your domain.
-#    - Copy the value of the "admin_session" cookie.
-#    - Paste it in place of ADMIN_COOKIE_VALUE above.
-#
-# 2. Replace BASE_URL with your actual domain (no trailing slash).
-#
-# 3. Log rotation — add to /etc/logrotate.d/uveraa-cron:
-#    /var/log/uveraa-cron.log {
-#        daily
-#        rotate 14
-#        compress
-#        missingok
-#        notifempty
-#    }
-#
-# 4. To verify cron is running:
-#    tail -f /var/log/uveraa-cron.log
-#
-# 5. To edit the crontab:
-#    crontab -e
-#
-# 6. All three ticks are idempotent — safe to run multiple times.
-#    Each message is guarded by a WhatsAppAutomationEvent record.
-# ============================================================
