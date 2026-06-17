@@ -1,5 +1,7 @@
 /**
  * v11 pricing engine — no Node/fs. Pass SKU registry from Excel (client or server).
+ * Pricing variables come from the caller via the optional `config` parameter.
+ * When omitted (e.g. client-side), BUILT_IN_FALLBACK (V12 rulebook values) is used.
  */
 
 import {
@@ -14,17 +16,39 @@ import type {
   DynamicStackItem,
 } from './dynamicStackTypes';
 
-const SHIPPING_COST = 70;
-const PACKAGING_COST = 85;
-const CM_FLOOR = 0.62;
-const TARGET_CM = 0.68;
-const PREMIUM_MULTIPLIER = 1.06;
-const MAX_PRICE_RATIO = 1.25;
-const GATEWAY_RATE = 0.02;
-const GST_RATE = 0.18;
+export interface PricingConfig {
+  SHIPPING_COST: number;
+  PACKAGING_COST: number;
+  GATEWAY_RATE: number;
+  GST_RATE: number;
+  CM_FLOOR: number;
+  TARGET_CM: number;
+  PREMIUM_MULTIPLIER: number;
+  MAX_PRICE_RATIO: number;
+  RESET_DEPOSIT: number;
+  RESET_DISCOUNT: number;
+}
 
-export const RESET_DEPOSIT = 1000;
-export const RESET_DISCOUNT = 0.12;
+/**
+ * Built-in fallback — V12 rulebook values.
+ * Used client-side (no server PDF loader) and when the PDF load fails.
+ */
+export const BUILT_IN_FALLBACK: PricingConfig = {
+  SHIPPING_COST: 65,
+  PACKAGING_COST: 335,
+  GATEWAY_RATE: 0.02,
+  GST_RATE: 0.05,
+  CM_FLOOR: 0.65,
+  TARGET_CM: 0.70,
+  PREMIUM_MULTIPLIER: 1.03,
+  MAX_PRICE_RATIO: 1.25,
+  RESET_DEPOSIT: 1000,
+  RESET_DISCOUNT: 0.12,
+};
+
+// Keep named exports for backward compatibility
+export const RESET_DEPOSIT = BUILT_IN_FALLBACK.RESET_DEPOSIT;
+export const RESET_DISCOUNT = BUILT_IN_FALLBACK.RESET_DISCOUNT;
 
 function resolveStackItem(
   item: DynamicStackItem,
@@ -45,19 +69,19 @@ function roundToNearest10(value: number): number {
   return Math.round(value / 10) * 10;
 }
 
-function calcMinPrice(oc: number): number {
-  const denominator = (1 - CM_FLOOR) / (1 + GST_RATE) - GATEWAY_RATE;
+function calcMinPrice(oc: number, cfg: PricingConfig): number {
+  const denominator = (1 - cfg.CM_FLOOR) / (1 + cfg.GST_RATE) - cfg.GATEWAY_RATE;
   return oc / denominator;
 }
 
-function calcInternalPrice(oc: number): number {
-  const denominator = (1 - TARGET_CM) / (1 + GST_RATE) - GATEWAY_RATE;
+function calcInternalPrice(oc: number, cfg: PricingConfig): number {
+  const denominator = (1 - cfg.TARGET_CM) / (1 + cfg.GST_RATE) - cfg.GATEWAY_RATE;
   return oc / denominator;
 }
 
-function calcGrossMargin(sellingPrice: number, oc: number): number {
-  const netRev = sellingPrice / (1 + GST_RATE);
-  const gateway = GATEWAY_RATE * sellingPrice;
+function calcGrossMargin(sellingPrice: number, oc: number, cfg: PricingConfig): number {
+  const netRev = sellingPrice / (1 + cfg.GST_RATE);
+  const gateway = cfg.GATEWAY_RATE * sellingPrice;
   const effectiveRev = netRev - gateway;
   if (netRev === 0) return 0;
   return ((effectiveRev - oc) / netRev) * 100;
@@ -66,7 +90,9 @@ function calcGrossMargin(sellingPrice: number, oc: number): number {
 export function calculateDynamicPricing(
   stack: DynamicStackItem[],
   registry: Record<string, SkuEntry>,
+  config?: PricingConfig,
 ): DynamicPricingResult {
+  const cfg = config ?? BUILT_IN_FALLBACK;
   const comparisonItems: Array<{ item: string; separatePrice: number }> = [];
   const warnings: string[] = [];
   let totalCOGS = 0;
@@ -86,11 +112,11 @@ export function calculateDynamicPricing(
     totalCBV += resolved.mrp;
   }
 
-  const oc = totalCOGS + PACKAGING_COST + SHIPPING_COST;
-  const minPrice = calcMinPrice(oc);
-  const maxPrice = totalCBV * MAX_PRICE_RATIO;
-  const internalPrice = calcInternalPrice(oc);
-  const marketPrice = totalCBV * PREMIUM_MULTIPLIER;
+  const oc = totalCOGS + cfg.PACKAGING_COST + cfg.SHIPPING_COST;
+  const minPrice = calcMinPrice(oc, cfg);
+  const maxPrice = totalCBV * cfg.MAX_PRICE_RATIO;
+  const internalPrice = calcInternalPrice(oc, cfg);
+  const marketPrice = totalCBV * cfg.PREMIUM_MULTIPLIER;
   const candidatePrice = Math.max(internalPrice, marketPrice);
 
   let finalPrice: number;
@@ -117,7 +143,7 @@ export function calculateDynamicPricing(
 
   finalPrice = roundToNearest10(finalPrice);
   const skuPricingLines = buildSkuPricingLines(stack, finalPrice, registry);
-  const grossMargin = calcGrossMargin(finalPrice, oc);
+  const grossMargin = calcGrossMargin(finalPrice, oc, cfg);
   const totalSeparatePrice = comparisonItems.reduce((s, c) => s + c.separatePrice, 0);
   const savingsPercent =
     totalSeparatePrice > 0
@@ -126,10 +152,10 @@ export function calculateDynamicPricing(
 
   let resetAdvantage: DynamicPricingResult['resetAdvantage'] = null;
   const blendedGM = grossMargin - 1.5;
-  if (blendedGM >= CM_FLOOR * 100) {
-    const month1Total = finalPrice + RESET_DEPOSIT;
-    const month2Est = roundToNearest10(finalPrice * (1 - RESET_DISCOUNT));
-    const month3Est = roundToNearest10(finalPrice * (1 - RESET_DISCOUNT) - RESET_DEPOSIT);
+  if (blendedGM >= cfg.CM_FLOOR * 100) {
+    const month1Total = finalPrice + cfg.RESET_DEPOSIT;
+    const month2Est = roundToNearest10(finalPrice * (1 - cfg.RESET_DISCOUNT));
+    const month3Est = roundToNearest10(finalPrice * (1 - cfg.RESET_DISCOUNT) - cfg.RESET_DEPOSIT);
     resetAdvantage = {
       eligible: true,
       month1Total,
@@ -166,12 +192,13 @@ export function mergeLlmPricingWithDynamicBreakdown(
   stack: { mandatory: unknown[]; optional: unknown[] },
   llmPricing: Record<string, unknown> | null,
   registry: Record<string, SkuEntry>,
+  config?: PricingConfig,
 ): Record<string, unknown> {
   const items = [...(stack.mandatory ?? []), ...(stack.optional ?? [])] as DynamicStackItem[];
   if (items.length === 0) {
     return { ...(llmPricing ?? {}) };
   }
-  const dyn = calculateDynamicPricing(items, registry);
+  const dyn = calculateDynamicPricing(items, registry, config);
   const p = llmPricing ?? {};
   return {
     ...p,

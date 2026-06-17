@@ -1,6 +1,8 @@
 /**
- * Server entry for dynamic pricing — loads Excel registry when omitted.
- * Client components: import from `./dynamicPricingCore` and pass registry.
+ * Server entry for dynamic pricing.
+ * Loads pricing variables from the rulebook PDF via LLM (cached 24h).
+ * Falls back to V12 hard-coded values if PDF is missing or LLM fails.
+ * Client components: import from `./dynamicPricingCore` and pass registry + config.
  */
 
 import { getSkuMaster } from './skuMasterLoader';
@@ -11,15 +13,24 @@ import {
   RESET_DEPOSIT,
   RESET_DISCOUNT,
 } from './dynamicPricingCore';
+import { getPricingConfigSync, warmPricingConfig } from './pricingConfig';
 
 export type { DynamicStackItem, DynamicPricingResult } from './dynamicStackTypes';
 export { RESET_DEPOSIT, RESET_DISCOUNT };
+
+// Kick off the PDF load immediately on module import so it's ready
+// before the first IPD generation call arrives.
+warmPricingConfig().catch(() => {});
 
 export function calculateDynamicPricing(
   stack: Parameters<typeof calculateDynamicPricingCore>[0],
   registry?: Record<string, SkuEntry>,
 ) {
-  return calculateDynamicPricingCore(stack, registry ?? getSkuMaster());
+  return calculateDynamicPricingCore(
+    stack,
+    registry ?? getSkuMaster(),
+    getPricingConfigSync(),
+  );
 }
 
 export function mergeLlmPricingWithDynamicBreakdown(
@@ -31,5 +42,6 @@ export function mergeLlmPricingWithDynamicBreakdown(
     stack,
     llmPricing,
     registry ?? getSkuMaster(),
+    getPricingConfigSync(),
   );
 }
