@@ -3,6 +3,10 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { enqueueAndDispatch } from '@/lib/ipd/worker';
+import { logAppError } from '@/lib/logging/appErrorLog';
+import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
+import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
+import { sendT3 } from '@/lib/whatsapp/journey/phase1Messages';
 
 export async function POST(req: NextRequest) {
   try {
@@ -111,10 +115,28 @@ export async function POST(req: NextRequest) {
     });
 
     // Mark user as having completed quiz
-    await prisma.user.update({
+    const user = await prisma.user.update({
       where: { id: session.userId },
       data: { hasCompletedQuiz: true },
+      select: { phoneNumber: true, name: true },
     });
+
+    // WhatsApp journey: fire T3, record questionnaire_submitted, advance to phase 2
+    if (user.phoneNumber) {
+      try {
+        const { id: conversationId, waPhoneNumber } = await getOrCreateConversationByPhone(user.phoneNumber);
+        if (!(await hasAutomationEventFired(conversationId, 'questionnaire_submitted'))) {
+          await recordAutomationEvent(conversationId, 'questionnaire_submitted');
+          await prisma.whatsAppConversation.update({
+            where: { id: conversationId },
+            data: { phase: 2, phaseEnteredAt: new Date() },
+          });
+          await sendT3(conversationId, waPhoneNumber, user.name ?? '');
+        }
+      } catch (err) {
+        logAppError('whatsapp.journey.questionnaire_submitted', err, { userId: session.userId });
+      }
+    }
 
     enqueueAndDispatch({ userId: session.userId, triggeredBy: 'auto' }).catch(err =>
       console.error('[Assessment Attach] Worker error:', err),
