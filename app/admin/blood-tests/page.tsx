@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { ChevronLeft, ChevronRight, ExternalLink, RefreshCw, TestTube, Calendar, MessageCircle } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, RefreshCw, TestTube, Calendar, MessageCircle, Upload, Send } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
 
@@ -127,6 +127,101 @@ function AppointmentCell({ report, onSave }: { report: BloodTestReport; onSave: 
             )}
             <Calendar size={11} className="opacity-0 group-hover:opacity-100 transition-opacity text-teal-500" />
         </button>
+    );
+}
+
+function UploadReportCell({ report, onRefresh }: { report: BloodTestReport; onRefresh: () => void }) {
+    const [uploading, setUploading] = useState(false);
+    const [sendingWA, setSendingWA] = useState(false);
+    const fileRef = useRef<HTMLInputElement>(null);
+
+    async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setUploading(true);
+        const fd = new FormData();
+        fd.append('file', file);
+        try {
+            const res = await fetch(`/api/admin/blood-tests/${report.id}/upload`, { method: 'POST', body: fd });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                alert(err.error || 'Upload failed');
+                return;
+            }
+            onRefresh();
+        } finally {
+            setUploading(false);
+            if (fileRef.current) fileRef.current.value = '';
+        }
+    }
+
+    async function handleSendWA() {
+        setSendingWA(true);
+        try {
+            const res = await fetch(`/api/admin/blood-tests/${report.id}/send-report`, { method: 'POST' });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                alert(err.error || 'Failed to send WhatsApp message');
+                return;
+            }
+            alert('Report link sent to user via WhatsApp ✅');
+        } finally {
+            setSendingWA(false);
+        }
+    }
+
+    return (
+        <div className="flex items-center gap-1.5 flex-wrap">
+            <input
+                ref={fileRef}
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png,.webp"
+                className="hidden"
+                onChange={handleFile}
+            />
+            {report.fileUrl ? (
+                <>
+                    <a
+                        href={report.fileUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-100 rounded-lg transition-colors whitespace-nowrap"
+                        title="Open report (S3)"
+                    >
+                        <ExternalLink size={12} />
+                        Report
+                    </a>
+                    <button
+                        onClick={() => fileRef.current?.click()}
+                        disabled={uploading}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
+                        title="Replace uploaded report"
+                    >
+                        <Upload size={11} />
+                        {uploading ? 'Uploading…' : 'Replace'}
+                    </button>
+                    <button
+                        onClick={handleSendWA}
+                        disabled={sendingWA}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-green-700 bg-green-50 hover:bg-green-100 border border-green-200 rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
+                        title="Send report link to user via WhatsApp"
+                    >
+                        <Send size={11} />
+                        {sendingWA ? 'Sending…' : 'Send to WA'}
+                    </button>
+                </>
+            ) : (
+                <button
+                    onClick={() => fileRef.current?.click()}
+                    disabled={uploading}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200 rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
+                    title="Upload blood report received from Thyrocare"
+                >
+                    <Upload size={11} />
+                    {uploading ? 'Uploading…' : 'Upload Report'}
+                </button>
+            )}
+        </div>
     );
 }
 
@@ -409,6 +504,9 @@ export default function AdminBloodTestsPage() {
                                                         {updatingId === r.id ? '…' : `→ ${next.replace(/_/g, ' ')}`}
                                                     </button>
                                                 ))}
+                                                {r.reportType === 'thyrocare' && (
+                                                    <UploadReportCell report={r} onRefresh={fetchReports} />
+                                                )}
                                                 {r.reportType === 'uploaded' && r.fileUrl && (
                                                     <a
                                                         href={r.fileUrl}
