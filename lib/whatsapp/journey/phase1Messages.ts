@@ -38,17 +38,20 @@ export async function sendT1(conversationId: string, waPhoneNumber: string, name
 }
 
 export async function sendT2(conversationId: string, waPhoneNumber: string, _name: string) {
-    const token = await generateMagicLink(waPhoneNumber, conversationId);
-    console.log(`[whatsapp:t2_magic_link] conversationId=${conversationId} token=${token}`);
-
-    // Header is static in the approved template. Only the URL button carries a dynamic param:
-    // base URL https://uveraa.com/api/auth/whatsapp-link/ + token suffix.
+    // T2 template has a variable image header but a static URL button (no dynamic {{1}} in button URL).
+    // Send the template first, then follow up with a personal magic-link as plain text.
     await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: TEMPLATES.T2.name,
         components: [
-            { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: token }] },
+            { type: 'header', parameters: [{ type: 'image', image: { link: TEMPLATES.T2.mediaUrl } }] },
         ],
     });
+
+    const token = await generateMagicLink(waPhoneNumber, conversationId);
+    console.log(`[whatsapp:t2_magic_link] conversationId=${conversationId} token=${token}`);
+    const magicUrl = `https://uveraa.com/api/auth/whatsapp-link/${token}`;
+    await sendWhatsAppTextMessage(waPhoneNumber, `👉 Your personal link to start (valid 48h):\n${magicUrl}`);
+
     await recordAutomationEvent(conversationId, 't2_sent');
 }
 
