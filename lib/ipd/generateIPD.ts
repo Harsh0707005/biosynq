@@ -12,7 +12,7 @@
 
 import { callResponsesApi } from '@/lib/openai/responsesApi';
 import { getLatestOpenAiFileIdsOrNull } from '@/lib/openai/latestFile';
-import { getPricingConfigSync } from '@/lib/pricing/pricingConfig';
+import { getPricingConfig } from '@/lib/pricing/pricingConfig';
 
 const IPD_MODEL = process.env.OPENAI_FINAL_MODEL || 'gpt-5-mini-2025-08-07';
 
@@ -377,7 +377,7 @@ OUTPUT — strict JSON only:
       ...(input.recommendedNutrients ?? []).map((n: any) => n.name),
     ].filter(Boolean),
     pricing: input.pricing,
-    pricing_config: getPricingConfigSync(),
+    pricing_config: await getPricingConfig(),
     questionnaire_highlights: {
       diet_type: (input.questionnaire as any)?.diet_type ?? (input.questionnaire as any)?.dietPreference ?? null,
       primary_goal: (input.questionnaire as any)?.primary_goal ?? (input.questionnaire as any)?.goals ?? null,

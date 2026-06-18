@@ -13,7 +13,7 @@ import { callAnthropicMessages } from '@/lib/anthropic/messagesApi';
 import { getLatestAnthropicFileIdsOrNull } from '@/lib/anthropic/latestFile';
 import { parseJsonFromLlm } from '@/lib/llm/parseJsonFromLlm';
 import type { IPDInput, IPDOutput, IPDSection } from '@/lib/ipd/generateIPD';
-import { getPricingConfigSync } from '@/lib/pricing/pricingConfig';
+import { getPricingConfig } from '@/lib/pricing/pricingConfig';
 
 const CLAUDE_IPD_MODEL = 'claude-sonnet-4-6';
 /** Large HTML sections — raise if logs show max_tokens / truncation. */
@@ -328,7 +328,7 @@ OUTPUT — strict JSON only:
       ...(input.recommendedNutrients ?? []).map((n: any) => n.name),
     ].filter(Boolean),
     pricing: input.pricing,
-    pricing_config: getPricingConfigSync(),
+    pricing_config: await getPricingConfig(),
     questionnaire_highlights: {
       diet_type: (input.questionnaire as any)?.diet_type ?? (input.questionnaire as any)?.dietPreference ?? null,
       primary_goal: (input.questionnaire as any)?.primary_goal ?? (input.questionnaire as any)?.goals ?? null,

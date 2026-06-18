@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
-import { warmPricingConfig, getPricingConfigSync } from '@/lib/pricing/pricingConfig';
+import { getPricingConfig } from '@/lib/pricing/pricingConfig';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -15,8 +15,7 @@ function isAdminAuthed(token: string | undefined): boolean {
 }
 
 // POST /api/admin/openai-files/reload-pricing
-// Forces an immediate re-read of the latest PRICING_RULEBOOK from OpenAI,
-// bypassing the 24h in-memory cache. Call this after uploading a new rulebook.
+// Reads the latest PRICING_RULEBOOK from OpenAI and returns the extracted config.
 export async function POST() {
     const cookieStore = await cookies();
     const token = cookieStore.get(COOKIE_NAME)?.value;
@@ -24,8 +23,6 @@ export async function POST() {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    await warmPricingConfig();
-
-    const config = getPricingConfigSync();
+    const config = await getPricingConfig();
     return NextResponse.json({ success: true, config });
 }

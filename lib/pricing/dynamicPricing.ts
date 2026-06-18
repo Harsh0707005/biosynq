@@ -13,14 +13,10 @@ import {
   RESET_DEPOSIT,
   RESET_DISCOUNT,
 } from './dynamicPricingCore';
-import { getPricingConfigSync, warmPricingConfig } from './pricingConfig';
+import { FALLBACK_CONFIG } from './pricingConfig';
 
 export type { DynamicStackItem, DynamicPricingResult } from './dynamicStackTypes';
 export { RESET_DEPOSIT, RESET_DISCOUNT };
-
-// Kick off the config load immediately on module import so it's ready
-// before the first IPD generation call arrives.
-warmPricingConfig().catch(() => {});
 
 export function calculateDynamicPricing(
   stack: Parameters<typeof calculateDynamicPricingCore>[0],
@@ -29,7 +25,7 @@ export function calculateDynamicPricing(
   return calculateDynamicPricingCore(
     stack,
     registry ?? getSkuMaster(),
-    getPricingConfigSync(),
+    FALLBACK_CONFIG,
   );
 }
 
@@ -42,6 +38,6 @@ export function mergeLlmPricingWithDynamicBreakdown(
     stack,
     llmPricing,
     registry ?? getSkuMaster(),
-    getPricingConfigSync(),
+    FALLBACK_CONFIG,
   );
 }

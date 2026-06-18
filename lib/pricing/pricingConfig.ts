@@ -2,16 +2,8 @@
  * SERVER-ONLY — reads pricing variables from the latest PRICING_RULEBOOK
  * file already uploaded to OpenAI (file ID stored in the DB).
  *
- * Flow:
- *   DB (OpenAIFile where fileType = PRICING_RULEBOOK, most recent)
- *     → callResponsesApi with that file_id
- *     → extract 10 variables as JSON
- *     → cache in memory for 24 h
- *
- * Falls back to FALLBACK_CONFIG (V12 hard-coded values) if:
- *   - no PRICING_RULEBOOK file exists in the DB
- *   - the LLM call fails
- *   - extraction returns invalid data
+ * Called fresh on every IPD (re)generation — no caching.
+ * Falls back to FALLBACK_CONFIG if no file exists or extraction fails.
  */
 
 import { callResponsesApi } from '@/lib/openai/responsesApi';
@@ -30,7 +22,7 @@ export interface PricingConfig {
   RESET_DISCOUNT: number;
 }
 
-/** Hard-coded fallback — V12 rulebook Section 3 & 11 values. */
+/** Hard-coded fallback — V12 rulebook values. */
 export const FALLBACK_CONFIG: PricingConfig = {
   SHIPPING_COST: 65,
   PACKAGING_COST: 335,
@@ -44,13 +36,14 @@ export const FALLBACK_CONFIG: PricingConfig = {
   RESET_DISCOUNT: 0.12,
 };
 
-// ── Internal state ────────────────────────────────────────────────────────────
-
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const EXTRACTION_MODEL = process.env.OPENAI_FAST_MODEL || 'gpt-4.1-mini';
 
-const INSTRUCTIONS = `You extract pricing variables from the Uveraa Pricing Rulebook.
-Read Section 3 (Variable Control Panel: 3A, 3B, 3C) and Section 11 (Reset Advantage).
+const INSTRUCTIONS = `You extract pricing variables from a pricing rulebook document.
+
+The rulebook defines governing variables — their authoritative values are stated as rules or definitions (e.g. in a variable table, a control panel section, or a "current value" column). Those are the values you must extract.
+
+Do NOT use numbers that appear only inside worked examples, illustrative calculations, or simplified formula notes — those numbers are there to demonstrate the math, not to define the actual variable values.
+
 Return ONE JSON object with exactly these keys — all numeric, no units, no % signs, no currency prefix:
 
 SHIPPING_COST      — rupees per order (e.g. 65)
@@ -63,10 +56,6 @@ PREMIUM_MULTIPLIER — decimal (e.g. 1.03)
 MAX_PRICE_RATIO    — decimal (e.g. 1.25)
 RESET_DEPOSIT      — rupees (e.g. 1000)
 RESET_DISCOUNT     — decimal fraction (e.g. 0.12 for 12%)`;
-
-let _current: PricingConfig = { ...FALLBACK_CONFIG };
-let _warmingPromise: Promise<void> | null = null;
-let _lastWarmedAt = 0;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -88,12 +77,18 @@ function validate(raw: Record<string, unknown>): PricingConfig | null {
   return result;
 }
 
-async function doWarm(): Promise<void> {
+// ── Public API ────────────────────────────────────────────────────────────────
+
+/**
+ * Fetches fresh pricing config from the latest PRICING_RULEBOOK file.
+ * Falls back to FALLBACK_CONFIG if no file exists or extraction fails.
+ */
+export async function getPricingConfig(): Promise<PricingConfig> {
   const fileId = await getLatestOpenAiFileId('PRICING_RULEBOOK');
 
   if (!fileId) {
     console.warn('[PricingConfig] No PRICING_RULEBOOK file in DB — using fallback values');
-    return;
+    return { ...FALLBACK_CONFIG };
   }
 
   try {
@@ -107,7 +102,7 @@ async function doWarm(): Promise<void> {
 
     if (!raw) {
       console.warn('[PricingConfig] LLM returned null — using fallback values');
-      return;
+      return { ...FALLBACK_CONFIG };
     }
 
     let parsed: Record<string, unknown>;
@@ -115,56 +110,19 @@ async function doWarm(): Promise<void> {
       parsed = JSON.parse(raw);
     } catch {
       console.warn('[PricingConfig] JSON parse error — using fallback values');
-      return;
+      return { ...FALLBACK_CONFIG };
     }
 
     const config = validate(parsed);
     if (!config) {
       console.warn('[PricingConfig] Validation failed — using fallback values');
-      return;
+      return { ...FALLBACK_CONFIG };
     }
 
-    _current = config;
-    _lastWarmedAt = Date.now();
     console.log('[PricingConfig] Loaded from rulebook (fileId:', fileId, '):', JSON.stringify(config));
+    return config;
   } catch (err) {
     console.error('[PricingConfig] Load error — using fallback values:', err);
+    return { ...FALLBACK_CONFIG };
   }
-}
-
-// ── Public API ────────────────────────────────────────────────────────────────
-
-/** Trigger a (re)load from the latest DB-tracked PRICING_RULEBOOK file. De-duplicated. */
-export function warmPricingConfig(): Promise<void> {
-  if (!_warmingPromise) {
-    _warmingPromise = doWarm().finally(() => { _warmingPromise = null; });
-  }
-  return _warmingPromise;
-}
-
-/**
- * Sync — returns the current config immediately (fallback until first warm completes).
- * Kicks off a background re-warm when TTL has expired.
- */
-export function getPricingConfigSync(): PricingConfig {
-  const expired = Date.now() - _lastWarmedAt > CACHE_TTL_MS;
-  if (expired && !_warmingPromise) {
-    warmPricingConfig().catch(() => {});
-  }
-  return _current;
-}
-
-/**
- * Async — waits for the load to finish before returning.
- * Use this where latency is acceptable (e.g. first IPD generation of the day).
- */
-export async function getPricingConfig(): Promise<PricingConfig> {
-  const expired = Date.now() - _lastWarmedAt > CACHE_TTL_MS;
-  if (expired) await warmPricingConfig();
-  return _current;
-}
-
-// Auto-warm on module import (server-side only).
-if (typeof window === 'undefined') {
-  warmPricingConfig().catch(() => {});
 }
