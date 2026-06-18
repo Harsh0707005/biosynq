@@ -283,7 +283,7 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
     }
 
     log('keyword_scan', { conversationId, text });
-    const result = await evaluateIncomingMessage({ conversationId, phase: conversation.phase, text });
+    const result = await evaluateIncomingMessage({ conversationId, text });
 
     if (!result.matched) {
         log('no_match', { conversationId, text });
@@ -305,12 +305,11 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
         await sendWhatsAppTextMessage(waPhoneNumber, rule.replyText);
     }
 
-    if (rule.escalationPriority && !rule.noHumanFlag) {
+    if (rule.category === 'ESCALATION' && !rule.noHumanFlag) {
         await createInboxItem({
             conversationId,
             reason: rule.key,
-            priority: rule.escalationPriority as 'HIGH' | 'NORMAL',
-            slaMinutes: rule.escalationSlaMinutes,
+            priority: 'NORMAL',
         });
     }
 }

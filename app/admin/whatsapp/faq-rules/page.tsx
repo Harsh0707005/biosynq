@@ -9,16 +9,11 @@ interface FaqRule {
     id: string;
     key: string;
     category: 'ESCALATION' | 'FAQ';
-    order: number;
     keywords: string[];
     excludeKeywords: string[] | null;
     replyText: string;
     isActive: boolean;
-    escalationPriority: string | null;
-    escalationSlaMinutes: number | null;
     noHumanFlag: boolean;
-    phaseMin: number | null;
-    phaseMax: number | null;
     quickReplyButtons: QuickReplyButton[] | null;
 }
 
@@ -89,11 +84,7 @@ function QuickReplyEditor({
                         className={`${INPUT} flex-1`}
                     />
                     <span className="text-[10px] text-slate-400 w-8 text-right shrink-0">{btn.title.length}/20</span>
-                    <button
-                        type="button"
-                        onClick={() => remove(i)}
-                        className="p-1 text-red-400 hover:text-red-600 rounded"
-                    >
+                    <button type="button" onClick={() => remove(i)} className="p-1 text-red-400 hover:text-red-600 rounded">
                         <X size={13} />
                     </button>
                 </div>
@@ -104,31 +95,21 @@ function QuickReplyEditor({
 
 type EditState = {
     category: 'ESCALATION' | 'FAQ';
-    order: string;
     keywords: string;
     excludeKeywords: string;
     replyText: string;
     isActive: boolean;
-    escalationPriority: string;
-    escalationSlaMinutes: string;
     noHumanFlag: boolean;
-    phaseMin: string;
-    phaseMax: string;
     quickReplyButtons: QuickReplyButton[];
 };
 
 const toEditState = (rule: FaqRule): EditState => ({
     category: rule.category,
-    order: String(rule.order),
     keywords: toCsv(rule.keywords),
     excludeKeywords: toCsv(rule.excludeKeywords),
     replyText: rule.replyText,
     isActive: rule.isActive,
-    escalationPriority: rule.escalationPriority ?? '',
-    escalationSlaMinutes: rule.escalationSlaMinutes != null ? String(rule.escalationSlaMinutes) : '',
     noHumanFlag: rule.noHumanFlag,
-    phaseMin: rule.phaseMin != null ? String(rule.phaseMin) : '',
-    phaseMax: rule.phaseMax != null ? String(rule.phaseMax) : '',
     quickReplyButtons: rule.quickReplyButtons ?? [],
 });
 
@@ -186,7 +167,6 @@ export default function WhatsAppFaqRulesPage() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     category: newCategory,
-                    order: rules.length,
                     keywords: fromCsv(newKeywords),
                     replyText: newReplyText,
                     isActive: true,
@@ -224,16 +204,11 @@ export default function WhatsAppFaqRulesPage() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     category: edit.category,
-                    order: Number(edit.order) || 0,
                     keywords: fromCsv(edit.keywords),
                     excludeKeywords: fromCsv(edit.excludeKeywords),
                     replyText: edit.replyText,
                     isActive: edit.isActive,
-                    escalationPriority: edit.escalationPriority || null,
-                    escalationSlaMinutes: edit.escalationSlaMinutes ? Number(edit.escalationSlaMinutes) : null,
                     noHumanFlag: edit.noHumanFlag,
-                    phaseMin: edit.phaseMin ? Number(edit.phaseMin) : null,
-                    phaseMax: edit.phaseMax ? Number(edit.phaseMax) : null,
                     quickReplyButtons: edit.quickReplyButtons.filter((b) => b.title.trim()),
                 }),
             });
@@ -288,7 +263,7 @@ export default function WhatsAppFaqRulesPage() {
                     <div>
                         <h1 className="text-xl font-bold text-slate-900">WhatsApp Keyword Rules</h1>
                         <p className="text-slate-400 text-sm mt-0.5">
-                            {rules.length} rule(s) — Part 1 of the journey spec. Escalation rules are always checked before FAQ rules.
+                            {rules.length} rule(s) — Escalation rules are always preferred over FAQ rules. When multiple rules match, the one with the most matching keywords wins.
                         </p>
                     </div>
                     <button onClick={load} className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors">
@@ -325,7 +300,7 @@ export default function WhatsAppFaqRulesPage() {
 
                 <div className="relative max-w-sm">
                     <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                    <input value={search} onChange={(e) => setSearch(e.target.value)} className={`${INPUT} pl-9`} placeholder="Search by key, keyword, or reply text..." />
+                    <input value={search} onChange={(e) => setSearch(e.target.value)} className={`${INPUT} pl-9`} placeholder="Search by keyword or reply text..." />
                 </div>
 
                 <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 space-y-2">
@@ -338,7 +313,7 @@ export default function WhatsAppFaqRulesPage() {
                             {filtered.map((rule) =>
                                 editId === rule.id && edit ? (
                                     <div key={rule.id} className="border border-teal-200 rounded-xl p-4 bg-teal-50/30 space-y-3">
-                                        <div className="flex flex-wrap gap-3">
+                                        <div className="flex flex-wrap gap-3 items-end">
                                             <div className="min-w-[140px] space-y-1">
                                                 <label className="text-xs text-slate-500 font-medium">Category</label>
                                                 <select value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value as 'ESCALATION' | 'FAQ' })} className={INPUT}>
@@ -346,31 +321,7 @@ export default function WhatsAppFaqRulesPage() {
                                                     <option value="ESCALATION">ESCALATION</option>
                                                 </select>
                                             </div>
-                                            <div className="min-w-[100px] space-y-1">
-                                                <label className="text-xs text-slate-500 font-medium">Order</label>
-                                                <input type="number" value={edit.order} onChange={(e) => setEdit({ ...edit, order: e.target.value })} className={INPUT} />
-                                            </div>
-                                            <div className="min-w-[100px] space-y-1">
-                                                <label className="text-xs text-slate-500 font-medium">Phase min</label>
-                                                <input type="number" value={edit.phaseMin} onChange={(e) => setEdit({ ...edit, phaseMin: e.target.value })} className={INPUT} placeholder="any" />
-                                            </div>
-                                            <div className="min-w-[100px] space-y-1">
-                                                <label className="text-xs text-slate-500 font-medium">Phase max</label>
-                                                <input type="number" value={edit.phaseMax} onChange={(e) => setEdit({ ...edit, phaseMax: e.target.value })} className={INPUT} placeholder="any" />
-                                            </div>
-                                            <div className="min-w-[140px] space-y-1">
-                                                <label className="text-xs text-slate-500 font-medium">Callback priority</label>
-                                                <select value={edit.escalationPriority} onChange={(e) => setEdit({ ...edit, escalationPriority: e.target.value })} className={INPUT}>
-                                                    <option value="">None</option>
-                                                    <option value="NORMAL">NORMAL</option>
-                                                    <option value="HIGH">HIGH</option>
-                                                </select>
-                                            </div>
-                                            <div className="min-w-[120px] space-y-1">
-                                                <label className="text-xs text-slate-500 font-medium">SLA (minutes)</label>
-                                                <input type="number" value={edit.escalationSlaMinutes} onChange={(e) => setEdit({ ...edit, escalationSlaMinutes: e.target.value })} className={INPUT} />
-                                            </div>
-                                            <label className="flex items-center gap-2 text-xs font-medium text-slate-600 self-end pb-2.5">
+                                            <label className="flex items-center gap-2 text-xs font-medium text-slate-600 pb-2.5">
                                                 <input type="checkbox" checked={edit.noHumanFlag} onChange={(e) => setEdit({ ...edit, noHumanFlag: e.target.checked })} />
                                                 No human flag
                                             </label>
@@ -411,12 +362,8 @@ export default function WhatsAppFaqRulesPage() {
                                                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${rule.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
                                                         {rule.isActive ? 'ACTIVE' : 'HIDDEN'}
                                                     </span>
-                                                    <span className="text-[10px] text-slate-400">order {rule.order}</span>
-                                                    {(rule.phaseMin || rule.phaseMax) && (
-                                                        <span className="text-[10px] text-slate-400">phase {rule.phaseMin ?? '–'}-{rule.phaseMax ?? '–'}</span>
-                                                    )}
-                                                    {rule.escalationPriority && (
-                                                        <span className="text-[10px] text-amber-600">callback: {rule.escalationPriority}{rule.escalationSlaMinutes ? ` (${rule.escalationSlaMinutes}m)` : ''}</span>
+                                                    {rule.noHumanFlag && (
+                                                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">no human</span>
                                                     )}
                                                 </div>
                                                 <p className="text-xs text-slate-500 mb-1">{rule.keywords.join(', ')}</p>
