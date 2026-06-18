@@ -14,78 +14,16 @@ import {
     AlertCircle,
     X,
     ExternalLink,
+    FileDown,
 } from 'lucide-react';
+import type {
+    AnalyticsData,
+    SegmentConversation,
+    SegmentMap,
+} from './exportPdf';
 
-// ── Types ──────────────────────────────────────────────────────────────────────
-
-interface Pipeline {
-    totalConversations: number;
-    introReplied: number;
-    qStarted: number;
-    qCompleted: number;
-    qIncomplete: number;
-    labBooked: number;
-}
-
-interface Delivery {
-    outbound: number;
-    read: number;
-    delivered: number;
-    sent: number;
-    failed: number;
-    inbound: number;
-}
-
-interface StateCount {
-    state: string;
-    count: number;
-}
-
-interface DropoffItem {
-    cursor: number;
-    count: number;
-}
-
-interface DroppedUser {
-    id: string;
-    waPhoneNumber: string;
-    state: string;
-    userName: string | null;
-    hoursSilent: number;
-    lastMessage: { status: string; direction: string; contentText: string | null } | null;
-}
-
-interface TemplateUsage {
-    templateName: string;
-    count: number;
-}
-
-interface DailyMessage {
-    date: string;
-    inbound: number;
-    outbound: number;
-}
-
-interface AnalyticsData {
-    days: number;
-    pipeline: Pipeline;
-    delivery: Delivery;
-    conversationsByState: StateCount[];
-    dropoffByQuestion: DropoffItem[];
-    droppedUsers: DroppedUser[];
-    templateUsage: TemplateUsage[];
-    dailyMessages: DailyMessage[];
-}
-
-interface SegmentConversation {
-    id: string;
-    waPhoneNumber: string;
-    userName: string | null;
-    state: string;
-    onboardingCursor: number;
-    createdAt: string;
-    lastInboundAt: string | null;
-}
+// Re-export for convenience
+export type { AnalyticsData };
 
 interface SelectedSegment {
     key: string;
@@ -374,6 +312,7 @@ export default function WhatsAppAnalyticsPage() {
     const [days, setDays] = useState<7 | 14 | 30>(7);
     const [loading, setLoading] = useState(true);
     const [selectedSegment, setSelectedSegment] = useState<SelectedSegment | null>(null);
+    const [exporting, setExporting] = useState(false);
 
     const fetchData = useCallback(async () => {
         setLoading(true);
@@ -393,6 +332,45 @@ export default function WhatsAppAnalyticsPage() {
 
     const openSegment = (key: string, label: string) => setSelectedSegment({ key, label });
     const closeSegment = useCallback(() => setSelectedSegment(null), []);
+
+    const handleExport = async () => {
+        if (!data || exporting) return;
+        setExporting(true);
+        try {
+            // Build the full list of segments to pre-fetch
+            const segmentKeys = [
+                'total', 'intro_replied', 'q_started', 'q_incomplete', 'q_completed', 'lab_booked',
+                'delivery:SENT', 'delivery:DELIVERED', 'delivery:READ', 'delivery:FAILED',
+                ...data.dropoffByQuestion.map((x) => `dropoff:${x.cursor}`),
+                ...data.conversationsByState.map((x) => `state:${x.state}`),
+                ...data.templateUsage.map((x) => `template:${x.templateName}`),
+            ];
+
+            // Fetch all segments in parallel
+            const entries = await Promise.all(
+                segmentKeys.map(async (key) => {
+                    try {
+                        const res = await fetch(
+                            `/api/admin/whatsapp/analytics/segment?segment=${encodeURIComponent(key)}&days=${days}`,
+                        );
+                        const json = await res.json();
+                        return [key, (json.conversations ?? []) as SegmentConversation[]];
+                    } catch {
+                        return [key, [] as SegmentConversation[]];
+                    }
+                }),
+            );
+            const segments = Object.fromEntries(entries) as SegmentMap;
+
+            // Dynamically import to avoid SSR bundling of jsPDF
+            const { exportAnalyticsPdf } = await import('./exportPdf');
+            exportAnalyticsPdf(data, days, segments);
+        } catch (err) {
+            console.error('[ExportPDF]', err);
+        } finally {
+            setExporting(false);
+        }
+    };
 
     const p = data?.pipeline;
     const d = data?.delivery;
@@ -458,6 +436,15 @@ export default function WhatsAppAnalyticsPage() {
                         title="Refresh"
                     >
                         <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+                    </button>
+                    <button
+                        onClick={handleExport}
+                        disabled={!data || exporting || loading}
+                        className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                        title="Export full report as PDF"
+                    >
+                        <FileDown size={14} className={exporting ? 'animate-bounce' : ''} />
+                        {exporting ? 'Generating…' : 'Export PDF'}
                     </button>
                 </div>
             </div>
