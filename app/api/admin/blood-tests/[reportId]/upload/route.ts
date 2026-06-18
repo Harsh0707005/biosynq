@@ -85,6 +85,27 @@ export async function POST(
     }
 
     try {
+        const { enqueueAndDispatch } = await import('@/lib/ipd/worker');
+        const latestIpd = await prisma.iPD.findFirst({
+            where: { userId: report.userId },
+            orderBy: { createdAt: 'desc' },
+            select: { id: true },
+        });
+        if (latestIpd) {
+            await enqueueAndDispatch({
+                userId: report.userId,
+                ipdId: latestIpd.id,
+                triggeredBy: 'admin',
+                provider: 'openai',
+            });
+        } else {
+            await enqueueAndDispatch({ userId: report.userId, triggeredBy: 'auto' });
+        }
+    } catch (err) {
+        console.error('[AdminBloodUpload] IPD regeneration trigger failed:', err);
+    }
+
+    try {
         const phone = report.user.phoneNumber || report.user.whatsappNumber;
         if (phone) {
             const { sendWhatsAppTextMessage } = await import('@/lib/whatsapp/sendWhatsapp');
