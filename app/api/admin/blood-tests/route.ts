@@ -74,6 +74,7 @@ export async function GET(req: NextRequest) {
                 sampleCollectedAt: r.sampleCollectedAt,
                 completedAt: r.completedAt,
                 fileUrl: await resolveStoredFileUrl(r.fileUrl),
+                paymentType: r.paymentType ?? null,
                 createdAt: r.createdAt,
             };
         }),

@@ -22,6 +22,7 @@ interface BloodTestReport {
     sampleCollectedAt: string | null;
     completedAt: string | null;
     fileUrl: string | null;
+    paymentType: string | null;
     createdAt: string;
 }
 
@@ -455,6 +456,15 @@ export default function AdminBloodTestsPage() {
                                                 }`}>
                                                     {r.reportType === 'thyrocare' ? '🧪 Thyrocare' : '📄 Upload'}
                                                 </span>
+                                                {r.reportType === 'thyrocare' && r.paymentType && (
+                                                    <span className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold border w-fit ${
+                                                        r.paymentType === 'prepaid'
+                                                            ? 'bg-green-50 text-green-700 border-green-200'
+                                                            : 'bg-amber-50 text-amber-700 border-amber-200'
+                                                    }`}>
+                                                        {r.paymentType === 'prepaid' ? '✓ Prepaid' : '⏳ Postpaid'}
+                                                    </span>
+                                                )}
                                                 {r.appointmentId && <p className="text-xs text-slate-400">#{r.appointmentId}</p>}
                                                 {r.bookingSource && (
                                                     <p className="text-[11px] text-slate-400">{r.bookingSource}</p>

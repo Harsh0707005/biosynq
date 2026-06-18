@@ -23,11 +23,14 @@ export async function POST(req: NextRequest) {
         }
 
         const body = await req.json();
-        const { date, time, address } = body;
+        const { date, time, address, paymentType } = body;
 
         if (!date || !time || !address) {
             return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
         }
+
+        const resolvedPaymentType =
+            paymentType === 'postpaid' ? 'postpaid' : 'prepaid';
 
         // Create a proper Date object combining date and time
         // Assuming date is YYYY-MM-DD and time is HH:MM
@@ -73,6 +76,7 @@ export async function POST(req: NextRequest) {
                 appointmentId: mockAppointmentId,
                 appointmentDate: scheduledDateTime,
                 notes,
+                paymentType: resolvedPaymentType,
             }
         });
 

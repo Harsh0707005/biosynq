@@ -254,20 +254,22 @@ function FunnelBloodReportContent() {
     }
   };
 
-  const createBooking = async () => {
+  const createBooking = async (paymentType: 'prepaid' | 'postpaid' = 'prepaid') => {
     const resp = await fetch('/api/booking/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ date, time, address }),
+      body: JSON.stringify({ date, time, address, paymentType }),
     });
     if (!resp.ok) {
       const data = await resp.json().catch(() => ({}));
       throw new Error(
         data?.error ||
-          'Payment received but booking failed. Please contact support to confirm your slot.',
+          (paymentType === 'prepaid'
+            ? 'Payment received but booking failed. Please contact support to confirm your slot.'
+            : 'Booking failed. Please try again.'),
       );
     }
-    setPaymentDone(true);
+    if (paymentType === 'prepaid') setPaymentDone(true);
     const next = await resolvePostSubmitDestination();
     if (next.immediate) {
       router.push(next.href);
@@ -276,6 +278,22 @@ function FunnelBloodReportContent() {
     setSuccessCtaHref(next.href);
     setSuccessCtaLabel(next.label);
     setMode('success');
+  };
+
+  const handlePostpaidBooking = async () => {
+    setErrorMessage('');
+    if (!date || !time || !address.trim()) {
+      setErrorMessage('Please fill date, time and address.');
+      return;
+    }
+    setLoading(true);
+    try {
+      await createBooking('postpaid');
+    } catch (e: unknown) {
+      setErrorMessage(e instanceof Error ? e.message : 'Booking failed. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const verifyThyrocarePayment = async (
@@ -315,7 +333,7 @@ function FunnelBloodReportContent() {
 
       if (orderData.isMock) {
         await verifyThyrocarePayment(orderData.orderId, 'mock_payment_id', true);
-        await createBooking();
+        await createBooking('prepaid');
         return;
       }
 
@@ -345,7 +363,7 @@ function FunnelBloodReportContent() {
               false,
               response.razorpay_signature,
             );
-            await createBooking();
+            await createBooking('prepaid');
           } catch (e: unknown) {
             setErrorMessage(e instanceof Error ? e.message : 'Payment succeeded but booking failed.');
           } finally {
@@ -588,9 +606,10 @@ function FunnelBloodReportContent() {
                     Promo {appliedPromoCode}: -₹{promoDiscountInr} · You pay ₹{payableThyrocarePriceInr}
                   </p>
                 ) : null}
-                <p className="mt-1" style={{ color: '#2f5f47' }}>
-                  After you select date and time, tap <span className="font-semibold">Pay &amp; Book</span>.
-                  We confirm your booking only after successful payment.
+                <p className="mt-2" style={{ color: '#2f5f47' }}>
+                  <span className="font-semibold">Pay now</span> — confirm your slot instantly via Razorpay.
+                  <br />
+                  <span className="font-semibold">Pay at collection</span> — book your slot now and pay the phlebotomist directly when they arrive.
                 </p>
               </div>
 
@@ -721,14 +740,23 @@ function FunnelBloodReportContent() {
                     className="w-full rounded-xl border border-slate-200 px-4 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-cyan-400"
                   />
                 </div>
-                <div className="sm:col-span-2 flex justify-center pt-2">
+                <div className="sm:col-span-2 flex flex-col sm:flex-row gap-3 justify-center pt-2">
                   <button
                     onClick={handleSchedule}
                     disabled={loading}
-                    className="w-full sm:w-auto px-10 py-3 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition disabled:opacity-60"
+                    className="flex-1 sm:flex-none sm:w-auto px-8 py-3 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition disabled:opacity-60"
                     style={{ background: FOREST }}
                   >
                     {loading ? 'Processing…' : `Pay ₹${payableThyrocarePriceInr} & Book`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePostpaidBooking}
+                    disabled={loading}
+                    className="flex-1 sm:flex-none sm:w-auto px-8 py-3 rounded-xl font-bold border-2 transition disabled:opacity-60"
+                    style={{ borderColor: FOREST, color: FOREST, background: 'white' }}
+                  >
+                    {loading ? 'Processing…' : 'Book — Pay at Sample Collection'}
                   </button>
                 </div>
               </div>

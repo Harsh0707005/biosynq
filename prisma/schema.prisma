@@ -369,6 +369,9 @@ model BloodReport {
   processingStartedAt DateTime?
   completedAt         DateTime?
 
+  // 'prepaid' = paid via Razorpay before collection; 'postpaid' = pay at collection
+  paymentType String?
+
   // Free-text notes — used for WhatsApp booking details (address, requested date/time)
   notes String? @db.Text
 
