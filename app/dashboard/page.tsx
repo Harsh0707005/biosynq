@@ -29,7 +29,13 @@ export default function DashboardPage() {
                 }
                 const statusJson = await statusRes.json();
                 if (!ipdStateAllowsDashboard(statusJson.state)) {
-                    router.replace(statusJson.quizSubmitted ? '/funnel/48h' : '/quiz');
+                    if (!statusJson.quizSubmitted) {
+                        router.replace('/quiz');
+                    } else if (!statusJson.secondaryQuizCompleted) {
+                        router.replace('/post-payment/questionnaire');
+                    } else {
+                        router.replace('/funnel/48h');
+                    }
                     return;
                 }
 

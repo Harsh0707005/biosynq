@@ -21,6 +21,7 @@ export interface UserDashboardData {
         headline: string;
         detail: string;
         updatedAt: string | null;
+        reportUrl?: string | null;
     };
     secondaryQuiz: {
         progress: number;
@@ -1262,9 +1263,21 @@ export default function UserDashboardLayout({
                                                     })}
                                                 </p>
                                             ) : null}
-                                            <p className="text-[11px] text-[#8a8a84] mt-3">
-                                                Need help? Contact support — you already have an active lab submission.
-                                            </p>
+                                            {bloodLab.reportUrl ? (
+                                                <a
+                                                    href={bloodLab.reportUrl}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white"
+                                                    style={{ background: GREEN }}
+                                                >
+                                                    📄 View Blood Report
+                                                </a>
+                                            ) : (
+                                                <p className="text-[11px] text-[#8a8a84] mt-3">
+                                                    Need help? Contact support — you already have an active lab submission.
+                                                </p>
+                                            )}
                                         </>
                                     ) : (
                                         <>

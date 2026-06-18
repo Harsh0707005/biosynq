@@ -35,7 +35,11 @@ export async function POST(
 
     const report = await prisma.bloodReport.findUnique({
         where: { id: reportId },
-        select: { id: true, userId: true },
+        select: {
+            id: true,
+            userId: true,
+            user: { select: { name: true, phoneNumber: true, whatsappNumber: true } },
+        },
     });
     if (!report) {
         return NextResponse.json({ error: 'Blood report not found' }, { status: 404 });
@@ -78,6 +82,34 @@ export async function POST(
         });
     } catch (err) {
         console.error('[AdminBloodUpload] Text extraction failed:', err);
+    }
+
+    try {
+        const phone = report.user.phoneNumber || report.user.whatsappNumber;
+        if (phone) {
+            const { sendWhatsAppTextMessage } = await import('@/lib/whatsapp/sendWhatsapp');
+            const { buildPhoneCandidates } = await import('@/lib/whatsapp/phone');
+            const { getPresignedDownloadUrl, isStoredS3Key } = await import('@/lib/storage/s3');
+
+            const REPORT_LINK_TTL = 7 * 24 * 3600;
+            const downloadUrl = isStoredS3Key(storageKey)
+                ? await getPresignedDownloadUrl(storageKey, REPORT_LINK_TTL)
+                : storageKey;
+
+            const name = report.user.name?.split(' ')[0] || 'there';
+            const waPhone = buildPhoneCandidates(phone)[0];
+
+            await sendWhatsAppTextMessage(
+                waPhone,
+                `🩸 ${name}, your Thyrocare blood report is ready.\n\n` +
+                `📄 Download your report here:\n${downloadUrl}\n\n` +
+                `(Link valid for 7 days)\n\n` +
+                `Our clinical team is reviewing your results — your personalised supplement plan will be ready within 24 hours. 👨‍⚕️`,
+                true,
+            );
+        }
+    } catch (err) {
+        console.error('[AdminBloodUpload] WhatsApp notification failed:', err);
     }
 
     return NextResponse.json({ success: true });

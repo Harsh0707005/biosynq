@@ -9,6 +9,7 @@ import {
     monthlyCompetitionMRPWithDailyUnits,
     parseDailyUnitsFromDosage,
 } from '@/lib/pricing/skuMaster';
+import { resolveStoredFileUrl } from '@/lib/storage/resolveFileUrl';
 
 export async function GET(req: NextRequest) {
     try {
@@ -77,12 +78,14 @@ export async function GET(req: NextRequest) {
             headline: string;
             detail: string;
             updatedAt: string | null;
+            reportUrl: string | null;
         } = {
             locked: false,
             variant: null,
             headline: '',
             detail: '',
             updatedAt: null,
+            reportUrl: null,
         };
 
         if (uploadedReport) {
@@ -92,6 +95,7 @@ export async function GET(req: NextRequest) {
                 headline: 'Blood report uploaded',
                 detail: 'Your file is saved. We will use it to refine your plan.',
                 updatedAt: uploadedReport.updatedAt.toISOString(),
+                reportUrl: await resolveStoredFileUrl(uploadedReport.fileUrl).catch(() => null),
             };
         } else if (thyrocareLatest) {
             const st = thyrocareLatest.status;
@@ -126,6 +130,9 @@ export async function GET(req: NextRequest) {
                               : 'Blood test',
                 detail,
                 updatedAt: thyrocareLatest.updatedAt.toISOString(),
+                reportUrl: thyrocareLatest.fileUrl
+                    ? await resolveStoredFileUrl(thyrocareLatest.fileUrl).catch(() => null)
+                    : null,
             };
         }
 
