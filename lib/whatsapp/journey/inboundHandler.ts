@@ -294,7 +294,16 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
     const { rule } = result;
     log('rule_matched', { conversationId, ruleKey: rule.key, category: rule.category, escalationPriority: rule.escalationPriority });
 
-    await sendWhatsAppTextMessage(waPhoneNumber, rule.replyText);
+    const qrButtons = (Array.isArray(rule.quickReplyButtons) ? rule.quickReplyButtons : [])
+        .filter((b): b is { title: string } => typeof (b as { title?: unknown })?.title === 'string')
+        .slice(0, 3)
+        .map((b) => ({ id: b.title.toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 256), title: b.title.slice(0, 20) }));
+
+    if (qrButtons.length > 0) {
+        await sendWhatsAppReplyButtons(waPhoneNumber, rule.replyText, qrButtons);
+    } else {
+        await sendWhatsAppTextMessage(waPhoneNumber, rule.replyText);
+    }
 
     if (rule.escalationPriority && !rule.noHumanFlag) {
         await createInboxItem({

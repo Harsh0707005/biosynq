@@ -32,6 +32,10 @@ export async function POST(req: NextRequest) {
 
     const key = `rule_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
+    const quickReplyButtons = Array.isArray(body?.quickReplyButtons)
+        ? body.quickReplyButtons.filter((b: unknown) => typeof (b as { title?: unknown })?.title === 'string').slice(0, 3)
+        : undefined;
+
     const rule = await prisma.whatsAppFaqRule.create({
         data: {
             key,
@@ -46,6 +50,7 @@ export async function POST(req: NextRequest) {
             noHumanFlag: Boolean(body?.noHumanFlag),
             phaseMin: body?.phaseMin != null ? Number(body.phaseMin) : null,
             phaseMax: body?.phaseMax != null ? Number(body.phaseMax) : null,
+            quickReplyButtons: quickReplyButtons ?? undefined,
         },
     });
 

@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw, Pencil, Trash2, X, Check, Plus, AlertCircle, CheckCircle2, Search } from 'lucide-react';
 
+interface QuickReplyButton { title: string; }
+
 interface FaqRule {
     id: string;
     key: string;
@@ -17,6 +19,7 @@ interface FaqRule {
     noHumanFlag: boolean;
     phaseMin: number | null;
     phaseMax: number | null;
+    quickReplyButtons: QuickReplyButton[] | null;
 }
 
 interface Toast { id: number; msg: string; type: 'success' | 'error'; }
@@ -41,6 +44,64 @@ function Toaster({ toasts, remove }: { toasts: Toast[]; remove: (id: number) => 
     );
 }
 
+function QuickReplyEditor({
+    buttons,
+    onChange,
+}: {
+    buttons: QuickReplyButton[];
+    onChange: (next: QuickReplyButton[]) => void;
+}) {
+    const add = () => {
+        if (buttons.length >= 3) return;
+        onChange([...buttons, { title: '' }]);
+    };
+    const remove = (i: number) => onChange(buttons.filter((_, idx) => idx !== i));
+    const update = (i: number, title: string) =>
+        onChange(buttons.map((b, idx) => (idx === i ? { title } : b)));
+
+    return (
+        <div className="space-y-2">
+            <div className="flex items-center justify-between">
+                <label className="text-xs text-slate-500 font-medium">
+                    Quick Reply Buttons <span className="text-slate-400">(optional, max 3, 20 chars each)</span>
+                </label>
+                {buttons.length < 3 && (
+                    <button
+                        type="button"
+                        onClick={add}
+                        className="flex items-center gap-1 text-xs text-teal-600 hover:text-teal-700 font-medium"
+                    >
+                        <Plus size={11} />Add button
+                    </button>
+                )}
+            </div>
+            {buttons.length === 0 && (
+                <p className="text-xs text-slate-400 italic">No quick reply buttons — reply will be sent as plain text.</p>
+            )}
+            {buttons.map((btn, i) => (
+                <div key={i} className="flex items-center gap-2">
+                    <span className="text-xs text-slate-400 w-4 shrink-0">{i + 1}.</span>
+                    <input
+                        value={btn.title}
+                        onChange={(e) => update(i, e.target.value.slice(0, 20))}
+                        maxLength={20}
+                        placeholder="e.g. Book a call"
+                        className={`${INPUT} flex-1`}
+                    />
+                    <span className="text-[10px] text-slate-400 w-8 text-right shrink-0">{btn.title.length}/20</span>
+                    <button
+                        type="button"
+                        onClick={() => remove(i)}
+                        className="p-1 text-red-400 hover:text-red-600 rounded"
+                    >
+                        <X size={13} />
+                    </button>
+                </div>
+            ))}
+        </div>
+    );
+}
+
 type EditState = {
     category: 'ESCALATION' | 'FAQ';
     order: string;
@@ -53,6 +114,7 @@ type EditState = {
     noHumanFlag: boolean;
     phaseMin: string;
     phaseMax: string;
+    quickReplyButtons: QuickReplyButton[];
 };
 
 const toEditState = (rule: FaqRule): EditState => ({
@@ -67,6 +129,7 @@ const toEditState = (rule: FaqRule): EditState => ({
     noHumanFlag: rule.noHumanFlag,
     phaseMin: rule.phaseMin != null ? String(rule.phaseMin) : '',
     phaseMax: rule.phaseMax != null ? String(rule.phaseMax) : '',
+    quickReplyButtons: rule.quickReplyButtons ?? [],
 });
 
 export default function WhatsAppFaqRulesPage() {
@@ -111,6 +174,7 @@ export default function WhatsAppFaqRulesPage() {
     const [newCategory, setNewCategory] = useState<'ESCALATION' | 'FAQ'>('FAQ');
     const [newKeywords, setNewKeywords] = useState('');
     const [newReplyText, setNewReplyText] = useState('');
+    const [newQuickReplyButtons, setNewQuickReplyButtons] = useState<QuickReplyButton[]>([]);
     const [creating, setCreating] = useState(false);
 
     async function handleCreate(e: React.FormEvent) {
@@ -126,12 +190,13 @@ export default function WhatsAppFaqRulesPage() {
                     keywords: fromCsv(newKeywords),
                     replyText: newReplyText,
                     isActive: true,
+                    quickReplyButtons: newQuickReplyButtons.filter((b) => b.title.trim()),
                 }),
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data?.error || 'Failed to create');
             setRules((prev) => [...prev, data.rule as FaqRule]);
-            setNewKeywords(''); setNewReplyText('');
+            setNewKeywords(''); setNewReplyText(''); setNewQuickReplyButtons([]);
             toast('Rule created.');
         } catch (e) {
             toast(e instanceof Error ? e.message : 'Failed to create', 'error');
@@ -169,6 +234,7 @@ export default function WhatsAppFaqRulesPage() {
                     noHumanFlag: edit.noHumanFlag,
                     phaseMin: edit.phaseMin ? Number(edit.phaseMin) : null,
                     phaseMax: edit.phaseMax ? Number(edit.phaseMax) : null,
+                    quickReplyButtons: edit.quickReplyButtons.filter((b) => b.title.trim()),
                 }),
             });
             const data = await res.json();
@@ -230,8 +296,8 @@ export default function WhatsAppFaqRulesPage() {
                     </button>
                 </div>
 
-                <form onSubmit={handleCreate} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4">
-                    <h2 className="text-sm font-semibold text-slate-900 mb-3">Add New Rule</h2>
+                <form onSubmit={handleCreate} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 space-y-3">
+                    <h2 className="text-sm font-semibold text-slate-900">Add New Rule</h2>
                     <div className="flex flex-wrap gap-3 items-end">
                         <div className="min-w-[140px] space-y-1">
                             <label className="text-xs text-slate-500 font-medium">Category</label>
@@ -248,6 +314,9 @@ export default function WhatsAppFaqRulesPage() {
                             <label className="text-xs text-slate-500 font-medium">Reply text</label>
                             <input value={newReplyText} onChange={(e) => setNewReplyText(e.target.value)} required className={INPUT} />
                         </div>
+                    </div>
+                    <QuickReplyEditor buttons={newQuickReplyButtons} onChange={setNewQuickReplyButtons} />
+                    <div className="flex justify-end">
                         <button type="submit" disabled={creating} className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium bg-teal-500 hover:bg-teal-600 text-white rounded-xl transition-colors disabled:opacity-50 whitespace-nowrap">
                             <Plus size={14} />{creating ? 'Adding...' : 'Add Rule'}
                         </button>
@@ -318,6 +387,10 @@ export default function WhatsAppFaqRulesPage() {
                                             <label className="text-xs text-slate-500 font-medium">Reply text</label>
                                             <textarea value={edit.replyText} onChange={(e) => setEdit({ ...edit, replyText: e.target.value })} rows={4} className={TEXTAREA} />
                                         </div>
+                                        <QuickReplyEditor
+                                            buttons={edit.quickReplyButtons}
+                                            onChange={(next) => setEdit({ ...edit, quickReplyButtons: next })}
+                                        />
                                         <div className="flex gap-2">
                                             <button onClick={() => handleSave(rule.id)} disabled={saving} className="flex items-center gap-1.5 px-3 py-2.5 bg-teal-500 text-white text-xs font-medium rounded-xl hover:bg-teal-600 disabled:opacity-50">
                                                 <Check size={12} />{saving ? 'Saving...' : 'Save'}
@@ -329,7 +402,7 @@ export default function WhatsAppFaqRulesPage() {
                                     </div>
                                 ) : (
                                     <div key={rule.id} className="border border-slate-100 rounded-xl p-4 bg-white">
-                                        <div className="flex items-center gap-3">
+                                        <div className="flex items-start gap-3">
                                             <div className="flex-1 min-w-0">
                                                 <div className="flex items-center gap-2 mb-1 flex-wrap">
                                                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${rule.category === 'ESCALATION' ? 'bg-red-50 text-red-700' : 'bg-sky-50 text-sky-700'}`}>
@@ -348,6 +421,15 @@ export default function WhatsAppFaqRulesPage() {
                                                 </div>
                                                 <p className="text-xs text-slate-500 mb-1">{rule.keywords.join(', ')}</p>
                                                 <p className="text-xs text-slate-400 line-clamp-2">{rule.replyText}</p>
+                                                {rule.quickReplyButtons && rule.quickReplyButtons.length > 0 && (
+                                                    <div className="flex flex-wrap gap-1.5 mt-2">
+                                                        {rule.quickReplyButtons.map((btn, i) => (
+                                                            <span key={i} className="inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-medium bg-violet-50 text-violet-700 border border-violet-100">
+                                                                ↩ {btn.title}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                )}
                                             </div>
                                             <div className="flex items-center gap-2 shrink-0">
                                                 <button onClick={() => startEdit(rule)} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100">

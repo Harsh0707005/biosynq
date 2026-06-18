@@ -243,6 +243,8 @@ model WhatsAppFaqRule {
   occurrenceWindowDays  Int?
   /// Shared key across variants of the same topic, used for occurrence counting
   groupKey              String?
+  /// [{title: string}][] — up to 3 WhatsApp quick-reply buttons sent alongside the FAQ reply
+  quickReplyButtons     Json?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 

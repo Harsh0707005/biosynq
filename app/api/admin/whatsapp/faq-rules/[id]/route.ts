@@ -27,6 +27,11 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     if (typeof body.noHumanFlag === 'boolean') data.noHumanFlag = body.noHumanFlag;
     if (body.phaseMin !== undefined) data.phaseMin = body.phaseMin != null ? Number(body.phaseMin) : null;
     if (body.phaseMax !== undefined) data.phaseMax = body.phaseMax != null ? Number(body.phaseMax) : null;
+    if (body.quickReplyButtons !== undefined) {
+        data.quickReplyButtons = Array.isArray(body.quickReplyButtons)
+            ? body.quickReplyButtons.filter((b: unknown) => typeof (b as { title?: unknown })?.title === 'string').slice(0, 3)
+            : null;
+    }
 
     const rule = await prisma.whatsAppFaqRule.update({ where: { id }, data });
     return NextResponse.json({ rule });
