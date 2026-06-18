@@ -637,7 +637,7 @@ function FunnelBloodReportContent() {
                 </div>
                 <div className="relative">
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Preferred date
+                    Preferred date <span className="text-rose-500">*</span>
                   </label>
                   <button
                     type="button"
@@ -718,7 +718,7 @@ function FunnelBloodReportContent() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Preferred time
+                    Preferred time <span className="text-rose-500">*</span>
                   </label>
                   <Select
                     value={time}
@@ -730,7 +730,7 @@ function FunnelBloodReportContent() {
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Address
+                    Address <span className="text-rose-500">*</span>
                   </label>
                   <textarea
                     rows={3}
@@ -743,8 +743,8 @@ function FunnelBloodReportContent() {
                 <div className="sm:col-span-2 flex flex-col sm:flex-row gap-3 justify-center pt-2">
                   <button
                     onClick={handleSchedule}
-                    disabled={loading}
-                    className="flex-1 sm:flex-none sm:w-auto px-8 py-3 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition disabled:opacity-60"
+                    disabled={loading || !date || !time || !address.trim()}
+                    className="flex-1 sm:flex-none sm:w-auto px-8 py-3 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition disabled:opacity-40 disabled:cursor-not-allowed"
                     style={{ background: FOREST }}
                   >
                     {loading ? 'Processing…' : `Pay ₹${payableThyrocarePriceInr} & Book`}
@@ -752,8 +752,8 @@ function FunnelBloodReportContent() {
                   <button
                     type="button"
                     onClick={handlePostpaidBooking}
-                    disabled={loading}
-                    className="flex-1 sm:flex-none sm:w-auto px-8 py-3 rounded-xl font-bold border-2 transition disabled:opacity-60"
+                    disabled={loading || !date || !time || !address.trim()}
+                    className="flex-1 sm:flex-none sm:w-auto px-8 py-3 rounded-xl font-bold border-2 transition disabled:opacity-40 disabled:cursor-not-allowed"
                     style={{ borderColor: FOREST, color: FOREST, background: 'white' }}
                   >
                     {loading ? 'Processing…' : 'Book — Pay at Sample Collection'}
