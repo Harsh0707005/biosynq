@@ -287,7 +287,13 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
 
     if (!result.matched) {
         log('no_match', { conversationId, text });
-        await createInboxItem({ conversationId, reason: 'no_keyword_match', priority: 'NORMAL' });
+        await Promise.all([
+            sendWhatsAppTextMessage(
+                waPhoneNumber,
+                "Got your message! 👋 Our team has been notified and will get back to you shortly."
+            ),
+            createInboxItem({ conversationId, reason: 'no_keyword_match', priority: 'HIGH' }),
+        ]);
         return;
     }
 
