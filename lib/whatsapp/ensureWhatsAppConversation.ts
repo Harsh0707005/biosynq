@@ -15,12 +15,41 @@ export async function ensureWhatsAppConversation(rawPhone: string, rawName?: str
         return { ok: false, error: 'Invalid phone number' };
     }
 
+    const nameTrimmed = rawName?.trim() ?? '';
+
     const existing = await prisma.whatsAppConversation.findUnique({
         where: { waPhoneNumber: normalized },
-        select: { id: true },
+        select: { id: true, userId: true },
     });
 
     if (existing) {
+        // Re-link to a user if the conversation was created without one
+        if (!existing.userId) {
+            const userCandidates = buildPhoneCandidates(rawPhone);
+            let linkedUser = userCandidates.length
+                ? await prisma.user.findFirst({
+                      where: { phoneNumber: { in: userCandidates } },
+                      select: { id: true },
+                  })
+                : null;
+            if (!linkedUser && nameTrimmed) {
+                linkedUser = await prisma.user.create({
+                    data: {
+                        name: nameTrimmed,
+                        phoneNumber: normalized,
+                        whatsappNumber: normalized,
+                        hasCompletedOnboarding: false,
+                    },
+                    select: { id: true },
+                });
+            }
+            if (linkedUser) {
+                await prisma.whatsAppConversation.update({
+                    where: { id: existing.id },
+                    data: { userId: linkedUser.id },
+                });
+            }
+        }
         return { ok: true, conversationId: existing.id, waPhoneNumber: normalized, existed: true };
     }
 
@@ -31,8 +60,6 @@ export async function ensureWhatsAppConversation(rawPhone: string, rawName?: str
               select: { id: true },
           })
         : null;
-
-    const nameTrimmed = rawName?.trim() ?? '';
     if (!linkedUser && nameTrimmed) {
         const createdUser = await prisma.user.create({
             data: {
