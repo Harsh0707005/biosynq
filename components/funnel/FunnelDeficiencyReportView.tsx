@@ -94,6 +94,9 @@ export default function FunnelDeficiencyReportView({
                     border-color: ${PRIMARY_ORANGE} !important;
                     box-shadow: 0 4px 12px rgba(255,72,0,0.1);
                 }
+                .uv-sticky-cta-btn:hover {
+                    opacity: 0.88;
+                }
                 .uv-cta-btn:hover {
                     background: #E63F00 !important;
                     transform: translateY(-2px);
@@ -102,7 +105,7 @@ export default function FunnelDeficiencyReportView({
 
             {previewBanner && <div>{previewBanner}</div>}
 
-            <div style={{ background: WHITE, fontFamily: "'DM Sans', sans-serif", color: BLACK, lineHeight: 1.6 }}>
+            <div style={{ background: WHITE, fontFamily: "'DM Sans', sans-serif", color: BLACK, lineHeight: 1.6, paddingBottom: showCta ? 72 : 0 }}>
 
                 {/* ── HEADER ── */}
                 <div
@@ -434,6 +437,34 @@ export default function FunnelDeficiencyReportView({
                 </div>
 
             </div>
+
+            {/* ── STICKY CTA BAR ── */}
+            {showCta && (
+                <div style={{
+                    position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 1000,
+                    background: BLACK, borderTop: `2px solid ${PRIMARY_ORANGE}`,
+                    padding: '12px 24px', display: 'flex', alignItems: 'center',
+                    justifyContent: 'center', gap: 16,
+                }}>
+                    <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, fontWeight: 500 }}>
+                        The Full Picture Lives in Your Blood
+                    </span>
+                    <button
+                        type="button"
+                        className="uv-sticky-cta-btn"
+                        onClick={() => router.push('/funnel/blood-report')}
+                        style={{
+                            background: PRIMARY_ORANGE, color: BLACK,
+                            padding: '12px 32px', borderRadius: 6, fontWeight: 700,
+                            textTransform: 'uppercase', letterSpacing: 1, fontSize: 12,
+                            border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
+                            transition: 'opacity 0.2s ease',
+                        }}
+                    >
+                        UNLOCK COMPLETE PLAN →
+                    </button>
+                </div>
+            )}
         </>
     );
 }
