@@ -838,6 +838,8 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                                     : 'Doctors can review this case in their queue.'
                                 : canReleaseToDoctor
                                   ? 'Review the case, then click Approve for doctor review when ready.'
+                                  : !hasBloodReport
+                                  ? 'Upload a blood test report before approving for doctor review.'
                                   : `Approval is only available when the case is Stack Generated or Escalation Pending (current: ${ipd.state.replace(/_/g, ' ')}).`}
                         </p>
                     </div>
