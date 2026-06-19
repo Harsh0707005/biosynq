@@ -510,7 +510,8 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
     const adminApproved = ipd.adminApproved === true || ce?.adminApproved === true;
     const adminApprovedAt = ipd.adminApprovedAt ?? (typeof ce?.adminApprovedAt === 'string' ? ce.adminApprovedAt : null);
     const savedIpdSections = asArr(ce?.ipdSections);
-    const canReleaseToDoctor = ['STACK_GENERATED', 'ESCALATION_PENDING'].includes(ipd.state);
+    const hasBloodReport = (ipd.bloodReports ?? []).length > 0;
+    const canReleaseToDoctor = ['STACK_GENERATED', 'ESCALATION_PENDING'].includes(ipd.state) && hasBloodReport;
     const savedStack = (asObj(ce?.stack) ?? { mandatory: [], optional: [] }) as {
         mandatory: unknown[];
         optional: unknown[];
@@ -781,9 +782,11 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                             onClick={() => handleAdminApproval('approve')}
                             disabled={approveLoading || isGenerating || !canReleaseToDoctor}
                             title={
-                                !canReleaseToDoctor
-                                    ? `Cannot release while IPD is in state ${ipd.state.replace(/_/g, ' ')}`
-                                    : 'Make this case visible in the doctor panel'
+                                !hasBloodReport
+                                    ? 'Upload a blood test report before approving for doctor review'
+                                    : !canReleaseToDoctor
+                                        ? `Cannot release while IPD is in state ${ipd.state.replace(/_/g, ' ')}`
+                                        : 'Make this case visible in the doctor panel'
                             }
                             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
