@@ -187,6 +187,11 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                         >
                             <MessageCircle size={14} />
                             <span className="flex-1 text-left">WhatsApp</span>
+                            {!whatsAppOpen && inboxCount > 0 && (
+                                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-orange-500 text-white text-[10px] font-bold flex items-center justify-center leading-none">
+                                    {inboxCount > 99 ? '99+' : inboxCount}
+                                </span>
+                            )}
                             <ChevronDown size={14} className={`transition-transform ${whatsAppOpen ? 'rotate-180' : ''}`} />
                         </button>
                         {whatsAppOpen && (
