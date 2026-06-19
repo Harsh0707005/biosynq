@@ -510,7 +510,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
     const adminApproved = ipd.adminApproved === true || ce?.adminApproved === true;
     const adminApprovedAt = ipd.adminApprovedAt ?? (typeof ce?.adminApprovedAt === 'string' ? ce.adminApprovedAt : null);
     const savedIpdSections = asArr(ce?.ipdSections);
-    const hasBloodReport = (ipd.bloodReports ?? []).length > 0;
+    const hasBloodReport = (ipd.bloodReports ?? []).some(br => br.fileUrl != null || br.results != null);
     const canReleaseToDoctor = ['STACK_GENERATED', 'ESCALATION_PENDING'].includes(ipd.state) && hasBloodReport;
     const savedStack = (asObj(ce?.stack) ?? { mandatory: [], optional: [] }) as {
         mandatory: unknown[];
