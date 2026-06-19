@@ -19,6 +19,7 @@ type OutboundLogInput = {
 
 type InboundLogInput = {
     from: string;
+    senderName?: string;
     payload: unknown;
     messageType?: string;
     messageId?: string;
@@ -139,7 +140,7 @@ export async function applyWhatsAppDeliveryStatus(
 
 export async function logInboundWhatsAppMessage(input: InboundLogInput) {
     try {
-        const conversation = await getOrCreateConversationByPhone(input.from);
+        const conversation = await getOrCreateConversationByPhone(input.from, { name: input.senderName });
         const uniqueId = input.messageId || `inbound-${conversation.id}-${Date.now()}`;
         await prisma.whatsAppMessage.upsert({
             where: { externalMessageId: uniqueId },

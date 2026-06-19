@@ -69,6 +69,18 @@ const extractIncomingMessages = (payload: unknown): IncomingWhatsappMessage[] =>
             const messages = valueRecord && Array.isArray(valueRecord.messages)
                 ? (valueRecord.messages as MetaWebhookMessage[])
                 : [];
+
+            // Build a wa_id → profile.name map from the contacts array Meta sends alongside messages
+            const contactNameByWaId = new Map<string, string>();
+            const contacts = valueRecord && Array.isArray(valueRecord.contacts) ? valueRecord.contacts : [];
+            for (const contact of contacts) {
+                const c = asRecord(contact);
+                const waId = typeof c?.wa_id === 'string' ? c.wa_id : null;
+                const profile = asRecord(c?.profile);
+                const name = typeof profile?.name === 'string' ? profile.name.trim() : null;
+                if (waId && name) contactNameByWaId.set(waId, name);
+            }
+
             for (const message of messages) {
                 if (!message.from) {
                     continue;
@@ -76,6 +88,7 @@ const extractIncomingMessages = (payload: unknown): IncomingWhatsappMessage[] =>
 
                 const incoming: IncomingWhatsappMessage = {
                     from: message.from,
+                    senderName: contactNameByWaId.get(message.from) || undefined,
                     messageId: message.id,
                     messageType: message.type,
                 };
@@ -184,6 +197,7 @@ export async function POST(req: NextRequest) {
             try {
                 await logInboundWhatsAppMessage({
                     from: incoming.from,
+                    senderName: incoming.senderName,
                     messageId: incoming.messageId,
                     messageType: incoming.messageType,
                     contentText: incoming.text || incoming.interactiveReplyTitle || (incoming.mediaId ? `[${incoming.messageType}: ${incoming.mediaCaption || incoming.mediaMimeType || 'media'}]` : ''),

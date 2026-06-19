@@ -11,6 +11,7 @@ import { normalizeBookingField } from '@/lib/whatsapp/journey/bookingNormalizer'
 
 export interface IncomingWhatsappMessage {
     from: string;
+    senderName?: string;
     text?: string;
     messageId?: string;
     interactiveReplyId?: string;
