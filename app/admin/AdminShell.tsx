@@ -57,6 +57,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     const [whatsAppExpandedByUser, setWhatsAppExpandedByUser] = useState(false);
     const [checking, setChecking] = useState(true);
     const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string | null>(null);
+    const [inboxCount, setInboxCount] = useState(0);
 
     const isLoginPage = pathname === '/admin/login';
     const isPreviewPage = pathname.startsWith('/admin/ipd-preview/');
@@ -91,6 +92,21 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                 );
             })
             .catch(() => {});
+    }, [isLoginPage, isPreviewPage]);
+
+    useEffect(() => {
+        if (isLoginPage || isPreviewPage) return;
+        const poll = () => {
+            fetch('/api/admin/whatsapp/inbox/count')
+                .then((res) => (res.ok ? res.json() : null))
+                .then((data: { count?: number } | null) => {
+                    if (typeof data?.count === 'number') setInboxCount(data.count);
+                })
+                .catch(() => {});
+        };
+        poll();
+        const id = setInterval(poll, 30_000);
+        return () => clearInterval(id);
     }, [isLoginPage, isPreviewPage]);
 
     const whatsAppOpen = isWhatsAppRoute || whatsAppExpandedByUser;
@@ -177,6 +193,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                             <div className="space-y-0.5 pl-2">
                                 {WHATSAPP_NAV.map((item) => {
                                     const active = pathname.startsWith(item.href);
+                                    const isInbox = item.label === 'Inbox';
                                     return (
                                         <Link
                                             key={item.href}
@@ -190,7 +207,13 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                                         >
                                             <span className="w-1.5 h-1.5 rounded-full bg-slate-300" />
                                             <span className="flex-1">{item.label}</span>
-                                            {active && <ChevronRight size={13} className="text-teal-400" />}
+                                            {isInbox && inboxCount > 0 && (
+                                                <span className="ml-1 min-w-[18px] h-[18px] px-1 rounded-full bg-orange-500 text-white text-[10px] font-bold flex items-center justify-center leading-none">
+                                                    {inboxCount > 99 ? '99+' : inboxCount}
+                                                </span>
+                                            )}
+                                            {active && !isInbox && <ChevronRight size={13} className="text-teal-400" />}
+                                            {active && isInbox && inboxCount === 0 && <ChevronRight size={13} className="text-teal-400" />}
                                         </Link>
                                     );
                                 })}

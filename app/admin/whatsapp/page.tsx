@@ -698,6 +698,8 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     const [chatLoading, setChatLoading] = useState(false);
     const [chatConversations, setChatConversations] = useState<ChatConversationItem[]>([]);
     const [activeChatId, setActiveChatId] = useState<string | null>(null);
+    // Maps conversationId → latestMessage.id that the admin has already viewed
+    const [seenLatestMessageIds, setSeenLatestMessageIds] = useState<Record<string, string>>({});
     const [chatMessagesLoading, setChatMessagesLoading] = useState(false);
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
     const [chatHeader, setChatHeader] = useState<{ name: string; phone: string } | null>(null);
@@ -905,6 +907,17 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     useEffect(() => {
         setOpenChatMenu(null);
     }, [activeChatId, chatSearch]);
+
+    // Auto-mark the active conversation as seen whenever its latest message changes
+    useEffect(() => {
+        if (!activeChatId) return;
+        const conv = chatConversations.find((c) => c.id === activeChatId);
+        if (!conv?.latestMessage) return;
+        setSeenLatestMessageIds((prev) => {
+            if (prev[activeChatId] === conv.latestMessage!.id) return prev;
+            return { ...prev, [activeChatId]: conv.latestMessage!.id };
+        });
+    }, [activeChatId, chatConversations]);
 
     function toConversationPreviewMessage(message: ChatMessage): ChatConversationItem['latestMessage'] {
         return {
@@ -2941,7 +2954,13 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                             ) : chatConversations.length === 0 ? (
                                 <p className="px-4 py-4 text-sm text-slate-400">No conversations found.</p>
                             ) : (
-                                chatConversations.map((conversation) => (
+                                chatConversations.map((conversation) => {
+                                    const isUnread =
+                                        conversation.latestMessage?.direction === 'INBOUND' &&
+                                        activeChatId !== conversation.id &&
+                                        seenLatestMessageIds[conversation.id] !== conversation.latestMessage?.id;
+
+                                    return (
                                     <div
                                         key={conversation.id}
                                         className={`relative border-b border-slate-100 transition-colors duration-150 hover:bg-slate-50 ${
@@ -2953,16 +2972,29 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                             onClick={() => {
                                                 setActiveChatId(conversation.id);
                                                 fetchChatMessages(conversation.id);
+                                                if (conversation.latestMessage) {
+                                                    setSeenLatestMessageIds((prev) => ({
+                                                        ...prev,
+                                                        [conversation.id]: conversation.latestMessage!.id,
+                                                    }));
+                                                }
                                             }}
                                             className="w-full text-left px-4 py-3 pr-12"
                                         >
-                                            <p className="text-sm font-medium text-slate-800">
-                                                {conversation.user?.name || conversation.waPhoneNumber}
+                                            <div className="flex items-center gap-2">
+                                                <p className={`text-sm flex-1 min-w-0 truncate ${isUnread ? 'font-semibold text-slate-900' : 'font-medium text-slate-800'}`}>
+                                                    {conversation.user?.name || conversation.waPhoneNumber}
+                                                </p>
+                                                {isUnread && (
+                                                    <span className="shrink-0 w-2 h-2 rounded-full bg-orange-500" />
+                                                )}
+                                            </div>
+                                            <p className={`text-xs mt-0.5 ${isUnread ? 'text-slate-600 font-medium' : 'text-slate-400'}`}>
+                                                {conversation.user?.phoneNumber || conversation.waPhoneNumber}
                                             </p>
-                                            <p className="text-xs text-slate-400">{conversation.user?.phoneNumber || conversation.waPhoneNumber}</p>
                                             {conversation.latestMessage && (
-                                                <p className="text-xs text-slate-500 mt-1 truncate">
-                                                    {conversation.latestMessage.direction === 'OUTBOUND' ? 'You: ' : 'User: '}
+                                                <p className={`text-xs mt-1 truncate ${isUnread ? 'text-slate-700 font-medium' : 'text-slate-500'}`}>
+                                                    {conversation.latestMessage.direction === 'OUTBOUND' ? 'You: ' : ''}
                                                     {getChatMessagePreview(conversation.latestMessage)}
                                                 </p>
                                             )}
@@ -3009,7 +3041,8 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
                                             </div>
                                         )}
                                     </div>
-                                ))
+                                    );
+                                })
                             )}
                         </div>
                     </div>
