@@ -631,7 +631,7 @@ export default function AdminWhatsAppTemplatesPage() {
     return <WhatsAppAdminScreen forcedTab="templates" />;
 }
 
-export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) {
+export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: WhatsAppTab; initialPhone?: string }) {
     const [activeTab, setActiveTab] = useState<WhatsAppTab>((forcedTab ?? 'templates') as WhatsAppTab);
     const [templates, setTemplates] = useState<WhatsAppTemplate[]>([]);
     const [loading, setLoading] = useState(true);
@@ -759,6 +759,7 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
     const activeChatIdRef = useRef<string | null>(null);
     const chatSearchRef = useRef('');
     const deletingMessageIdsRef = useRef<Set<string>>(new Set());
+    const initialPhoneHandledRef = useRef(false);
     activeChatIdRef.current = activeChatId;
     chatSearchRef.current = chatSearch;
 
@@ -918,6 +919,22 @@ export function WhatsAppAdminScreen({ forcedTab }: { forcedTab?: WhatsAppTab }) 
             return { ...prev, [activeChatId]: conv.latestMessage!.id };
         });
     }, [activeChatId, chatConversations]);
+
+    // Auto-open the conversation for initialPhone (deep-link from inbox "Open chat")
+    useEffect(() => {
+        if (!initialPhone || initialPhoneHandledRef.current) return;
+        if (chatConversations.length === 0) return;
+        const target = chatConversations.find(
+            (c) => c.waPhoneNumber === initialPhone || c.user?.phoneNumber === initialPhone,
+        );
+        if (!target) return;
+        initialPhoneHandledRef.current = true;
+        setActiveChatId(target.id);
+        fetchChatMessages(target.id);
+        if (target.latestMessage) {
+            setSeenLatestMessageIds((prev) => ({ ...prev, [target.id]: target.latestMessage!.id }));
+        }
+    }, [initialPhone, chatConversations, fetchChatMessages]);
 
     function toConversationPreviewMessage(message: ChatMessage): ChatConversationItem['latestMessage'] {
         return {

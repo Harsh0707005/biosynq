@@ -132,7 +132,7 @@ export default function WhatsAppInboxPage() {
                                         <p className="text-xs text-slate-500">{item.conversation.waPhoneNumber} — {item.reason}</p>
                                     </div>
                                     <div className="flex items-center gap-2 shrink-0">
-                                        <Link href="/admin/whatsapp/chat" className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100">
+                                        <Link href={`/admin/whatsapp/chat?phone=${encodeURIComponent(item.conversation.waPhoneNumber)}`} className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100">
                                             <MessageCircle size={11} />Open chat
                                         </Link>
                                         {item.status === 'OPEN' && (
