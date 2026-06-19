@@ -27,7 +27,7 @@ export async function GET(
 
         const { session: _session, token: sessionToken } = await createSession(result.userId);
 
-        const response = NextResponse.redirect(`${base}/quiz`);
+        const response = NextResponse.redirect(`${base}/start?from=whatsapp`);
         response.cookies.set('session_token', sessionToken, {
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',

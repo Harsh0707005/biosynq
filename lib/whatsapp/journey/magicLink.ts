@@ -46,7 +46,7 @@ export async function consumeMagicLink(token: string): Promise<MagicLinkResult> 
         });
         const phone = waitlistUser?.phoneNumber ?? link.phoneNumber;
         user = await prisma.user.create({
-            data: { phoneNumber: phone, whatsappNumber: phone, name: waitlistUser?.name ?? 'User', hasCompletedOnboarding: false },
+            data: { phoneNumber: phone, whatsappNumber: phone, name: waitlistUser?.name ?? '', hasCompletedOnboarding: false },
             select: { id: true },
         });
     }

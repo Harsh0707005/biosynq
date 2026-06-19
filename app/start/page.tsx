@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { ConfirmationResult, RecaptchaVerifier } from 'firebase/auth';
 import Header from '@/components/Header';
 import OTPInput from '@/components/OTPInput';
@@ -19,8 +19,11 @@ function normalizeIndianMobileToE164(mobileDigits: string): string | null {
   return `+91${digitsOnly}`;
 }
 
-export default function StartPage() {
+function StartPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const fromWhatsapp = searchParams.get('from') === 'whatsapp';
+
   const { user, login } = useAuth();
 
   const [stage, setStage] = useState<StepStage>('details');
@@ -48,9 +51,18 @@ export default function StartPage() {
     return `https://wa.me/${phone}?text=${text}`;
   }, []);
 
+  // Pre-fill user data for WhatsApp users (already authenticated via magic link)
+  useEffect(() => {
+    if (!user || !fromWhatsapp) return;
+    if (user.name) setName(user.name);
+    if (user.age) setAge(String(user.age));
+    if (user.gender) setGender(user.gender);
+  }, [user, fromWhatsapp]);
+
+  // reCAPTCHA init — not needed for WhatsApp users (already authenticated)
   useEffect(() => {
     if (user) return;
-
+    if (fromWhatsapp) return;
     if (recaptchaVerifier) return;
 
     try {
@@ -59,13 +71,13 @@ export default function StartPage() {
     } catch (error) {
       console.error('Failed to initialize reCAPTCHA', error);
     }
-  }, [user, recaptchaVerifier]);
+  }, [user, fromWhatsapp, recaptchaVerifier]);
 
+  // Redirect existing authenticated users — skip when coming from WhatsApp
   useEffect(() => {
     if (!user) return;
-    // Prevent auto-routing right after OTP verification for new users.
-    // They should continue through explainer -> questionnaire.
     if (stage !== 'details') return;
+    if (fromWhatsapp) return; // WhatsApp users stay on the details form
 
     let cancelled = false;
     const routeExistingUser = async () => {
@@ -91,15 +103,20 @@ export default function StartPage() {
     return () => {
       cancelled = true;
     };
-  }, [user, router, stage]);
+  }, [user, router, stage, fromWhatsapp]);
 
-  const canSubmitDetails =
-    name.trim().length > 0 &&
-    age.trim().length > 0 &&
-    gender.trim().length > 0 &&
-    city.trim().length > 0 &&
-    goals.primary_goals.length > 0 &&
-    mobile.replace(/\D/g, '').length === 10;
+  const canSubmitDetails = fromWhatsapp
+    ? name.trim().length > 0 &&
+      age.trim().length > 0 &&
+      gender.trim().length > 0 &&
+      city.trim().length > 0 &&
+      goals.primary_goals.length > 0
+    : name.trim().length > 0 &&
+      age.trim().length > 0 &&
+      gender.trim().length > 0 &&
+      city.trim().length > 0 &&
+      goals.primary_goals.length > 0 &&
+      mobile.replace(/\D/g, '').length === 10;
 
   const handlePrimaryGoalToggle = (goal: string) => {
     const primaryGoals = goals.primary_goals;
@@ -160,6 +177,50 @@ export default function StartPage() {
       setStage('otp');
     } catch (error: any) {
       setErrorMessage(error?.message || 'Failed to send OTP. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // WhatsApp path: save details via API (no phone/OTP), then show explainer
+  const handleWhatsappSubmit = async () => {
+    setErrorMessage('');
+    setLoading(true);
+
+    try {
+      const parsedAge = Number.parseInt(age.trim(), 10);
+
+      const res = await fetch('/api/auth/whatsapp-onboarding', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          age: Number.isFinite(parsedAge) ? parsedAge : age.trim(),
+          gender: gender.trim(),
+          city: city.trim(),
+          goals,
+        }),
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data?.error || 'Something went wrong. Please try again.');
+      }
+
+      // Reflect updated profile in auth context
+      if (user) {
+        login({
+          ...user,
+          name: name.trim(),
+          age: Number.isFinite(parsedAge) ? parsedAge : user.age,
+          gender: gender.trim(),
+        });
+      }
+
+      persistPrefillResponses();
+      setStage('explainer');
+    } catch (error: any) {
+      setErrorMessage(error?.message || 'Failed to save details. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -350,10 +411,10 @@ export default function StartPage() {
               Fill this honestly. Share your blood work. The rest is on us.
             </p>
 
-            {/* CTA */}
+            {/* CTA — WhatsApp users go directly to quiz, web users see the options stage */}
             <div className="mt-8">
               <button
-                onClick={() => setStage('next')}
+                onClick={() => fromWhatsapp ? router.push('/quiz') : setStage('next')}
                 className="w-full py-3 text-white text-sm font-semibold transition"
                 style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
               >
@@ -462,27 +523,29 @@ export default function StartPage() {
                 />
               </div>
 
-              {/* Mobile */}
-              <div className="sm:col-span-2">
-                <label className="block text-sm font-semibold mb-2" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>Mobile number</label>
-                <div className="flex gap-2">
-                  <div className="flex items-center px-3 py-3 text-sm font-medium shrink-0"
-                    style={{ border: '2px solid #CCC', borderRadius: '6px', background: '#F4F4F4', color: '#666', fontFamily: 'DM Sans, sans-serif', cursor: 'not-allowed' }}>
-                    +91
+              {/* Mobile — hidden for WhatsApp users */}
+              {!fromWhatsapp && (
+                <div className="sm:col-span-2">
+                  <label className="block text-sm font-semibold mb-2" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>Mobile number</label>
+                  <div className="flex gap-2">
+                    <div className="flex items-center px-3 py-3 text-sm font-medium shrink-0"
+                      style={{ border: '2px solid #CCC', borderRadius: '6px', background: '#F4F4F4', color: '#666', fontFamily: 'DM Sans, sans-serif', cursor: 'not-allowed' }}>
+                      +91
+                    </div>
+                    <input
+                      value={mobile}
+                      onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                      className="flex-1 px-4 py-3 focus:outline-none transition bg-white"
+                      style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif', fontSize: '14px' }}
+                      onFocus={e => (e.currentTarget.style.borderColor = '#FF4800')}
+                      onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
+                      placeholder="10-digit number"
+                      inputMode="numeric"
+                      autoComplete="tel"
+                    />
                   </div>
-                  <input
-                    value={mobile}
-                    onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                    className="flex-1 px-4 py-3 focus:outline-none transition bg-white"
-                    style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif', fontSize: '14px' }}
-                    onFocus={e => (e.currentTarget.style.borderColor = '#FF4800')}
-                    onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
-                    placeholder="10-digit number"
-                    inputMode="numeric"
-                    autoComplete="tel"
-                  />
                 </div>
-              </div>
+              )}
 
               {/* Goals table */}
               <div className="sm:col-span-2">
@@ -553,18 +616,20 @@ export default function StartPage() {
                 </div>
               </div>
 
-              <div className="sm:col-span-2">
-                <div id="recaptcha-container" />
-              </div>
+              {!fromWhatsapp && (
+                <div className="sm:col-span-2">
+                  <div id="recaptcha-container" />
+                </div>
+              )}
 
               <div className="sm:col-span-2 flex justify-end pt-2">
                 <button
-                  onClick={handleSendOtp}
+                  onClick={fromWhatsapp ? handleWhatsappSubmit : handleSendOtp}
                   disabled={!canSubmitDetails || loading}
                   className="px-8 py-3 text-white text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition"
                   style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
                 >
-                  {loading ? 'Sending OTP…' : 'Next →'}
+                  {loading ? (fromWhatsapp ? 'Saving…' : 'Sending OTP…') : 'Next →'}
                 </button>
               </div>
             </div>
@@ -621,3 +686,10 @@ export default function StartPage() {
   );
 }
 
+export default function StartPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen" style={{ background: '#FFFFFF' }} />}>
+      <StartPageContent />
+    </Suspense>
+  );
+}
