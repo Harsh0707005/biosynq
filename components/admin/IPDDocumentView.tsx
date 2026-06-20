@@ -1,10 +1,11 @@
 'use client';
 
-import { useRef, useMemo } from 'react';
+import { useRef, useMemo, useState, useEffect } from 'react';
 import { Download } from 'lucide-react';
 import { formatQuestionnaireValue } from '@/lib/quiz/formatAnswer';
 import { extractQuestionnaireProfile } from '@/lib/quiz/questionnaireProfile';
-import { mergeLlmPricingWithDynamicBreakdown } from '@/lib/pricing/dynamicPricingCore';
+import { mergeLlmPricingWithDynamicBreakdown, BUILT_IN_FALLBACK } from '@/lib/pricing/dynamicPricingCore';
+import type { PricingConfig } from '@/lib/pricing/dynamicPricingCore';
 import {
     buildSkuPricingLinesFromStack,
     skuPricingLineTotals,
@@ -325,6 +326,16 @@ export default function IPDDocumentView({
     const docRef = useRef<HTMLDivElement>(null);
 
     const { master: skuMaster, loading: skuMasterLoading, error: skuMasterError } = useSkuMaster();
+
+    const [activeCfg, setActiveCfg] = useState<PricingConfig>(BUILT_IN_FALLBACK);
+    useEffect(() => {
+        fetch('/api/admin/pricing-config')
+            .then((r) => r.ok ? r.json() : null)
+            .then((data: { override: PricingConfig | null; fallback: PricingConfig } | null) => {
+                if (data) setActiveCfg(data.override ?? data.fallback);
+            })
+            .catch(() => {});
+    }, []);
 
     // ── Parse all data ──────────────────────────────────────────────────────────
     const ce = asObj(ipd.clinicalEvaluation);
@@ -803,12 +814,13 @@ ${innerHTML}
                             </div>
                             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10px', marginBottom: '8px' }}>
                                 <tbody>
-                                    {[
-                                        ['SHIPPING_COST', 'Rs. 70', 'PACKAGING_COST', 'Rs. 85'],
-                                        ['GATEWAY_RATE', '2%', 'GST_RATE', '18%'],
-                                        ['CM_FLOOR', '62%', 'TARGET_CM', '68%'],
-                                        ['PREMIUM_MULTIPLIER', '1.06', 'MAX_PRICE_RATIO', '1.25'],
-                                    ].map((row, i) => (
+                                    {([
+                                        ['SHIPPING_COST', `Rs. ${activeCfg.SHIPPING_COST}`, 'PACKAGING_COST', `Rs. ${activeCfg.PACKAGING_COST}`],
+                                        ['GATEWAY_RATE', `${+(activeCfg.GATEWAY_RATE * 100).toFixed(2)}%`, 'GST_RATE', `${+(activeCfg.GST_RATE * 100).toFixed(2)}%`],
+                                        ['CM_FLOOR', `${+(activeCfg.CM_FLOOR * 100).toFixed(2)}%`, 'TARGET_CM', `${+(activeCfg.TARGET_CM * 100).toFixed(2)}%`],
+                                        ['PREMIUM_MULTIPLIER', `${activeCfg.PREMIUM_MULTIPLIER}`, 'MAX_PRICE_RATIO', `${activeCfg.MAX_PRICE_RATIO}`],
+                                        ['RESET_DEPOSIT', `Rs. ${activeCfg.RESET_DEPOSIT.toLocaleString('en-IN')}`, 'RESET_DISCOUNT', `${+(activeCfg.RESET_DISCOUNT * 100).toFixed(2)}%`],
+                                    ] as string[][]).map((row, i) => (
                                         <tr key={i}>
                                             <td style={{ fontFamily: 'monospace', padding: '2px 4px', color: INK_M }}>{row[0]}</td>
                                             <td style={{ fontFamily: 'monospace', padding: '2px 4px', color: BLUE, fontWeight: 600 }}>{row[1]}</td>
@@ -930,11 +942,11 @@ ${innerHTML}
                             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '9px' }}>
                                 <tbody>
                                     {[
-                                        ['Step 1 — Operational Cost', `COGS Rs.${sv(pricing?.cogs)} + Packaging Rs.85 + Shipping Rs.70 = Rs. ${sv(pricing?.operationalCost)}`],
-                                        ['Step 2 — Min Price (CM_FLOOR 62%)', `Rs. ${sv(pricing?.minPrice)}`],
-                                        ['Step 3 — Max Price (CBV × 1.25)', `Rs. ${sv(pricing?.maxPrice)}`],
-                                        ['Step 4 — Internal Price (TARGET_CM 68%)', `Rs. ${sv(pricing?.internalPrice)}`],
-                                        ['Step 5 — Market Price (CBV × 1.06)', `Rs. ${sv(pricing?.marketPrice)}`],
+                                        ['Step 1 — Operational Cost', `COGS Rs.${sv(pricing?.cogs)} + Packaging Rs.${activeCfg.PACKAGING_COST} + Shipping Rs.${activeCfg.SHIPPING_COST} = Rs. ${sv(pricing?.operationalCost)}`],
+                                        [`Step 2 — Min Price (CM_FLOOR ${+(activeCfg.CM_FLOOR * 100).toFixed(2)}%)`, `Rs. ${sv(pricing?.minPrice)}`],
+                                        [`Step 3 — Max Price (CBV × ${activeCfg.MAX_PRICE_RATIO})`, `Rs. ${sv(pricing?.maxPrice)}`],
+                                        [`Step 4 — Internal Price (TARGET_CM ${+(activeCfg.TARGET_CM * 100).toFixed(2)}%)`, `Rs. ${sv(pricing?.internalPrice)}`],
+                                        [`Step 5 — Market Price (CBV × ${activeCfg.PREMIUM_MULTIPLIER})`, `Rs. ${sv(pricing?.marketPrice)}`],
                                         ['Step 6 — Candidate Price', `Rs. ${sv(pricing?.candidatePrice)}`],
                                         ['Step 7 — Constraint Check', `Range [${sv(pricing?.minPrice)} … ${sv(pricing?.maxPrice)}] → ${pricing?.constraintConflict ? 'CONFLICT' : 'WITHIN_BOUNDS'}`],
                                     ].map(([step, val], i) => (
@@ -949,7 +961,7 @@ ${innerHTML}
                                     </tr>
                                     <tr>
                                         <td style={{ fontFamily: 'monospace', padding: '3px 4px', fontWeight: 700, color: INK_M }}>Final Gross Margin %</td>
-                                        <td style={{ fontFamily: 'monospace', padding: '3px 4px', color: GREEN, fontWeight: 700 }}>{pricing?.grossMargin != null ? `${rnd2(Number(pricing.grossMargin))}%` : '—'} {pricing?.grossMargin != null && Number(pricing.grossMargin) >= 62 ? '✓ (≥62% floor)' : ''}</td>
+                                        <td style={{ fontFamily: 'monospace', padding: '3px 4px', color: GREEN, fontWeight: 700 }}>{pricing?.grossMargin != null ? `${rnd2(Number(pricing.grossMargin))}%` : '—'} {pricing?.grossMargin != null && Number(pricing.grossMargin) >= activeCfg.CM_FLOOR * 100 ? `✓ (≥${+(activeCfg.CM_FLOOR * 100).toFixed(0)}% floor)` : ''}</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -992,7 +1004,7 @@ ${innerHTML}
                             ['TIER MRP', finalMRP != null ? `Rs. ${finalMRP} / month` : '—', 'hi'],
                             ['PRICING LOGIC', pricing ? sv(pricing?.pricingLogic) : '—', undefined],
                             ['MARGIN ACHIEVED', pricing?.grossMargin != null ? `${rnd2(Number(pricing.grossMargin))}%` : '—', 'hi'],
-                            ['GUARDRAIL STATUS', pricing?.grossMargin != null && Number(pricing.grossMargin) >= 62 ? '✓ PASS' : pricing ? '✗ FAIL' : '—', 'hi'],
+                            ['GUARDRAIL STATUS', pricing?.grossMargin != null && Number(pricing.grossMargin) >= activeCfg.CM_FLOOR * 100 ? '✓ PASS' : pricing ? '✗ FAIL' : '—', 'hi'],
                         ].map(([label, value, variant], i) => (
                             <KV key={i} label={label as string} value={value as string} variant={variant as 'hi' | undefined} odd={i % 2 !== 0} />
                         ))}
@@ -1007,16 +1019,16 @@ ${innerHTML}
                                     <TR>
                                         <TD>Month 1</TD>
                                         <TD bold>Rs. {sv(finalMRP)}</TD>
-                                        <TD color={AMBER}>+Rs. 1,000</TD>
+                                        <TD color={AMBER}>+Rs. {activeCfg.RESET_DEPOSIT.toLocaleString('en-IN')}</TD>
                                         <TD color="#999">—</TD>
                                         <TD color="#999">—</TD>
-                                        <TD bold>Rs. {finalMRP != null ? finalMRP + 1000 : sv(resetAdv?.month1Total)}</TD>
+                                        <TD bold>Rs. {finalMRP != null ? finalMRP + activeCfg.RESET_DEPOSIT : sv(resetAdv?.month1Total)}</TD>
                                     </TR>
                                     <TR even>
                                         <TD>Month 2</TD>
                                         <TD bold>Rs. {sv(finalMRP)}</TD>
                                         <TD color="#999">—</TD>
-                                        <TD color={GREEN}>-12%</TD>
+                                        <TD color={GREEN}>-{+(activeCfg.RESET_DISCOUNT * 100).toFixed(0)}%</TD>
                                         <TD color="#999">—</TD>
                                         <TD bold>Rs. {sv(resetAdv?.month2Estimated)}</TD>
                                     </TR>
@@ -1024,8 +1036,8 @@ ${innerHTML}
                                         <TD>Month 3</TD>
                                         <TD bold>Rs. {sv(finalMRP)}</TD>
                                         <TD color="#999">—</TD>
-                                        <TD color={GREEN}>-12%</TD>
-                                        <TD color={GREEN}>-Rs. 1,000</TD>
+                                        <TD color={GREEN}>-{+(activeCfg.RESET_DISCOUNT * 100).toFixed(0)}%</TD>
+                                        <TD color={GREEN}>-Rs. {activeCfg.RESET_DEPOSIT.toLocaleString('en-IN')}</TD>
                                         <TD bold>Rs. {sv(resetAdv?.month3Estimated)}</TD>
                                     </TR>
                                     <tr style={{ background: FOREST, color: '#fff' }}>
@@ -1033,7 +1045,7 @@ ${innerHTML}
                                         <td style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>Rs. {sv(resetAdv?.threeMonthTotal)}</td>
                                     </tr>
                                 </Table>
-                                <KV label="BLENDED MARGIN (3 MONTHS)" value={resetAdv?.blendedGM != null ? `${rnd2(Number(resetAdv.blendedGM))}% ✓ (≥62% floor)` : pricing?.grossMargin != null ? `${sv(pricing.grossMargin)}%` : '—'} variant="hi" odd={false} />
+                                <KV label="BLENDED MARGIN (3 MONTHS)" value={resetAdv?.blendedGM != null ? `${rnd2(Number(resetAdv.blendedGM))}% ✓ (≥${+(activeCfg.CM_FLOOR * 100).toFixed(0)}% floor)` : pricing?.grossMargin != null ? `${sv(pricing.grossMargin)}%` : '—'} variant="hi" odd={false} />
                             </>
                         ) : finalMRP != null ? (
                             <>
@@ -1041,30 +1053,30 @@ ${innerHTML}
                                     <TR>
                                         <TD>Month 1</TD>
                                         <TD bold>Rs. {finalMRP}</TD>
-                                        <TD color={AMBER}>+Rs. 1,000</TD>
+                                        <TD color={AMBER}>+Rs. {activeCfg.RESET_DEPOSIT.toLocaleString('en-IN')}</TD>
                                         <TD color="#999">—</TD>
                                         <TD color="#999">—</TD>
-                                        <TD bold>Rs. {finalMRP + 1000}</TD>
+                                        <TD bold>Rs. {finalMRP + activeCfg.RESET_DEPOSIT}</TD>
                                     </TR>
                                     <TR even>
                                         <TD>Month 2</TD>
                                         <TD bold>Rs. {finalMRP}</TD>
                                         <TD color="#999">—</TD>
-                                        <TD color={GREEN}>-12%</TD>
+                                        <TD color={GREEN}>-{+(activeCfg.RESET_DISCOUNT * 100).toFixed(0)}%</TD>
                                         <TD color="#999">—</TD>
-                                        <TD bold>Rs. {Math.round(finalMRP * 0.88)}</TD>
+                                        <TD bold>Rs. {Math.round(finalMRP * (1 - activeCfg.RESET_DISCOUNT))}</TD>
                                     </TR>
                                     <TR>
                                         <TD>Month 3</TD>
                                         <TD bold>Rs. {finalMRP}</TD>
                                         <TD color="#999">—</TD>
-                                        <TD color={GREEN}>-12%</TD>
-                                        <TD color={GREEN}>-Rs. 1,000</TD>
-                                        <TD bold>Rs. {Math.round(finalMRP * 0.88) - 1000}</TD>
+                                        <TD color={GREEN}>-{+(activeCfg.RESET_DISCOUNT * 100).toFixed(0)}%</TD>
+                                        <TD color={GREEN}>-Rs. {activeCfg.RESET_DEPOSIT.toLocaleString('en-IN')}</TD>
+                                        <TD bold>Rs. {Math.round(finalMRP * (1 - activeCfg.RESET_DISCOUNT)) - activeCfg.RESET_DEPOSIT}</TD>
                                     </TR>
                                     <tr style={{ background: FOREST, color: '#fff' }}>
                                         <td colSpan={5} style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>3-MONTH TOTAL</td>
-                                        <td style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>Rs. {(finalMRP + 1000) + Math.round(finalMRP * 0.88) + (Math.round(finalMRP * 0.88) - 1000)}</td>
+                                        <td style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>Rs. {(finalMRP + activeCfg.RESET_DEPOSIT) + Math.round(finalMRP * (1 - activeCfg.RESET_DISCOUNT)) + (Math.round(finalMRP * (1 - activeCfg.RESET_DISCOUNT)) - activeCfg.RESET_DEPOSIT)}</td>
                                     </tr>
                                 </Table>
                             </>
@@ -1143,7 +1155,7 @@ ${innerHTML}
                                 ['IPD LIFECYCLE', `${ipd.state.replace(/_/g, ' ')} · ${doctorApproved ? 'DOCTOR APPROVED' : 'AWAITING DOCTOR APPROVAL'}`],
                                 ['SAFETY FLAGS', safetyFlags && Object.values(safetyFlags).some(Boolean) ? 'Active' : '✓ None'],
                                 ['ESCALATION', sv(ipdMeta?.escalationMode ?? ce?.escalationMode, '✓ None')],
-                                ['GUARDRAIL', pricing?.grossMargin != null ? `✓ PASS (margin ${rnd2(Number(pricing.grossMargin))}% ≥ 62%)` : '—'],
+                                ['GUARDRAIL', pricing?.grossMargin != null ? `✓ PASS (margin ${rnd2(Number(pricing.grossMargin))}% ≥ ${+(activeCfg.CM_FLOOR * 100).toFixed(0)}%)` : '—'],
                                 ['STACK COUNT', sv((ipdMeta?.stackCount ?? mandatory.length) || '—')],
                                 ['FINAL MRP', finalMRP != null ? `Rs. ${finalMRP}` : '—'],
                             ].map(([label, value], i) => (
