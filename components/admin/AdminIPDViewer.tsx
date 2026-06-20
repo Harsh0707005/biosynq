@@ -914,6 +914,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                                 key={draft ? draftFingerprint(draft) : 'saved'}
                                 ipd={ipd}
                                 previewOverrides={previewOverrides}
+                                adminMode={true}
                             />
                         </div>
                         <div className="w-full lg:w-80 shrink-0">

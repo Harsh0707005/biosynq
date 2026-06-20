@@ -1,7 +1,7 @@
 'use client';
 
-import { useRef, useMemo, useState, useEffect } from 'react';
-import { Download } from 'lucide-react';
+import { useRef, useMemo, useState, useEffect, useCallback } from 'react';
+import { Download, Edit3, X, Save } from 'lucide-react';
 import { formatQuestionnaireValue } from '@/lib/quiz/formatAnswer';
 import { extractQuestionnaireProfile } from '@/lib/quiz/questionnaireProfile';
 import { mergeLlmPricingWithDynamicBreakdown, BUILT_IN_FALLBACK } from '@/lib/pricing/dynamicPricingCore';
@@ -315,13 +315,39 @@ export interface IPDPreviewOverrides {
     pricing?: unknown | null;
 }
 
+interface PricingOverrideDraft {
+    finalMRP?: string;
+    grossMargin?: string;
+    operationalCost?: string;
+    minPrice?: string;
+    maxPrice?: string;
+    internalPrice?: string;
+    marketPrice?: string;
+    candidatePrice?: string;
+    totalUveraaAmountOverride?: string;
+    rulebookVars?: {
+        SHIPPING_COST?: string;
+        PACKAGING_COST?: string;
+        GATEWAY_RATE?: string;
+        GST_RATE?: string;
+        CM_FLOOR?: string;
+        TARGET_CM?: string;
+        PREMIUM_MULTIPLIER?: string;
+        MAX_PRICE_RATIO?: string;
+        RESET_DEPOSIT?: string;
+        RESET_DISCOUNT?: string;
+    };
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function IPDDocumentView({
     ipd,
     previewOverrides,
+    adminMode = false,
 }: {
     ipd: IPDDocumentData;
     previewOverrides?: IPDPreviewOverrides | null;
+    adminMode?: boolean;
 }) {
     const docRef = useRef<HTMLDivElement>(null);
 
@@ -336,6 +362,11 @@ export default function IPDDocumentView({
             })
             .catch(() => {});
     }, []);
+
+    const [pricingEditMode, setPricingEditMode] = useState(false);
+    const [overrideDraft, setOverrideDraft] = useState<PricingOverrideDraft>({});
+    const [isSavingOverride, setIsSavingOverride] = useState(false);
+    const [savedOverride, setSavedOverride] = useState<Record<string, unknown> | null>(null);
 
     // ── Parse all data ──────────────────────────────────────────────────────────
     const ce = asObj(ipd.clinicalEvaluation);
@@ -359,18 +390,31 @@ export default function IPDDocumentView({
     const activeModes = asArr(ipdMeta?.activeModes ?? ce?.activeModes);
     const allModes = asArr(ipdMeta?.allModes ?? ce?.allModes);
     const pricing = useMemo(() => {
-        const pr = asObj(previewOverrides?.pricing ?? ipd.pricing);
-        if (stackDisplayRows.length === 0 || !skuMaster) return pr;
-        return (
-            asObj(
+        const rawPricing = asObj(previewOverrides?.pricing ?? ipd.pricing);
+        const storedOv = asObj(rawPricing?._adminOverride) ?? {};
+        const effectiveOv = savedOverride ?? storedOv;
+
+        let p: Record<string, unknown> | null;
+        if (stackDisplayRows.length === 0 || !skuMaster) {
+            p = rawPricing;
+        } else {
+            p = asObj(
                 mergeLlmPricingWithDynamicBreakdown(
                     { mandatory, optional },
-                    pr as Record<string, unknown> | null,
+                    rawPricing as Record<string, unknown> | null,
                     skuMaster!,
                 ),
-            ) ?? pr
+            ) ?? rawPricing;
+        }
+
+        // Apply per-IPD admin override on top of computed values
+        const { rulebookVars: _rv, totalUveraaAmountOverride: _tv, ...directOv } = effectiveOv as Record<string, unknown>;
+        const defined = Object.fromEntries(
+            Object.entries(directOv).filter(([, v]) => v != null && v !== ''),
         );
-    }, [ipd.pricing, previewOverrides?.pricing, mandatory, optional, stackDisplayRows.length, skuMaster]);
+        if (Object.keys(defined).length > 0) return { ...p, ...defined };
+        return p;
+    }, [ipd.pricing, previewOverrides?.pricing, mandatory, optional, stackDisplayRows.length, skuMaster, savedOverride]);
     const resetAdv = asObj(pricing?.resetAdvantage);
     const skuPricingLines = useMemo(() => {
         if (stackDisplayRows.length === 0 || !skuMaster) return [];
@@ -394,6 +438,125 @@ export default function IPDDocumentView({
     const doctorApproved = ce?.doctorApproved as boolean | undefined;
     const doctorNote = ce?.doctorNote as string | undefined;
     const finalMRP = (pricing?.finalMRP ?? pricing?.price) as number | undefined;
+
+    // ── Per-IPD pricing override helpers ─────────────────────────────────────
+    const storedAdminOverride = useMemo<Record<string, unknown>>(() => {
+        const rawPricing = asObj(previewOverrides?.pricing ?? ipd.pricing);
+        return asObj(rawPricing?._adminOverride) ?? {};
+    }, [ipd.pricing, previewOverrides?.pricing]);
+
+    const activeAdminOverride = savedOverride ?? storedAdminOverride;
+    const hasActiveOverrides = Object.values(activeAdminOverride).some(
+        (v) => v != null && v !== '' && (typeof v !== 'object' || Object.keys(v as object).length > 0),
+    );
+
+    // Effective rulebook config: global cfg merged with per-IPD rulebook var overrides
+    const rvOv = asObj(activeAdminOverride.rulebookVars) ?? {};
+    const displayCfg: PricingConfig = {
+        ...activeCfg,
+        ...(rvOv.SHIPPING_COST != null && rvOv.SHIPPING_COST !== '' ? { SHIPPING_COST: Number(rvOv.SHIPPING_COST) } : {}),
+        ...(rvOv.PACKAGING_COST != null && rvOv.PACKAGING_COST !== '' ? { PACKAGING_COST: Number(rvOv.PACKAGING_COST) } : {}),
+        ...(rvOv.GATEWAY_RATE != null && rvOv.GATEWAY_RATE !== '' ? { GATEWAY_RATE: Number(rvOv.GATEWAY_RATE) } : {}),
+        ...(rvOv.GST_RATE != null && rvOv.GST_RATE !== '' ? { GST_RATE: Number(rvOv.GST_RATE) } : {}),
+        ...(rvOv.CM_FLOOR != null && rvOv.CM_FLOOR !== '' ? { CM_FLOOR: Number(rvOv.CM_FLOOR) } : {}),
+        ...(rvOv.TARGET_CM != null && rvOv.TARGET_CM !== '' ? { TARGET_CM: Number(rvOv.TARGET_CM) } : {}),
+        ...(rvOv.PREMIUM_MULTIPLIER != null && rvOv.PREMIUM_MULTIPLIER !== '' ? { PREMIUM_MULTIPLIER: Number(rvOv.PREMIUM_MULTIPLIER) } : {}),
+        ...(rvOv.MAX_PRICE_RATIO != null && rvOv.MAX_PRICE_RATIO !== '' ? { MAX_PRICE_RATIO: Number(rvOv.MAX_PRICE_RATIO) } : {}),
+        ...(rvOv.RESET_DEPOSIT != null && rvOv.RESET_DEPOSIT !== '' ? { RESET_DEPOSIT: Number(rvOv.RESET_DEPOSIT) } : {}),
+        ...(rvOv.RESET_DISCOUNT != null && rvOv.RESET_DISCOUNT !== '' ? { RESET_DISCOUNT: Number(rvOv.RESET_DISCOUNT) } : {}),
+    };
+
+    // Total uveraa amount: override or computed
+    const totalUveraaAmountDisplay = (() => {
+        const ov = activeAdminOverride.totalUveraaAmountOverride;
+        if (ov != null && ov !== '') return Number(ov);
+        return skuLineTotals.totalUveraaAmount;
+    })();
+    const hasTotalOverride = activeAdminOverride.totalUveraaAmountOverride != null && activeAdminOverride.totalUveraaAmountOverride !== '';
+
+    function initDraftFromStored(): PricingOverrideDraft {
+        const toS = (v: unknown) => (v != null && v !== '' ? String(v) : '');
+        const rv = asObj(storedAdminOverride.rulebookVars) ?? {};
+        const rateToStr = (v: unknown) => (v != null && v !== '' ? String(+(Number(v) * 100).toFixed(4)) : '');
+        return {
+            finalMRP: toS(storedAdminOverride.finalMRP),
+            grossMargin: toS(storedAdminOverride.grossMargin),
+            operationalCost: toS(storedAdminOverride.operationalCost),
+            minPrice: toS(storedAdminOverride.minPrice),
+            maxPrice: toS(storedAdminOverride.maxPrice),
+            internalPrice: toS(storedAdminOverride.internalPrice),
+            marketPrice: toS(storedAdminOverride.marketPrice),
+            candidatePrice: toS(storedAdminOverride.candidatePrice),
+            totalUveraaAmountOverride: toS(storedAdminOverride.totalUveraaAmountOverride),
+            rulebookVars: {
+                SHIPPING_COST: toS(rv.SHIPPING_COST),
+                PACKAGING_COST: toS(rv.PACKAGING_COST),
+                GATEWAY_RATE: rateToStr(rv.GATEWAY_RATE),
+                GST_RATE: rateToStr(rv.GST_RATE),
+                CM_FLOOR: rateToStr(rv.CM_FLOOR),
+                TARGET_CM: rateToStr(rv.TARGET_CM),
+                PREMIUM_MULTIPLIER: toS(rv.PREMIUM_MULTIPLIER),
+                MAX_PRICE_RATIO: toS(rv.MAX_PRICE_RATIO),
+                RESET_DEPOSIT: toS(rv.RESET_DEPOSIT),
+                RESET_DISCOUNT: rateToStr(rv.RESET_DISCOUNT),
+            },
+        };
+    }
+
+    function parseDraftToOverride(draft: PricingOverrideDraft): Record<string, unknown> {
+        const parseNum = (v?: string) => (v && v.trim() ? Number(v) : undefined);
+        const parseRate = (v?: string) => (v && v.trim() ? Number(v) / 100 : undefined);
+        const rv = draft.rulebookVars ?? {};
+        const rulebookVarsResult: Record<string, number> = {};
+        if (rv.SHIPPING_COST?.trim()) rulebookVarsResult.SHIPPING_COST = Number(rv.SHIPPING_COST);
+        if (rv.PACKAGING_COST?.trim()) rulebookVarsResult.PACKAGING_COST = Number(rv.PACKAGING_COST);
+        if (rv.GATEWAY_RATE?.trim()) rulebookVarsResult.GATEWAY_RATE = parseRate(rv.GATEWAY_RATE)!;
+        if (rv.GST_RATE?.trim()) rulebookVarsResult.GST_RATE = parseRate(rv.GST_RATE)!;
+        if (rv.CM_FLOOR?.trim()) rulebookVarsResult.CM_FLOOR = parseRate(rv.CM_FLOOR)!;
+        if (rv.TARGET_CM?.trim()) rulebookVarsResult.TARGET_CM = parseRate(rv.TARGET_CM)!;
+        if (rv.PREMIUM_MULTIPLIER?.trim()) rulebookVarsResult.PREMIUM_MULTIPLIER = Number(rv.PREMIUM_MULTIPLIER);
+        if (rv.MAX_PRICE_RATIO?.trim()) rulebookVarsResult.MAX_PRICE_RATIO = Number(rv.MAX_PRICE_RATIO);
+        if (rv.RESET_DEPOSIT?.trim()) rulebookVarsResult.RESET_DEPOSIT = Number(rv.RESET_DEPOSIT);
+        if (rv.RESET_DISCOUNT?.trim()) rulebookVarsResult.RESET_DISCOUNT = parseRate(rv.RESET_DISCOUNT)!;
+        const result: Record<string, unknown> = {};
+        if (parseNum(draft.finalMRP) != null) { result.finalMRP = parseNum(draft.finalMRP); result.price = parseNum(draft.finalMRP); }
+        if (parseNum(draft.grossMargin) != null) result.grossMargin = parseNum(draft.grossMargin);
+        if (parseNum(draft.operationalCost) != null) result.operationalCost = parseNum(draft.operationalCost);
+        if (parseNum(draft.minPrice) != null) result.minPrice = parseNum(draft.minPrice);
+        if (parseNum(draft.maxPrice) != null) result.maxPrice = parseNum(draft.maxPrice);
+        if (parseNum(draft.internalPrice) != null) result.internalPrice = parseNum(draft.internalPrice);
+        if (parseNum(draft.marketPrice) != null) result.marketPrice = parseNum(draft.marketPrice);
+        if (parseNum(draft.candidatePrice) != null) result.candidatePrice = parseNum(draft.candidatePrice);
+        if (parseNum(draft.totalUveraaAmountOverride) != null) result.totalUveraaAmountOverride = parseNum(draft.totalUveraaAmountOverride);
+        if (Object.keys(rulebookVarsResult).length > 0) result.rulebookVars = rulebookVarsResult;
+        return result;
+    }
+
+    const savePricingOverride = useCallback(async (override: Record<string, unknown>) => {
+        setIsSavingOverride(true);
+        try {
+            const res = await fetch(`/api/admin/ipd/${ipd.id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ pricingOverride: override }),
+            });
+            if (!res.ok) throw new Error('Save failed');
+            setSavedOverride(Object.keys(override).length > 0 ? override : null);
+            setPricingEditMode(false);
+        } catch {
+            alert('Failed to save pricing override. Please try again.');
+        } finally {
+            setIsSavingOverride(false);
+        }
+    }, [ipd.id]);
+
+    const setDraftField = useCallback((key: keyof PricingOverrideDraft, value: string) => {
+        setOverrideDraft((d) => ({ ...d, [key]: value }));
+    }, []);
+
+    const setRvField = useCallback((key: string, value: string) => {
+        setOverrideDraft((d) => ({ ...d, rulebookVars: { ...(d.rulebookVars ?? {}), [key]: value } }));
+    }, []);
 
     // Questionnaire field helper
     const qv = (...keys: string[]) => qf(q, ...keys);
@@ -804,9 +967,152 @@ ${innerHTML}
                                 title="True Cost & Pricing Engine"
                                 bgOverride={AMBER}
                                 badge={
-                                    <span style={{ fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '2px 7px', borderRadius: '2px', background: 'rgba(0,0,0,0.2)', color: INK }}>INTERNAL ONLY</span>
+                                    <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                                        <span style={{ fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '2px 7px', borderRadius: '2px', background: 'rgba(0,0,0,0.2)', color: INK }}>INTERNAL ONLY</span>
+                                        {adminMode && hasActiveOverrides && (
+                                            <span style={{ fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '2px 7px', borderRadius: '2px', background: '#92400e', color: '#fef3c7', border: '1px solid #b45309' }}>OVERRIDDEN</span>
+                                        )}
+                                        {adminMode && !pricingEditMode && (
+                                            <button
+                                                onClick={() => { setOverrideDraft(initDraftFromStored()); setPricingEditMode(true); }}
+                                                style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '2px 8px', background: 'rgba(0,0,0,0.25)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)', borderRadius: '3px', fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 700, letterSpacing: '0.08em', cursor: 'pointer', textTransform: 'uppercase' }}
+                                            >
+                                                <Edit3 size={9} /> Edit
+                                            </button>
+                                        )}
+                                        {adminMode && pricingEditMode && (
+                                            <button
+                                                onClick={() => setPricingEditMode(false)}
+                                                style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '2px 8px', background: 'rgba(0,0,0,0.35)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)', borderRadius: '3px', fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 700, letterSpacing: '0.08em', cursor: 'pointer', textTransform: 'uppercase' }}
+                                            >
+                                                <X size={9} /> Close
+                                            </button>
+                                        )}
+                                    </div>
                                 }
                             />
+
+                            {/* ── Per-IPD Override Edit Panel ─────────────────── */}
+                            {adminMode && pricingEditMode && (() => {
+                                const inputStyle: React.CSSProperties = {
+                                    fontFamily: 'monospace', fontSize: '10px', padding: '3px 6px',
+                                    border: `1px solid ${AMBER}`, borderRadius: '3px', background: '#fffbf0',
+                                    color: INK, width: '100%', outline: 'none',
+                                };
+                                const labelStyle: React.CSSProperties = {
+                                    fontFamily: 'monospace', fontSize: '7px', fontWeight: 700,
+                                    letterSpacing: '0.12em', textTransform: 'uppercase', color: AMBER,
+                                    marginBottom: '2px', display: 'block',
+                                };
+                                const fieldWrap: React.CSSProperties = { display: 'flex', flexDirection: 'column' };
+                                const grid2: React.CSSProperties = { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', marginBottom: '6px' };
+                                const grid3: React.CSSProperties = { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px', marginBottom: '6px' };
+                                return (
+                                    <div style={{ background: 'rgba(183,104,10,0.08)', border: `1px dashed ${AMBER}`, borderRadius: '4px', padding: '10px', marginBottom: '10px' }}>
+                                        <div style={{ fontFamily: 'monospace', fontSize: '8px', fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', color: AMBER, marginBottom: '8px' }}>
+                                            PRICING OVERRIDE (PER-IPD) — leave blank to use computed value
+                                        </div>
+
+                                        {/* Main price fields */}
+                                        <div style={grid2}>
+                                            <div style={fieldWrap}>
+                                                <label style={labelStyle}>FINAL MRP (Rs.)</label>
+                                                <input style={inputStyle} type="number" value={overrideDraft.finalMRP ?? ''} onChange={e => setDraftField('finalMRP', e.target.value)} placeholder={sv(pricing?.finalMRP ?? pricing?.price, 'computed')} />
+                                            </div>
+                                            <div style={fieldWrap}>
+                                                <label style={labelStyle}>GROSS MARGIN %</label>
+                                                <input style={inputStyle} type="number" step="0.01" value={overrideDraft.grossMargin ?? ''} onChange={e => setDraftField('grossMargin', e.target.value)} placeholder={pricing?.grossMargin != null ? String(rnd2(Number(pricing.grossMargin))) : 'computed'} />
+                                            </div>
+                                        </div>
+
+                                        {/* 8-step overrides */}
+                                        <div style={{ fontFamily: 'monospace', fontSize: '7px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#b45309', marginBottom: '4px' }}>8-STEP ENGINE OVERRIDES</div>
+                                        <div style={grid3}>
+                                            {([
+                                                ['operationalCost', 'STEP 1 — OP COST'],
+                                                ['minPrice', 'STEP 2 — MIN PRICE'],
+                                                ['maxPrice', 'STEP 3 — MAX PRICE'],
+                                                ['internalPrice', 'STEP 4 — INTERNAL'],
+                                                ['marketPrice', 'STEP 5 — MARKET'],
+                                                ['candidatePrice', 'STEP 6 — CANDIDATE'],
+                                            ] as [keyof PricingOverrideDraft, string][]).map(([key, lbl]) => (
+                                                <div key={key} style={fieldWrap}>
+                                                    <label style={labelStyle}>{lbl}</label>
+                                                    <input style={inputStyle} type="number" value={(overrideDraft[key] as string) ?? ''} onChange={e => setDraftField(key, e.target.value)} placeholder={sv((pricing as Record<string, unknown>)?.[key as string], 'computed')} />
+                                                </div>
+                                            ))}
+                                        </div>
+
+                                        {/* TOTAL override */}
+                                        <div style={{ fontFamily: 'monospace', fontSize: '7px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#b45309', marginBottom: '4px' }}>TABLE TOTAL OVERRIDE</div>
+                                        <div style={{ ...grid2, maxWidth: '50%' }}>
+                                            <div style={fieldWrap}>
+                                                <label style={labelStyle}>TOTAL UVERAA AMOUNT (Rs.)</label>
+                                                <input style={inputStyle} type="number" value={overrideDraft.totalUveraaAmountOverride ?? ''} onChange={e => setDraftField('totalUveraaAmountOverride', e.target.value)} placeholder={skuLineTotals.totalUveraaAmount > 0 ? String(skuLineTotals.totalUveraaAmount) : 'n/a'} />
+                                            </div>
+                                        </div>
+
+                                        {/* Rulebook variable overrides */}
+                                        <div style={{ fontFamily: 'monospace', fontSize: '7px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#b45309', marginBottom: '4px', marginTop: '2px' }}>RULEBOOK VARIABLE OVERRIDES (rates: enter as %)</div>
+                                        <div style={grid3}>
+                                            {([
+                                                ['SHIPPING_COST', 'SHIPPING_COST (Rs.)'],
+                                                ['PACKAGING_COST', 'PACKAGING_COST (Rs.)'],
+                                                ['GATEWAY_RATE', 'GATEWAY_RATE (%)'],
+                                                ['GST_RATE', 'GST_RATE (%)'],
+                                                ['CM_FLOOR', 'CM_FLOOR (%)'],
+                                                ['TARGET_CM', 'TARGET_CM (%)'],
+                                                ['PREMIUM_MULTIPLIER', 'PREMIUM_MULTIPLIER'],
+                                                ['MAX_PRICE_RATIO', 'MAX_PRICE_RATIO'],
+                                                ['RESET_DEPOSIT', 'RESET_DEPOSIT (Rs.)'],
+                                                ['RESET_DISCOUNT', 'RESET_DISCOUNT (%)'],
+                                            ] as [string, string][]).map(([key, lbl]) => (
+                                                <div key={key} style={fieldWrap}>
+                                                    <label style={labelStyle}>{lbl}</label>
+                                                    <input style={inputStyle} type="number" step="0.01" value={(overrideDraft.rulebookVars as Record<string, string> | undefined)?.[key] ?? ''} onChange={e => setRvField(key, e.target.value)} placeholder={
+                                                        key === 'SHIPPING_COST' ? String(activeCfg.SHIPPING_COST)
+                                                        : key === 'PACKAGING_COST' ? String(activeCfg.PACKAGING_COST)
+                                                        : key === 'GATEWAY_RATE' ? String(+(activeCfg.GATEWAY_RATE * 100).toFixed(2))
+                                                        : key === 'GST_RATE' ? String(+(activeCfg.GST_RATE * 100).toFixed(2))
+                                                        : key === 'CM_FLOOR' ? String(+(activeCfg.CM_FLOOR * 100).toFixed(2))
+                                                        : key === 'TARGET_CM' ? String(+(activeCfg.TARGET_CM * 100).toFixed(2))
+                                                        : key === 'PREMIUM_MULTIPLIER' ? String(activeCfg.PREMIUM_MULTIPLIER)
+                                                        : key === 'MAX_PRICE_RATIO' ? String(activeCfg.MAX_PRICE_RATIO)
+                                                        : key === 'RESET_DEPOSIT' ? String(activeCfg.RESET_DEPOSIT)
+                                                        : String(+(activeCfg.RESET_DISCOUNT * 100).toFixed(2))
+                                                    } />
+                                                </div>
+                                            ))}
+                                        </div>
+
+                                        {/* Action buttons */}
+                                        <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+                                            <button
+                                                onClick={() => savePricingOverride(parseDraftToOverride(overrideDraft))}
+                                                disabled={isSavingOverride}
+                                                style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '5px 12px', background: FOREST, color: '#fff', border: 'none', borderRadius: '4px', fontFamily: 'monospace', fontSize: '10px', fontWeight: 700, cursor: 'pointer', opacity: isSavingOverride ? 0.6 : 1 }}
+                                            >
+                                                <Save size={11} /> {isSavingOverride ? 'Saving…' : 'Save Override'}
+                                            </button>
+                                            {hasActiveOverrides && (
+                                                <button
+                                                    onClick={() => savePricingOverride({})}
+                                                    disabled={isSavingOverride}
+                                                    style={{ padding: '5px 12px', background: RED_L, color: RED, border: `1px solid ${RED}`, borderRadius: '4px', fontFamily: 'monospace', fontSize: '10px', fontWeight: 700, cursor: 'pointer' }}
+                                                >
+                                                    Clear All Overrides
+                                                </button>
+                                            )}
+                                            <button
+                                                onClick={() => setPricingEditMode(false)}
+                                                style={{ padding: '5px 12px', background: 'transparent', color: INK_M, border: `1px solid ${RULE}`, borderRadius: '4px', fontFamily: 'monospace', fontSize: '10px', fontWeight: 600, cursor: 'pointer' }}
+                                            >
+                                                Cancel
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
+                            })()}
 
                             {/* Rulebook Variables */}
                             <div style={{ margin: '8px 0' }}>
@@ -814,18 +1120,18 @@ ${innerHTML}
                             </div>
                             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10px', marginBottom: '8px' }}>
                                 <tbody>
-                                    {([
-                                        ['SHIPPING_COST', `Rs. ${activeCfg.SHIPPING_COST}`, 'PACKAGING_COST', `Rs. ${activeCfg.PACKAGING_COST}`],
-                                        ['GATEWAY_RATE', `${+(activeCfg.GATEWAY_RATE * 100).toFixed(2)}%`, 'GST_RATE', `${+(activeCfg.GST_RATE * 100).toFixed(2)}%`],
-                                        ['CM_FLOOR', `${+(activeCfg.CM_FLOOR * 100).toFixed(2)}%`, 'TARGET_CM', `${+(activeCfg.TARGET_CM * 100).toFixed(2)}%`],
-                                        ['PREMIUM_MULTIPLIER', `${activeCfg.PREMIUM_MULTIPLIER}`, 'MAX_PRICE_RATIO', `${activeCfg.MAX_PRICE_RATIO}`],
-                                        ['RESET_DEPOSIT', `Rs. ${activeCfg.RESET_DEPOSIT.toLocaleString('en-IN')}`, 'RESET_DISCOUNT', `${+(activeCfg.RESET_DISCOUNT * 100).toFixed(2)}%`],
-                                    ] as string[][]).map((row, i) => (
+                                    {(([
+                                        ['SHIPPING_COST', `Rs. ${displayCfg.SHIPPING_COST}`, 'PACKAGING_COST', `Rs. ${displayCfg.PACKAGING_COST}`, rvOv.SHIPPING_COST != null && rvOv.SHIPPING_COST !== '', rvOv.PACKAGING_COST != null && rvOv.PACKAGING_COST !== ''],
+                                        ['GATEWAY_RATE', `${+(displayCfg.GATEWAY_RATE * 100).toFixed(2)}%`, 'GST_RATE', `${+(displayCfg.GST_RATE * 100).toFixed(2)}%`, rvOv.GATEWAY_RATE != null && rvOv.GATEWAY_RATE !== '', rvOv.GST_RATE != null && rvOv.GST_RATE !== ''],
+                                        ['CM_FLOOR', `${+(displayCfg.CM_FLOOR * 100).toFixed(2)}%`, 'TARGET_CM', `${+(displayCfg.TARGET_CM * 100).toFixed(2)}%`, rvOv.CM_FLOOR != null && rvOv.CM_FLOOR !== '', rvOv.TARGET_CM != null && rvOv.TARGET_CM !== ''],
+                                        ['PREMIUM_MULTIPLIER', `${displayCfg.PREMIUM_MULTIPLIER}`, 'MAX_PRICE_RATIO', `${displayCfg.MAX_PRICE_RATIO}`, rvOv.PREMIUM_MULTIPLIER != null && rvOv.PREMIUM_MULTIPLIER !== '', rvOv.MAX_PRICE_RATIO != null && rvOv.MAX_PRICE_RATIO !== ''],
+                                        ['RESET_DEPOSIT', `Rs. ${displayCfg.RESET_DEPOSIT.toLocaleString('en-IN')}`, 'RESET_DISCOUNT', `${+(displayCfg.RESET_DISCOUNT * 100).toFixed(2)}%`, rvOv.RESET_DEPOSIT != null && rvOv.RESET_DEPOSIT !== '', rvOv.RESET_DISCOUNT != null && rvOv.RESET_DISCOUNT !== ''],
+                                    ]) as Array<[string, string, string, string, boolean, boolean]>).map((row, i) => (
                                         <tr key={i}>
                                             <td style={{ fontFamily: 'monospace', padding: '2px 4px', color: INK_M }}>{row[0]}</td>
-                                            <td style={{ fontFamily: 'monospace', padding: '2px 4px', color: BLUE, fontWeight: 600 }}>{row[1]}</td>
+                                            <td style={{ fontFamily: 'monospace', padding: '2px 4px', color: row[4] ? AMBER : BLUE, fontWeight: 600 }}>{row[1]}{row[4] && <span style={{ fontSize: '7px', marginLeft: '4px', color: AMBER }}>OVR</span>}</td>
                                             <td style={{ fontFamily: 'monospace', padding: '2px 4px', color: INK_M, paddingLeft: '20px' }}>{row[2]}</td>
-                                            <td style={{ fontFamily: 'monospace', padding: '2px 4px', color: BLUE, fontWeight: 600 }}>{row[3]}</td>
+                                            <td style={{ fontFamily: 'monospace', padding: '2px 4px', color: row[5] ? AMBER : BLUE, fontWeight: 600 }}>{row[3]}{row[5] && <span style={{ fontSize: '7px', marginLeft: '4px', color: AMBER }}>OVR</span>}</td>
                                         </tr>
                                     ))}
                                 </tbody>
@@ -915,9 +1221,11 @@ ${innerHTML}
                                                 );
                                             })}
                                             <tr style={{ background: AMBER, color: '#fff' }}>
-                                                <td colSpan={4} style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>TOTAL</td>
+                                                <td colSpan={4} style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>
+                                                    TOTAL{hasTotalOverride && <span style={{ fontSize: '7px', marginLeft: '6px', background: '#92400e', padding: '1px 5px', borderRadius: '2px' }}>OVR</span>}
+                                                </td>
                                                 <td style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>
-                                                    Rs. {skuLineTotals.totalUveraaAmount.toLocaleString('en-IN')}
+                                                    Rs. {totalUveraaAmountDisplay.toLocaleString('en-IN')}
                                                     {pricing?.finalMRP != null ? (
                                                         <span style={{ fontWeight: 500, opacity: 0.85 }}> (Kit MRP Rs. {sv(pricing?.finalMRP ?? pricing?.price)})</span>
                                                     ) : null}
@@ -939,32 +1247,74 @@ ${innerHTML}
                             <div style={{ margin: '8px 0 4px' }}>
                                 <span style={{ fontFamily: 'monospace', fontSize: '8px', fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: AMBER }}>8-STEP PRICING ENGINE</span>
                             </div>
-                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '9px' }}>
-                                <tbody>
-                                    {[
-                                        ['Step 1 — Operational Cost', `COGS Rs.${sv(pricing?.cogs)} + Packaging Rs.${activeCfg.PACKAGING_COST} + Shipping Rs.${activeCfg.SHIPPING_COST} = Rs. ${sv(pricing?.operationalCost)}`],
-                                        [`Step 2 — Min Price (CM_FLOOR ${+(activeCfg.CM_FLOOR * 100).toFixed(2)}%)`, `Rs. ${sv(pricing?.minPrice)}`],
-                                        [`Step 3 — Max Price (CBV × ${activeCfg.MAX_PRICE_RATIO})`, `Rs. ${sv(pricing?.maxPrice)}`],
-                                        [`Step 4 — Internal Price (TARGET_CM ${+(activeCfg.TARGET_CM * 100).toFixed(2)}%)`, `Rs. ${sv(pricing?.internalPrice)}`],
-                                        [`Step 5 — Market Price (CBV × ${activeCfg.PREMIUM_MULTIPLIER})`, `Rs. ${sv(pricing?.marketPrice)}`],
-                                        ['Step 6 — Candidate Price', `Rs. ${sv(pricing?.candidatePrice)}`],
-                                        ['Step 7 — Constraint Check', `Range [${sv(pricing?.minPrice)} … ${sv(pricing?.maxPrice)}] → ${pricing?.constraintConflict ? 'CONFLICT' : 'WITHIN_BOUNDS'}`],
-                                    ].map(([step, val], i) => (
-                                        <tr key={i}>
-                                            <td style={{ fontFamily: 'monospace', padding: '3px 4px', fontWeight: 700, color: INK_M }}>{step}</td>
-                                            <td style={{ fontFamily: 'monospace', padding: '3px 4px', color: BLUE, fontWeight: 600 }}>{val}</td>
-                                        </tr>
-                                    ))}
-                                    <tr style={{ background: GREEN, color: '#fff' }}>
-                                        <td style={{ fontFamily: 'monospace', padding: '4px', fontWeight: 700, color: '#fff' }}>Step 8 — FINAL MRP (rounded to Rs.10)</td>
-                                        <td style={{ fontFamily: 'monospace', padding: '4px', fontWeight: 700, color: '#fff' }}>Rs. {sv(pricing?.finalMRP ?? pricing?.price, '—')}</td>
-                                    </tr>
-                                    <tr>
-                                        <td style={{ fontFamily: 'monospace', padding: '3px 4px', fontWeight: 700, color: INK_M }}>Final Gross Margin %</td>
-                                        <td style={{ fontFamily: 'monospace', padding: '3px 4px', color: GREEN, fontWeight: 700 }}>{pricing?.grossMargin != null ? `${rnd2(Number(pricing.grossMargin))}%` : '—'} {pricing?.grossMargin != null && Number(pricing.grossMargin) >= activeCfg.CM_FLOOR * 100 ? `✓ (≥${+(activeCfg.CM_FLOOR * 100).toFixed(0)}% floor)` : ''}</td>
-                                    </tr>
-                                </tbody>
-                            </table>
+                            {(() => {
+                                const ovKey = (k: string) => activeAdminOverride[k] != null && activeAdminOverride[k] !== '';
+                                const ovrTag = <span style={{ fontSize: '7px', marginLeft: '5px', background: AMBER, color: '#fff', padding: '1px 4px', borderRadius: '2px', fontWeight: 700 }}>OVR</span>;
+                                return (
+                                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '9px' }}>
+                                        <tbody>
+                                            <tr>
+                                                <td style={{ fontFamily: 'monospace', padding: '3px 4px', fontWeight: 700, color: INK_M }}>Step 1 — Operational Cost</td>
+                                                <td style={{ fontFamily: 'monospace', padding: '3px 4px', color: ovKey('operationalCost') ? AMBER : BLUE, fontWeight: 600 }}>
+                                                    COGS Rs.{sv(pricing?.cogs)} + Packaging Rs.{displayCfg.PACKAGING_COST} + Shipping Rs.{displayCfg.SHIPPING_COST} = Rs. {sv(pricing?.operationalCost)}
+                                                    {ovKey('operationalCost') && ovrTag}
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td style={{ fontFamily: 'monospace', padding: '3px 4px', fontWeight: 700, color: INK_M }}>Step 2 — Min Price (CM_FLOOR {+(displayCfg.CM_FLOOR * 100).toFixed(2)}%)</td>
+                                                <td style={{ fontFamily: 'monospace', padding: '3px 4px', color: ovKey('minPrice') ? AMBER : BLUE, fontWeight: 600 }}>
+                                                    Rs. {sv(pricing?.minPrice)}{ovKey('minPrice') && ovrTag}
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td style={{ fontFamily: 'monospace', padding: '3px 4px', fontWeight: 700, color: INK_M }}>Step 3 — Max Price (CBV × {displayCfg.MAX_PRICE_RATIO})</td>
+                                                <td style={{ fontFamily: 'monospace', padding: '3px 4px', color: ovKey('maxPrice') ? AMBER : BLUE, fontWeight: 600 }}>
+                                                    Rs. {sv(pricing?.maxPrice)}{ovKey('maxPrice') && ovrTag}
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td style={{ fontFamily: 'monospace', padding: '3px 4px', fontWeight: 700, color: INK_M }}>Step 4 — Internal Price (TARGET_CM {+(displayCfg.TARGET_CM * 100).toFixed(2)}%)</td>
+                                                <td style={{ fontFamily: 'monospace', padding: '3px 4px', color: ovKey('internalPrice') ? AMBER : BLUE, fontWeight: 600 }}>
+                                                    Rs. {sv(pricing?.internalPrice)}{ovKey('internalPrice') && ovrTag}
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td style={{ fontFamily: 'monospace', padding: '3px 4px', fontWeight: 700, color: INK_M }}>Step 5 — Market Price (CBV × {displayCfg.PREMIUM_MULTIPLIER})</td>
+                                                <td style={{ fontFamily: 'monospace', padding: '3px 4px', color: ovKey('marketPrice') ? AMBER : BLUE, fontWeight: 600 }}>
+                                                    Rs. {sv(pricing?.marketPrice)}{ovKey('marketPrice') && ovrTag}
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td style={{ fontFamily: 'monospace', padding: '3px 4px', fontWeight: 700, color: INK_M }}>Step 6 — Candidate Price</td>
+                                                <td style={{ fontFamily: 'monospace', padding: '3px 4px', color: ovKey('candidatePrice') ? AMBER : BLUE, fontWeight: 600 }}>
+                                                    Rs. {sv(pricing?.candidatePrice)}{ovKey('candidatePrice') && ovrTag}
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td style={{ fontFamily: 'monospace', padding: '3px 4px', fontWeight: 700, color: INK_M }}>Step 7 — Constraint Check</td>
+                                                <td style={{ fontFamily: 'monospace', padding: '3px 4px', color: BLUE, fontWeight: 600 }}>
+                                                    Range [{sv(pricing?.minPrice)} … {sv(pricing?.maxPrice)}] → {pricing?.constraintConflict ? 'CONFLICT' : 'WITHIN_BOUNDS'}
+                                                </td>
+                                            </tr>
+                                            <tr style={{ background: ovKey('finalMRP') ? AMBER : GREEN, color: '#fff' }}>
+                                                <td style={{ fontFamily: 'monospace', padding: '4px', fontWeight: 700, color: '#fff' }}>
+                                                    Step 8 — FINAL MRP (rounded to Rs.10){ovKey('finalMRP') && <span style={{ fontSize: '7px', marginLeft: '6px', background: 'rgba(0,0,0,0.25)', padding: '1px 5px', borderRadius: '2px' }}>OVR</span>}
+                                                </td>
+                                                <td style={{ fontFamily: 'monospace', padding: '4px', fontWeight: 700, color: '#fff' }}>Rs. {sv(pricing?.finalMRP ?? pricing?.price, '—')}</td>
+                                            </tr>
+                                            <tr>
+                                                <td style={{ fontFamily: 'monospace', padding: '3px 4px', fontWeight: 700, color: INK_M }}>
+                                                    Final Gross Margin %{ovKey('grossMargin') && ovrTag}
+                                                </td>
+                                                <td style={{ fontFamily: 'monospace', padding: '3px 4px', color: ovKey('grossMargin') ? AMBER : GREEN, fontWeight: 700 }}>
+                                                    {pricing?.grossMargin != null ? `${rnd2(Number(pricing.grossMargin))}%` : '—'}{' '}
+                                                    {pricing?.grossMargin != null && Number(pricing.grossMargin) >= displayCfg.CM_FLOOR * 100 ? `✓ (≥${+(displayCfg.CM_FLOOR * 100).toFixed(0)}% floor)` : ''}
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                );
+                            })()}
                     </div>
 
                     {/* ── SEC 11: Booster Eligibility ───────────────────────── */}

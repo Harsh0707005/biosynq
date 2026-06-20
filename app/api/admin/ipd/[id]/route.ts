@@ -174,3 +174,28 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
               : null,
     });
 }
+
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(COOKIE_NAME)?.value;
+    if (!isAdminAuthed(token)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const { id } = await params;
+    const body = await req.json() as { pricingOverride?: Record<string, unknown> };
+
+    if (!('pricingOverride' in body)) {
+        return NextResponse.json({ error: 'pricingOverride field required' }, { status: 400 });
+    }
+
+    const ipd = await prisma.iPD.findUnique({ where: { id }, select: { pricing: true } });
+    if (!ipd) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+
+    const currentPricing = (ipd.pricing as Record<string, unknown> | null) ?? {};
+    const updatedPricing = body.pricingOverride && Object.keys(body.pricingOverride).length > 0
+        ? { ...currentPricing, _adminOverride: body.pricingOverride }
+        : (() => { const { _adminOverride: _, ...rest } = currentPricing; return rest; })();
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await prisma.iPD.update({ where: { id }, data: { pricing: updatedPricing as any } });
+    return NextResponse.json({ ok: true });
+}
