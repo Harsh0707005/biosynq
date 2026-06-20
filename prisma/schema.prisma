@@ -596,3 +596,11 @@ model Faq {
 
   @@index([order])
 }
+
+/// Singleton row that holds admin-overridden pricing config.
+/// When present, getPricingConfig() uses this instead of the AI rulebook.
+model PricingConfigOverride {
+  id        String   @id @default("singleton")
+  data      Json
+  updatedAt DateTime @updatedAt
+}

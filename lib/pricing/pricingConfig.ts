@@ -8,6 +8,7 @@
 
 import { callResponsesApi } from '@/lib/openai/responsesApi';
 import { getLatestOpenAiFileId } from '@/lib/openai/latestFile';
+import { prisma } from '@/lib/prisma/db';
 
 export interface PricingConfig {
   SHIPPING_COST: number;
@@ -77,13 +78,31 @@ function validate(raw: Record<string, unknown>): PricingConfig | null {
   return result;
 }
 
+// ── DB override ───────────────────────────────────────────────────────────────
+
+async function getDbOverride(): Promise<PricingConfig | null> {
+  try {
+    const row = await prisma.pricingConfigOverride.findUnique({ where: { id: 'singleton' } });
+    if (!row) return null;
+    const config = validate(row.data as Record<string, unknown>);
+    if (config) console.log('[PricingConfig] Using admin DB override');
+    return config;
+  } catch {
+    return null;
+  }
+}
+
 // ── Public API ────────────────────────────────────────────────────────────────
 
 /**
  * Fetches fresh pricing config from the latest PRICING_RULEBOOK file.
+ * If an admin override exists in the DB it is used strictly instead.
  * Falls back to FALLBACK_CONFIG if no file exists or extraction fails.
  */
 export async function getPricingConfig(): Promise<PricingConfig> {
+  const override = await getDbOverride();
+  if (override) return override;
+
   const fileId = await getLatestOpenAiFileId('PRICING_RULEBOOK');
 
   if (!fileId) {
