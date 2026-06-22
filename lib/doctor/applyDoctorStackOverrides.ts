@@ -104,32 +104,53 @@ export function applyDoctorStackOverrides(
         };
     }
 
-    const removed = new Set(
+    const removedMandatorySet = new Set(
         (overrides.removedMandatoryRows ?? [])
             .map((v) => Number(v))
             .filter((v) => Number.isInteger(v) && v >= 0),
     );
-
-    let mandatory = baseMandatory.filter((_, idx) => !removed.has(idx));
-    const optional = [...baseOptional];
-
-    const existingCodes = new Set(
-        [...mandatory, ...optional].map((s) => s.skuCode.toUpperCase()).filter(Boolean),
+    const removedOptionalSet = new Set(
+        (overrides.removedOptionalRows ?? [])
+            .map((v) => Number(v))
+            .filter((v) => Number.isInteger(v) && v >= 0),
     );
 
+    let mandatory = baseMandatory.filter((_, idx) => !removedMandatorySet.has(idx));
+    let optional  = baseOptional.filter((_, idx) => !removedOptionalSet.has(idx));
+
+    const mandatoryCodes = new Set(mandatory.map((s) => s.skuCode.toUpperCase()).filter(Boolean));
+    const optionalCodes  = new Set(optional.map((s) => s.skuCode.toUpperCase()).filter(Boolean));
+
+    // Doctor-added mandatory rows — if the SKU already exists in optional, move it to mandatory
     for (const row of overrides.customStackRows ?? []) {
         const item = customRowToStackItem(row);
         if (!item) continue;
         const codeKey = item.skuCode.toUpperCase();
-        if (codeKey && existingCodes.has(codeKey)) continue;
+        if (codeKey && mandatoryCodes.has(codeKey)) continue;
+        if (codeKey && optionalCodes.has(codeKey)) {
+            // Promote from optional to mandatory
+            optional = optional.filter((s) => s.skuCode.toUpperCase() !== codeKey);
+            optionalCodes.delete(codeKey);
+        }
         mandatory.push(item);
-        if (codeKey) existingCodes.add(codeKey);
+        if (codeKey) mandatoryCodes.add(codeKey);
+    }
+
+    // Doctor-added booster rows — append to optional if not already present anywhere
+    for (const row of overrides.customBoosterRows ?? []) {
+        const item = customRowToStackItem(row);
+        if (!item) continue;
+        const codeKey = item.skuCode.toUpperCase();
+        if (codeKey && (mandatoryCodes.has(codeKey) || optionalCodes.has(codeKey))) continue;
+        optional.push(item);
+        if (codeKey) optionalCodes.add(codeKey);
     }
 
     const changed =
-        removed.size > 0 ||
-        mandatory.length !== baseMandatory.length ||
-        (overrides.customStackRows ?? []).some((r) => r.sku?.trim() || r.name?.trim());
+        removedMandatorySet.size > 0 ||
+        removedOptionalSet.size > 0 ||
+        (overrides.customStackRows ?? []).some((r) => r.sku?.trim() || r.name?.trim()) ||
+        (overrides.customBoosterRows ?? []).some((r) => r.sku?.trim() || r.name?.trim());
 
     const enriched = enrichStack({ mandatory, optional });
     return {
