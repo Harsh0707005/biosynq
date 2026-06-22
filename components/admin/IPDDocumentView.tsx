@@ -1453,6 +1453,120 @@ ${innerHTML}
                         </Table>
                     </div>
 
+                    {/* ── SEC 14B: Doctor Stack Modifications ──────────────── */}
+                    {(() => {
+                        const dc = asObj(ce?.doctorChanges);
+                        if (!dc) return null;
+
+                        const removedMandatory = asArr(dc.removedMandatorySkus);
+                        const addedMandatory   = asArr(dc.addedMandatorySkus);
+                        const removedOptional  = asArr(dc.removedOptionalSkus);
+                        const addedOptional    = asArr(dc.addedOptionalSkus);
+                        const hasChanges = removedMandatory.length + addedMandatory.length + removedOptional.length + addedOptional.length > 0;
+
+                        const origM  = Number(dc.originalMandatoryCount ?? 0);
+                        const origO  = Number(dc.originalOptionalCount ?? 0);
+                        const finalM = Number(dc.finalMandatoryCount ?? 0);
+                        const finalO = Number(dc.finalOptionalCount ?? 0);
+
+                        return (
+                            <div style={{ ...secStyle, background: '#F0F4FF', border: '1px solid #C7D2F0' }}>
+                                <SecHeader
+                                    num="14B"
+                                    title="Doctor Stack Modifications"
+                                    bgOverride="#3B5BDB"
+                                    badge={
+                                        <span style={{ fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '2px 7px', borderRadius: '2px', background: 'rgba(255,255,255,0.25)', color: '#fff' }}>
+                                            v{sv(dc.sourceVersion)} → v{sv(dc.newVersion)}
+                                        </span>
+                                    }
+                                />
+
+                                {/* Summary strip */}
+                                {(() => {
+                                    const summaryItems: [string, string][] = [
+                                        ['Reviewed Version', `v${sv(dc.sourceVersion)}`],
+                                        ['Approved Version', `v${sv(dc.newVersion)}`],
+                                        ['Mandatory SKUs', `${origM} → ${finalM} (${finalM - origM >= 0 ? '+' : ''}${finalM - origM})`],
+                                        ['Optional SKUs', `${origO} → ${finalO} (${finalO - origO >= 0 ? '+' : ''}${finalO - origO})`],
+                                    ];
+                                    return (
+                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '2px', marginBottom: '8px' }}>
+                                            {summaryItems.map(([label, value], i) => (
+                                                <div key={i} style={{ background: '#fff', border: '1px solid #C7D2F0', padding: '6px 8px' }}>
+                                                    <div style={{ fontFamily: 'monospace', fontSize: '7px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#3B5BDB', marginBottom: '2px' }}>{label}</div>
+                                                    <div style={{ fontFamily: 'monospace', fontSize: '11px', fontWeight: 600, color: INK }}>{value}</div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    );
+                                })()}
+
+                                {/* Doctor note */}
+                                {sv(dc.doctorNote, '') && (
+                                    <div style={{ background: '#fff', border: '1px solid #C7D2F0', borderRadius: '3px', padding: '8px 10px', marginBottom: '8px' }}>
+                                        <div style={{ fontFamily: 'monospace', fontSize: '7px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#3B5BDB', marginBottom: '4px' }}>Doctor Clinical Note</div>
+                                        <div style={{ fontSize: '11px', color: INK_M, lineHeight: '1.5' }}>{sv(dc.doctorNote)}</div>
+                                    </div>
+                                )}
+
+                                {/* Change table */}
+                                {hasChanges ? (
+                                    <Table headers={['Action', 'SKU Code', 'Supplement Name', 'Detail / Rationale']}>
+                                        {removedMandatory.map((item, i) => {
+                                            const o = asObj(item);
+                                            return (
+                                                <TR key={`rm-${i}`} even={i % 2 !== 0}>
+                                                    <TD><span style={{ fontFamily: 'monospace', fontSize: '9px', fontWeight: 700, color: '#B83232', background: '#FAEAEA', border: '1px solid rgba(184,50,50,0.2)', padding: '2px 6px', borderRadius: '2px' }}>✗ REMOVED</span></TD>
+                                                    <TD mono style={{ fontSize: '9px' }}>{sv(o?.skuCode)}</TD>
+                                                    <TD>{sv(o?.name)}</TD>
+                                                    <TD><span style={{ fontSize: '9px', color: INK_XS }}>Mandatory stack · removed by doctor</span></TD>
+                                                </TR>
+                                            );
+                                        })}
+                                        {addedMandatory.map((item, i) => {
+                                            const o = asObj(item);
+                                            return (
+                                                <TR key={`am-${i}`} even={(removedMandatory.length + i) % 2 !== 0}>
+                                                    <TD><span style={{ fontFamily: 'monospace', fontSize: '9px', fontWeight: 700, color: '#2A7A3B', background: '#E8F5EB', border: '1px solid rgba(42,122,59,0.2)', padding: '2px 6px', borderRadius: '2px' }}>✓ ADDED</span></TD>
+                                                    <TD mono style={{ fontSize: '9px' }}>{sv(o?.skuCode)}</TD>
+                                                    <TD>{sv(o?.name)}</TD>
+                                                    <TD><span style={{ fontSize: '9px', color: INK_XS }}>{sv(o?.dosage)} · {sv(o?.rationale, 'No rationale given')}</span></TD>
+                                                </TR>
+                                            );
+                                        })}
+                                        {removedOptional.map((item, i) => {
+                                            const o = asObj(item);
+                                            return (
+                                                <TR key={`ro-${i}`} even={(removedMandatory.length + addedMandatory.length + i) % 2 !== 0}>
+                                                    <TD><span style={{ fontFamily: 'monospace', fontSize: '9px', fontWeight: 700, color: '#CC7700', background: '#FEF3E2', border: '1px solid rgba(204,119,0,0.2)', padding: '2px 6px', borderRadius: '2px' }}>✗ BOOSTER REMOVED</span></TD>
+                                                    <TD mono style={{ fontSize: '9px' }}>{sv(o?.skuCode)}</TD>
+                                                    <TD>{sv(o?.name)}</TD>
+                                                    <TD><span style={{ fontSize: '9px', color: INK_XS }}>Optional/booster · removed by doctor</span></TD>
+                                                </TR>
+                                            );
+                                        })}
+                                        {addedOptional.map((item, i) => {
+                                            const o = asObj(item);
+                                            return (
+                                                <TR key={`ao-${i}`} even={(removedMandatory.length + addedMandatory.length + removedOptional.length + i) % 2 !== 0}>
+                                                    <TD><span style={{ fontFamily: 'monospace', fontSize: '9px', fontWeight: 700, color: '#2A7A3B', background: '#E8F5EB', border: '1px solid rgba(42,122,59,0.2)', padding: '2px 6px', borderRadius: '2px' }}>✓ BOOSTER ADDED</span></TD>
+                                                    <TD mono style={{ fontSize: '9px' }}>{sv(o?.skuCode)}</TD>
+                                                    <TD>{sv(o?.name)}</TD>
+                                                    <TD><span style={{ fontSize: '9px', color: INK_XS }}>{sv(o?.dosage)} · {sv(o?.rationale, 'No rationale given')}</span></TD>
+                                                </TR>
+                                            );
+                                        })}
+                                    </Table>
+                                ) : (
+                                    <div style={{ padding: '10px', fontFamily: 'monospace', fontSize: '10px', color: INK_XS }}>
+                                        No SKU additions or removals — doctor approved without stack changes.
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })()}
+
                     {/* ── SEC 15: Versioning & Audit Trail ──────────────────── */}
                     <div style={secStyle}>
                         <SecHeader num="15" title="Versioning & Audit Trail" />

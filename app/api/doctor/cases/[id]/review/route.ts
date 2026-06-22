@@ -93,6 +93,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             const pricing =
                 allSkus.length > 0 ? calculateDynamicPricing(allSkus, skuMaster) : null;
 
+            const ipdMeta = (base.ipdMetadata ?? {}) as Record<string, unknown>;
             const clinicalEvaluation: Prisma.InputJsonValue = JSON.parse(
                 JSON.stringify({
                     ...base,
@@ -109,43 +110,149 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                 }),
             );
 
-            await prisma.iPD.update({
-                where: { id },
-                data: {
-                    state: 'DOCTOR_APPROVED',
-                    clinicalEvaluation,
-                    ...(pricing
-                        ? {
-                              pricing: JSON.parse(JSON.stringify({
-                                  ...pricing,
-                                  price: pricing.finalMRP,
-                              })) as Prisma.InputJsonValue,
-                          }
-                        : {}),
-                },
-            });
+            const pricingJson = pricing
+                ? (JSON.parse(JSON.stringify({ ...pricing, price: pricing.finalMRP })) as Prisma.InputJsonValue)
+                : undefined;
 
-            await prisma.iPDChangeLog.create({
-                data: {
-                    ipdId: id,
-                    actor: 'doctor',
-                    action: 'approve',
-                    summary: stackChanged
-                        ? `Case approved with ${appliedStack.mandatory.length} mandatory / ${appliedStack.optional.length} optional SKUs (doctor stack changes applied)`
-                        : `Case approved${trimmed ? ' with note' : ''}`,
-                    diff: JSON.parse(
-                        JSON.stringify({
-                            note: trimmed || undefined,
-                            stackChanged,
-                            mandatoryCount: appliedStack.mandatory.length,
-                            optionalCount: appliedStack.optional.length,
-                            finalMRP: pricing?.finalMRP ?? null,
-                            removedMandatoryRows: overrides?.removedMandatoryRows ?? [],
-                            customStackCount: overrides?.customStackRows?.length ?? 0,
-                        }),
-                    ) as Prisma.InputJsonValue,
-                },
-            });
+            let savedIpdId = id;
+            let newVersion: number | undefined;
+
+            if (stackChanged) {
+                // Doctor modified the stack — create a new IPD version so admin sees
+                // a distinct versioned snapshot of the doctor-approved state.
+                const latestVersionRow = await prisma.iPD.findFirst({
+                    where: { userId: ipd.userId },
+                    orderBy: { version: 'desc' },
+                    select: { version: true },
+                });
+                newVersion = (latestVersionRow?.version ?? 0) + 1;
+
+                // Build a human-readable diff of what the doctor changed.
+                const origMandatory = (oldStack?.mandatory ?? []) as Record<string, unknown>[];
+                const removedMandatorySkus = (overrides?.removedMandatoryRows ?? [])
+                    .map((idx) => {
+                        const item = origMandatory[idx];
+                        return item
+                            ? { skuCode: String(item.skuCode ?? item.sku ?? ''), name: String(item.name ?? item.displayName ?? item.skuCode ?? ''), idx }
+                            : null;
+                    })
+                    .filter(Boolean);
+
+                const addedMandatorySkus = (overrides?.customStackRows ?? [])
+                    .filter((r) => r.sku?.trim() || r.name?.trim())
+                    .map((r) => ({ skuCode: r.sku, name: r.name, dosage: r.dosage, rationale: r.rationale }));
+
+                const origOptional = (oldStack?.optional ?? []) as Record<string, unknown>[];
+                const removedOptionalSkus = (overrides?.removedOptionalRows ?? [])
+                    .map((idx) => {
+                        const item = origOptional[idx];
+                        return item
+                            ? { skuCode: String(item.skuCode ?? item.sku ?? ''), name: String(item.name ?? item.displayName ?? item.skuCode ?? ''), idx }
+                            : null;
+                    })
+                    .filter(Boolean);
+
+                const addedOptionalSkus = (overrides?.customBoosterRows ?? [])
+                    .filter((r) => r.sku?.trim() || r.name?.trim())
+                    .map((r) => ({ skuCode: r.sku, name: r.name, dosage: r.dosage, rationale: r.rationale }));
+
+                // Carry adminApproved forward; embed the change diff for admin visibility.
+                const newClinicalEvaluation: Prisma.InputJsonValue = JSON.parse(
+                    JSON.stringify({
+                        ...(clinicalEvaluation as Record<string, unknown>),
+                        ipdMetadata: {
+                            ...ipdMeta,
+                            doctorApprovedFromIpdId: id,
+                            doctorApprovedFromVersion: ipd.version,
+                        },
+                        doctorChanges: {
+                            sourceIpdId: id,
+                            sourceVersion: ipd.version,
+                            newVersion,
+                            approvedAt: new Date().toISOString(),
+                            doctorNote,
+                            originalMandatoryCount: origMandatory.length,
+                            originalOptionalCount: origOptional.length,
+                            finalMandatoryCount: appliedStack.mandatory.length,
+                            finalOptionalCount: appliedStack.optional.length,
+                            removedMandatorySkus,
+                            addedMandatorySkus,
+                            removedOptionalSkus,
+                            addedOptionalSkus,
+                        },
+                    }),
+                );
+
+                const createdIpd = await prisma.iPD.create({
+                    data: {
+                        userId: ipd.userId,
+                        version: newVersion,
+                        state: 'DOCTOR_APPROVED',
+                        reportType: ipd.reportType,
+                        questionnaire: (ipd.questionnaire ?? {}) as Prisma.InputJsonValue,
+                        secondaryQuestionnaire: (ipd.secondaryQuestionnaire ?? {}) as Prisma.InputJsonValue,
+                        clinicalEvaluation: newClinicalEvaluation,
+                        bodyScores: ipd.bodyScores as Prisma.InputJsonValue,
+                        nutrientPlan: ipd.nutrientPlan as Prisma.InputJsonValue,
+                        ...(ipd.labs != null ? { labs: ipd.labs as Prisma.InputJsonValue } : {}),
+                        ...(pricingJson != null ? { pricing: pricingJson } : ipd.pricing != null ? { pricing: ipd.pricing as Prisma.InputJsonValue } : {}),
+                        ...(ipd.rulebookVersions != null ? { rulebookVersions: ipd.rulebookVersions as Prisma.InputJsonValue } : {}),
+                    },
+                });
+
+                savedIpdId = createdIpd.id;
+
+                await prisma.iPDChangeLog.create({
+                    data: {
+                        ipdId: savedIpdId,
+                        actor: 'doctor',
+                        action: 'approve',
+                        summary: `Case approved with ${appliedStack.mandatory.length} mandatory / ${appliedStack.optional.length} optional SKUs — new version v${newVersion} created with doctor stack changes`,
+                        diff: JSON.parse(
+                            JSON.stringify({
+                                note: trimmed || undefined,
+                                stackChanged: true,
+                                mandatoryCount: appliedStack.mandatory.length,
+                                optionalCount: appliedStack.optional.length,
+                                finalMRP: pricing?.finalMRP ?? null,
+                                removedMandatoryRows: overrides?.removedMandatoryRows ?? [],
+                                customStackCount: overrides?.customStackRows?.length ?? 0,
+                                sourceIpdId: id,
+                                sourceVersion: ipd.version,
+                                newVersion,
+                            }),
+                        ) as Prisma.InputJsonValue,
+                    },
+                });
+            } else {
+                // No stack changes — update in-place as before.
+                await prisma.iPD.update({
+                    where: { id },
+                    data: {
+                        state: 'DOCTOR_APPROVED',
+                        clinicalEvaluation,
+                        ...(pricingJson != null ? { pricing: pricingJson } : {}),
+                    },
+                });
+
+                await prisma.iPDChangeLog.create({
+                    data: {
+                        ipdId: id,
+                        actor: 'doctor',
+                        action: 'approve',
+                        summary: `Case approved${trimmed ? ' with note' : ''}`,
+                        diff: JSON.parse(
+                            JSON.stringify({
+                                note: trimmed || undefined,
+                                stackChanged: false,
+                                mandatoryCount: appliedStack.mandatory.length,
+                                optionalCount: appliedStack.optional.length,
+                                finalMRP: pricing?.finalMRP ?? null,
+                            }),
+                        ) as Prisma.InputJsonValue,
+                    },
+                });
+            }
 
             // WhatsApp Phase 3 hook — fire-and-forget.
             setImmediate(() => {
@@ -164,6 +271,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                           grossMargin: pricing.grossMargin,
                       }
                     : null,
+                ...(stackChanged && newVersion != null
+                    ? { newIpdId: savedIpdId, newVersion }
+                    : {}),
             });
         }
 

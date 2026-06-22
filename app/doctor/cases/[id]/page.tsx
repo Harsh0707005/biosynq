@@ -1095,7 +1095,10 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
             }
             if (data.success) {
                 if (action === 'approve') {
-                    await fetch(`/api/doctor/cases/${id}`)
+                    // If doctor changed the stack, server creates a new IPD version.
+                    // Re-fetch using the new version's ID (or the original if unchanged).
+                    const fetchId = (data as { newIpdId?: string }).newIpdId ?? id;
+                    await fetch(`/api/doctor/cases/${fetchId}`)
                         .then((r) => r.json())
                         .then((fresh) => {
                             setCaseData(fresh);
