@@ -227,13 +227,15 @@ export default function CheckoutPage() {
                                 Still not confident: Talk to an expert →
                             </button>
 
-                            {/* Dev Bypass Button */}
-                            <button
-                                onClick={() => verifyPayment('bypass_order_' + Date.now(), 'bypass_pay_id', true)}
-                                className="w-full py-2 bg-slate-100 text-slate-500 rounded-full font-medium text-xs md:text-sm hover:bg-slate-200 transition-all mb-3 md:mb-4"
-                            >
-                                [Dev] Simulate Successful Payment
-                            </button>
+                            {/* Dev Bypass Button — hidden in live mode */}
+                            {process.env.NEXT_PUBLIC_RAZORPAY_MODE !== 'live' && (
+                                <button
+                                    onClick={() => verifyPayment('bypass_order_' + Date.now(), 'bypass_pay_id', true)}
+                                    className="w-full py-2 bg-slate-100 text-slate-500 rounded-full font-medium text-xs md:text-sm hover:bg-slate-200 transition-all mb-3 md:mb-4"
+                                >
+                                    [Dev] Simulate Successful Payment
+                                </button>
+                            )}
 
                             <div className="flex items-center justify-center gap-2 text-xs text-slate-500 mb-4 md:mb-6">
                                 <ShieldCheck size={12} />
