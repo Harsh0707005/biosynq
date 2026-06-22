@@ -217,11 +217,13 @@ export default function UserDashboardLayout({
             'NEW', 'IN_PROCESSING', 'PRINTED', 'PACKING', 'QC_PASSED',
             'INVOICED', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED', 'ACTIVE',
         ];
-        const paymentDone = orders.some((o: any) => PAID_STATUSES.includes(o.status));
-        const dispatched = orders.some((o: any) =>
+        // Only count kit orders (uvOrderId set by kit payment verify); blood-test orders never get a uvOrderId
+        const kitOrders = orders.filter((o: any) => o.uvOrderId != null);
+        const paymentDone = kitOrders.some((o: any) => PAID_STATUSES.includes(o.status));
+        const dispatched = kitOrders.some((o: any) =>
             ['dispatched', 'SHIPPED', 'DELIVERED', 'ACTIVE'].includes(o.status)
         );
-        const delivered = orders.some((o: any) =>
+        const delivered = kitOrders.some((o: any) =>
             ['delivered', 'DELIVERED', 'ACTIVE'].includes(o.status)
         );
         const planActive = delivered && planConfirmed;
@@ -245,6 +247,7 @@ export default function UserDashboardLayout({
     const kitPaid = useMemo(
         () =>
             orders.some((o: any) =>
+                o.uvOrderId != null &&
                 [
                     'completed', 'processing', 'dispatched', 'delivered', // legacy
                     'NEW', 'IN_PROCESSING', 'PRINTED', 'PACKING', 'QC_PASSED',

@@ -295,6 +295,7 @@ export async function GET(req: NextRequest) {
             labelPrinted: order.labelPrinted,
             dispatchedAt: order.dispatchedAt,
             deliveryDate: order.deliveryDate,
+            uvOrderId: order.uvOrderId ?? null,
         }));
 
         let kitPayment: {
