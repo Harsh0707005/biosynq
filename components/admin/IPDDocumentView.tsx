@@ -864,61 +864,82 @@ ${innerHTML}
                     </div>
 
                     {/* ── SEC 07-08: Supplement Stack ───────────────────────── */}
-                    <div style={secStyle}>
-                        <SecHeader
-                            num="07–08"
-                            title="Personalized Supplement Stack & Dosages"
-                            badge={
-                                stackDisplayRows.length > 0 ? (
-                                    <span style={{ fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '2px 7px', borderRadius: '2px', background: 'rgba(0,0,0,0.2)', color: '#fff' }}>
-                                        {stackDisplayRows.length} SKU{stackDisplayRows.length === 1 ? '' : 's'}
-                                    </span>
-                                ) : undefined
-                            }
-                        />
-                        {stackDisplayRows.length > 0 ? (
-                            <Table headers={['Supplement', 'Dosage', 'Qty', 'Frequency', 'Duration', 'Trigger']}>
-                                {stackDisplayRows.map((row, i) => {
-                                    const enriched = enrichStackItem(row.raw, skuMaster);
-                                    const so = enriched as Record<string, unknown>;
-                                    const skuCode = sv(so.skuCode ?? so.sku);
-                                    const sku =
-                                        skuMaster?.[skuCode] ??
-                                        (skuMaster
-                                            ? findSkuByName(
-                                                  sv(so.name ?? so.displayName ?? skuCode),
-                                                  skuMaster,
-                                              )
-                                            : null);
-                                    const name = sv(so.name ?? so.displayName ?? so.skuCode);
-                                    const dosage = sv(so.dosagePerDay ?? so.dosage ?? so.dose);
-                                    const kitQty = sku ? kitQuantityMeta(enriched, sku) : null;
-                                    const qtyLabel = kitQty
-                                        ? formatKitQuantity(kitQty.qty, kitQty.qtyUnit)
-                                        : '—';
-                                    const freq = sv(so.frequency ?? so.timing ?? '—');
-                                    const dur = formatStackDuration(enriched);
-                                    const trigger = sv(so.triggerFlag ?? so.reason ?? so.category ?? '—');
-                                    const triggerType: FlagType = trigger.toLowerCase().includes('high') || trigger.toLowerCase().includes('critical') || trigger.toLowerCase().includes('defici') || trigger.toLowerCase().includes('severe') ? 'red' : trigger.toLowerCase().includes('low') || trigger.toLowerCase().includes('moderate') ? 'amber' : 'green';
-                                    return (
-                                        <TR key={`${row.tier}-${sv(so.skuCode ?? so.sku)}-${i}`} even={i % 2 !== 0}>
-                                            <TD bold>
-                                                {name}
-                                                <StackTierPill tier={row.tier} />
-                                            </TD>
-                                            <TD color={FOREST} mono>{dosage}</TD>
-                                            <TD mono style={{ fontSize: '9px' }}>{qtyLabel}</TD>
-                                            <TD>{freq}</TD>
-                                            <TD>{dur}</TD>
-                                            <TD><Flag type={triggerType} text={trigger.length > 40 ? trigger.substring(0, 38) + '…' : trigger} /></TD>
-                                        </TR>
-                                    );
-                                })}
-                            </Table>
-                        ) : (
-                            <div style={{ padding: '10px', fontFamily: 'monospace', fontSize: '10px', color: INK_XS }}>Stack not yet generated.</div>
-                        )}
-                    </div>
+                    {(() => {
+                        const dc07 = asObj(ce?.doctorChanges);
+                        const addedSkuCodes = new Set<string>(
+                            [...asArr(dc07?.addedMandatorySkus), ...asArr(dc07?.addedOptionalSkus)]
+                                .map((r) => sv(asObj(r)?.skuCode).trim().toUpperCase())
+                                .filter(Boolean),
+                        );
+                        return (
+                            <div style={secStyle}>
+                                <SecHeader
+                                    num="07–08"
+                                    title="Personalized Supplement Stack & Dosages"
+                                    badge={
+                                        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                                            {stackDisplayRows.length > 0 && (
+                                                <span style={{ fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '2px 7px', borderRadius: '2px', background: 'rgba(0,0,0,0.2)', color: '#fff' }}>
+                                                    {stackDisplayRows.length} SKU{stackDisplayRows.length === 1 ? '' : 's'}
+                                                </span>
+                                            )}
+                                            {dc07 && (
+                                                <span style={{ fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '2px 7px', borderRadius: '2px', background: FOREST, color: '#fff' }}>
+                                                    DOCTOR MODIFIED
+                                                </span>
+                                            )}
+                                        </div>
+                                    }
+                                />
+                                {stackDisplayRows.length > 0 ? (
+                                    <Table headers={['Supplement', 'Dosage', 'Qty', 'Frequency', 'Duration', 'Trigger']}>
+                                        {stackDisplayRows.map((row, i) => {
+                                            const enriched = enrichStackItem(row.raw, skuMaster);
+                                            const so = enriched as Record<string, unknown>;
+                                            const skuCode = sv(so.skuCode ?? so.sku);
+                                            const sku =
+                                                skuMaster?.[skuCode] ??
+                                                (skuMaster
+                                                    ? findSkuByName(
+                                                          sv(so.name ?? so.displayName ?? skuCode),
+                                                          skuMaster,
+                                                      )
+                                                    : null);
+                                            const name = sv(so.name ?? so.displayName ?? so.skuCode);
+                                            const dosage = sv(so.dosagePerDay ?? so.dosage ?? so.dose);
+                                            const kitQty = sku ? kitQuantityMeta(enriched, sku) : null;
+                                            const qtyLabel = kitQty
+                                                ? formatKitQuantity(kitQty.qty, kitQty.qtyUnit)
+                                                : '—';
+                                            const freq = sv(so.frequency ?? so.timing ?? '—');
+                                            const dur = formatStackDuration(enriched);
+                                            const trigger = sv(so.triggerFlag ?? so.reason ?? so.category ?? '—');
+                                            const triggerType: FlagType = trigger.toLowerCase().includes('high') || trigger.toLowerCase().includes('critical') || trigger.toLowerCase().includes('defici') || trigger.toLowerCase().includes('severe') ? 'red' : trigger.toLowerCase().includes('low') || trigger.toLowerCase().includes('moderate') ? 'amber' : 'green';
+                                            const isDoctorAdded = addedSkuCodes.size > 0 && addedSkuCodes.has(skuCode.toUpperCase());
+                                            return (
+                                                <TR key={`${row.tier}-${sv(so.skuCode ?? so.sku)}-${i}`} even={i % 2 !== 0}>
+                                                    <TD bold>
+                                                        {name}
+                                                        <StackTierPill tier={row.tier} />
+                                                        {isDoctorAdded && (
+                                                            <span style={{ display: 'inline-block', marginLeft: '5px', fontFamily: 'monospace', fontSize: '7px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '1px 5px', borderRadius: '2px', background: GREEN_L, color: GREEN, border: `1px solid rgba(30,122,62,0.25)` }}>+ DOCTOR</span>
+                                                        )}
+                                                    </TD>
+                                                    <TD color={FOREST} mono>{dosage}</TD>
+                                                    <TD mono style={{ fontSize: '9px' }}>{qtyLabel}</TD>
+                                                    <TD>{freq}</TD>
+                                                    <TD>{dur}</TD>
+                                                    <TD><Flag type={triggerType} text={trigger.length > 40 ? trigger.substring(0, 38) + '…' : trigger} /></TD>
+                                                </TR>
+                                            );
+                                        })}
+                                    </Table>
+                                ) : (
+                                    <div style={{ padding: '10px', fontFamily: 'monospace', fontSize: '10px', color: INK_XS }}>Stack not yet generated.</div>
+                                )}
+                            </div>
+                        );
+                    })()}
 
                     {/* ── SEC 09: Interactions (from LLM or CE) ─────────────── */}
                     {(() => {
@@ -1469,14 +1490,16 @@ ${innerHTML}
                         const finalM = Number(dc.finalMandatoryCount ?? 0);
                         const finalO = Number(dc.finalOptionalCount ?? 0);
 
+                        const deltaM = finalM - origM;
+                        const deltaO = finalO - origO;
+
                         return (
-                            <div style={{ ...secStyle, background: '#F0F4FF', border: '1px solid #C7D2F0' }}>
+                            <div style={secStyle}>
                                 <SecHeader
                                     num="14B"
                                     title="Doctor Stack Modifications"
-                                    bgOverride="#3B5BDB"
                                     badge={
-                                        <span style={{ fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '2px 7px', borderRadius: '2px', background: 'rgba(255,255,255,0.25)', color: '#fff' }}>
+                                        <span style={{ fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '2px 7px', borderRadius: '2px', background: 'rgba(255,255,255,0.2)', color: 'rgba(255,255,255,0.85)' }}>
                                             v{sv(dc.sourceVersion)} → v{sv(dc.newVersion)}
                                         </span>
                                     }
@@ -1484,18 +1507,18 @@ ${innerHTML}
 
                                 {/* Summary strip */}
                                 {(() => {
-                                    const summaryItems: [string, string][] = [
+                                    const summaryItems: [string, string, boolean?][] = [
                                         ['Reviewed Version', `v${sv(dc.sourceVersion)}`],
                                         ['Approved Version', `v${sv(dc.newVersion)}`],
-                                        ['Mandatory SKUs', `${origM} → ${finalM} (${finalM - origM >= 0 ? '+' : ''}${finalM - origM})`],
-                                        ['Optional SKUs', `${origO} → ${finalO} (${finalO - origO >= 0 ? '+' : ''}${finalO - origO})`],
+                                        ['Mandatory SKUs', `${origM} → ${finalM} (${deltaM >= 0 ? '+' : ''}${deltaM})`, deltaM !== 0],
+                                        ['Optional SKUs', `${origO} → ${finalO} (${deltaO >= 0 ? '+' : ''}${deltaO})`, deltaO !== 0],
                                     ];
                                     return (
                                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '2px', marginBottom: '8px' }}>
-                                            {summaryItems.map(([label, value], i) => (
-                                                <div key={i} style={{ background: '#fff', border: '1px solid #C7D2F0', padding: '6px 8px' }}>
-                                                    <div style={{ fontFamily: 'monospace', fontSize: '7px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#3B5BDB', marginBottom: '2px' }}>{label}</div>
-                                                    <div style={{ fontFamily: 'monospace', fontSize: '11px', fontWeight: 600, color: INK }}>{value}</div>
+                                            {summaryItems.map(([label, value, highlight], i) => (
+                                                <div key={i} style={{ background: highlight ? FOREST_L : PAGE, border: `1px solid ${highlight ? FOREST : RULE}`, padding: '6px 8px' }}>
+                                                    <div style={{ fontFamily: 'monospace', fontSize: '7px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: INK_XS, marginBottom: '2px' }}>{label}</div>
+                                                    <div style={{ fontFamily: 'monospace', fontSize: '11px', fontWeight: 600, color: highlight ? FOREST : INK }}>{value}</div>
                                                 </div>
                                             ))}
                                         </div>
@@ -1504,8 +1527,8 @@ ${innerHTML}
 
                                 {/* Doctor note */}
                                 {sv(dc.doctorNote, '') && (
-                                    <div style={{ background: '#fff', border: '1px solid #C7D2F0', borderRadius: '3px', padding: '8px 10px', marginBottom: '8px' }}>
-                                        <div style={{ fontFamily: 'monospace', fontSize: '7px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#3B5BDB', marginBottom: '4px' }}>Doctor Clinical Note</div>
+                                    <div style={{ background: PAGE, border: `1px solid ${RULE}`, borderRadius: '3px', padding: '8px 10px', marginBottom: '8px' }}>
+                                        <div style={{ fontFamily: 'monospace', fontSize: '7px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: INK_XS, marginBottom: '4px' }}>Doctor Clinical Note</div>
                                         <div style={{ fontSize: '11px', color: INK_M, lineHeight: '1.5' }}>{sv(dc.doctorNote)}</div>
                                     </div>
                                 )}
@@ -1517,10 +1540,10 @@ ${innerHTML}
                                             const o = asObj(item);
                                             return (
                                                 <TR key={`rm-${i}`} even={i % 2 !== 0}>
-                                                    <TD><span style={{ fontFamily: 'monospace', fontSize: '9px', fontWeight: 700, color: '#B83232', background: '#FAEAEA', border: '1px solid rgba(184,50,50,0.2)', padding: '2px 6px', borderRadius: '2px' }}>✗ REMOVED</span></TD>
+                                                    <TD><span style={{ fontFamily: 'monospace', fontSize: '9px', fontWeight: 700, color: RED, background: RED_L, border: `1px solid rgba(192,57,43,0.2)`, padding: '2px 6px', borderRadius: '2px' }}>✗ REMOVED</span></TD>
                                                     <TD mono style={{ fontSize: '9px' }}>{sv(o?.skuCode)}</TD>
                                                     <TD>{sv(o?.name)}</TD>
-                                                    <TD><span style={{ fontSize: '9px', color: INK_XS }}>Mandatory stack · removed by doctor</span></TD>
+                                                    <TD><span style={{ fontSize: '9px', color: INK_XS }}>Mandatory · removed by doctor</span></TD>
                                                 </TR>
                                             );
                                         })}
@@ -1528,7 +1551,7 @@ ${innerHTML}
                                             const o = asObj(item);
                                             return (
                                                 <TR key={`am-${i}`} even={(removedMandatory.length + i) % 2 !== 0}>
-                                                    <TD><span style={{ fontFamily: 'monospace', fontSize: '9px', fontWeight: 700, color: '#2A7A3B', background: '#E8F5EB', border: '1px solid rgba(42,122,59,0.2)', padding: '2px 6px', borderRadius: '2px' }}>✓ ADDED</span></TD>
+                                                    <TD><span style={{ fontFamily: 'monospace', fontSize: '9px', fontWeight: 700, color: GREEN, background: GREEN_L, border: `1px solid rgba(30,122,62,0.2)`, padding: '2px 6px', borderRadius: '2px' }}>✓ ADDED</span></TD>
                                                     <TD mono style={{ fontSize: '9px' }}>{sv(o?.skuCode)}</TD>
                                                     <TD>{sv(o?.name)}</TD>
                                                     <TD><span style={{ fontSize: '9px', color: INK_XS }}>{sv(o?.dosage)} · {sv(o?.rationale, 'No rationale given')}</span></TD>
@@ -1539,7 +1562,7 @@ ${innerHTML}
                                             const o = asObj(item);
                                             return (
                                                 <TR key={`ro-${i}`} even={(removedMandatory.length + addedMandatory.length + i) % 2 !== 0}>
-                                                    <TD><span style={{ fontFamily: 'monospace', fontSize: '9px', fontWeight: 700, color: '#CC7700', background: '#FEF3E2', border: '1px solid rgba(204,119,0,0.2)', padding: '2px 6px', borderRadius: '2px' }}>✗ BOOSTER REMOVED</span></TD>
+                                                    <TD><span style={{ fontFamily: 'monospace', fontSize: '9px', fontWeight: 700, color: AMBER, background: AMBER_L, border: `1px solid rgba(183,104,10,0.2)`, padding: '2px 6px', borderRadius: '2px' }}>✗ BOOSTER REMOVED</span></TD>
                                                     <TD mono style={{ fontSize: '9px' }}>{sv(o?.skuCode)}</TD>
                                                     <TD>{sv(o?.name)}</TD>
                                                     <TD><span style={{ fontSize: '9px', color: INK_XS }}>Optional/booster · removed by doctor</span></TD>
@@ -1550,7 +1573,7 @@ ${innerHTML}
                                             const o = asObj(item);
                                             return (
                                                 <TR key={`ao-${i}`} even={(removedMandatory.length + addedMandatory.length + removedOptional.length + i) % 2 !== 0}>
-                                                    <TD><span style={{ fontFamily: 'monospace', fontSize: '9px', fontWeight: 700, color: '#2A7A3B', background: '#E8F5EB', border: '1px solid rgba(42,122,59,0.2)', padding: '2px 6px', borderRadius: '2px' }}>✓ BOOSTER ADDED</span></TD>
+                                                    <TD><span style={{ fontFamily: 'monospace', fontSize: '9px', fontWeight: 700, color: GREEN, background: GREEN_L, border: `1px solid rgba(30,122,62,0.2)`, padding: '2px 6px', borderRadius: '2px' }}>✓ BOOSTER ADDED</span></TD>
                                                     <TD mono style={{ fontSize: '9px' }}>{sv(o?.skuCode)}</TD>
                                                     <TD>{sv(o?.name)}</TD>
                                                     <TD><span style={{ fontSize: '9px', color: INK_XS }}>{sv(o?.dosage)} · {sv(o?.rationale, 'No rationale given')}</span></TD>
@@ -1560,7 +1583,7 @@ ${innerHTML}
                                     </Table>
                                 ) : (
                                     <div style={{ padding: '10px', fontFamily: 'monospace', fontSize: '10px', color: INK_XS }}>
-                                        No SKU additions or removals — doctor approved without stack changes.
+                                        Doctor approved without stack additions or removals.
                                     </div>
                                 )}
                             </div>
