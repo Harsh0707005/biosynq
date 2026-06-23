@@ -29,6 +29,7 @@ export async function GET() {
             id: true,
             name: true,
             email: true,
+            phone: true,
             isActive: true,
             createdAt: true,
         },
@@ -50,6 +51,7 @@ export async function POST(req: NextRequest) {
         const emailRaw = typeof body?.email === 'string' ? body.email.trim() : '';
         const password = typeof body?.password === 'string' ? body.password : '';
         const email = emailRaw.toLowerCase();
+        const phoneDigits = typeof body?.phone === 'string' ? body.phone.trim() : '';
 
         if (!name || !email || !password) {
             return NextResponse.json({ error: 'name, email and password are required' }, { status: 400 });
@@ -64,18 +66,24 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Password must be at least 8 characters' }, { status: 400 });
         }
 
+        if (phoneDigits && !/^\d{10}$/.test(phoneDigits)) {
+            return NextResponse.json({ error: 'Phone number must be exactly 10 digits' }, { status: 400 });
+        }
+
         const passwordHash = await hash(password, 10);
 
         const createdDoctor = await prisma.doctor.create({
             data: {
                 name,
                 email,
+                phone: phoneDigits ? `+91${phoneDigits}` : null,
                 passwordHash,
             },
             select: {
                 id: true,
                 name: true,
                 email: true,
+                phone: true,
                 isActive: true,
                 createdAt: true,
             },

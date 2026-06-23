@@ -24,6 +24,7 @@ import {
     HelpCircle,
     Image as ImageIcon,
     SlidersHorizontal,
+    Link2,
 } from 'lucide-react';
 
 const NAV = [
@@ -41,6 +42,7 @@ const NAV = [
     { href: '/admin/waitlist',    label: 'Waitlist',    icon: Clock,           exact: false },
     { href: '/admin/faqs',           label: 'FAQs',          icon: HelpCircle,          exact: false },
     { href: '/admin/pricing-config', label: 'Pricing Config', icon: SlidersHorizontal,   exact: false },
+    { href: '/admin/links',          label: 'Generate Links', icon: Link2,                exact: false },
 ];
 
 const WHATSAPP_NAV = [

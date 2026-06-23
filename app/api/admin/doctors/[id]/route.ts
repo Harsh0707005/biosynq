@@ -55,6 +55,18 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
             updateData.isActive = body.isActive;
         }
 
+        if (typeof body.phone === 'string') {
+            const digits = body.phone.trim();
+            if (digits === '') {
+                updateData.phone = null;
+            } else {
+                if (!/^\d{10}$/.test(digits)) {
+                    return NextResponse.json({ error: 'Phone number must be exactly 10 digits' }, { status: 400 });
+                }
+                updateData.phone = `+91${digits}`;
+            }
+        }
+
         if (Object.keys(updateData).length === 0) {
             return NextResponse.json({ error: 'No fields to update' }, { status: 400 });
         }
@@ -62,7 +74,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         const doctor = await prisma.doctor.update({
             where: { id },
             data: updateData,
-            select: { id: true, name: true, email: true, isActive: true, createdAt: true },
+            select: { id: true, name: true, email: true, phone: true, isActive: true, createdAt: true },
         });
 
         return NextResponse.json({ success: true, doctor });

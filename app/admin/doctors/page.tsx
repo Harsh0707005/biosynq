@@ -7,6 +7,7 @@ interface DoctorItem {
     id: string;
     name: string;
     email: string;
+    phone: string | null;
     isActive: boolean;
     createdAt: string;
 }
@@ -36,6 +37,7 @@ export default function AdminDoctorsPage() {
     const [creating, setCreating] = useState(false);
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
+    const [phone, setPhone] = useState('');
     const [password, setPassword] = useState('');
 
     // Modal state
@@ -46,6 +48,7 @@ export default function AdminDoctorsPage() {
     // Edit form fields
     const [editName, setEditName] = useState('');
     const [editEmail, setEditEmail] = useState('');
+    const [editPhone, setEditPhone] = useState('');
     const [editIsActive, setEditIsActive] = useState(true);
 
     // Password form fields
@@ -72,6 +75,7 @@ export default function AdminDoctorsPage() {
     function openEdit(doctor: DoctorItem) {
         setEditName(doctor.name);
         setEditEmail(doctor.email);
+        setEditPhone(doctor.phone ? doctor.phone.replace('+91', '') : '');
         setEditIsActive(doctor.isActive);
         setModalError(null);
         setModal({ type: 'edit', doctor });
@@ -103,13 +107,14 @@ export default function AdminDoctorsPage() {
             const res = await fetch('/api/admin/doctors', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name, email, password }),
+                body: JSON.stringify({ name, email, phone, password }),
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data?.error || 'Failed to add doctor');
             setMessage('Doctor added successfully.');
             setName('');
             setEmail('');
+            setPhone('');
             setPassword('');
             await fetchDoctors();
         } catch (err) {
@@ -127,7 +132,7 @@ export default function AdminDoctorsPage() {
             const res = await fetch(`/api/admin/doctors/${modal.doctor.id}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: editName, email: editEmail, isActive: editIsActive }),
+                body: JSON.stringify({ name: editName, email: editEmail, phone: editPhone, isActive: editIsActive }),
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data?.error || 'Failed to update doctor');
@@ -238,6 +243,20 @@ export default function AdminDoctorsPage() {
                     </div>
 
                     <div className="space-y-1">
+                        <label className="text-xs text-slate-500 font-medium">Phone</label>
+                        <div className="flex items-center gap-2">
+                            <span className="px-3 py-2.5 text-sm bg-slate-100 border border-slate-200 rounded-xl text-slate-500 select-none">+91</span>
+                            <input
+                                type="tel"
+                                value={phone}
+                                onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                                className="flex-1 px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10"
+                                placeholder="10-digit number"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="space-y-1">
                         <label className="text-xs text-slate-500 font-medium">Password</label>
                         <input
                             type="password"
@@ -284,6 +303,7 @@ export default function AdminDoctorsPage() {
                                             )}
                                         </div>
                                         <p className="text-xs text-slate-500 mt-0.5 truncate">{doctor.email}</p>
+                                        {doctor.phone && <p className="text-xs text-slate-500 mt-0.5">{doctor.phone}</p>}
                                         <p className="text-xs text-slate-400 mt-0.5">Created: {formatDate(doctor.createdAt)}</p>
                                     </div>
                                     <div className="flex items-center gap-1 flex-shrink-0">
@@ -350,6 +370,19 @@ export default function AdminDoctorsPage() {
                                             onChange={(e) => setEditEmail(e.target.value)}
                                             className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10"
                                         />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="text-xs text-slate-500 font-medium">Phone</label>
+                                        <div className="flex items-center gap-2">
+                                            <span className="px-3 py-2.5 text-sm bg-slate-100 border border-slate-200 rounded-xl text-slate-500 select-none">+91</span>
+                                            <input
+                                                type="tel"
+                                                value={editPhone}
+                                                onChange={(e) => setEditPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                                                className="flex-1 px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10"
+                                                placeholder="10-digit number"
+                                            />
+                                        </div>
                                     </div>
                                     <label className="flex items-center gap-2.5 cursor-pointer select-none">
                                         <div
