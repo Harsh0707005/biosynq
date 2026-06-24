@@ -12,7 +12,7 @@ import { prisma } from '@/lib/prisma/db';
  *   https://uveraa.com/doctor/cases/sample123
  */
 // Meta template ID: 2236267890478062
-const DOCTOR_NEW_CASE_TEMPLATE_NAME = '2236267890478062';
+const DOCTOR_NEW_CASE_TEMPLATE_NAME = 'ipd_doctor_notification';
 
 const BASE_URL = (process.env.NEXTAUTH_URL ?? 'https://uveraa.com').replace(/\/$/, '');
 
