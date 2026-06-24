@@ -62,6 +62,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     const [checking, setChecking] = useState(true);
     const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string | null>(null);
     const [inboxCount, setInboxCount] = useState(0);
+    const [badges, setBadges] = useState({ consultations: 0, ipds: 0, bloodTests: 0, waitlist: 0 });
 
     const isLoginPage = pathname === '/admin/login';
     const isPreviewPage = pathname.startsWith('/admin/ipd-preview/');
@@ -113,6 +114,26 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         return () => clearInterval(id);
     }, [isLoginPage, isPreviewPage]);
 
+    useEffect(() => {
+        if (isLoginPage || isPreviewPage) return;
+        const poll = () => {
+            fetch('/api/admin/badges/count')
+                .then((res) => (res.ok ? res.json() : null))
+                .then((data: { consultations?: number; ipds?: number; bloodTests?: number; waitlist?: number } | null) => {
+                    if (data) setBadges({
+                        consultations: data.consultations ?? 0,
+                        ipds: data.ipds ?? 0,
+                        bloodTests: data.bloodTests ?? 0,
+                        waitlist: data.waitlist ?? 0,
+                    });
+                })
+                .catch(() => {});
+        };
+        poll();
+        const id = setInterval(poll, 30_000);
+        return () => clearInterval(id);
+    }, [isLoginPage, isPreviewPage]);
+
     const whatsAppOpen = isWhatsAppRoute || whatsAppExpandedByUser;
 
     if (isLoginPage) return <>{children}</>;
@@ -135,6 +156,13 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     function isActive(item: (typeof NAV)[0]) {
         return item.exact ? pathname === item.href : pathname.startsWith(item.href);
     }
+
+    const navBadges: Record<string, { count: number; color: string }> = {
+        '/admin/consultations': { count: badges.consultations, color: 'bg-orange-500' },
+        '/admin/ipds':          { count: badges.ipds,          color: 'bg-orange-500' },
+        '/admin/blood-tests':   { count: badges.bloodTests,    color: 'bg-orange-500' },
+        '/admin/waitlist':      { count: badges.waitlist,      color: 'bg-blue-500'   },
+    };
 
     return (
         <div className="flex h-screen bg-slate-50 overflow-hidden">
@@ -165,6 +193,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                 <nav className="flex-1 px-3 py-3 space-y-0.5 overflow-y-auto">
                     {NAV.map((item) => {
                         const active = isActive(item);
+                        const badge = navBadges[item.href];
+                        const showBadge = badge && badge.count > 0;
                         return (
                             <Link
                                 key={item.href}
@@ -178,7 +208,12 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                             >
                                 <item.icon size={16} className={active ? 'text-teal-600' : 'text-slate-400'} />
                                 <span className="flex-1">{item.label}</span>
-                                {active && <ChevronRight size={13} className="text-teal-400" />}
+                                {showBadge && (
+                                    <span className={`min-w-[18px] h-[18px] px-1 rounded-full ${badge.color} text-white text-[10px] font-bold flex items-center justify-center leading-none`}>
+                                        {badge.count > 99 ? '99+' : badge.count}
+                                    </span>
+                                )}
+                                {active && !showBadge && <ChevronRight size={13} className="text-teal-400" />}
                             </Link>
                         );
                     })}
