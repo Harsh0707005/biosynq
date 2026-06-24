@@ -11,7 +11,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import {
   RefreshCw, HelpCircle, Pencil, Trash2, X, Check, Plus,
-  AlertCircle, CheckCircle2, GripVertical,
+  AlertCircle, CheckCircle2, GripVertical, FileDown,
 } from 'lucide-react';
 
 interface FaqItem {
@@ -99,6 +99,19 @@ export default function AdminFaqsPage() {
     setToasts(prev => [...prev, { id, msg, type }]);
     setTimeout(() => removeToast(id), 3500);
   };
+
+  const [exporting, setExporting] = useState(false);
+
+  async function handleExport() {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const { exportFAQsPdf } = await import('../adminExportPdf');
+      exportFAQsPdf(faqs);
+    } finally {
+      setExporting(false);
+    }
+  }
 
   /* create form */
   const [question, setQuestion] = useState('');
@@ -253,9 +266,19 @@ export default function AdminFaqsPage() {
             <h1 className="text-xl font-bold text-slate-900">FAQs</h1>
             <p className="text-slate-400 text-sm mt-0.5">{faqs.length} question(s) — drag to reorder</p>
           </div>
-          <button onClick={load} className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors">
-            <RefreshCw size={14} />
-          </button>
+          <div className="flex items-center gap-2">
+            <button onClick={load} className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors">
+              <RefreshCw size={14} />
+            </button>
+            <button
+              onClick={handleExport}
+              disabled={exporting || faqs.length === 0}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <FileDown size={14} className={exporting ? 'animate-bounce' : ''} />
+              {exporting ? 'Generating…' : 'Export PDF'}
+            </button>
+          </div>
         </div>
 
         {/* Add strip */}

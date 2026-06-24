@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, UserPlus, Stethoscope, Pencil, Trash2, KeyRound, X, Check } from 'lucide-react';
+import { RefreshCw, UserPlus, Stethoscope, Pencil, Trash2, KeyRound, X, Check, FileDown } from 'lucide-react';
 
 interface DoctorItem {
     id: string;
@@ -53,6 +53,7 @@ export default function AdminDoctorsPage() {
 
     // Password form fields
     const [newPassword, setNewPassword] = useState('');
+    const [exporting, setExporting] = useState(false);
 
     const fetchDoctors = useCallback(async () => {
         setLoading(true);
@@ -71,6 +72,17 @@ export default function AdminDoctorsPage() {
     }, []);
 
     useEffect(() => { fetchDoctors(); }, [fetchDoctors]);
+
+    async function handleExport() {
+        if (exporting) return;
+        setExporting(true);
+        try {
+            const { exportDoctorsPdf } = await import('../adminExportPdf');
+            exportDoctorsPdf(doctors);
+        } finally {
+            setExporting(false);
+        }
+    }
 
     function openEdit(doctor: DoctorItem) {
         setEditName(doctor.name);
@@ -192,13 +204,23 @@ export default function AdminDoctorsPage() {
                     <h1 className="text-xl font-bold text-slate-900">Doctors</h1>
                     <p className="text-slate-400 text-sm mt-0.5">{doctors.length} doctor account(s)</p>
                 </div>
-                <button
-                    onClick={fetchDoctors}
-                    className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors"
-                    title="Refresh doctors"
-                >
-                    <RefreshCw size={14} />
-                </button>
+                <div className="flex items-center gap-2">
+                    <button
+                        onClick={fetchDoctors}
+                        className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors"
+                        title="Refresh doctors"
+                    >
+                        <RefreshCw size={14} />
+                    </button>
+                    <button
+                        onClick={handleExport}
+                        disabled={exporting || doctors.length === 0}
+                        className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                        <FileDown size={14} className={exporting ? 'animate-bounce' : ''} />
+                        {exporting ? 'Generating…' : 'Export PDF'}
+                    </button>
+                </div>
             </div>
 
             {error && (

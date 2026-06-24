@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, PhoneCall } from 'lucide-react';
+import { RefreshCw, PhoneCall, FileDown } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 
 const CONSULTATION_STATUS_OPTIONS = [
@@ -46,6 +46,7 @@ export default function AdminConsultationsPage() {
     const [loading, setLoading] = useState(true);
     const [savingId, setSavingId] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [exporting, setExporting] = useState(false);
 
     const load = useCallback(async () => {
         setError(null);
@@ -70,6 +71,17 @@ export default function AdminConsultationsPage() {
             cancelled = true;
         };
     }, [load]);
+
+    async function handleExport() {
+        if (exporting) return;
+        setExporting(true);
+        try {
+            const { exportConsultationsPdf } = await import('../adminExportPdf');
+            exportConsultationsPdf(rows);
+        } finally {
+            setExporting(false);
+        }
+    }
 
     async function updateStatus(id: string, status: 'pending' | 'done') {
         setSavingId(id);
@@ -114,17 +126,27 @@ export default function AdminConsultationsPage() {
                         Users who booked from the dashboard. Set status to <strong>Done</strong> when complete so they can book again.
                     </p>
                 </div>
-                <button
-                    type="button"
-                    onClick={() => {
-                        setLoading(true);
-                        load().finally(() => setLoading(false));
-                    }}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                >
-                    <RefreshCw size={16} />
-                    Refresh
-                </button>
+                <div className="flex items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setLoading(true);
+                            load().finally(() => setLoading(false));
+                        }}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                        <RefreshCw size={16} />
+                        Refresh
+                    </button>
+                    <button
+                        onClick={handleExport}
+                        disabled={exporting || rows.length === 0}
+                        className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                        <FileDown size={14} className={exporting ? 'animate-bounce' : ''} />
+                        {exporting ? 'Generating…' : 'Export PDF'}
+                    </button>
+                </div>
             </div>
 
             {error && (

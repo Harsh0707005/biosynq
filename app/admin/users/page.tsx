@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { Search, ChevronLeft, ChevronRight, UserCheck, UserX, Activity, MessageCircle, Trash2 } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight, UserCheck, UserX, Activity, MessageCircle, Trash2, FileDown } from 'lucide-react';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
 
 interface User {
@@ -74,6 +74,7 @@ export default function AdminUsersPage() {
     const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
     const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+    const [exporting, setExporting] = useState(false);
 
     const fetchUsers = useCallback(async () => {
         setLoading(true);
@@ -92,6 +93,19 @@ export default function AdminUsersPage() {
         e.preventDefault();
         setPage(1);
         setSearch(searchInput);
+    }
+
+    async function handleExport() {
+        if (exporting) return;
+        setExporting(true);
+        try {
+            const res = await fetch('/api/admin/users?page=1&limit=10000');
+            const data = await res.json();
+            const { exportUsersPdf } = await import('../adminExportPdf');
+            exportUsersPdf(data.users || []);
+        } finally {
+            setExporting(false);
+        }
     }
 
     async function handleDeleteUser() {
@@ -190,6 +204,16 @@ export default function AdminUsersPage() {
                     )}
                 </div>
 
+                <div className="flex items-center gap-2">
+                <button
+                    onClick={handleExport}
+                    disabled={exporting}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                    <FileDown size={14} className={exporting ? 'animate-bounce' : ''} />
+                    {exporting ? 'Generating…' : 'Export PDF'}
+                </button>
+                </div>
                 <form onSubmit={handleSearch} className="flex gap-2">
                     <div className="relative">
                         <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />

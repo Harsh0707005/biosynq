@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { ChevronLeft, ChevronRight, RefreshCw, Users, Search, Download, Trash2, Upload, FileSpreadsheet, Loader2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, RefreshCw, Users, Search, Download, Trash2, Upload, FileSpreadsheet, Loader2, FileDown } from 'lucide-react';
 import { formatResonanceForDisplay } from '@/lib/waitlist-resonance';
 
 interface WaitlistUser {
@@ -44,6 +44,7 @@ export default function AdminWaitlistPage() {
     const [actionSuccess, setActionSuccess] = useState<string | null>(null);
     const [bulkImporting, setBulkImporting] = useState(false);
     const [waitlistSampleDownloading, setWaitlistSampleDownloading] = useState(false);
+    const [exportingPdf, setExportingPdf] = useState(false);
     const waitlistImportFileRef = useRef<HTMLInputElement>(null);
 
     const fetchUsers = useCallback(async () => {
@@ -63,6 +64,21 @@ export default function AdminWaitlistPage() {
         e.preventDefault();
         setPage(1);
         setSearch(searchInput);
+    }
+
+    async function handleExportPdf() {
+        if (exportingPdf) return;
+        setExportingPdf(true);
+        try {
+            const params = new URLSearchParams({ page: '1', limit: '10000' });
+            if (search) params.set('search', search);
+            const res = await fetch(`/api/admin/waitlist?${params}`, { credentials: 'include' });
+            const data = await res.json();
+            const { exportWaitlistPdf } = await import('../adminExportPdf');
+            exportWaitlistPdf(data.users || []);
+        } finally {
+            setExportingPdf(false);
+        }
     }
 
     function handleExportCSV() {
@@ -285,6 +301,14 @@ export default function AdminWaitlistPage() {
                     >
                         <Download size={13} />
                         Export CSV
+                    </button>
+                    <button
+                        onClick={handleExportPdf}
+                        disabled={exportingPdf}
+                        className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                        <FileDown size={13} className={exportingPdf ? 'animate-bounce' : ''} />
+                        {exportingPdf ? 'Generating…' : 'Export PDF'}
                     </button>
                     <input
                         ref={waitlistImportFileRef}

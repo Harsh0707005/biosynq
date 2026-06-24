@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import {
     ChevronLeft, ChevronRight, RefreshCw, ClipboardList,
-    MessageCircle, Loader2, Pill,
+    MessageCircle, Loader2, Pill, FileDown,
 } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
@@ -87,6 +87,7 @@ export default function AdminIPDsPage() {
     const [searchInput, setSearchInput] = useState('');
     const [loading, setLoading] = useState(true);
     const [waModal, setWaModal] = useState<{ name: string; phone: string } | null>(null);
+    const [exporting, setExporting] = useState(false);
 
     const fetchIPDs = useCallback(async () => {
         setLoading(true);
@@ -101,6 +102,22 @@ export default function AdminIPDsPage() {
     }, [page, stateFilter, search]);
 
     useEffect(() => { fetchIPDs(); }, [fetchIPDs]);
+
+    async function handleExport() {
+        if (exporting) return;
+        setExporting(true);
+        try {
+            const params = new URLSearchParams({ page: '1', limit: '10000' });
+            if (stateFilter) params.set('state', stateFilter);
+            if (search) params.set('search', search);
+            const res = await fetch(`/api/admin/ipds?${params}`);
+            const data = await res.json();
+            const { exportIPDsPdf } = await import('../adminExportPdf');
+            exportIPDsPdf(data.ipds || []);
+        } finally {
+            setExporting(false);
+        }
+    }
 
     function handleSearch(e: React.FormEvent) {
         e.preventDefault();
@@ -132,6 +149,14 @@ export default function AdminIPDsPage() {
                     <Dropdown value={stateFilter} onChange={v => { setStateFilter(v); setPage(1); }} options={STATE_OPTIONS} className="w-48" />
                     <button onClick={fetchIPDs} className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors">
                         <RefreshCw size={14} />
+                    </button>
+                    <button
+                        onClick={handleExport}
+                        disabled={exporting}
+                        className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                        <FileDown size={14} className={exporting ? 'animate-bounce' : ''} />
+                        {exporting ? 'Generating…' : 'Export PDF'}
                     </button>
                 </div>
             </div>

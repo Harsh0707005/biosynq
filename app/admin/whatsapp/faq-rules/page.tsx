@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw, Pencil, Trash2, X, Check, Plus, AlertCircle, CheckCircle2, Search } from 'lucide-react';
+import { RefreshCw, Pencil, Trash2, X, Check, Plus, AlertCircle, CheckCircle2, Search, FileDown } from 'lucide-react';
 
 interface QuickReplyButton { title: string; }
 
@@ -241,6 +241,19 @@ export default function WhatsAppFaqRulesPage() {
         }
     }
 
+    const [exporting, setExporting] = useState(false);
+
+    async function handleExport() {
+        if (exporting) return;
+        setExporting(true);
+        try {
+            const { exportKeywordRulesPdf } = await import('../../adminExportPdf');
+            exportKeywordRulesPdf(rules);
+        } finally {
+            setExporting(false);
+        }
+    }
+
     async function handleDelete(id: string) {
         if (!confirm('Delete this rule?')) return;
         const snapshot = rules;
@@ -266,9 +279,19 @@ export default function WhatsAppFaqRulesPage() {
                             {rules.length} rule(s) — Escalation rules are always preferred over FAQ rules. When multiple rules match, the one with the most matching keywords wins.
                         </p>
                     </div>
-                    <button onClick={load} className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors">
-                        <RefreshCw size={14} />
-                    </button>
+                    <div className="flex items-center gap-2">
+                        <button onClick={load} className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors">
+                            <RefreshCw size={14} />
+                        </button>
+                        <button
+                            onClick={handleExport}
+                            disabled={exporting || rules.length === 0}
+                            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                            <FileDown size={14} className={exporting ? 'animate-bounce' : ''} />
+                            {exporting ? 'Generating…' : 'Export PDF'}
+                        </button>
+                    </div>
                 </div>
 
                 <form onSubmit={handleCreate} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 space-y-3">

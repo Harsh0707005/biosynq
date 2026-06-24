@@ -10,6 +10,7 @@ import {
     UserPlus,
     IndianRupee,
     ClipboardList,
+    FileDown,
 } from 'lucide-react';
 
 interface Stats {
@@ -73,6 +74,7 @@ function StatusRow({ label, value, color }: { label: string; value: number; colo
 export default function AdminOverviewPage() {
     const [stats, setStats] = useState<Stats | null>(null);
     const [loading, setLoading] = useState(true);
+    const [exporting, setExporting] = useState(false);
 
     useEffect(() => {
         fetch('/api/admin/stats')
@@ -80,6 +82,17 @@ export default function AdminOverviewPage() {
             .then(setStats)
             .finally(() => setLoading(false));
     }, []);
+
+    async function handleExport() {
+        if (!stats || exporting) return;
+        setExporting(true);
+        try {
+            const { exportOverviewPdf } = await import('./adminExportPdf');
+            exportOverviewPdf(stats);
+        } finally {
+            setExporting(false);
+        }
+    }
 
     if (loading) {
         return (
@@ -104,9 +117,19 @@ export default function AdminOverviewPage() {
 
     return (
         <div className="space-y-8 max-w-7xl">
-            <div>
-                <h1 className="text-2xl font-bold text-slate-900">Overview</h1>
-                <p className="text-slate-500 text-sm mt-1">Platform health at a glance</p>
+            <div className="flex items-start justify-between gap-4">
+                <div>
+                    <h1 className="text-2xl font-bold text-slate-900">Overview</h1>
+                    <p className="text-slate-500 text-sm mt-1">Platform health at a glance</p>
+                </div>
+                <button
+                    onClick={handleExport}
+                    disabled={!stats || exporting}
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                    <FileDown size={14} className={exporting ? 'animate-bounce' : ''} />
+                    {exporting ? 'Generating…' : 'Export PDF'}
+                </button>
             </div>
 
             {/* Primary metrics */}

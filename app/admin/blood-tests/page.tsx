@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { ChevronLeft, ChevronRight, ExternalLink, RefreshCw, TestTube, Calendar, MessageCircle, Upload, Send } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, RefreshCw, TestTube, Calendar, MessageCircle, Upload, Send, FileDown } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
 
@@ -234,6 +234,7 @@ export default function AdminBloodTestsPage() {
     const [loading, setLoading] = useState(true);
     const [updatingId, setUpdatingId] = useState<string | null>(null);
     const [waModal, setWaModal] = useState<{ name: string; phone: string } | null>(null);
+    const [exporting, setExporting] = useState(false);
     const [thyrocarePriceInr, setThyrocarePriceInr] = useState(1200);
     const [thyrocarePriceInput, setThyrocarePriceInput] = useState('1200');
     const [savingPrice, setSavingPrice] = useState(false);
@@ -271,6 +272,21 @@ export default function AdminBloodTestsPage() {
         })();
         return () => { cancelled = true; };
     }, []);
+
+    async function handleExport() {
+        if (exporting) return;
+        setExporting(true);
+        try {
+            const params = new URLSearchParams({ page: '1', limit: '10000' });
+            if (statusFilter) params.set('status', statusFilter);
+            const res = await fetch(`/api/admin/blood-tests?${params}`);
+            const data = await res.json();
+            const { exportBloodTestsPdf } = await import('../adminExportPdf');
+            exportBloodTestsPdf(data.reports || []);
+        } finally {
+            setExporting(false);
+        }
+    }
 
     async function updateStatus(reportId: string, newStatus: string) {
         setUpdatingId(reportId);
@@ -350,6 +366,14 @@ export default function AdminBloodTestsPage() {
                         className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors"
                     >
                         <RefreshCw size={14} />
+                    </button>
+                    <button
+                        onClick={handleExport}
+                        disabled={exporting}
+                        className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                        <FileDown size={14} className={exporting ? 'animate-bounce' : ''} />
+                        {exporting ? 'Generating…' : 'Export PDF'}
                     </button>
                 </div>
             </div>

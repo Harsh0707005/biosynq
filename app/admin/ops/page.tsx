@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import {
     Package, Search, ChevronDown, ChevronUp, RefreshCw,
     CheckCircle2, Truck, MapPin, ClipboardCheck, Activity,
-    AlertCircle, Clock, Box, BadgeCheck, Loader2, Download, FileText,
+    AlertCircle, Clock, Box, BadgeCheck, Loader2, Download, FileText, FileDown,
 } from 'lucide-react';
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -576,6 +576,7 @@ export default function OpsPage() {
     const [activeGroup, setActiveGroup] = useState(0);
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [total, setTotal] = useState(0);
+    const [exporting, setExporting] = useState(false);
 
     const fetchOrders = useCallback(async (q = search, groupIdx = activeGroup) => {
         setLoading(true);
@@ -606,6 +607,23 @@ export default function OpsPage() {
         fetchOrders(search, activeGroup);
     };
 
+    async function handleExport() {
+        if (exporting) return;
+        setExporting(true);
+        try {
+            const statuses = STATUS_GROUPS[activeGroup].statuses;
+            const params = new URLSearchParams({ limit: '10000' });
+            if (search) params.set('q', search);
+            if (statuses.length) params.set('status', statuses.join(','));
+            const res = await fetch(`/api/admin/ops/orders?${params}`);
+            const data = await res.json();
+            const { exportOpsPdf } = await import('../adminExportPdf');
+            exportOpsPdf(data.orders ?? []);
+        } finally {
+            setExporting(false);
+        }
+    }
+
     const handleOrderUpdated = (updated: OpsOrder) => {
         setOrders((prev) => prev.map((o) => o.id === updated.id ? updated : o));
     };
@@ -621,14 +639,25 @@ export default function OpsPage() {
                     </h1>
                     <p className="text-slate-500 text-sm mt-0.5">{total} orders · payment confirmed → dispatch pipeline</p>
                 </div>
-                <button
-                    type="button"
-                    onClick={() => fetchOrders()}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm border border-slate-200 text-slate-600 hover:bg-slate-50 transition"
-                >
-                    <RefreshCw size={14} />
-                    Refresh
-                </button>
+                <div className="flex items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => fetchOrders()}
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm border border-slate-200 text-slate-600 hover:bg-slate-50 transition"
+                    >
+                        <RefreshCw size={14} />
+                        Refresh
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleExport}
+                        disabled={exporting}
+                        className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                        <FileDown size={14} className={exporting ? 'animate-bounce' : ''} />
+                        {exporting ? 'Generating…' : 'Export PDF'}
+                    </button>
+                </div>
             </div>
 
             {/* Status group tabs */}

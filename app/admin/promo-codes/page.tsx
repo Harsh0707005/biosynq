@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, TicketPercent } from 'lucide-react';
+import { RefreshCw, TicketPercent, FileDown } from 'lucide-react';
 import Dropdown, { type DropdownOption } from '@/components/admin/Dropdown';
 
 interface PromoCodeItem {
@@ -38,6 +38,18 @@ export default function AdminPromoCodesPage() {
   const [code, setCode] = useState('');
   const [type, setType] = useState<'PERCENT' | 'FIXED'>('PERCENT');
   const [value, setValue] = useState('');
+  const [exporting, setExporting] = useState(false);
+
+  async function handleExport() {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const { exportPromoCodesPdf } = await import('../adminExportPdf');
+      exportPromoCodesPdf(promoCodes);
+    } finally {
+      setExporting(false);
+    }
+  }
 
   const fetchPromoCodes = useCallback(async () => {
     setLoading(true);
@@ -98,13 +110,23 @@ export default function AdminPromoCodesPage() {
           <h1 className="text-xl font-bold text-slate-900">Promo Codes</h1>
           <p className="text-slate-400 text-sm mt-0.5">{promoCodes.length} promo code(s)</p>
         </div>
-        <button
-          onClick={fetchPromoCodes}
-          className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors"
-          title="Refresh promo codes"
-        >
-          <RefreshCw size={14} />
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={fetchPromoCodes}
+            className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors"
+            title="Refresh promo codes"
+          >
+            <RefreshCw size={14} />
+          </button>
+          <button
+            onClick={handleExport}
+            disabled={exporting || promoCodes.length === 0}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <FileDown size={14} className={exporting ? 'animate-bounce' : ''} />
+            {exporting ? 'Generating…' : 'Export PDF'}
+          </button>
+        </div>
       </div>
 
       {error && (

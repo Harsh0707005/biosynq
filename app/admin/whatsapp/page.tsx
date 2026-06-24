@@ -7,6 +7,7 @@ import {
     CheckCheck,
     ChevronLeft,
     Eye,
+    FileDown,
     FileSpreadsheet,
     Loader2,
     MessageCircle,
@@ -703,6 +704,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
     const [chatMessagesLoading, setChatMessagesLoading] = useState(false);
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
     const [chatHeader, setChatHeader] = useState<{ name: string; phone: string } | null>(null);
+    const [chatExporting, setChatExporting] = useState(false);
     const [chatDraft, setChatDraft] = useState('');
     const [chatSending, setChatSending] = useState(false);
     const [chatSendError, setChatSendError] = useState<string | null>(null);
@@ -944,6 +946,17 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
             messageType: message.messageType,
             createdAt: message.createdAt,
         };
+    }
+
+    async function handleChatExport() {
+        if (!chatHeader || chatExporting) return;
+        setChatExporting(true);
+        try {
+            const { exportChatPdf } = await import('../adminExportPdf');
+            exportChatPdf(chatHeader.name, chatHeader.phone, chatMessages);
+        } finally {
+            setChatExporting(false);
+        }
     }
 
     async function handleSendChatMessage(e: React.FormEvent) {
@@ -3068,8 +3081,21 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                         {activeChatId ? (
                             <>
                                 <div className="px-5 py-3 border-b border-slate-100">
-                                    <p className="text-sm font-semibold text-slate-900">{chatHeader?.name || 'Conversation'}</p>
-                                    <p className="text-xs text-slate-400">{chatHeader?.phone || ''}</p>
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div>
+                                            <p className="text-sm font-semibold text-slate-900">{chatHeader?.name || 'Conversation'}</p>
+                                            <p className="text-xs text-slate-400">{chatHeader?.phone || ''}</p>
+                                        </div>
+                                        <button
+                                            onClick={handleChatExport}
+                                            disabled={chatExporting || chatMessages.length === 0}
+                                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                                            title="Export chat as PDF"
+                                        >
+                                            <FileDown size={12} className={chatExporting ? 'animate-bounce' : ''} />
+                                            {chatExporting ? 'Generating…' : 'Export PDF'}
+                                        </button>
+                                    </div>
                                     {automationPausedForActiveChat && (
                                         <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1 mt-2 inline-block">
                                             Automation replies are paused while this chat is open.
