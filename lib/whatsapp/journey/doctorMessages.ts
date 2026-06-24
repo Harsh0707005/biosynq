@@ -11,7 +11,8 @@ import { prisma } from '@/lib/prisma/db';
  * Sample link to upload when creating the template in Meta Business Manager:
  *   https://uveraa.com/doctor/cases/sample123
  */
-const DOCTOR_NEW_CASE_TEMPLATE_NAME = 'TODO_doctor_new_case_notification';
+// Meta template ID: 2236267890478062
+const DOCTOR_NEW_CASE_TEMPLATE_NAME = '2236267890478062';
 
 const BASE_URL = (process.env.NEXTAUTH_URL ?? 'https://uveraa.com').replace(/\/$/, '');
 
