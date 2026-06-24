@@ -70,13 +70,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         });
 
         // Notify all active doctors — fire-and-forget, never block the admin response.
-        const patientName = (await prisma.user.findUnique({
-            where: { id: ipd.userId },
-            select: { name: true },
-        }))?.name ?? 'Patient';
-
         setImmediate(() => {
-            notifyAllDoctorsNewCase(patientName, id).catch((err) =>
+            notifyAllDoctorsNewCase(id).catch((err) =>
                 console.error('[approve] doctor WA notification failed:', err),
             );
         });
