@@ -8,9 +8,24 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const daysParam = req.nextUrl.searchParams.get('days');
-    const days = [7, 14, 30].includes(Number(daysParam)) ? Number(daysParam) : 7;
-    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const sp = req.nextUrl.searchParams;
+    const startDateParam = sp.get('startDate');
+    const endDateParam = sp.get('endDate');
+    const daysParam = sp.get('days');
+
+    let since: Date;
+    let until: Date;
+
+    if (startDateParam && endDateParam) {
+        since = new Date(startDateParam);
+        until = new Date(endDateParam + 'T23:59:59.999Z');
+    } else {
+        const presetDays = [7, 14, 30].includes(Number(daysParam)) ? Number(daysParam) : 7;
+        until = new Date();
+        since = new Date(until.getTime() - presetDays * 86_400_000);
+    }
+
+    const days = Math.max(1, Math.ceil((until.getTime() - since.getTime()) / 86_400_000));
 
     // ── Pipeline ──────────────────────────────────────────────────────────────
 
@@ -21,25 +36,25 @@ export async function GET(req: NextRequest) {
         qCompletedCount,
         labBooked,
     ] = await Promise.all([
-        prisma.whatsAppConversation.count({ where: { createdAt: { gte: since } } }),
+        prisma.whatsAppConversation.count({ where: { createdAt: { gte: since, lte: until } } }),
         prisma.whatsAppConversation.count({
             where: {
-                createdAt: { gte: since },
+                createdAt: { gte: since, lte: until },
                 messages: { some: { direction: 'INBOUND' } },
             },
         }),
         prisma.whatsAppConversation.count({
-            where: { createdAt: { gte: since }, onboardingCursor: { gt: 0 } },
+            where: { createdAt: { gte: since, lte: until }, onboardingCursor: { gt: 0 } },
         }),
         prisma.whatsAppConversation.count({
             where: {
-                createdAt: { gte: since },
+                createdAt: { gte: since, lte: until },
                 state: { in: ['awaiting_blood_report', 'completed'] },
             },
         }),
         prisma.whatsAppConversation.count({
             where: {
-                createdAt: { gte: since },
+                createdAt: { gte: since, lte: until },
                 userId: { not: null },
                 user: { bloodReports: { some: {} } },
             },
@@ -52,7 +67,7 @@ export async function GET(req: NextRequest) {
     // ── Delivery ──────────────────────────────────────────────────────────────
 
     const outboundMessages = await prisma.whatsAppMessage.findMany({
-        where: { direction: 'OUTBOUND', createdAt: { gte: since } },
+        where: { direction: 'OUTBOUND', createdAt: { gte: since, lte: until } },
         select: { status: true },
     });
 
@@ -68,7 +83,7 @@ export async function GET(req: NextRequest) {
     const failed = statusMap['FAILED'] ?? 0;
 
     const inbound = await prisma.whatsAppMessage.count({
-        where: { direction: 'INBOUND', createdAt: { gte: since } },
+        where: { direction: 'INBOUND', createdAt: { gte: since, lte: until } },
     });
 
     const delivery = { outbound, read, delivered, sent, failed, inbound };
@@ -77,7 +92,7 @@ export async function GET(req: NextRequest) {
 
     const stateGroups = await prisma.whatsAppConversation.groupBy({
         by: ['state'],
-        where: { createdAt: { gte: since } },
+        where: { createdAt: { gte: since, lte: until } },
         _count: { state: true },
     });
 
@@ -91,7 +106,7 @@ export async function GET(req: NextRequest) {
     const dropoffGroups = await prisma.whatsAppConversation.groupBy({
         by: ['onboardingCursor'],
         where: {
-            createdAt: { gte: since },
+            createdAt: { gte: since, lte: until },
             onboardingCursor: { gt: 0 },
             state: { notIn: ['awaiting_blood_report', 'completed'] },
         },
@@ -111,7 +126,7 @@ export async function GET(req: NextRequest) {
 
     const droppedConversations = await prisma.whatsAppConversation.findMany({
         where: {
-            createdAt: { gte: since },
+            createdAt: { gte: since, lte: until },
             state: { not: 'completed' },
             OR: [
                 { lastInboundAt: { lt: twelveHoursAgo } },
@@ -153,7 +168,7 @@ export async function GET(req: NextRequest) {
         by: ['templateName'],
         where: {
             messageType: 'template',
-            createdAt: { gte: since },
+            createdAt: { gte: since, lte: until },
             templateName: { not: null },
         },
         _count: { templateName: true },
@@ -169,7 +184,7 @@ export async function GET(req: NextRequest) {
     // ── Daily messages ────────────────────────────────────────────────────────
 
     const allMessages = await prisma.whatsAppMessage.findMany({
-        where: { createdAt: { gte: since } },
+        where: { createdAt: { gte: since, lte: until } },
         select: { direction: true, createdAt: true },
     });
 
@@ -198,6 +213,8 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
         days,
+        startDate: since.toISOString().slice(0, 10),
+        endDate: until.toISOString().slice(0, 10),
         pipeline: {
             totalConversations,
             introReplied,

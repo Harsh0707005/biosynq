@@ -38,6 +38,8 @@ export interface DailyMessage { date: string; inbound: number; outbound: number;
 
 export interface AnalyticsData {
     days: number;
+    startDate: string;
+    endDate: string;
     pipeline: Pipeline;
     delivery: Delivery;
     conversationsByState: StateCount[];
@@ -82,7 +84,7 @@ function display(c: SegmentConversation): string {
 
 export function exportAnalyticsPdf(
     data: AnalyticsData,
-    days: number,
+    periodLabel: string,
     segments: SegmentMap,
 ): void {
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -97,9 +99,6 @@ export function exportAnalyticsPdf(
     const d = data.delivery;
 
     const now = new Date().toLocaleString('en-IN', { dateStyle: 'long', timeStyle: 'short' });
-    const rangeStart = new Date(Date.now() - days * 86_400_000);
-    const rangeEnd = new Date();
-    const rangeLabel = `${rangeStart.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} – ${rangeEnd.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`;
 
     let y = L;
 
@@ -229,7 +228,7 @@ export function exportAnalyticsPdf(
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(15, 23, 42);
     doc.text(now, L + 38, y + 9);
-    doc.text(`Last ${days} days  (${rangeLabel})`, L + 38, y + 18);
+    doc.text(periodLabel, L + 38, y + 18);
 
     y += 32;
 
@@ -500,7 +499,7 @@ export function exportAnalyticsPdf(
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7);
         doc.setTextColor(148, 163, 184);
-        doc.text(`WhatsApp Analytics  ·  Last ${days} days  ·  ${now}`, L, FOOT_Y);
+        doc.text(`WhatsApp Analytics  ·  ${periodLabel}  ·  ${now}`, L, FOOT_Y);
         doc.text(`Page ${i} of ${totalPages}`, PW - R, FOOT_Y, { align: 'right' });
     }
 
@@ -508,6 +507,6 @@ export function exportAnalyticsPdf(
     // SAVE
     // ────────────────────────────────────────────────────────────────────────────
 
-    const filename = `whatsapp-analytics-${days}d-${new Date().toISOString().slice(0, 10)}.pdf`;
+    const filename = `whatsapp-analytics-${data.startDate}-to-${data.endDate}.pdf`;
     doc.save(filename);
 }

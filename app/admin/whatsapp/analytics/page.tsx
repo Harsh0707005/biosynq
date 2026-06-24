@@ -30,6 +30,8 @@ interface SelectedSegment {
     label: string;
 }
 
+type ActiveRange = 7 | 14 | 30 | 'custom';
+
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 function pct(num: number, denom: number): string {
@@ -102,11 +104,13 @@ function timeAgo(iso: string): string {
 
 function SegmentPanel({
     segment,
-    days,
+    dateParams,
+    rangeLabel,
     onClose,
 }: {
     segment: SelectedSegment;
-    days: number;
+    dateParams: string;
+    rangeLabel: string;
     onClose: () => void;
 }) {
     const [convs, setConvs] = useState<SegmentConversation[]>([]);
@@ -115,12 +119,12 @@ function SegmentPanel({
 
     useEffect(() => {
         setLoading(true);
-        fetch(`/api/admin/whatsapp/analytics/segment?segment=${encodeURIComponent(segment.key)}&days=${days}`)
+        fetch(`/api/admin/whatsapp/analytics/segment?segment=${encodeURIComponent(segment.key)}&${dateParams}`)
             .then((r) => r.json())
             .then((d) => setConvs(d.conversations ?? []))
             .catch(() => {})
             .finally(() => setLoading(false));
-    }, [segment.key, days]);
+    }, [segment.key, dateParams]);
 
     useEffect(() => {
         const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -143,7 +147,7 @@ function SegmentPanel({
                         <p className="text-sm font-semibold text-slate-800">{segment.label}</p>
                         {!loading && (
                             <p className="text-xs text-slate-400 mt-0.5">
-                                {convs.length} conversation{convs.length !== 1 ? 's' : ''} · last {days}d
+                                {convs.length} conversation{convs.length !== 1 ? 's' : ''} · {rangeLabel}
                             </p>
                         )}
                     </div>
@@ -307,17 +311,38 @@ function BarRow({
 
 // ── Page ───────────────────────────────────────────────────────────────────────
 
+function buildDateLabel(d: string): string {
+    return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+}
+
 export default function WhatsAppAnalyticsPage() {
     const [data, setData] = useState<AnalyticsData | null>(null);
-    const [days, setDays] = useState<7 | 14 | 30>(7);
+    const [activeRange, setActiveRange] = useState<ActiveRange>(7);
+    const [customStart, setCustomStart] = useState('');
+    const [customEnd, setCustomEnd] = useState('');
+    const [appliedStart, setAppliedStart] = useState('');
+    const [appliedEnd, setAppliedEnd] = useState('');
     const [loading, setLoading] = useState(true);
     const [selectedSegment, setSelectedSegment] = useState<SelectedSegment | null>(null);
     const [exporting, setExporting] = useState(false);
 
+    const today = new Date().toISOString().slice(0, 10);
+
+    const dateParams = activeRange === 'custom' && appliedStart && appliedEnd
+        ? `startDate=${appliedStart}&endDate=${appliedEnd}`
+        : `days=${activeRange === 'custom' ? 7 : activeRange}`;
+
+    const rangeLabel = activeRange === 'custom' && appliedStart && appliedEnd
+        ? `${buildDateLabel(appliedStart)} – ${buildDateLabel(appliedEnd)}`
+        : `last ${activeRange === 'custom' ? 7 : activeRange}d`;
+
     const fetchData = useCallback(async () => {
         setLoading(true);
         try {
-            const res = await fetch(`/api/admin/whatsapp/analytics?days=${days}`);
+            const params = activeRange === 'custom' && appliedStart && appliedEnd
+                ? `startDate=${appliedStart}&endDate=${appliedEnd}`
+                : `days=${activeRange === 'custom' ? 7 : activeRange}`;
+            const res = await fetch(`/api/admin/whatsapp/analytics?${params}`);
             if (!res.ok) throw new Error('Failed to fetch analytics');
             const json: AnalyticsData = await res.json();
             setData(json);
@@ -326,7 +351,7 @@ export default function WhatsAppAnalyticsPage() {
         } finally {
             setLoading(false);
         }
-    }, [days]);
+    }, [activeRange, appliedStart, appliedEnd]);
 
     useEffect(() => { fetchData(); }, [fetchData]);
 
@@ -337,7 +362,21 @@ export default function WhatsAppAnalyticsPage() {
         if (!data || exporting) return;
         setExporting(true);
         try {
-            // Build the full list of segments to pre-fetch
+            const exportParams = activeRange === 'custom' && appliedStart && appliedEnd
+                ? `startDate=${appliedStart}&endDate=${appliedEnd}`
+                : `days=${activeRange === 'custom' ? 7 : activeRange}`;
+
+            const periodLabel = activeRange === 'custom' && appliedStart && appliedEnd
+                ? `${buildDateLabel(appliedStart)} – ${buildDateLabel(appliedEnd)}`
+                : (() => {
+                    const d = activeRange as number;
+                    const start = new Date(Date.now() - d * 86_400_000);
+                    const end = new Date();
+                    const fmt = (dt: Date, yr = false) =>
+                        dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(yr ? { year: 'numeric' } : {}) });
+                    return `Last ${d} days (${fmt(start)} – ${fmt(end, true)})`;
+                })();
+
             const segmentKeys = [
                 'total', 'intro_replied', 'q_started', 'q_incomplete', 'q_completed', 'lab_booked',
                 'delivery:SENT', 'delivery:DELIVERED', 'delivery:READ', 'delivery:FAILED',
@@ -346,12 +385,11 @@ export default function WhatsAppAnalyticsPage() {
                 ...data.templateUsage.map((x) => `template:${x.templateName}`),
             ];
 
-            // Fetch all segments in parallel
             const entries = await Promise.all(
                 segmentKeys.map(async (key) => {
                     try {
                         const res = await fetch(
-                            `/api/admin/whatsapp/analytics/segment?segment=${encodeURIComponent(key)}&days=${days}`,
+                            `/api/admin/whatsapp/analytics/segment?segment=${encodeURIComponent(key)}&${exportParams}`,
                         );
                         const json = await res.json();
                         return [key, (json.conversations ?? []) as SegmentConversation[]];
@@ -362,9 +400,8 @@ export default function WhatsAppAnalyticsPage() {
             );
             const segments = Object.fromEntries(entries) as SegmentMap;
 
-            // Dynamically import to avoid SSR bundling of jsPDF
             const { exportAnalyticsPdf } = await import('./exportPdf');
-            exportAnalyticsPdf(data, days, segments);
+            exportAnalyticsPdf(data, periodLabel, segments);
         } catch (err) {
             console.error('[ExportPDF]', err);
         } finally {
@@ -402,7 +439,12 @@ export default function WhatsAppAnalyticsPage() {
     return (
         <div className="space-y-5 max-w-7xl">
             {selectedSegment && (
-                <SegmentPanel segment={selectedSegment} days={days} onClose={closeSegment} />
+                <SegmentPanel
+                    segment={selectedSegment}
+                    dateParams={dateParams}
+                    rangeLabel={rangeLabel}
+                    onClose={closeSegment}
+                />
             )}
 
             {/* ── Header ── */}
@@ -412,16 +454,16 @@ export default function WhatsAppAnalyticsPage() {
                     <p className="text-slate-400 text-sm mt-0.5">
                         {loading
                             ? 'Loading…'
-                            : `${(p?.totalConversations ?? 0).toLocaleString()} conversations in last ${days} days · click any stat to drill down`}
+                            : `${(p?.totalConversations ?? 0).toLocaleString()} conversations · ${rangeLabel} · click any stat to drill down`}
                     </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                     {([7, 14, 30] as const).map((d) => (
                         <button
                             key={d}
-                            onClick={() => setDays(d)}
+                            onClick={() => { setActiveRange(d); setAppliedStart(''); setAppliedEnd(''); setCustomStart(''); setCustomEnd(''); }}
                             className={`px-3.5 py-1.5 rounded-full text-sm font-medium transition-all ${
-                                days === d
+                                activeRange === d
                                     ? 'bg-teal-500 text-white shadow-sm'
                                     : 'bg-white border border-slate-200 text-slate-500 hover:border-slate-300'
                             }`}
@@ -429,6 +471,43 @@ export default function WhatsAppAnalyticsPage() {
                             {d}d
                         </button>
                     ))}
+                    <button
+                        onClick={() => setActiveRange('custom')}
+                        className={`px-3.5 py-1.5 rounded-full text-sm font-medium transition-all ${
+                            activeRange === 'custom'
+                                ? 'bg-teal-500 text-white shadow-sm'
+                                : 'bg-white border border-slate-200 text-slate-500 hover:border-slate-300'
+                        }`}
+                    >
+                        Custom
+                    </button>
+                    {activeRange === 'custom' && (
+                        <>
+                            <input
+                                type="date"
+                                value={customStart}
+                                max={customEnd || today}
+                                onChange={(e) => setCustomStart(e.target.value)}
+                                className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-sm text-slate-600 bg-white focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-transparent"
+                            />
+                            <span className="text-slate-400 text-sm">–</span>
+                            <input
+                                type="date"
+                                value={customEnd}
+                                min={customStart}
+                                max={today}
+                                onChange={(e) => setCustomEnd(e.target.value)}
+                                className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-sm text-slate-600 bg-white focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-transparent"
+                            />
+                            <button
+                                onClick={() => { setAppliedStart(customStart); setAppliedEnd(customEnd); }}
+                                disabled={!customStart || !customEnd || customStart > customEnd}
+                                className="px-3.5 py-1.5 rounded-full text-sm font-medium bg-teal-500 text-white shadow-sm disabled:opacity-40 disabled:cursor-not-allowed hover:bg-teal-600 transition-colors"
+                            >
+                                Apply
+                            </button>
+                        </>
+                    )}
                     <button
                         onClick={fetchData}
                         disabled={loading}

@@ -8,12 +8,24 @@ export async function GET(req: NextRequest) {
     if (!isAuthed) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const sp = req.nextUrl.searchParams;
+    const startDateParam = sp.get('startDate');
+    const endDateParam = sp.get('endDate');
     const daysParam = sp.get('days');
-    const days = [7, 14, 30].includes(Number(daysParam)) ? Number(daysParam) : 7;
-    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
     const segment = sp.get('segment') ?? 'total';
 
-    const base: Prisma.WhatsAppConversationWhereInput = { createdAt: { gte: since } };
+    let since: Date;
+    let until: Date;
+
+    if (startDateParam && endDateParam) {
+        since = new Date(startDateParam);
+        until = new Date(endDateParam + 'T23:59:59.999Z');
+    } else {
+        const presetDays = [7, 14, 30].includes(Number(daysParam)) ? Number(daysParam) : 7;
+        until = new Date();
+        since = new Date(until.getTime() - presetDays * 86_400_000);
+    }
+
+    const base: Prisma.WhatsAppConversationWhereInput = { createdAt: { gte: since, lte: until } };
 
     let where: Prisma.WhatsAppConversationWhereInput = base;
 
@@ -71,5 +83,5 @@ export async function GET(req: NextRequest) {
         lastInboundAt: c.lastInboundAt?.toISOString() ?? null,
     }));
 
-    return NextResponse.json({ segment, days, total: result.length, conversations: result });
+    return NextResponse.json({ segment, total: result.length, conversations: result });
 }
