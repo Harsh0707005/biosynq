@@ -56,7 +56,11 @@ export async function GET(req: NextRequest) {
 
     const reportsWithUrls = await Promise.all(
         reports.map(async (r) => {
-            const booking = parseBookingNotes(r.notes);
+            // Use structured columns when available; fall back to parsing legacy notes for older records.
+            const parsedNotes = parseBookingNotes(r.notes);
+            const collectionAddress = r.collectionAddress ?? parsedNotes.address;
+            const requestedDate = r.requestedDate ?? parsedNotes.requestedDate;
+            const requestedTime = r.requestedTime ?? parsedNotes.requestedTime;
             return {
                 id: r.id,
                 userId: r.userId,
@@ -65,10 +69,10 @@ export async function GET(req: NextRequest) {
                 reportType: r.reportType,
                 status: r.status,
                 notes: r.notes ?? null,
-                bookingSource: booking.source,
-                collectionAddress: booking.address,
-                requestedDate: booking.requestedDate,
-                requestedTime: booking.requestedTime,
+                bookingSource: parsedNotes.source,
+                collectionAddress,
+                requestedDate,
+                requestedTime,
                 appointmentId: r.appointmentId,
                 appointmentDate: r.appointmentDate,
                 sampleCollectedAt: r.sampleCollectedAt,

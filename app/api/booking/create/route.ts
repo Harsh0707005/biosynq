@@ -77,6 +77,9 @@ export async function POST(req: NextRequest) {
                 appointmentDate: scheduledDateTime,
                 notes,
                 paymentType: resolvedPaymentType,
+                collectionAddress: String(address).trim(),
+                requestedDate: date,
+                requestedTime: time,
             }
         });
 

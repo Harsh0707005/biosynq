@@ -204,6 +204,9 @@ async function handleBookingStep(
                         reportType: 'thyrocare',
                         status: 'pending',
                         notes: `WhatsApp booking\nAddress: ${ctx.bookingAddress}\nRequested date: ${ctx.bookingDate}\nRequested time: ${result.normalized}`,
+                        collectionAddress: ctx.bookingAddress ?? null,
+                        requestedDate: ctx.bookingDate ?? null,
+                        requestedTime: result.normalized ?? null,
                     },
                 });
                 log('blood_report_created', { conversationId, userId });
