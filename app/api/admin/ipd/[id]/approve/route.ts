@@ -4,6 +4,7 @@ import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 import { prisma } from '@/lib/prisma/db';
 import { applyAdminApproval, resetAdminApprovalFields } from '@/lib/ipd/adminApproval';
+import { notifyAllDoctorsNewCase } from '@/lib/whatsapp/journey/doctorMessages';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -66,6 +67,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                 action: 'admin_approve',
                 summary: 'IPD released to doctor panel for review',
             },
+        });
+
+        // Notify all active doctors — fire-and-forget, never block the admin response.
+        const patientName = (await prisma.user.findUnique({
+            where: { id: ipd.userId },
+            select: { name: true },
+        }))?.name ?? 'Patient';
+
+        setImmediate(() => {
+            notifyAllDoctorsNewCase(patientName, id).catch((err) =>
+                console.error('[approve] doctor WA notification failed:', err),
+            );
         });
 
         return NextResponse.json({
