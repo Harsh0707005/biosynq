@@ -14,8 +14,6 @@ import { prisma } from '@/lib/prisma/db';
 // Meta template ID: 2236267890478062
 const DOCTOR_NEW_CASE_TEMPLATE_NAME = 'ipd_doctor_notification';
 
-const BASE_URL = (process.env.NEXTAUTH_URL ?? 'https://uveraa.com').replace(/\/$/, '');
-
 /**
  * Sends a "new case ready for review" WhatsApp notification to a doctor.
  * Uses a Meta-approved template with a dynamic "View IPD" CTA button.
