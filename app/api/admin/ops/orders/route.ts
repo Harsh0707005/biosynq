@@ -45,7 +45,7 @@ export async function GET(req: NextRequest) {
     // Batch-load approved IPDs for all users in this page
     const userIds = [...new Set(orders.map((o) => o.userId))];
     const ipds = await prisma.iPD.findMany({
-        where: { userId: { in: userIds }, state: 'DOCTOR_APPROVED' },
+        where: { userId: { in: userIds }, state: { in: ['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW'] } },
         orderBy: { version: 'desc' },
         select: { userId: true, clinicalEvaluation: true },
     });

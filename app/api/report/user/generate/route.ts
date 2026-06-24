@@ -28,9 +28,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }
 
-    // Fetch latest DOCTOR_APPROVED IPD
+    // Fetch latest ADMIN_APPROVED IPD
     const ipd = await prisma.iPD.findFirst({
-      where: { userId, state: 'DOCTOR_APPROVED' },
+      where: { userId, state: 'ADMIN_APPROVED' },
       orderBy: { createdAt: 'desc' },
     });
 

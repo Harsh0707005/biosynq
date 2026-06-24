@@ -191,7 +191,7 @@ export async function GET(req: NextRequest) {
         let mandatoryBasePrice: number | null = null;
 
         let latestApprovedIpd = await prisma.iPD.findFirst({
-            where: { userId: session.userId, state: 'DOCTOR_APPROVED' },
+            where: { userId: session.userId, state: 'ADMIN_APPROVED' },
             orderBy: { version: 'desc' },
             select: { clinicalEvaluation: true },
         });

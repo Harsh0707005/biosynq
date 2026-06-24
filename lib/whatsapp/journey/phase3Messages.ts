@@ -26,14 +26,14 @@ async function resolveConv(userId: string) {
     return { conversationId: conv.id, waPhoneNumber: conv.waPhoneNumber, name: user?.name ?? 'there' };
 }
 
-/** Pull bodyScore + topDeficiency from the user's latest DOCTOR_APPROVED IPD. */
+/** Pull bodyScore + topDeficiency from the user's latest ADMIN_APPROVED IPD. */
 async function getIpdSummary(userId: string): Promise<{
     bodyScore: number;
     topDeficiency: string;
     priceInr: number | null;
 }> {
     const ipd = await prisma.iPD.findFirst({
-        where: { userId, state: 'DOCTOR_APPROVED' },
+        where: { userId, state: 'ADMIN_APPROVED' },
         orderBy: { version: 'desc' },
         select: { bodyScores: true, clinicalEvaluation: true, pricing: true },
     });

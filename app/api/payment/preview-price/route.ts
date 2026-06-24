@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
     }
 
     const ipd = await prisma.iPD.findFirst({
-        where: { userId: session.userId, state: 'DOCTOR_APPROVED' },
+        where: { userId: session.userId, state: 'ADMIN_APPROVED' },
         orderBy: { version: 'desc' },
         select: { clinicalEvaluation: true },
     });

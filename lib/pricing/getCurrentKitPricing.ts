@@ -24,7 +24,7 @@ export async function getCurrentKitPricing(userId: string): Promise<CurrentKitPr
     const master = getSkuMaster();
 
     let ipd = await prisma.iPD.findFirst({
-        where: { userId, state: 'DOCTOR_APPROVED' },
+        where: { userId, state: 'ADMIN_APPROVED' },
         orderBy: { version: 'desc' },
     });
     if (!ipd) {

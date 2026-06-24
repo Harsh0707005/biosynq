@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
             // If the user made optional selections, recalculate price from those exact SKUs
             if (Array.isArray(selectedOptionalSkuCodes)) {
                 const ipd = await prisma.iPD.findFirst({
-                    where: { userId: session.userId, state: 'DOCTOR_APPROVED' },
+                    where: { userId: session.userId, state: 'ADMIN_APPROVED' },
                     orderBy: { version: 'desc' },
                     select: { clinicalEvaluation: true },
                 });

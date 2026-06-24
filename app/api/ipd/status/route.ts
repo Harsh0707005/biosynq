@@ -69,6 +69,7 @@ export async function GET(req: NextRequest) {
       secondaryQuizCompleted,
       userReportReady:
         ipd.state === 'ACTIVE_CYCLE' ||
+        ipd.state === 'ADMIN_APPROVED' ||
         (ipd.state === 'DOCTOR_APPROVED' && approvalBlock.user_report_released === true),
       approvalStatus: approvalBlock.approval_status ?? null,
       updatedAt: ipd.updatedAt,

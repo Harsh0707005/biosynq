@@ -86,7 +86,7 @@ export async function runPhase3Tick(): Promise<{ processed: number; actions: str
             const resultsReceivedAt = eventMap.get(`${conv.id}:phase2_results_received`);
 
             // ── CASE 1: No approved IPD yet → check for doctor-delayed ──────────────
-            if (!ipd || ipd.state !== 'DOCTOR_APPROVED') {
+            if (!ipd || ipd.state !== 'ADMIN_APPROVED') {
                 if (resultsReceivedAt && hoursSince(resultsReceivedAt) >= 24) {
                     if (!(await hasAutomationEventFired(conv.id, 'phase3_doctor_delayed_sent'))) {
                         await sendPhase3DoctorDelayed(userId);

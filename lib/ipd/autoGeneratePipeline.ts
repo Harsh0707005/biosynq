@@ -61,7 +61,7 @@ export async function checkReadiness(userId: string): Promise<{
     const existingIPD = await prisma.iPD.findFirst({
         where: {
             userId,
-            state: { in: ['STACK_GENERATED', 'IPD_GENERATED', 'DOCTOR_APPROVED', 'ACTIVE_CYCLE'] },
+            state: { in: ['STACK_GENERATED', 'IPD_GENERATED', 'DOCTOR_APPROVED', 'ADMIN_APPROVED', 'ACTIVE_CYCLE'] },
         },
         orderBy: { version: 'desc' },
     });

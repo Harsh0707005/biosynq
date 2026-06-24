@@ -81,7 +81,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     if (!order) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
     const ipd = await prisma.iPD.findFirst({
-        where: { userId: order.userId, state: 'DOCTOR_APPROVED' },
+        where: { userId: order.userId, state: { in: ['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW'] } },
         orderBy: { version: 'desc' },
         select: { clinicalEvaluation: true, nutrientPlan: true },
     });

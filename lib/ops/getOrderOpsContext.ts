@@ -54,7 +54,7 @@ export async function getOrderOpsContext(orderId: string): Promise<OrderOpsConte
         optional = paidSnapshot.optional;
     } else {
         const ipd = await prisma.iPD.findFirst({
-            where: { userId: order.userId, state: 'DOCTOR_APPROVED' },
+            where: { userId: order.userId, state: { in: ['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW'] } },
             orderBy: { version: 'desc' },
             select: { clinicalEvaluation: true },
         });

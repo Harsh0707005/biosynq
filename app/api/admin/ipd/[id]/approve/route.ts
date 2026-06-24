@@ -35,13 +35,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     } catch {
         body = {};
     }
-    const action = body.action === 'revoke' ? 'revoke' : 'approve';
+    const action = body.action === 'revoke' ? 'revoke'
+        : body.action === 'release_to_user' ? 'release_to_user'
+        : 'approve';
 
     const ipd = await prisma.iPD.findUnique({ where: { id } });
     if (!ipd) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
     const ce = asObj(ipd.clinicalEvaluation) ?? {};
 
+    // ── Release to doctors (Step 1) ───────────────────────────────────────────
     if (action === 'approve') {
         if (!['STACK_GENERATED', 'ESCALATION_PENDING'].includes(ipd.state)) {
             return NextResponse.json(
@@ -72,6 +75,33 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         });
     }
 
+    // ── Release to user (Step 2 — after doctor approval) ─────────────────────
+    if (action === 'release_to_user') {
+        if (ipd.state !== 'DOCTOR_APPROVED') {
+            return NextResponse.json(
+                { error: `Cannot release IPD to user — current state is ${ipd.state}. Requires DOCTOR_APPROVED.` },
+                { status: 400 },
+            );
+        }
+
+        await prisma.iPD.update({
+            where: { id },
+            data: { state: 'ADMIN_APPROVED' },
+        });
+
+        await prisma.iPDChangeLog.create({
+            data: {
+                ipdId: id,
+                actor: 'admin',
+                action: 'admin_release_to_user',
+                summary: 'IPD released to user — supplement purchase now available',
+            },
+        });
+
+        return NextResponse.json({ success: true, state: 'ADMIN_APPROVED' });
+    }
+
+    // ── Revoke doctor access (Step 1 revoke) ─────────────────────────────────
     const clinicalEvaluation = resetAdminApprovalFields(ce) as Prisma.InputJsonValue;
     await prisma.iPD.update({
         where: { id },

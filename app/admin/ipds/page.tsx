@@ -44,7 +44,8 @@ interface Pagination { total: number; page: number; limit: number; pages: number
 const STATE_COLORS: Record<string, string> = {
     DATA_CAPTURED: 'bg-slate-100 text-slate-600 border-slate-200',
     STACK_GENERATED: 'bg-blue-50 text-blue-700 border-blue-200',
-    DOCTOR_APPROVED: 'bg-teal-50 text-teal-700 border-teal-200',
+    DOCTOR_APPROVED: 'bg-amber-50 text-amber-700 border-amber-200',
+    ADMIN_APPROVED: 'bg-teal-50 text-teal-700 border-teal-200',
     ESCALATION_PENDING: 'bg-red-50 text-red-700 border-red-200',
     ACTIVE_CYCLE: 'bg-teal-100 text-teal-700 border-teal-200',
     REVIEW_WINDOW: 'bg-amber-50 text-amber-700 border-amber-200',
@@ -59,6 +60,7 @@ const STATE_OPTIONS = [
     { value: 'STACK_GENERATED', label: 'Stack Generated' },
     { value: 'IPD_GENERATED', label: 'IPD Generated' },
     { value: 'DOCTOR_APPROVED', label: 'Doctor Approved' },
+    { value: 'ADMIN_APPROVED', label: 'Admin Approved' },
     { value: 'ESCALATION_PENDING', label: 'Escalation Pending' },
     { value: 'ACTIVE_CYCLE', label: 'Active Cycle' },
     { value: 'REVIEW_WINDOW', label: 'Review Window' },
@@ -88,6 +90,7 @@ export default function AdminIPDsPage() {
     const [loading, setLoading] = useState(true);
     const [waModal, setWaModal] = useState<{ name: string; phone: string } | null>(null);
     const [exporting, setExporting] = useState(false);
+    const [releasing, setReleasing] = useState<string | null>(null);
 
     const fetchIPDs = useCallback(async () => {
         setLoading(true);
@@ -123,6 +126,25 @@ export default function AdminIPDsPage() {
         e.preventDefault();
         setPage(1);
         setSearch(searchInput);
+    }
+
+    async function handleReleaseToUser(ipdId: string) {
+        if (releasing) return;
+        setReleasing(ipdId);
+        try {
+            const res = await fetch(`/api/admin/ipd/${ipdId}/approve`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'release_to_user' }),
+            });
+            if (res.ok) await fetchIPDs();
+            else {
+                const data = await res.json().catch(() => ({}));
+                alert(data.error || 'Failed to release IPD to user');
+            }
+        } finally {
+            setReleasing(null);
+        }
     }
 
     return (
@@ -252,13 +274,26 @@ export default function AdminIPDsPage() {
                                         </td>
                                         <td className="px-4 py-3.5 text-xs text-slate-400 whitespace-nowrap">{fmtDate(ipd.createdAt)}</td>
                                         <td className="px-4 py-3.5">
-                                            <div className="flex items-center gap-1.5">
+                                            <div className="flex items-center gap-1.5 flex-wrap">
                                                 <button
                                                     onClick={() => router.push(`/admin/ipds/${ipd.id}`)}
                                                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-teal-50 hover:border-teal-200 hover:text-teal-700 transition-colors"
                                                 >
                                                     View Report
                                                 </button>
+                                                {ipd.state === 'DOCTOR_APPROVED' && (
+                                                    <button
+                                                        onClick={() => handleReleaseToUser(ipd.id)}
+                                                        disabled={releasing === ipd.id}
+                                                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-teal-300 text-xs font-medium text-teal-700 bg-teal-50 hover:bg-teal-100 hover:border-teal-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    >
+                                                        {releasing === ipd.id ? (
+                                                            <><Loader2 size={10} className="animate-spin" />Releasing…</>
+                                                        ) : (
+                                                            'Release to User'
+                                                        )}
+                                                    </button>
+                                                )}
                                                 <button
                                                     onClick={() => setWaModal({ name: ipd.userName, phone: ipd.userPhone })}
                                                     className="p-1.5 text-slate-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors"

@@ -92,7 +92,7 @@ export async function buildPaidStackFromIpd(
     selectedOptionalSkuCodes: string[],
 ): Promise<PaidStackSnapshot | null> {
     const ipd = await prisma.iPD.findFirst({
-        where: { userId, state: 'DOCTOR_APPROVED' },
+        where: { userId, state: 'ADMIN_APPROVED' },
         orderBy: { version: 'desc' },
         select: { clinicalEvaluation: true },
     });
