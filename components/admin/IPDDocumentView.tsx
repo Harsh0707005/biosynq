@@ -4,7 +4,7 @@ import { useRef, useMemo, useState, useEffect, useCallback } from 'react';
 import { Download, Edit3, X, Save } from 'lucide-react';
 import { formatQuestionnaireValue } from '@/lib/quiz/formatAnswer';
 import { extractQuestionnaireProfile } from '@/lib/quiz/questionnaireProfile';
-import { mergeLlmPricingWithDynamicBreakdown, BUILT_IN_FALLBACK } from '@/lib/pricing/dynamicPricingCore';
+import { mergeLlmPricingWithDynamicBreakdown, BUILT_IN_FALLBACK, calcGrossMargin } from '@/lib/pricing/dynamicPricingCore';
 import type { PricingConfig } from '@/lib/pricing/dynamicPricingCore';
 import {
     buildSkuPricingLinesFromStack,
@@ -339,6 +339,35 @@ interface PricingOverrideDraft {
     };
 }
 
+function parseDraftToOverride(draft: PricingOverrideDraft): Record<string, unknown> {
+    const parseNum = (v?: string) => (v && v.trim() ? Number(v) : undefined);
+    const parseRate = (v?: string) => (v && v.trim() ? Number(v) / 100 : undefined);
+    const rv = draft.rulebookVars ?? {};
+    const rulebookVarsResult: Record<string, number> = {};
+    if (rv.SHIPPING_COST?.trim()) rulebookVarsResult.SHIPPING_COST = Number(rv.SHIPPING_COST);
+    if (rv.PACKAGING_COST?.trim()) rulebookVarsResult.PACKAGING_COST = Number(rv.PACKAGING_COST);
+    if (rv.GATEWAY_RATE?.trim()) rulebookVarsResult.GATEWAY_RATE = parseRate(rv.GATEWAY_RATE)!;
+    if (rv.GST_RATE?.trim()) rulebookVarsResult.GST_RATE = parseRate(rv.GST_RATE)!;
+    if (rv.CM_FLOOR?.trim()) rulebookVarsResult.CM_FLOOR = parseRate(rv.CM_FLOOR)!;
+    if (rv.TARGET_CM?.trim()) rulebookVarsResult.TARGET_CM = parseRate(rv.TARGET_CM)!;
+    if (rv.PREMIUM_MULTIPLIER?.trim()) rulebookVarsResult.PREMIUM_MULTIPLIER = Number(rv.PREMIUM_MULTIPLIER);
+    if (rv.MAX_PRICE_RATIO?.trim()) rulebookVarsResult.MAX_PRICE_RATIO = Number(rv.MAX_PRICE_RATIO);
+    if (rv.RESET_DEPOSIT?.trim()) rulebookVarsResult.RESET_DEPOSIT = Number(rv.RESET_DEPOSIT);
+    if (rv.RESET_DISCOUNT?.trim()) rulebookVarsResult.RESET_DISCOUNT = parseRate(rv.RESET_DISCOUNT)!;
+    const result: Record<string, unknown> = {};
+    if (parseNum(draft.finalMRP) != null) { result.finalMRP = parseNum(draft.finalMRP); result.price = parseNum(draft.finalMRP); }
+    if (parseNum(draft.grossMargin) != null) result.grossMargin = parseNum(draft.grossMargin);
+    if (parseNum(draft.operationalCost) != null) result.operationalCost = parseNum(draft.operationalCost);
+    if (parseNum(draft.minPrice) != null) result.minPrice = parseNum(draft.minPrice);
+    if (parseNum(draft.maxPrice) != null) result.maxPrice = parseNum(draft.maxPrice);
+    if (parseNum(draft.internalPrice) != null) result.internalPrice = parseNum(draft.internalPrice);
+    if (parseNum(draft.marketPrice) != null) result.marketPrice = parseNum(draft.marketPrice);
+    if (parseNum(draft.candidatePrice) != null) result.candidatePrice = parseNum(draft.candidatePrice);
+    if (parseNum(draft.totalUveraaAmountOverride) != null) result.totalUveraaAmountOverride = parseNum(draft.totalUveraaAmountOverride);
+    if (Object.keys(rulebookVarsResult).length > 0) result.rulebookVars = rulebookVarsResult;
+    return result;
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function IPDDocumentView({
     ipd,
@@ -389,10 +418,30 @@ export default function IPDDocumentView({
     const safetyFlags = asObj(ce?.safetyFlags ?? ce?.safety);
     const activeModes = asArr(ipdMeta?.activeModes ?? ce?.activeModes);
     const allModes = asArr(ipdMeta?.allModes ?? ce?.allModes);
+    // live draft override: when admin is in the edit panel, use their typed values immediately
+    const liveOv = pricingEditMode ? parseDraftToOverride(overrideDraft) : null;
+
     const pricing = useMemo(() => {
         const rawPricing = asObj(previewOverrides?.pricing ?? ipd.pricing);
         const storedOv = asObj(rawPricing?._adminOverride) ?? {};
-        const effectiveOv = savedOverride ?? storedOv;
+        // live draft > saved override > stored in IPD
+        const effectiveOv = liveOv ?? savedOverride ?? storedOv;
+
+        // Build effective pricing config with any per-IPD rulebook var overrides applied
+        const rvLocal = asObj(effectiveOv.rulebookVars) ?? {};
+        const effectiveCfg: PricingConfig = {
+            ...activeCfg,
+            ...(rvLocal.SHIPPING_COST != null && rvLocal.SHIPPING_COST !== '' ? { SHIPPING_COST: Number(rvLocal.SHIPPING_COST) } : {}),
+            ...(rvLocal.PACKAGING_COST != null && rvLocal.PACKAGING_COST !== '' ? { PACKAGING_COST: Number(rvLocal.PACKAGING_COST) } : {}),
+            ...(rvLocal.GATEWAY_RATE != null && rvLocal.GATEWAY_RATE !== '' ? { GATEWAY_RATE: Number(rvLocal.GATEWAY_RATE) } : {}),
+            ...(rvLocal.GST_RATE != null && rvLocal.GST_RATE !== '' ? { GST_RATE: Number(rvLocal.GST_RATE) } : {}),
+            ...(rvLocal.CM_FLOOR != null && rvLocal.CM_FLOOR !== '' ? { CM_FLOOR: Number(rvLocal.CM_FLOOR) } : {}),
+            ...(rvLocal.TARGET_CM != null && rvLocal.TARGET_CM !== '' ? { TARGET_CM: Number(rvLocal.TARGET_CM) } : {}),
+            ...(rvLocal.PREMIUM_MULTIPLIER != null && rvLocal.PREMIUM_MULTIPLIER !== '' ? { PREMIUM_MULTIPLIER: Number(rvLocal.PREMIUM_MULTIPLIER) } : {}),
+            ...(rvLocal.MAX_PRICE_RATIO != null && rvLocal.MAX_PRICE_RATIO !== '' ? { MAX_PRICE_RATIO: Number(rvLocal.MAX_PRICE_RATIO) } : {}),
+            ...(rvLocal.RESET_DEPOSIT != null && rvLocal.RESET_DEPOSIT !== '' ? { RESET_DEPOSIT: Number(rvLocal.RESET_DEPOSIT) } : {}),
+            ...(rvLocal.RESET_DISCOUNT != null && rvLocal.RESET_DISCOUNT !== '' ? { RESET_DISCOUNT: Number(rvLocal.RESET_DISCOUNT) } : {}),
+        };
 
         let p: Record<string, unknown> | null;
         if (stackDisplayRows.length === 0 || !skuMaster) {
@@ -403,6 +452,7 @@ export default function IPDDocumentView({
                     { mandatory, optional },
                     rawPricing as Record<string, unknown> | null,
                     skuMaster!,
+                    effectiveCfg,
                 ),
             ) ?? rawPricing;
         }
@@ -412,9 +462,36 @@ export default function IPDDocumentView({
         const defined = Object.fromEntries(
             Object.entries(directOv).filter(([, v]) => v != null && v !== ''),
         );
-        if (Object.keys(defined).length > 0) return { ...p, ...defined };
-        return p;
-    }, [ipd.pricing, previewOverrides?.pricing, mandatory, optional, stackDisplayRows.length, skuMaster, savedOverride]);
+        if (Object.keys(defined).length === 0) return p;
+
+        const merged = { ...p, ...defined };
+
+        // When finalMRP is overridden, recompute grossMargin and resetAdvantage from the new MRP
+        if (defined.finalMRP != null) {
+            const oc = Number(p?.operationalCost ?? 0);
+            const mrp = Number(defined.finalMRP);
+            const newGM = calcGrossMargin(mrp, oc, effectiveCfg);
+            merged.grossMargin = Math.round(newGM * 100) / 100;
+            const blendedGM = newGM - 1.5;
+            if (blendedGM >= effectiveCfg.CM_FLOOR * 100) {
+                const m2 = Math.round((mrp * (1 - effectiveCfg.RESET_DISCOUNT)) / 10) * 10;
+                const m3 = Math.max(0, Math.round((mrp * (1 - effectiveCfg.RESET_DISCOUNT) - effectiveCfg.RESET_DEPOSIT) / 10) * 10);
+                const m1 = mrp + effectiveCfg.RESET_DEPOSIT;
+                merged.resetAdvantage = {
+                    eligible: true,
+                    month1Total: m1,
+                    month2Estimated: m2,
+                    month3Estimated: m3,
+                    threeMonthTotal: m1 + m2 + m3,
+                    blendedGM: Math.round(blendedGM * 100) / 100,
+                };
+            } else {
+                merged.resetAdvantage = null;
+            }
+        }
+
+        return merged;
+    }, [ipd.pricing, previewOverrides?.pricing, mandatory, optional, stackDisplayRows.length, skuMaster, savedOverride, activeCfg, liveOv]);
     const resetAdv = asObj(pricing?.resetAdvantage);
     const skuPricingLines = useMemo(() => {
         if (stackDisplayRows.length === 0 || !skuMaster) return [];
@@ -445,7 +522,7 @@ export default function IPDDocumentView({
         return asObj(rawPricing?._adminOverride) ?? {};
     }, [ipd.pricing, previewOverrides?.pricing]);
 
-    const activeAdminOverride = savedOverride ?? storedAdminOverride;
+    const activeAdminOverride = liveOv ?? savedOverride ?? storedAdminOverride;
     const hasActiveOverrides = Object.values(activeAdminOverride).some(
         (v) => v != null && v !== '' && (typeof v !== 'object' || Object.keys(v as object).length > 0),
     );
@@ -476,18 +553,19 @@ export default function IPDDocumentView({
 
     function initDraftFromStored(): PricingOverrideDraft {
         const toS = (v: unknown) => (v != null && v !== '' ? String(v) : '');
-        const rv = asObj(storedAdminOverride.rulebookVars) ?? {};
+        const source = activeAdminOverride;
+        const rv = asObj(source.rulebookVars) ?? {};
         const rateToStr = (v: unknown) => (v != null && v !== '' ? String(+(Number(v) * 100).toFixed(4)) : '');
         return {
-            finalMRP: toS(storedAdminOverride.finalMRP),
-            grossMargin: toS(storedAdminOverride.grossMargin),
-            operationalCost: toS(storedAdminOverride.operationalCost),
-            minPrice: toS(storedAdminOverride.minPrice),
-            maxPrice: toS(storedAdminOverride.maxPrice),
-            internalPrice: toS(storedAdminOverride.internalPrice),
-            marketPrice: toS(storedAdminOverride.marketPrice),
-            candidatePrice: toS(storedAdminOverride.candidatePrice),
-            totalUveraaAmountOverride: toS(storedAdminOverride.totalUveraaAmountOverride),
+            finalMRP: toS(source.finalMRP),
+            grossMargin: toS(source.grossMargin),
+            operationalCost: toS(source.operationalCost),
+            minPrice: toS(source.minPrice),
+            maxPrice: toS(source.maxPrice),
+            internalPrice: toS(source.internalPrice),
+            marketPrice: toS(source.marketPrice),
+            candidatePrice: toS(source.candidatePrice),
+            totalUveraaAmountOverride: toS(source.totalUveraaAmountOverride),
             rulebookVars: {
                 SHIPPING_COST: toS(rv.SHIPPING_COST),
                 PACKAGING_COST: toS(rv.PACKAGING_COST),
@@ -501,35 +579,6 @@ export default function IPDDocumentView({
                 RESET_DISCOUNT: rateToStr(rv.RESET_DISCOUNT),
             },
         };
-    }
-
-    function parseDraftToOverride(draft: PricingOverrideDraft): Record<string, unknown> {
-        const parseNum = (v?: string) => (v && v.trim() ? Number(v) : undefined);
-        const parseRate = (v?: string) => (v && v.trim() ? Number(v) / 100 : undefined);
-        const rv = draft.rulebookVars ?? {};
-        const rulebookVarsResult: Record<string, number> = {};
-        if (rv.SHIPPING_COST?.trim()) rulebookVarsResult.SHIPPING_COST = Number(rv.SHIPPING_COST);
-        if (rv.PACKAGING_COST?.trim()) rulebookVarsResult.PACKAGING_COST = Number(rv.PACKAGING_COST);
-        if (rv.GATEWAY_RATE?.trim()) rulebookVarsResult.GATEWAY_RATE = parseRate(rv.GATEWAY_RATE)!;
-        if (rv.GST_RATE?.trim()) rulebookVarsResult.GST_RATE = parseRate(rv.GST_RATE)!;
-        if (rv.CM_FLOOR?.trim()) rulebookVarsResult.CM_FLOOR = parseRate(rv.CM_FLOOR)!;
-        if (rv.TARGET_CM?.trim()) rulebookVarsResult.TARGET_CM = parseRate(rv.TARGET_CM)!;
-        if (rv.PREMIUM_MULTIPLIER?.trim()) rulebookVarsResult.PREMIUM_MULTIPLIER = Number(rv.PREMIUM_MULTIPLIER);
-        if (rv.MAX_PRICE_RATIO?.trim()) rulebookVarsResult.MAX_PRICE_RATIO = Number(rv.MAX_PRICE_RATIO);
-        if (rv.RESET_DEPOSIT?.trim()) rulebookVarsResult.RESET_DEPOSIT = Number(rv.RESET_DEPOSIT);
-        if (rv.RESET_DISCOUNT?.trim()) rulebookVarsResult.RESET_DISCOUNT = parseRate(rv.RESET_DISCOUNT)!;
-        const result: Record<string, unknown> = {};
-        if (parseNum(draft.finalMRP) != null) { result.finalMRP = parseNum(draft.finalMRP); result.price = parseNum(draft.finalMRP); }
-        if (parseNum(draft.grossMargin) != null) result.grossMargin = parseNum(draft.grossMargin);
-        if (parseNum(draft.operationalCost) != null) result.operationalCost = parseNum(draft.operationalCost);
-        if (parseNum(draft.minPrice) != null) result.minPrice = parseNum(draft.minPrice);
-        if (parseNum(draft.maxPrice) != null) result.maxPrice = parseNum(draft.maxPrice);
-        if (parseNum(draft.internalPrice) != null) result.internalPrice = parseNum(draft.internalPrice);
-        if (parseNum(draft.marketPrice) != null) result.marketPrice = parseNum(draft.marketPrice);
-        if (parseNum(draft.candidatePrice) != null) result.candidatePrice = parseNum(draft.candidatePrice);
-        if (parseNum(draft.totalUveraaAmountOverride) != null) result.totalUveraaAmountOverride = parseNum(draft.totalUveraaAmountOverride);
-        if (Object.keys(rulebookVarsResult).length > 0) result.rulebookVars = rulebookVarsResult;
-        return result;
     }
 
     const savePricingOverride = useCallback(async (override: Record<string, unknown>) => {
@@ -1375,7 +1424,7 @@ ${innerHTML}
                             ['TIER MRP', finalMRP != null ? `Rs. ${finalMRP} / month` : '—', 'hi'],
                             ['PRICING LOGIC', pricing ? sv(pricing?.pricingLogic) : '—', undefined],
                             ['MARGIN ACHIEVED', pricing?.grossMargin != null ? `${rnd2(Number(pricing.grossMargin))}%` : '—', 'hi'],
-                            ['GUARDRAIL STATUS', pricing?.grossMargin != null && Number(pricing.grossMargin) >= activeCfg.CM_FLOOR * 100 ? '✓ PASS' : pricing ? '✗ FAIL' : '—', 'hi'],
+                            ['GUARDRAIL STATUS', pricing?.grossMargin != null && Number(pricing.grossMargin) >= displayCfg.CM_FLOOR * 100 ? '✓ PASS' : pricing ? '✗ FAIL' : '—', 'hi'],
                         ].map(([label, value, variant], i) => (
                             <KV key={i} label={label as string} value={value as string} variant={variant as 'hi' | undefined} odd={i % 2 !== 0} />
                         ))}
@@ -1390,16 +1439,16 @@ ${innerHTML}
                                     <TR>
                                         <TD>Month 1</TD>
                                         <TD bold>Rs. {sv(finalMRP)}</TD>
-                                        <TD color={AMBER}>+Rs. {activeCfg.RESET_DEPOSIT.toLocaleString('en-IN')}</TD>
+                                        <TD color={AMBER}>+Rs. {displayCfg.RESET_DEPOSIT.toLocaleString('en-IN')}</TD>
                                         <TD color="#999">—</TD>
                                         <TD color="#999">—</TD>
-                                        <TD bold>Rs. {finalMRP != null ? finalMRP + activeCfg.RESET_DEPOSIT : sv(resetAdv?.month1Total)}</TD>
+                                        <TD bold>Rs. {finalMRP != null ? finalMRP + displayCfg.RESET_DEPOSIT : sv(resetAdv?.month1Total)}</TD>
                                     </TR>
                                     <TR even>
                                         <TD>Month 2</TD>
                                         <TD bold>Rs. {sv(finalMRP)}</TD>
                                         <TD color="#999">—</TD>
-                                        <TD color={GREEN}>-{+(activeCfg.RESET_DISCOUNT * 100).toFixed(0)}%</TD>
+                                        <TD color={GREEN}>-{+(displayCfg.RESET_DISCOUNT * 100).toFixed(0)}%</TD>
                                         <TD color="#999">—</TD>
                                         <TD bold>Rs. {sv(resetAdv?.month2Estimated)}</TD>
                                     </TR>
@@ -1407,8 +1456,8 @@ ${innerHTML}
                                         <TD>Month 3</TD>
                                         <TD bold>Rs. {sv(finalMRP)}</TD>
                                         <TD color="#999">—</TD>
-                                        <TD color={GREEN}>-{+(activeCfg.RESET_DISCOUNT * 100).toFixed(0)}%</TD>
-                                        <TD color={GREEN}>-Rs. {activeCfg.RESET_DEPOSIT.toLocaleString('en-IN')}</TD>
+                                        <TD color={GREEN}>-{+(displayCfg.RESET_DISCOUNT * 100).toFixed(0)}%</TD>
+                                        <TD color={GREEN}>-Rs. {displayCfg.RESET_DEPOSIT.toLocaleString('en-IN')}</TD>
                                         <TD bold>Rs. {sv(resetAdv?.month3Estimated)}</TD>
                                     </TR>
                                     <tr style={{ background: FOREST, color: '#fff' }}>
@@ -1416,7 +1465,7 @@ ${innerHTML}
                                         <td style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>Rs. {sv(resetAdv?.threeMonthTotal)}</td>
                                     </tr>
                                 </Table>
-                                <KV label="BLENDED MARGIN (3 MONTHS)" value={resetAdv?.blendedGM != null ? `${rnd2(Number(resetAdv.blendedGM))}% ✓ (≥${+(activeCfg.CM_FLOOR * 100).toFixed(0)}% floor)` : pricing?.grossMargin != null ? `${sv(pricing.grossMargin)}%` : '—'} variant="hi" odd={false} />
+                                <KV label="BLENDED MARGIN (3 MONTHS)" value={resetAdv?.blendedGM != null ? `${rnd2(Number(resetAdv.blendedGM))}% ✓ (≥${+(displayCfg.CM_FLOOR * 100).toFixed(0)}% floor)` : pricing?.grossMargin != null ? `${sv(pricing.grossMargin)}%` : '—'} variant="hi" odd={false} />
                             </>
                         ) : finalMRP != null ? (
                             <>
@@ -1424,30 +1473,30 @@ ${innerHTML}
                                     <TR>
                                         <TD>Month 1</TD>
                                         <TD bold>Rs. {finalMRP}</TD>
-                                        <TD color={AMBER}>+Rs. {activeCfg.RESET_DEPOSIT.toLocaleString('en-IN')}</TD>
+                                        <TD color={AMBER}>+Rs. {displayCfg.RESET_DEPOSIT.toLocaleString('en-IN')}</TD>
                                         <TD color="#999">—</TD>
                                         <TD color="#999">—</TD>
-                                        <TD bold>Rs. {finalMRP + activeCfg.RESET_DEPOSIT}</TD>
+                                        <TD bold>Rs. {finalMRP + displayCfg.RESET_DEPOSIT}</TD>
                                     </TR>
                                     <TR even>
                                         <TD>Month 2</TD>
                                         <TD bold>Rs. {finalMRP}</TD>
                                         <TD color="#999">—</TD>
-                                        <TD color={GREEN}>-{+(activeCfg.RESET_DISCOUNT * 100).toFixed(0)}%</TD>
+                                        <TD color={GREEN}>-{+(displayCfg.RESET_DISCOUNT * 100).toFixed(0)}%</TD>
                                         <TD color="#999">—</TD>
-                                        <TD bold>Rs. {Math.round(finalMRP * (1 - activeCfg.RESET_DISCOUNT))}</TD>
+                                        <TD bold>Rs. {Math.round(finalMRP * (1 - displayCfg.RESET_DISCOUNT))}</TD>
                                     </TR>
                                     <TR>
                                         <TD>Month 3</TD>
                                         <TD bold>Rs. {finalMRP}</TD>
                                         <TD color="#999">—</TD>
-                                        <TD color={GREEN}>-{+(activeCfg.RESET_DISCOUNT * 100).toFixed(0)}%</TD>
-                                        <TD color={GREEN}>-Rs. {activeCfg.RESET_DEPOSIT.toLocaleString('en-IN')}</TD>
-                                        <TD bold>Rs. {Math.round(finalMRP * (1 - activeCfg.RESET_DISCOUNT)) - activeCfg.RESET_DEPOSIT}</TD>
+                                        <TD color={GREEN}>-{+(displayCfg.RESET_DISCOUNT * 100).toFixed(0)}%</TD>
+                                        <TD color={GREEN}>-Rs. {displayCfg.RESET_DEPOSIT.toLocaleString('en-IN')}</TD>
+                                        <TD bold>Rs. {Math.round(finalMRP * (1 - displayCfg.RESET_DISCOUNT)) - displayCfg.RESET_DEPOSIT}</TD>
                                     </TR>
                                     <tr style={{ background: FOREST, color: '#fff' }}>
                                         <td colSpan={5} style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>3-MONTH TOTAL</td>
-                                        <td style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>Rs. {(finalMRP + activeCfg.RESET_DEPOSIT) + Math.round(finalMRP * (1 - activeCfg.RESET_DISCOUNT)) + (Math.round(finalMRP * (1 - activeCfg.RESET_DISCOUNT)) - activeCfg.RESET_DEPOSIT)}</td>
+                                        <td style={{ fontFamily: 'monospace', padding: '5px 9px', fontWeight: 700, color: '#fff' }}>Rs. {(finalMRP + displayCfg.RESET_DEPOSIT) + Math.round(finalMRP * (1 - displayCfg.RESET_DISCOUNT)) + (Math.round(finalMRP * (1 - displayCfg.RESET_DISCOUNT)) - displayCfg.RESET_DEPOSIT)}</td>
                                     </tr>
                                 </Table>
                             </>
@@ -1642,7 +1691,7 @@ ${innerHTML}
                                 ['IPD LIFECYCLE', `${ipd.state.replace(/_/g, ' ')} · ${doctorApproved ? 'DOCTOR APPROVED' : 'AWAITING DOCTOR APPROVAL'}`],
                                 ['SAFETY FLAGS', safetyFlags && Object.values(safetyFlags).some(Boolean) ? 'Active' : '✓ None'],
                                 ['ESCALATION', sv(ipdMeta?.escalationMode ?? ce?.escalationMode, '✓ None')],
-                                ['GUARDRAIL', pricing?.grossMargin != null ? `✓ PASS (margin ${rnd2(Number(pricing.grossMargin))}% ≥ ${+(activeCfg.CM_FLOOR * 100).toFixed(0)}%)` : '—'],
+                                ['GUARDRAIL', pricing?.grossMargin != null ? `✓ PASS (margin ${rnd2(Number(pricing.grossMargin))}% ≥ ${+(displayCfg.CM_FLOOR * 100).toFixed(0)}%)` : '—'],
                                 ['STACK COUNT', sv((ipdMeta?.stackCount ?? mandatory.length) || '—')],
                                 ['FINAL MRP', finalMRP != null ? `Rs. ${finalMRP}` : '—'],
                             ].map(([label, value], i) => (

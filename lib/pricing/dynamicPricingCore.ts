@@ -79,7 +79,7 @@ function calcInternalPrice(oc: number, cfg: PricingConfig): number {
   return oc / denominator;
 }
 
-function calcGrossMargin(sellingPrice: number, oc: number, cfg: PricingConfig): number {
+export function calcGrossMargin(sellingPrice: number, oc: number, cfg: PricingConfig): number {
   const netRev = sellingPrice / (1 + cfg.GST_RATE);
   const gateway = cfg.GATEWAY_RATE * sellingPrice;
   const effectiveRev = netRev - gateway;
