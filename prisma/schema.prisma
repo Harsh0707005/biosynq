@@ -443,11 +443,12 @@ model WaitlistUser {
 }
 
 model IPD {
-  id         String @id @default(cuid())
-  userId     String
-  version    Int
-  state      String // DATA_CAPTURED, STACK_GENERATED, DOCTOR_APPROVED, ACTIVE_CYCLE, REVIEW_WINDOW, PAUSED, TERMINATED
-  reportType String // 'preliminary', 'final'
+  id               String  @id @default(cuid())
+  userId           String
+  version          Int
+  state            String // DATA_CAPTURED, STACK_GENERATED, DOCTOR_APPROVED, ACTIVE_CYCLE, REVIEW_WINDOW, PAUSED, TERMINATED
+  reportType       String // 'preliminary', 'final'
+  foundersDiscount Boolean @default(false)
 
   // Snapshotted data layers
   questionnaire          Json?

@@ -91,6 +91,7 @@ export default function AdminIPDsPage() {
     const [waModal, setWaModal] = useState<{ name: string; phone: string } | null>(null);
     const [exporting, setExporting] = useState(false);
     const [releasing, setReleasing] = useState<string | null>(null);
+    const [releaseConfirm, setReleaseConfirm] = useState<{ ipdId: string; foundersDiscount: boolean } | null>(null);
 
     const fetchIPDs = useCallback(async () => {
         setLoading(true);
@@ -128,14 +129,15 @@ export default function AdminIPDsPage() {
         setSearch(searchInput);
     }
 
-    async function handleReleaseToUser(ipdId: string) {
+    async function handleReleaseToUser(ipdId: string, foundersDiscount: boolean) {
         if (releasing) return;
+        setReleaseConfirm(null);
         setReleasing(ipdId);
         try {
             const res = await fetch(`/api/admin/ipd/${ipdId}/approve`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action: 'release_to_user' }),
+                body: JSON.stringify({ action: 'release_to_user', foundersDiscount }),
             });
             if (res.ok) await fetchIPDs();
             else {
@@ -150,6 +152,44 @@ export default function AdminIPDsPage() {
     return (
         <div className="space-y-5 max-w-7xl">
             {waModal && <WhatsAppModal userName={waModal.name} userPhone={waModal.phone} onClose={() => setWaModal(null)} />}
+
+            {/* Founders discount confirmation modal */}
+            {releaseConfirm && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+                    <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm mx-4 p-6 space-y-5">
+                        <div>
+                            <h2 className="text-base font-semibold text-slate-900">Release to user</h2>
+                            <p className="text-sm text-slate-500 mt-1">Confirm release options before making the plan visible to the user.</p>
+                        </div>
+                        <label className="flex items-start gap-3 cursor-pointer select-none p-3 rounded-xl border border-slate-200 hover:bg-amber-50 hover:border-amber-300 transition-colors">
+                            <input
+                                type="checkbox"
+                                checked={releaseConfirm.foundersDiscount}
+                                onChange={e => setReleaseConfirm(c => c ? { ...c, foundersDiscount: e.target.checked } : c)}
+                                className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-amber-500"
+                            />
+                            <div>
+                                <p className="text-sm font-medium text-slate-800">Apply Founders Benefit</p>
+                                <p className="text-xs text-slate-500 mt-0.5">Subtracts <span className="font-semibold text-amber-700">₹1,000</span> from the total kit price for this user.</p>
+                            </div>
+                        </label>
+                        <div className="flex gap-2 pt-1">
+                            <button
+                                onClick={() => setReleaseConfirm(null)}
+                                className="flex-1 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={() => handleReleaseToUser(releaseConfirm.ipdId, releaseConfirm.foundersDiscount)}
+                                className="flex-1 py-2 text-sm font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-xl transition-colors"
+                            >
+                                Confirm Release
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div>
@@ -283,7 +323,7 @@ export default function AdminIPDsPage() {
                                                 </button>
                                                 {ipd.state === 'DOCTOR_APPROVED' && (
                                                     <button
-                                                        onClick={() => handleReleaseToUser(ipd.id)}
+                                                        onClick={() => setReleaseConfirm({ ipdId: ipd.id, foundersDiscount: false })}
                                                         disabled={releasing === ipd.id}
                                                         className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-teal-300 text-xs font-medium text-teal-700 bg-teal-50 hover:bg-teal-100 hover:border-teal-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                                                     >

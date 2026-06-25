@@ -1204,6 +1204,12 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
     const sortedTemplates = useMemo(() => {
         return [...templates].sort((a, b) => a.name.localeCompare(b.name));
     }, [templates]);
+
+    const sortedChatConversations = useMemo(() => {
+        return [...chatConversations].sort(
+            (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+        );
+    }, [chatConversations]);
     const templateOptions = useMemo(
         () => sortedTemplates.map((t) => ({ value: t.id, label: `${t.name} (${t.status})` })),
         [sortedTemplates]
@@ -2981,10 +2987,10 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                         <div className="flex-1 min-h-0 overflow-y-auto">
                             {chatLoading ? (
                                 <p className="px-4 py-4 text-sm text-slate-400">Loading chats…</p>
-                            ) : chatConversations.length === 0 ? (
+                            ) : sortedChatConversations.length === 0 ? (
                                 <p className="px-4 py-4 text-sm text-slate-400">No conversations found.</p>
                             ) : (
-                                chatConversations.map((conversation) => {
+                                sortedChatConversations.map((conversation) => {
                                     const isUnread =
                                         conversation.latestMessage?.direction === 'INBOUND' &&
                                         activeChatId !== conversation.id &&

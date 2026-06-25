@@ -10,46 +10,58 @@ const AMBER = '#b7680a';
 
 const styles = StyleSheet.create({
     page: {
-        paddingTop: 36,
-        paddingBottom: 36,
-        paddingHorizontal: 36,
+        paddingTop: 20,
+        paddingBottom: 20,
+        paddingHorizontal: 28,
         fontFamily: 'Helvetica',
         fontSize: 9,
         color: INK,
     },
+    pageHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'flex-start',
+        marginBottom: 8,
+    },
+    headerLeft: {
+        flex: 1,
+    },
+    headerRight: {
+        alignItems: 'flex-end',
+    },
     brand: {
-        fontSize: 22,
+        fontSize: 18,
         fontWeight: 'bold',
         letterSpacing: 4,
         color: FOREST,
-        marginBottom: 2,
+        marginBottom: 1,
     },
     company: {
-        fontSize: 8,
+        fontSize: 7,
         color: INK_MUTED,
-        marginBottom: 14,
+        marginBottom: 0,
     },
     docTitle: {
         fontSize: 11,
         fontWeight: 'bold',
         letterSpacing: 2,
-        marginBottom: 4,
+        marginBottom: 3,
     },
     orderId: {
         fontSize: 13,
         fontFamily: 'Courier',
         fontWeight: 'bold',
-        marginBottom: 6,
+        marginBottom: 4,
     },
     subtitle: {
         fontSize: 8,
         color: INK_MUTED,
-        marginBottom: 14,
+        marginBottom: 6,
     },
     metaRow: {
         flexDirection: 'row',
-        gap: 24,
-        marginBottom: 14,
+        gap: 20,
+        marginBottom: 8,
     },
     metaLabel: {
         fontSize: 7,
@@ -122,13 +134,19 @@ export function SupplementSummaryDocument({
     return (
         <Document>
             <Page size="A4" style={styles.page}>
-                <Text style={styles.brand}>UVERAA</Text>
-                <Text style={styles.company}>Virtu AI Ventures Pvt Ltd</Text>
-                <Text style={styles.docTitle}>SUPPLEMENT SUMMARY</Text>
-                <Text style={styles.orderId}>{uvOrderId}</Text>
-                <Text style={styles.subtitle}>
-                    Warehouse & QC reference — core and optional SKUs for this kit
-                </Text>
+                <View style={styles.pageHeader}>
+                    <View style={styles.headerLeft}>
+                        <Text style={styles.docTitle}>SUPPLEMENT SUMMARY</Text>
+                        <Text style={styles.orderId}>{uvOrderId}</Text>
+                        <Text style={styles.subtitle}>
+                            Warehouse & QC reference — core and optional SKUs for this kit
+                        </Text>
+                    </View>
+                    <View style={styles.headerRight}>
+                        <Text style={styles.brand}>UVERAA</Text>
+                        <Text style={styles.company}>Virtu AI Ventures Pvt Ltd</Text>
+                    </View>
+                </View>
 
                 <View style={styles.metaRow}>
                     <View>

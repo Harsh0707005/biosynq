@@ -30,7 +30,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const { id } = await params;
-    let body: { action?: string } = {};
+    let body: { action?: string; foundersDiscount?: boolean } = {};
     try {
         body = await req.json();
     } catch {
@@ -92,9 +92,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             );
         }
 
+        const foundersDiscount = body.foundersDiscount === true;
         await prisma.iPD.update({
             where: { id },
-            data: { state: 'ADMIN_APPROVED' },
+            data: { state: 'ADMIN_APPROVED', foundersDiscount },
         });
 
         await prisma.iPDChangeLog.create({
@@ -102,11 +103,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                 ipdId: id,
                 actor: 'admin',
                 action: 'admin_release_to_user',
-                summary: 'IPD released to user — supplement purchase now available',
+                summary: foundersDiscount
+                    ? 'IPD released to user with Founders Benefit discount (₹1,000 off)'
+                    : 'IPD released to user — supplement purchase now available',
             },
         });
 
-        return NextResponse.json({ success: true, state: 'ADMIN_APPROVED' });
+        return NextResponse.json({ success: true, state: 'ADMIN_APPROVED', foundersDiscount });
     }
 
     // ── Revoke doctor access (Step 1 revoke) ─────────────────────────────────
