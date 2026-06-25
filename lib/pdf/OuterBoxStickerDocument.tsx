@@ -11,11 +11,11 @@ import {
 
 const styles = StyleSheet.create({
     page: {
-        paddingTop: 8,
-        paddingBottom: 6,
-        paddingHorizontal: 8,
+        paddingTop: 7,
+        paddingBottom: 5,
+        paddingHorizontal: 7,
         fontFamily: 'Helvetica',
-        fontSize: 5,
+        fontSize: 4.5,
         color: OUTER_INK,
         flexDirection: 'column',
     },
@@ -23,7 +23,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'flex-start',
-        marginBottom: 5,
+        marginBottom: 4,
     },
     customerBlock: {
         flex: 1,
@@ -32,69 +32,74 @@ const styles = StyleSheet.create({
         alignItems: 'flex-end',
     },
     brand: {
-        fontSize: 9,
+        fontSize: 8,
         fontWeight: 'bold',
         letterSpacing: 2,
         color: OUTER_FOREST,
         marginBottom: 1,
     },
     kitType: {
-        fontSize: 4,
+        fontSize: 3.5,
         color: OUTER_MUTED,
     },
     customerName: {
-        fontSize: 7,
+        fontSize: 6.5,
         fontWeight: 'bold',
         marginBottom: 1,
     },
     planMonth: {
-        fontSize: 5,
+        fontSize: 4.5,
         color: OUTER_MUTED,
         marginBottom: 1,
     },
     kitId: {
-        fontSize: 5,
+        fontSize: 4.5,
         fontWeight: 'bold',
     },
     sectionTitle: {
-        fontSize: 4.5,
+        fontSize: 4,
         fontWeight: 'bold',
         letterSpacing: 0.4,
-        marginBottom: 3,
+        marginBottom: 2.5,
         textTransform: 'uppercase',
     },
     ingredientBlock: {
-        marginBottom: 3,
+        marginBottom: 2,
+    },
+    ingredientTitleRow: {
+        flexDirection: 'row',
+        alignItems: 'baseline',
+        flexWrap: 'wrap',
+        marginBottom: 0.5,
     },
     ingredientTitle: {
-        fontSize: 5,
+        fontSize: 4.5,
         fontWeight: 'bold',
-        marginBottom: 0.5,
     },
     ingredientForm: {
-        fontSize: 4.5,
+        fontSize: 4,
         color: OUTER_MUTED,
-        marginBottom: 0.5,
+        marginLeft: 1.5,
     },
     ingredientText: {
-        fontSize: 4.5,
-        lineHeight: 1.25,
+        fontSize: 4,
+        lineHeight: 1.2,
     },
     additivesBlock: {
-        marginTop: 3,
-        marginBottom: 3,
+        marginTop: 2.5,
+        marginBottom: 2.5,
     },
     sectionLabel: {
-        fontSize: 4.5,
+        fontSize: 4,
         fontWeight: 'bold',
         marginBottom: 1,
     },
     bodyText: {
-        fontSize: 4.5,
-        lineHeight: 1.25,
+        fontSize: 4,
+        lineHeight: 1.2,
     },
     allergenBlock: {
-        marginBottom: 3,
+        marginBottom: 2.5,
     },
     footerTable: {
         marginTop: 'auto',
@@ -110,9 +115,9 @@ const styles = StyleSheet.create({
         marginRight: 3,
     },
     footerLabel: {
-        fontSize: 4,
+        fontSize: 3.5,
         fontWeight: 'bold',
-        marginBottom: 5,
+        marginBottom: 4,
     },
     footerLine: {
         borderBottomWidth: 0.5,
@@ -142,8 +147,10 @@ export function OuterBoxStickerDocument({ data }: { data: OuterBoxStickerData })
 
                 {data.ingredients.map((row, i) => (
                     <View key={`${row.title}-${i}`} style={styles.ingredientBlock}>
-                        <Text style={styles.ingredientTitle}>{row.title}</Text>
-                        <Text style={styles.ingredientForm}>({row.formLabel})</Text>
+                        <View style={styles.ingredientTitleRow}>
+                            <Text style={styles.ingredientTitle}>{row.title}</Text>
+                            <Text style={styles.ingredientForm}>({row.formLabel})</Text>
+                        </View>
                         <Text style={styles.ingredientText}>{row.ingredients}</Text>
                     </View>
                 ))}
