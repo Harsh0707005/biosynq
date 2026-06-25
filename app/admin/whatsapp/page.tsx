@@ -1382,11 +1382,12 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
         return () => clearTimeout(timer);
     }, [recipientDraft, fetchUserSearch]);
 
-    // For template 3367253516782794 the first {{1}} is the recipient's name.
+    // For founders_video / founders_image templates the first {{1}} is the recipient's name.
     // Auto-populate it when there is exactly one known-user chip; otherwise leave
     // the input open for the admin to fill in manually (e.g. when sending to a raw phone number).
+    const FOUNDERS_TEMPLATE_IDS = ['3367253516782794', '1337005531941360'];
     useEffect(() => {
-        if (selectedTemplateId !== '3367253516782794') return;
+        if (!FOUNDERS_TEMPLATE_IDS.includes(selectedTemplateId)) return;
         const firstVar = sendVariables.find((v) => v.kind === 'placeholder');
         if (!firstVar) return;
         if (recipientChips.length === 1 && recipientChips[0].userId) {
@@ -2890,7 +2891,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                     <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Template Inputs</p>
                                     {sendVariables.map((variable, varIdx) => {
                                         const isNameField =
-                                            selectedTemplateId === '3367253516782794' &&
+                                            FOUNDERS_TEMPLATE_IDS.includes(selectedTemplateId) &&
                                             variable.kind === 'placeholder' &&
                                             (variable.key.endsWith('_pname') || varIdx === 0);
                                         return (
