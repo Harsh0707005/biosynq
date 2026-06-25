@@ -193,7 +193,7 @@ export async function GET(req: NextRequest) {
         let latestApprovedIpd = await prisma.iPD.findFirst({
             where: { userId: session.userId, state: 'ADMIN_APPROVED' },
             orderBy: { version: 'desc' },
-            select: { clinicalEvaluation: true },
+            select: { clinicalEvaluation: true, foundersDiscount: true },
         });
         if (!latestApprovedIpd) {
             latestApprovedIpd = await prisma.iPD.findFirst({
@@ -202,14 +202,14 @@ export async function GET(req: NextRequest) {
                     state: { in: ['ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED', 'TERMINATED'] },
                 },
                 orderBy: { version: 'desc' },
-                select: { clinicalEvaluation: true },
+                select: { clinicalEvaluation: true, foundersDiscount: true },
             });
         }
         if (!latestApprovedIpd) {
             latestApprovedIpd = await prisma.iPD.findFirst({
                 where: { userId: session.userId },
                 orderBy: { version: 'desc' },
-                select: { clinicalEvaluation: true },
+                select: { clinicalEvaluation: true, foundersDiscount: true },
             });
         }
         if (latestApprovedIpd?.clinicalEvaluation) {
@@ -248,6 +248,9 @@ export async function GET(req: NextRequest) {
                 try {
                     const result = calculateDynamicPricing(mandatory, skuMaster);
                     mandatoryBasePrice = result.finalMRP;
+                    if (latestApprovedIpd.foundersDiscount && mandatoryBasePrice != null) {
+                        mandatoryBasePrice = Math.max(0, mandatoryBasePrice - 1000);
+                    }
                 } catch {
                     mandatoryBasePrice = null;
                 }
@@ -346,6 +349,7 @@ export async function GET(req: NextRequest) {
             report: reportData,
             ipdStack,
             mandatoryBasePrice,
+            foundersDiscount: latestApprovedIpd?.foundersDiscount ?? false,
             quizResponses: quizResponsesMap,
             secondaryResponses,
             orders,

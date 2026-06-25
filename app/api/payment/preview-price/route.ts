@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
     const ipd = await prisma.iPD.findFirst({
         where: { userId: session.userId, state: 'ADMIN_APPROVED' },
         orderBy: { version: 'desc' },
-        select: { clinicalEvaluation: true },
+        select: { clinicalEvaluation: true, foundersDiscount: true },
     });
 
     if (!ipd?.clinicalEvaluation) {
@@ -75,13 +75,17 @@ export async function POST(req: NextRequest) {
         }
     }
 
+    const foundersDiscountAmount = ipd?.foundersDiscount ? 1000 : 0;
+    const basePayable = appliedPromo?.finalAmount ?? totalResult.finalMRP;
+
     return NextResponse.json({
-        basePrice: baseResult.finalMRP,
+        basePrice: Math.max(0, baseResult.finalMRP - foundersDiscountAmount),
         totalPrice: totalResult.finalMRP,
-        payablePrice: appliedPromo?.finalAmount ?? totalResult.finalMRP,
+        payablePrice: Math.max(0, basePayable - foundersDiscountAmount),
         discountAmount: appliedPromo?.discountAmount ?? 0,
         appliedPromoCode: appliedPromo?.code ?? null,
         totalSeparatePrice: totalResult.totalSeparatePrice,
         savingsPercent: totalResult.savingsPercent,
+        foundersDiscountAmount,
     });
 }

@@ -24,6 +24,7 @@ interface PriceData {
     appliedPromoCode: string | null;
     totalSeparatePrice: number;
     savingsPercent: number;
+    foundersDiscountAmount: number;
 }
 
 interface Props {
@@ -33,6 +34,7 @@ interface Props {
     };
     userName: string;
     phoneNumber: string;
+    foundersDiscount?: boolean;
     onClose: () => void;
     onPaymentSuccess: () => void;
 }
@@ -57,6 +59,7 @@ export default function PlanReviewModal({
     ipdStack,
     userName,
     phoneNumber,
+    foundersDiscount,
     onClose,
     onPaymentSuccess,
 }: Props) {
@@ -459,6 +462,11 @@ export default function PlanReviewModal({
                                     Applied {priceData.appliedPromoCode}: saved {fmt(priceData.discountAmount)}
                                 </p>
                             ) : null}
+                            {(priceData?.foundersDiscountAmount ?? 0) > 0 && (
+                                <p className="text-xs text-amber-700 mt-1.5 font-medium">
+                                    Founders Benefit applied: −{fmt(priceData!.foundersDiscountAmount)}
+                                </p>
+                            )}
                         </div>
 
                         <div className="h-2" />
@@ -502,6 +510,11 @@ export default function PlanReviewModal({
                                         Promo saved {fmt(priceData.discountAmount)}
                                     </div>
                                 ) : null}
+                                {(priceData?.foundersDiscountAmount ?? 0) > 0 && (
+                                    <div className="text-[10px] text-amber-700 mt-0.5 font-medium">
+                                        Founders Benefit −{fmt(priceData!.foundersDiscountAmount)}
+                                    </div>
+                                )}
                             </div>
 
                             {/* Pay button */}

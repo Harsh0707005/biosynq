@@ -60,6 +60,7 @@ export interface UserDashboardData {
         }>;
     } | null;
     mandatoryBasePrice?: number | null;
+    foundersDiscount?: boolean;
     quizResponses: Record<string, any>;
     secondaryResponses: Record<string, any>;
     orders: any[];
@@ -1494,6 +1495,7 @@ export default function UserDashboardLayout({
                     ipdStack={data.ipdStack}
                     userName={data.userName}
                     phoneNumber={data.phoneNumber ?? ''}
+                    foundersDiscount={data.foundersDiscount}
                     onClose={() => setShowPlanModal(false)}
                     onPaymentSuccess={() => {
                         setShowPlanModal(false);

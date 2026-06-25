@@ -38,13 +38,14 @@ export async function POST(req: NextRequest) {
         }
 
         let authorizedAmount = requested;
+        let foundersDiscountAmount = 0;
         try {
             // If the user made optional selections, recalculate price from those exact SKUs
             if (Array.isArray(selectedOptionalSkuCodes)) {
                 const ipd = await prisma.iPD.findFirst({
                     where: { userId: session.userId, state: 'ADMIN_APPROVED' },
                     orderBy: { version: 'desc' },
-                    select: { clinicalEvaluation: true },
+                    select: { clinicalEvaluation: true, foundersDiscount: true },
                 });
                 const ce = (ipd?.clinicalEvaluation ?? {}) as Record<string, unknown>;
                 const stack = (ce.stack ?? {}) as Record<string, unknown>;
@@ -61,6 +62,7 @@ export async function POST(req: NextRequest) {
                     skuMaster,
                 );
                 authorizedAmount = result.finalMRP;
+                foundersDiscountAmount = ipd?.foundersDiscount ? 1000 : 0;
             } else {
                 // No optional selection provided — fall back to full stack pricing
                 const kit = await getCurrentKitPricing(session.userId);
@@ -97,7 +99,7 @@ export async function POST(req: NextRequest) {
                 { status: 400 },
             );
         }
-        const payableAmount = appliedPromo?.finalAmount ?? authorizedAmount;
+        const payableAmount = Math.max(0, (appliedPromo?.finalAmount ?? authorizedAmount) - foundersDiscountAmount);
 
         const paidStackSnapshot = await buildPaidStackSnapshotForCheckout(
             session.userId,
@@ -121,7 +123,7 @@ export async function POST(req: NextRequest) {
                     paymentGateway: 'razorpay',
                     orderId: mockOrderId,
                     originalAmount: authorizedAmount,
-                    discountAmount: appliedPromo?.discountAmount ?? 0,
+                    discountAmount: (appliedPromo?.discountAmount ?? 0) + foundersDiscountAmount,
                     promoCodeId: appliedPromo?.promoCodeId,
                     promoCode: appliedPromo?.code,
                     paidStackSnapshot: snapshotJson,
@@ -134,6 +136,7 @@ export async function POST(req: NextRequest) {
                 key: 'mock_key',
                 isMock: true,
                 discountAmount: appliedPromo?.discountAmount ?? 0,
+                foundersDiscountAmount,
                 originalAmount: authorizedAmount,
                 promoCode: appliedPromo?.code ?? null,
             });
@@ -162,7 +165,7 @@ export async function POST(req: NextRequest) {
                 paymentGateway: 'razorpay',
                 orderId: order.id,
                 originalAmount: authorizedAmount,
-                discountAmount: appliedPromo?.discountAmount ?? 0,
+                discountAmount: (appliedPromo?.discountAmount ?? 0) + foundersDiscountAmount,
                 promoCodeId: appliedPromo?.promoCodeId,
                 promoCode: appliedPromo?.code,
                 paidStackSnapshot: snapshotJson,
@@ -176,6 +179,7 @@ export async function POST(req: NextRequest) {
             key: creds.keyId,
             isMock: false,
             discountAmount: appliedPromo?.discountAmount ?? 0,
+            foundersDiscountAmount,
             originalAmount: authorizedAmount,
             promoCode: appliedPromo?.code ?? null,
         });
