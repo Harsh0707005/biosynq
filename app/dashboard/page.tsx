@@ -70,23 +70,23 @@ export default function DashboardPage() {
 
     if (authLoading || !user) {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-[#faf8f4]">
-                <div className="animate-spin rounded-full h-12 w-12 border-2 border-forest border-t-transparent" />
+            <div className="min-h-screen flex items-center justify-center bg-white">
+                <div className="animate-spin rounded-full h-12 w-12 border-2 border-t-transparent" style={{ borderColor: '#FF4800 transparent #FF4800 #FF4800' }} />
             </div>
         );
     }
 
     if (loading) {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-[#faf8f4]">
-                <div className="animate-spin rounded-full h-12 w-12 border-2 border-forest border-t-transparent" />
+            <div className="min-h-screen flex items-center justify-center bg-white">
+                <div className="animate-spin rounded-full h-12 w-12 border-2 border-t-transparent" style={{ borderColor: '#FF4800 transparent #FF4800 #FF4800' }} />
             </div>
         );
     }
 
     if (error || !data) {
         return (
-            <div className="min-h-screen flex flex-col items-center justify-center bg-[#faf8f4] px-4 text-center">
+            <div className="min-h-screen flex flex-col items-center justify-center bg-white px-4 text-center">
                 <p className="text-ink-mid mb-4">{error || 'No data available.'}</p>
                 <button
                     type="button"
@@ -95,7 +95,8 @@ export default function DashboardPage() {
                         setError(null);
                         fetchDashboardData();
                     }}
-                    className="rounded-xl bg-forest text-white px-5 py-2.5 text-sm font-semibold"
+                    className="rounded-xl text-white px-5 py-2.5 text-sm font-semibold hover:opacity-90 transition"
+                    style={{ background: '#111111' }}
                 >
                     Retry
                 </button>

@@ -74,12 +74,13 @@ export interface UserDashboardData {
 
 type TabId = 'home' | 'kit' | 'health' | 'account';
 
-const RULE = '#e4e0d8';
-const PAPER = '#faf8f4';
-const AMBER = '#c47c2a';
-const AMBER_LIGHT = '#fdf3e3';
-const GREEN = '#2a7a52';
-const GREEN_LIGHT = '#edf7f2';
+const RULE = '#EEE';
+const PAPER = '#FFFFFF';
+const ORANGE = '#FF4800';
+const ORANGE_LIGHT = '#FFF5F0';
+const GREEN = '#1B5E3F';
+const GREY = '#F4F4F4';
+const BLACK = '#111111';
 
 function initials(name: string) {
     const p = name.trim().split(/\s+/).filter(Boolean);
@@ -95,7 +96,7 @@ function SecLabel({ children }: { children: React.ReactNode }) {
 }
 
 function SecTitle({ children }: { children: React.ReactNode }) {
-    return <h2 className="font-dash-serif text-lg md:text-xl text-forest mb-1">{children}</h2>;
+    return <h2 className="font-dash-serif text-lg md:text-xl text-[#111111] mb-1">{children}</h2>;
 }
 
 export default function UserDashboardLayout({
@@ -214,11 +215,10 @@ export default function UserDashboardLayout({
             );
         const planConfirmed = !!report;
         const PAID_STATUSES = [
-            'completed', 'processing', 'dispatched', // legacy
+            'completed', 'processing', 'dispatched',
             'NEW', 'IN_PROCESSING', 'PRINTED', 'PACKING', 'QC_PASSED',
             'INVOICED', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED', 'ACTIVE',
         ];
-        // Only count kit orders (uvOrderId set by kit payment verify); blood-test orders never get a uvOrderId
         const kitOrders = orders.filter((o: any) => o.uvOrderId != null);
         const paymentDone = kitOrders.some((o: any) => PAID_STATUSES.includes(o.status));
         const dispatched = kitOrders.some((o: any) =>
@@ -250,7 +250,7 @@ export default function UserDashboardLayout({
             orders.some((o: any) =>
                 o.uvOrderId != null &&
                 [
-                    'completed', 'processing', 'dispatched', 'delivered', // legacy
+                    'completed', 'processing', 'dispatched', 'delivered',
                     'NEW', 'IN_PROCESSING', 'PRINTED', 'PACKING', 'QC_PASSED',
                     'INVOICED', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED', 'ACTIVE',
                 ].includes(o.status),
@@ -357,9 +357,10 @@ export default function UserDashboardLayout({
             onClick={() => setTab(id)}
             className={`flex-1 min-w-0 px-1 py-2.5 text-[11px] md:text-sm font-medium border-b-2 transition-colors ${
                 tab === id
-                    ? 'text-forest border-forest font-semibold'
-                    : 'text-[#8a8a84] border-transparent hover:text-ink-mid'
+                    ? 'font-semibold'
+                    : 'text-[#8a8a84] border-transparent hover:text-[#111111]'
             }`}
+            style={tab === id ? { color: ORANGE, borderColor: ORANGE } : {}}
         >
             {label}
         </button>
@@ -367,7 +368,7 @@ export default function UserDashboardLayout({
 
     return (
         <div className="min-h-screen pb-28 md:pb-24" style={{ background: PAPER, color: '#1a1a18' }}>
-            <header className="sticky top-0 z-[90] bg-forest text-white shadow-md">
+            <header className="sticky top-0 z-[90] text-white shadow-md" style={{ background: BLACK }}>
                 <div className="max-w-6xl mx-auto px-4 md:px-8 py-3.5 md:py-4 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-4 min-w-0">
                         <Link
@@ -431,7 +432,7 @@ export default function UserDashboardLayout({
                                                     <div
                                                         className={`relative z-[1] w-[26px] h-[26px] rounded-full flex items-center justify-center text-[10px] font-semibold ${
                                                             isDone
-                                                                ? 'bg-forest text-white'
+                                                                ? 'text-white'
                                                                 : isActive
                                                                   ? 'text-white'
                                                                   : 'bg-white text-[#8a8a84] border-2'
@@ -439,12 +440,12 @@ export default function UserDashboardLayout({
                                                         style={
                                                             isActive
                                                                 ? {
-                                                                      background: AMBER,
+                                                                      background: ORANGE,
                                                                       borderColor: 'transparent',
-                                                                      boxShadow: `0 0 0 4px ${AMBER_LIGHT}`,
+                                                                      boxShadow: `0 0 0 4px ${ORANGE_LIGHT}`,
                                                                   }
                                                                 : isDone
-                                                                  ? {}
+                                                                  ? { background: BLACK }
                                                                   : { borderColor: RULE }
                                                         }
                                                     >
@@ -461,7 +462,7 @@ export default function UserDashboardLayout({
                                                         {isDone && (
                                                             <span
                                                                 className="inline-block mt-1 text-[9px] px-1.5 py-0.5 rounded-full font-medium"
-                                                                style={{ background: GREEN_LIGHT, color: GREEN }}
+                                                                style={{ background: GREY, color: BLACK }}
                                                             >
                                                                 Done
                                                             </span>
@@ -469,7 +470,7 @@ export default function UserDashboardLayout({
                                                         {isActive && (
                                                             <span
                                                                 className="inline-block mt-1 text-[9px] px-1.5 py-0.5 rounded-full font-medium"
-                                                                style={{ background: AMBER_LIGHT, color: AMBER }}
+                                                                style={{ background: ORANGE_LIGHT, color: ORANGE }}
                                                             >
                                                                 Current
                                                             </span>
@@ -484,21 +485,21 @@ export default function UserDashboardLayout({
                         {showKitPayment && data.ipdStack ? (
                             <section
                                 className="rounded-2xl border overflow-hidden shadow-sm"
-                                style={{ borderColor: '#b8d9c8' }}
+                                style={{ borderColor: '#DDD' }}
                             >
                                 {/* Approval row */}
                                 <div
                                     className="flex items-center gap-3 px-4 md:px-5 py-3.5"
-                                    style={{ background: '#edf7f2', borderBottom: '1px solid #c5e0d4' }}
+                                    style={{ background: GREY, borderBottom: `1px solid #DDD` }}
                                 >
                                     <div
                                         className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0"
-                                        style={{ background: '#1e4a30' }}
+                                        style={{ background: BLACK }}
                                         aria-hidden
                                     >
                                         ✓
                                     </div>
-                                    <span className="text-sm font-semibold text-forest">
+                                    <span className="text-sm font-semibold text-[#111111]">
                                         Your plan has been approved by the doctor
                                     </span>
                                 </div>
@@ -521,7 +522,7 @@ export default function UserDashboardLayout({
                                         {data.mandatoryBasePrice != null && (
                                             <div className="mt-0.5">
                                                 <span className="text-[10px] text-[#8a8a84]">from </span>
-                                                <span className="font-dash-serif text-xl text-forest">
+                                                <span className="font-dash-serif text-xl text-[#111111]">
                                                     {new Intl.NumberFormat('en-IN', {
                                                         style: 'currency',
                                                         currency: 'INR',
@@ -534,8 +535,8 @@ export default function UserDashboardLayout({
                                     <button
                                         type="button"
                                         onClick={() => setShowPlanModal(true)}
-                                        className="shrink-0 rounded-xl py-2.5 px-4 text-sm font-semibold text-white transition hover:opacity-95"
-                                        style={{ background: '#1e4a30' }}
+                                        className="shrink-0 rounded-xl py-2.5 px-4 text-sm font-semibold text-white transition hover:opacity-90"
+                                        style={{ background: BLACK }}
                                     >
                                         Review &amp; Pay
                                     </button>
@@ -544,20 +545,20 @@ export default function UserDashboardLayout({
                         ) : showKitPayment && !data.ipdStack ? (
                             <section
                                 className="rounded-2xl border overflow-hidden shadow-sm bg-white"
-                                style={{ borderColor: '#b8d9c8' }}
+                                style={{ borderColor: '#DDD' }}
                             >
                                 <div
                                     className="flex items-center gap-3 px-4 md:px-5 py-3.5"
-                                    style={{ background: '#edf7f2', borderBottom: '1px solid #c5e0d4' }}
+                                    style={{ background: GREY, borderBottom: `1px solid #DDD` }}
                                 >
                                     <div
                                         className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0"
-                                        style={{ background: '#1e4a30' }}
+                                        style={{ background: BLACK }}
                                         aria-hidden
                                     >
                                         ✓
                                     </div>
-                                    <span className="text-sm font-semibold text-forest">
+                                    <span className="text-sm font-semibold text-[#111111]">
                                         Your plan has been approved by the doctor
                                     </span>
                                 </div>
@@ -588,7 +589,7 @@ export default function UserDashboardLayout({
                                     <SecLabel>Biosynq Body Score</SecLabel>
                                     {overallScore != null ? (
                                         <>
-                                            <div className="rounded-2xl p-5 md:p-6 text-white bg-forest">
+                                            <div className="rounded-2xl p-5 md:p-6 text-white" style={{ background: BLACK }}>
                                                 <div className="flex flex-col items-center mb-5">
                                                     <div className="relative w-40 h-[88px]">
                                                         <svg viewBox="0 0 160 88" className="w-full h-full" fill="none" aria-hidden>
@@ -600,7 +601,7 @@ export default function UserDashboardLayout({
                                                             />
                                                             <path
                                                                 d="M16 80 A64 64 0 0 1 144 80"
-                                                                stroke="#5ec49a"
+                                                                stroke={ORANGE}
                                                                 strokeWidth="10"
                                                                 strokeLinecap="round"
                                                                 strokeDasharray={arcLen}
@@ -641,8 +642,8 @@ export default function UserDashboardLayout({
                                                     <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
                                                         {domainRows.map((d) => {
                                                             const v = Math.round(d.value);
-                                                            const bar =
-                                                                v >= 75 ? 'bg-emerald-400' : v >= 55 ? 'bg-amber-300' : 'bg-red-300';
+                                                            const barColor =
+                                                                v >= 75 ? ORANGE : v >= 55 ? '#D4AF37' : '#888888';
                                                             return (
                                                                 <div
                                                                     key={d.label}
@@ -651,7 +652,10 @@ export default function UserDashboardLayout({
                                                                     <div className="text-[10px] text-white/60 mb-1">{d.label}</div>
                                                                     <div className="font-dash-serif text-xl">{v}</div>
                                                                     <div className="h-0.5 bg-white/15 rounded mt-1.5 overflow-hidden">
-                                                                        <div className={`h-full rounded ${bar}`} style={{ width: `${v}%` }} />
+                                                                        <div
+                                                                            className="h-full rounded"
+                                                                            style={{ width: `${v}%`, background: barColor }}
+                                                                        />
                                                                     </div>
                                                                 </div>
                                                             );
@@ -690,14 +694,13 @@ export default function UserDashboardLayout({
                                                                         className="w-full rounded-t transition-all"
                                                                         style={{
                                                                             height: barH,
-                                                                            background: cur ? '#1e4a30' : RULE,
+                                                                            background: cur ? BLACK : RULE,
                                                                         }}
                                                                     />
                                                                 </div>
                                                                 <span
-                                                                    className={`text-[9px] ${
-                                                                        cur ? 'text-forest font-semibold' : 'text-[#8a8a84]'
-                                                                    }`}
+                                                                    className={`text-[9px] font-semibold`}
+                                                                    style={{ color: cur ? ORANGE : '#8a8a84' }}
                                                                 >
                                                                     {m.label}
                                                                 </span>
@@ -718,11 +721,11 @@ export default function UserDashboardLayout({
                                             Your Body Score will appear here once your personalized health report is ready.
                                             {bloodLab?.locked ? (
                                                 <p className="mt-3 text-xs text-[#8a8a84]">
-                                                    <span className="font-semibold text-forest">{bloodLab.headline}</span>
+                                                    <span className="font-semibold text-[#111111]">{bloodLab.headline}</span>
                                                     {bloodLab.detail ? ` · ${bloodLab.detail}` : ''}
                                                 </p>
                                             ) : (
-                                                <Link href="/funnel/blood-report?from=dashboard" className="block mt-3 text-forest font-semibold underline">
+                                                <Link href="/funnel/blood-report?from=dashboard" className="block mt-3 font-semibold underline" style={{ color: ORANGE }}>
                                                     Complete lab steps →
                                                 </Link>
                                             )}
@@ -747,7 +750,7 @@ export default function UserDashboardLayout({
                                                     Day {currentCycleDay} of 30
                                                 </div>
                                             </div>
-                                            <div className="text-[11px] font-medium text-forest whitespace-nowrap">
+                                            <div className="text-[11px] font-medium whitespace-nowrap" style={{ color: ORANGE }}>
                                                 Next review:{' '}
                                                 {nextReview.toLocaleDateString(undefined, {
                                                     month: 'short',
@@ -757,8 +760,8 @@ export default function UserDashboardLayout({
                                         </div>
                                         <div className="h-1.5 rounded-full overflow-hidden mb-1" style={{ background: RULE }}>
                                             <div
-                                                className="h-full rounded-full bg-forest transition-all"
-                                                style={{ width: `${kitProgressPct}%` }}
+                                                className="h-full rounded-full transition-all"
+                                                style={{ width: `${kitProgressPct}%`, background: ORANGE }}
                                             />
                                         </div>
                                         <div className="flex justify-between text-[10px] text-[#8a8a84]">
@@ -772,12 +775,12 @@ export default function UserDashboardLayout({
                                     <SecLabel>Recalibration</SecLabel>
                                     <div className="grid grid-cols-2 gap-2">
                                         <div className="rounded-xl border p-4 bg-white" style={{ borderColor: RULE }}>
-                                            <div className="font-dash-serif text-3xl text-forest leading-none">{daysToRecal}</div>
+                                            <div className="font-dash-serif text-3xl leading-none" style={{ color: BLACK }}>{daysToRecal}</div>
                                             <div className="text-[10px] text-[#8a8a84] mt-1">days remaining</div>
                                             <div className="text-[11px] font-medium mt-2">Monthly check-in</div>
                                         </div>
                                         <div className="rounded-xl border p-4 bg-white" style={{ borderColor: RULE }}>
-                                            <div className="font-dash-serif text-3xl text-forest leading-none">{quarterlyDays}</div>
+                                            <div className="font-dash-serif text-3xl leading-none" style={{ color: BLACK }}>{quarterlyDays}</div>
                                             <div className="text-[10px] text-[#8a8a84] mt-1">days (approx.)</div>
                                             <div className="text-[11px] font-medium mt-2">Quarterly labs</div>
                                         </div>
@@ -788,13 +791,21 @@ export default function UserDashboardLayout({
                                     <SecLabel>Compliance Streak</SecLabel>
                                     <div
                                         className="rounded-xl border px-4 py-3.5 flex items-center gap-4"
-                                        style={{ background: '#f2f7f5', borderColor: '#e4ede7' }}
+                                        style={{ background: GREY, borderColor: RULE }}
                                     >
-                                        <div className="font-dash-serif text-4xl text-forest leading-none">{streak}</div>
+                                        <div className="font-dash-serif text-4xl leading-none" style={{ color: BLACK }}>{streak}</div>
                                         <div>
-                                            <div className="text-sm font-semibold text-forest">Day streak</div>
+                                            <div className="text-sm font-semibold text-[#111111]">Day streak</div>
                                             <div className="text-[11px] text-[#8a8a84] mt-0.5">
-                                                Mark your daily sachet in <button type="button" className="text-forest underline font-medium" onClick={() => setTab('kit')}>My Kit</button>
+                                                Mark your daily sachet in{' '}
+                                                <button
+                                                    type="button"
+                                                    className="underline font-medium"
+                                                    style={{ color: ORANGE }}
+                                                    onClick={() => setTab('kit')}
+                                                >
+                                                    My Kit
+                                                </button>
                                             </div>
                                         </div>
                                     </div>
@@ -846,15 +857,16 @@ export default function UserDashboardLayout({
                                                             type="button"
                                                             key={day.day}
                                                             onClick={() => toggleCalendarDay(day.day)}
-                                                            className={`aspect-square flex flex-col items-center justify-center rounded-lg text-[10px] md:text-xs font-semibold border-2 transition-all ${
+                                                            className="aspect-square flex flex-col items-center justify-center rounded-lg text-[10px] md:text-xs font-semibold border-2 transition-all"
+                                                            style={
                                                                 day.taken
-                                                                    ? 'bg-forest text-white border-forest'
+                                                                    ? { background: BLACK, color: '#FFFFFF', borderColor: BLACK }
                                                                     : day.missed
-                                                                      ? 'bg-red-50 text-red-700 border-red-200'
+                                                                      ? { background: '#FEF2F2', color: '#B91C1C', borderColor: '#FECACA' }
                                                                       : isToday
-                                                                        ? 'border-amber-500 text-amber-700 bg-amber-50'
-                                                                        : 'bg-white text-ink-mid border-slate-200 hover:border-forest/40'
-                                                            }`}
+                                                                        ? { background: ORANGE_LIGHT, color: ORANGE, borderColor: ORANGE }
+                                                                        : { background: '#FFFFFF', color: '#6b7280', borderColor: RULE }
+                                                            }
                                                             title={targetDate.toLocaleDateString()}
                                                         >
                                                             <span className="font-bold">{day.day}</span>
@@ -884,7 +896,7 @@ export default function UserDashboardLayout({
                                             className="flex gap-3 items-start rounded-xl border p-4 bg-white"
                                             style={{ borderColor: RULE }}
                                         >
-                                            <div className="w-9 h-9 rounded-xl bg-forest-pale flex items-center justify-center text-lg shrink-0">
+                                            <div className="w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0" style={{ background: GREY }}>
                                                 {nutrient.icon || '💊'}
                                             </div>
                                             <div className="min-w-0 flex-1">
@@ -905,7 +917,7 @@ export default function UserDashboardLayout({
                                 ) : report?.nutrientPlan ? (
                                     <p className="text-sm text-[#8a8a84]">
                                         Open your{' '}
-                                        <Link href="/api/report/download" className="text-forest font-semibold underline" target="_blank">
+                                        <Link href="/api/report/download" className="font-semibold underline" style={{ color: ORANGE }} target="_blank">
                                             full plan PDF
                                         </Link>{' '}
                                         for detailed supplement guidance.
@@ -924,13 +936,16 @@ export default function UserDashboardLayout({
                                     value={symptomInput}
                                     onChange={(e) => setSymptomInput(e.target.value)}
                                     placeholder="e.g. mild nausea after omega-3…"
-                                    className="flex-1 min-w-0 rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:border-forest"
+                                    className="flex-1 min-w-0 rounded-xl border px-3.5 py-2.5 text-sm outline-none"
                                     style={{ borderColor: RULE, background: '#fff' }}
+                                    onFocus={(e) => { e.target.style.borderColor = BLACK; }}
+                                    onBlur={(e) => { e.target.style.borderColor = RULE; }}
                                 />
                                 <button
                                     type="button"
                                     onClick={addSymptom}
-                                    className="shrink-0 rounded-xl bg-forest text-white px-4 py-2.5 text-sm font-semibold"
+                                    className="shrink-0 rounded-xl text-white px-4 py-2.5 text-sm font-semibold hover:opacity-90 transition"
+                                    style={{ background: BLACK }}
                                 >
                                     Add
                                 </button>
@@ -965,18 +980,12 @@ export default function UserDashboardLayout({
                                 <div className="space-y-2">
                                     {deficiencies.map((d: any, i: number) => {
                                         const sev = d.severity as string;
-                                        const variant =
-                                            sev === 'high'
-                                                ? 'warn'
-                                                : sev === 'moderate'
-                                                  ? 'info'
-                                                  : 'good';
                                         const styles =
-                                            variant === 'warn'
-                                                ? { bg: '#fff8ed', border: '#f4d28a', strong: '#7a4a0a' }
-                                                : variant === 'info'
-                                                  ? { bg: '#f2f7f5', border: '#e4ede7', strong: '#1e4a30' }
-                                                  : { bg: GREEN_LIGHT, border: '#a8ddc1', strong: GREEN };
+                                            sev === 'high'
+                                                ? { bg: ORANGE_LIGHT, border: `${ORANGE}33`, strong: ORANGE }
+                                                : sev === 'moderate'
+                                                  ? { bg: GREY, border: RULE, strong: BLACK }
+                                                  : { bg: GREY, border: RULE, strong: BLACK };
                                         return (
                                             <div
                                                 key={i}
@@ -987,7 +996,7 @@ export default function UserDashboardLayout({
                                                 }}
                                             >
                                                 <span className="text-base shrink-0">
-                                                    {variant === 'warn' ? '⚠️' : variant === 'info' ? 'ℹ️' : '✓'}
+                                                    {sev === 'high' ? '⚠️' : sev === 'moderate' ? 'ℹ️' : '✓'}
                                                 </span>
                                                 <div className="text-xs leading-relaxed text-ink-mid min-w-0">
                                                     <strong className="text-sm block mb-0.5" style={{ color: styles.strong }}>
@@ -1013,7 +1022,7 @@ export default function UserDashboardLayout({
                             <SecTitle>From your health profile</SecTitle>
                             <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
                                 <div className="rounded-xl border p-3 bg-white" style={{ borderColor: RULE }}>
-                                    <div className="text-[10px] font-semibold uppercase tracking-wider text-green-700 mb-2">
+                                    <div className="text-[10px] font-semibold uppercase tracking-wider mb-2" style={{ color: GREEN }}>
                                         Prioritise
                                     </div>
                                     <p className="text-[11px] text-ink-mid leading-relaxed">
@@ -1031,7 +1040,7 @@ export default function UserDashboardLayout({
                                     </p>
                                 </div>
                                 <div className="rounded-xl border p-3 bg-white" style={{ borderColor: RULE }}>
-                                    <div className="text-[10px] font-semibold uppercase tracking-wider text-forest mb-2">
+                                    <div className="text-[10px] font-semibold uppercase tracking-wider mb-2" style={{ color: BLACK }}>
                                         Lifestyle
                                     </div>
                                     <p className="text-[11px] text-ink-mid leading-relaxed">
@@ -1040,7 +1049,7 @@ export default function UserDashboardLayout({
                                     </p>
                                 </div>
                                 <div className="rounded-xl border p-3 bg-white" style={{ borderColor: RULE }}>
-                                    <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-700 mb-2">
+                                    <div className="text-[10px] font-semibold uppercase tracking-wider mb-2" style={{ color: ORANGE }}>
                                         Timing
                                     </div>
                                     <p className="text-[11px] text-ink-mid leading-relaxed">
@@ -1082,9 +1091,8 @@ export default function UserDashboardLayout({
                                         style={{ borderColor: RULE }}
                                     >
                                         <div
-                                            className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 ${
-                                                ph.active ? 'bg-forest text-white' : 'bg-slate-200 text-[#8a8a84]'
-                                            }`}
+                                            className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 text-white"
+                                            style={{ background: ph.active ? BLACK : '#DDD', color: ph.active ? '#FFFFFF' : '#8a8a84' }}
                                         >
                                             {ph.n}
                                         </div>
@@ -1105,7 +1113,7 @@ export default function UserDashboardLayout({
                 {tab === 'account' && (
                     <div className="space-y-6 md:space-y-8 max-w-3xl mx-auto lg:max-w-none lg:grid lg:grid-cols-2 lg:gap-8 lg:items-start">
                         <div className="space-y-6">
-                            <div className="bg-forest text-white rounded-2xl p-6 flex gap-4 items-center">
+                            <div className="text-white rounded-2xl p-6 flex gap-4 items-center" style={{ background: BLACK }}>
                                 <div className="w-14 h-14 rounded-full bg-white/20 flex items-center justify-center font-dash-serif text-2xl shrink-0">
                                     {initials(data.userName)}
                                 </div>
@@ -1139,20 +1147,20 @@ export default function UserDashboardLayout({
                                     <SecLabel>Kit payment</SecLabel>
                                     <div
                                         className="rounded-xl border mt-1 overflow-hidden"
-                                        style={{ borderColor: '#b8d9c8' }}
+                                        style={{ borderColor: '#DDD' }}
                                     >
                                         <div
                                             className="flex items-center gap-2 px-4 py-3"
-                                            style={{ background: '#edf7f2', borderBottom: '1px solid #c5e0d4' }}
+                                            style={{ background: GREY, borderBottom: `1px solid #DDD` }}
                                         >
                                             <div
                                                 className="w-5 h-5 rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0"
-                                                style={{ background: '#1e4a30' }}
+                                                style={{ background: BLACK }}
                                                 aria-hidden
                                             >
                                                 ✓
                                             </div>
-                                            <span className="text-xs font-semibold text-forest">
+                                            <span className="text-xs font-semibold text-[#111111]">
                                                 Plan approved by your doctor
                                             </span>
                                         </div>
@@ -1166,7 +1174,7 @@ export default function UserDashboardLayout({
                                                     · 30-day kit
                                                 </div>
                                                 {data.mandatoryBasePrice != null && (
-                                                    <div className="font-dash-serif text-lg text-forest mt-0.5">
+                                                    <div className="font-dash-serif text-lg text-[#111111] mt-0.5">
                                                         from{' '}
                                                         {new Intl.NumberFormat('en-IN', {
                                                             style: 'currency',
@@ -1179,8 +1187,8 @@ export default function UserDashboardLayout({
                                             <button
                                                 type="button"
                                                 onClick={() => setShowPlanModal(true)}
-                                                className="shrink-0 rounded-xl py-2 px-3.5 text-sm font-semibold text-white transition hover:opacity-95"
-                                                style={{ background: '#1e4a30' }}
+                                                className="shrink-0 rounded-xl py-2 px-3.5 text-sm font-semibold text-white transition hover:opacity-90"
+                                                style={{ background: BLACK }}
                                             >
                                                 Review &amp; Pay
                                             </button>
@@ -1192,20 +1200,20 @@ export default function UserDashboardLayout({
                                     <SecLabel>Kit payment</SecLabel>
                                     <div
                                         className="rounded-xl border mt-1 overflow-hidden bg-white"
-                                        style={{ borderColor: '#b8d9c8' }}
+                                        style={{ borderColor: '#DDD' }}
                                     >
                                         <div
                                             className="flex items-center gap-2 px-4 py-3"
-                                            style={{ background: '#edf7f2', borderBottom: '1px solid #c5e0d4' }}
+                                            style={{ background: GREY, borderBottom: `1px solid #DDD` }}
                                         >
                                             <div
                                                 className="w-5 h-5 rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0"
-                                                style={{ background: '#1e4a30' }}
+                                                style={{ background: BLACK }}
                                                 aria-hidden
                                             >
                                                 ✓
                                             </div>
-                                            <span className="text-xs font-semibold text-forest">
+                                            <span className="text-xs font-semibold text-[#111111]">
                                                 Plan approved by your doctor
                                             </span>
                                         </div>
@@ -1232,9 +1240,9 @@ export default function UserDashboardLayout({
                                     <SecLabel>Kit payment</SecLabel>
                                     <div
                                         className="rounded-xl p-4 border mt-1"
-                                        style={{ background: GREEN_LIGHT, borderColor: '#c5e0d4' }}
+                                        style={{ background: GREY, borderColor: '#DDD' }}
                                     >
-                                        <div className="text-sm font-semibold text-forest">Payment received</div>
+                                        <div className="text-sm font-semibold text-[#111111]">Payment received</div>
                                         <p className="text-xs text-ink-mid mt-1">
                                             Your kit order is active. Track dispatch under Kit &amp; orders.
                                         </p>
@@ -1248,13 +1256,13 @@ export default function UserDashboardLayout({
                                     className="rounded-xl p-4 border mt-1"
                                     style={
                                         bloodLab?.locked
-                                            ? { background: GREEN_LIGHT, borderColor: '#c5e0d4' }
-                                            : { background: AMBER_LIGHT, borderColor: '#f0c87a' }
+                                            ? { background: GREY, borderColor: '#DDD' }
+                                            : { background: ORANGE_LIGHT, borderColor: `${ORANGE}44` }
                                     }
                                 >
                                     {bloodLab?.locked ? (
                                         <>
-                                            <div className="text-sm font-semibold text-forest">{bloodLab.headline}</div>
+                                            <div className="text-sm font-semibold text-[#111111]">{bloodLab.headline}</div>
                                             <p className="text-xs text-ink-mid mt-1 leading-relaxed">{bloodLab.detail}</p>
                                             {bloodLab.updatedAt ? (
                                                 <p className="text-[10px] text-[#8a8a84] mt-2">
@@ -1273,7 +1281,7 @@ export default function UserDashboardLayout({
                                                     target="_blank"
                                                     rel="noopener noreferrer"
                                                     className="mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white"
-                                                    style={{ background: GREEN }}
+                                                    style={{ background: BLACK }}
                                                 >
                                                     📄 View Blood Report
                                                 </a>
@@ -1285,14 +1293,14 @@ export default function UserDashboardLayout({
                                         </>
                                     ) : (
                                         <>
-                                            <div className="text-sm font-semibold text-amber-900">Upload or schedule</div>
-                                            <p className="text-xs text-amber-900/80 mt-1 leading-relaxed">
+                                            <div className="text-sm font-semibold" style={{ color: ORANGE }}>Upload or schedule</div>
+                                            <p className="text-xs mt-1 leading-relaxed" style={{ color: `${ORANGE}bb` }}>
                                                 Keep your blood work up to date so your plan stays accurate.
                                             </p>
                                             <Link
                                                 href="/funnel/blood-report?from=dashboard-account"
-                                                className="mt-3 block text-center rounded-lg py-2.5 text-sm font-semibold text-white"
-                                                style={{ background: AMBER }}
+                                                className="mt-3 block text-center rounded-lg py-2.5 text-sm font-semibold text-white hover:opacity-90 transition"
+                                                style={{ background: BLACK }}
                                             >
                                                 Blood test →
                                             </Link>
@@ -1324,8 +1332,8 @@ export default function UserDashboardLayout({
                                                 <span
                                                     className="text-[10px] font-bold px-2.5 py-1 rounded-full shrink-0"
                                                     style={{
-                                                        background: order.status === 'delivered' ? GREEN_LIGHT : AMBER_LIGHT,
-                                                        color: order.status === 'delivered' ? GREEN : AMBER,
+                                                        background: order.status === 'delivered' ? GREY : ORANGE_LIGHT,
+                                                        color: order.status === 'delivered' ? BLACK : ORANGE,
                                                     }}
                                                 >
                                                     {order.status}
@@ -1342,7 +1350,7 @@ export default function UserDashboardLayout({
                                     <Link
                                         href="/api/report/download"
                                         target="_blank"
-                                        className="flex items-center gap-3 rounded-xl border p-4 bg-white hover:border-forest/40 transition-colors"
+                                        className="flex items-center gap-3 rounded-xl border p-4 bg-white transition-colors hover:border-[#111111]/30"
                                         style={{ borderColor: RULE }}
                                     >
                                         <span className="text-xl">📄</span>
@@ -1355,7 +1363,7 @@ export default function UserDashboardLayout({
                                     {report && (
                                         <Link
                                             href="/funnel/deficiencies"
-                                            className="flex items-center gap-3 rounded-xl border p-4 bg-white hover:border-forest/40 transition-colors"
+                                            className="flex items-center gap-3 rounded-xl border p-4 bg-white transition-colors hover:border-[#111111]/30"
                                             style={{ borderColor: RULE }}
                                         >
                                             <span className="text-xl">🔬</span>
@@ -1472,14 +1480,15 @@ export default function UserDashboardLayout({
                                     setConsultationSubmitting(false);
                                 }
                             }}
-                            className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-forest py-3 text-sm font-semibold text-forest hover:bg-forest-pale transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="flex w-full items-center justify-center gap-2 rounded-xl border-2 py-3 text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90"
+                            style={{ borderColor: ORANGE, color: ORANGE }}
                         >
                             {consultationSubmitting ? 'Submitting…' : 'Book a consultation'}
                         </button>
                     ) : (
                         <div
                             className="rounded-xl border px-4 py-3 text-center"
-                            style={{ borderColor: RULE, background: AMBER_LIGHT }}
+                            style={{ borderColor: RULE, background: ORANGE_LIGHT }}
                         >
                             <p className="text-sm font-semibold text-ink">{data.consultation.pendingMessage}</p>
                             <p className="text-[11px] text-ink-mid mt-1">
@@ -1521,21 +1530,21 @@ export default function UserDashboardLayout({
                     >
                         <div
                             className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full text-2xl text-white"
-                            style={{ background: GREEN }}
+                            style={{ background: BLACK }}
                             aria-hidden
                         >
                             ✓
                         </div>
-                        <p id="pay-success-title" className="font-dash-serif text-2xl text-forest">
+                        <p id="pay-success-title" className="font-dash-serif text-2xl text-[#111111]">
                             Payment confirmed
                         </p>
                         <p className="mt-2 text-sm text-ink-mid leading-relaxed">
                             Your personalized 30-day kit is being prepared. We&apos;ll notify you once it&apos;s dispatched.
                         </p>
                         <div className="mt-5 flex items-center justify-center gap-1.5" aria-hidden>
-                            <span className="w-1.5 h-1.5 rounded-full bg-forest animate-bounce" style={{ animationDelay: '0ms' }} />
-                            <span className="w-1.5 h-1.5 rounded-full bg-forest animate-bounce" style={{ animationDelay: '150ms' }} />
-                            <span className="w-1.5 h-1.5 rounded-full bg-forest animate-bounce" style={{ animationDelay: '300ms' }} />
+                            <span className="w-1.5 h-1.5 rounded-full animate-bounce" style={{ background: ORANGE, animationDelay: '0ms' }} />
+                            <span className="w-1.5 h-1.5 rounded-full animate-bounce" style={{ background: ORANGE, animationDelay: '150ms' }} />
+                            <span className="w-1.5 h-1.5 rounded-full animate-bounce" style={{ background: ORANGE, animationDelay: '300ms' }} />
                         </div>
                     </div>
                 </div>
@@ -1555,8 +1564,8 @@ export default function UserDashboardLayout({
                     >
                         {consultBookPhase === 'submitting' && (
                             <>
-                                <div className="mx-auto mb-4 h-10 w-10 rounded-full border-2 border-forest border-t-transparent animate-spin" />
-                                <p id="consult-book-title" className="text-center font-dash-serif text-lg text-forest">
+                                <div className="mx-auto mb-4 h-10 w-10 rounded-full border-2 border-t-transparent animate-spin" style={{ borderColor: `${BLACK} transparent ${BLACK} ${BLACK}` }} />
+                                <p id="consult-book-title" className="text-center font-dash-serif text-lg text-[#111111]">
                                     Sending your request…
                                 </p>
                                 <p className="mt-2 text-center text-sm text-ink-mid">This only takes a moment.</p>
@@ -1566,12 +1575,12 @@ export default function UserDashboardLayout({
                             <>
                                 <div
                                     className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full text-xl text-white"
-                                    style={{ background: GREEN }}
+                                    style={{ background: BLACK }}
                                     aria-hidden
                                 >
                                     ✓
                                 </div>
-                                <p id="consult-book-title" className="text-center font-dash-serif text-lg text-forest">
+                                <p id="consult-book-title" className="text-center font-dash-serif text-lg text-[#111111]">
                                     Request received
                                 </p>
                                 <p className="mt-2 text-center text-sm text-ink-mid">
@@ -1582,13 +1591,13 @@ export default function UserDashboardLayout({
                         {consultBookPhase === 'info' && (
                             <>
                                 <div
-                                    className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full text-xl"
-                                    style={{ background: AMBER_LIGHT, color: AMBER }}
+                                    className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full text-xl font-bold"
+                                    style={{ background: ORANGE_LIGHT, color: ORANGE }}
                                     aria-hidden
                                 >
                                     i
                                 </div>
-                                <p id="consult-book-title" className="text-center font-dash-serif text-lg text-forest">
+                                <p id="consult-book-title" className="text-center font-dash-serif text-lg text-[#111111]">
                                     Already on our list
                                 </p>
                                 <p className="mt-2 text-center text-sm text-ink-mid">{consultBookMessage}</p>
@@ -1596,7 +1605,7 @@ export default function UserDashboardLayout({
                         )}
                         {consultBookPhase === 'error' && (
                             <>
-                                <p id="consult-book-title" className="text-center font-dash-serif text-lg text-forest">
+                                <p id="consult-book-title" className="text-center font-dash-serif text-lg text-[#111111]">
                                     Something went wrong
                                 </p>
                                 <p className="mt-2 text-center text-sm text-ink-mid">{consultBookMessage}</p>
@@ -1606,7 +1615,8 @@ export default function UserDashboardLayout({
                                         setConsultBookPhase(null);
                                         setConsultBookMessage('');
                                     }}
-                                    className="mt-5 w-full rounded-xl bg-forest py-3 text-sm font-semibold text-white hover:opacity-95"
+                                    className="mt-5 w-full rounded-xl py-3 text-sm font-semibold text-white hover:opacity-90 transition"
+                                    style={{ background: BLACK }}
                                 >
                                     Close
                                 </button>

@@ -78,62 +78,61 @@ export default function TrackerCard({ enrolledFrom }: TrackerCardProps) {
     if (loading) return <div className="h-48 bg-white rounded-2xl animate-pulse"></div>;
 
     return (
-        <div className="bg-white rounded-3xl p-6 shadow-lg border border-slate-100 h-full relative overflow-hidden flex flex-col">
-            {/* Background pattern - subtle for white theme */}
-            <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-50 rounded-full blur-2xl transform translate-x-10 -translate-y-10"></div>
-
-            <div className="relative z-10 flex flex-col h-full justify-between flex-grow">
+        <div className="bg-white rounded-2xl p-5 border h-full flex flex-col" style={{ borderColor: '#EEE' }}>
+            <div className="flex justify-between items-start mb-4">
                 <div>
-                    <div className="flex justify-between items-start mb-4">
-                        <div>
-                            <h3 className="text-xl font-bold mb-1 text-slate-900">Your Daily Sachet</h3>
-                            <p className="text-slate-500 text-sm">Day {currentDay} of 30</p>
-                        </div>
-                        <div className="flex items-center gap-1 bg-orange-50 px-3 py-1 rounded-full border border-orange-100">
-                            <Flame size={16} className="text-orange-500 fill-orange-500" />
-                            <span className="font-bold text-orange-700">{streak} Day Streak</span>
-                        </div>
-                    </div>
-                    
-                    <div className="mb-4">
-                        <p className="text-sm font-medium text-slate-700 mb-2">Status:</p>
-                        {taken ? (
-                            <div className="flex items-center gap-2 text-green-700">
-                                <CheckCircle className="text-green-500" size={20} />
-                                <span className="font-semibold">✔ Taken</span>
-                            </div>
-                        ) : (
-                            <div className="flex items-center gap-2 text-slate-500">
-                                <div className="w-5 h-5 border-2 border-slate-300 rounded"></div>
-                                <span className="font-semibold">◻ Pending</span>
-                            </div>
-                        )}
-                    </div>
+                    <h3 className="text-base font-semibold mb-0.5 text-[#111111]">Your Daily Sachet</h3>
+                    <p className="text-[#8a8a84] text-xs">Day {currentDay} of 30</p>
                 </div>
+                <div className="flex items-center gap-1 px-3 py-1 rounded-full border" style={{ background: '#FFF5F0', borderColor: '#FF480033' }}>
+                    <Flame size={14} style={{ color: '#FF4800', fill: '#FF4800' }} />
+                    <span className="text-xs font-bold" style={{ color: '#FF4800' }}>{streak} Day Streak</span>
+                </div>
+            </div>
 
-                <div className="mt-6 flex flex-col gap-3">
-                    {taken ? (
-                        <button disabled className="w-full bg-green-50 py-4 rounded-xl flex items-center justify-center gap-2 font-bold cursor-default border border-green-100">
-                            <CheckCircle className="text-green-500" />
-                            <span className="text-green-700">Sachet Taken Today</span>
-                        </button>
-                    ) : (
-                        <button
-                            onClick={handleMarkTaken}
-                            className="w-full bg-gradient-to-r from-teal-500 to-cyan-500 text-white py-4 rounded-xl font-bold hover:shadow-lg transition-all shadow-md flex items-center justify-center gap-2"
-                        >
-                            <span className="text-xl">💊</span>
-                            Take Today's Sachet
-                        </button>
-                    )}
+            <div className="mb-5">
+                <p className="text-xs font-medium text-[#8a8a84] mb-2 uppercase tracking-wide">Status</p>
+                {taken ? (
+                    <div className="flex items-center gap-2" style={{ color: '#111111' }}>
+                        <CheckCircle size={18} style={{ color: '#1B5E3F' }} />
+                        <span className="text-sm font-semibold">Taken today</span>
+                    </div>
+                ) : (
+                    <div className="flex items-center gap-2 text-[#8a8a84]">
+                        <div className="w-[18px] h-[18px] border-2 border-[#DDD] rounded-sm" />
+                        <span className="text-sm font-semibold">Pending</span>
+                    </div>
+                )}
+            </div>
 
-                    <Link 
-                        href="/report/nutrient-plan" 
-                        className="text-xs text-teal-600 hover:text-teal-700 flex items-center justify-center gap-1 mt-1 transition-colors underline"
+            <div className="mt-auto flex flex-col gap-2">
+                {taken ? (
+                    <button
+                        disabled
+                        className="w-full py-3.5 rounded-xl flex items-center justify-center gap-2 text-sm font-semibold cursor-default border"
+                        style={{ background: '#F4F4F4', borderColor: '#EEE', color: '#8a8a84' }}
                     >
-                        Why these nutrients today?
-                    </Link>
-                </div>
+                        <CheckCircle size={16} style={{ color: '#1B5E3F' }} />
+                        Sachet Taken Today
+                    </button>
+                ) : (
+                    <button
+                        onClick={handleMarkTaken}
+                        className="w-full text-white py-3.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition hover:opacity-90"
+                        style={{ background: '#111111' }}
+                    >
+                        <span>💊</span>
+                        Take Today's Sachet
+                    </button>
+                )}
+
+                <Link
+                    href="/report/nutrient-plan"
+                    className="text-xs flex items-center justify-center gap-1 mt-1 underline transition-colors"
+                    style={{ color: '#FF4800' }}
+                >
+                    Why these nutrients today?
+                </Link>
             </div>
         </div>
     );
