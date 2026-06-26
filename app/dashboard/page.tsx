@@ -4,7 +4,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import UserDashboardLayout, { type UserDashboardData } from '@/components/dashboard/UserDashboardLayout';
-import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 
 export default function DashboardPage() {
     const { user, logout, loading: authLoading } = useAuth();
@@ -18,37 +17,29 @@ export default function DashboardPage() {
             if (!user) return;
             if (!opts?.silent) setLoading(true);
             try {
-                const statusRes = await fetch('/api/ipd/status');
-                if (statusRes.status === 401) {
+                // Single request — dashboard now includes routing state, no separate /api/ipd/status call needed
+                const res = await fetch('/api/dashboard');
+                if (res.status === 401) {
                     router.push('/');
                     return;
                 }
-                if (!statusRes.ok) {
-                    setError('Could not verify access. Please try again.');
+                if (!res.ok) {
+                    setError('Could not load your dashboard. Please try again.');
                     return;
                 }
-                const statusJson = await statusRes.json();
-                if (!ipdStateAllowsDashboard(statusJson.state)) {
-                    if (!statusJson.quizSubmitted) {
+                const json = await res.json();
+                if (!json.allowsDashboard) {
+                    if (!json.quizSubmitted) {
                         router.replace('/quiz');
-                    } else if (!statusJson.secondaryQuizCompleted) {
+                    } else if (!json.secondaryQuizCompleted) {
                         router.replace('/post-payment/questionnaire');
                     } else {
                         router.replace('/funnel/48h');
                     }
                     return;
                 }
-
-                const res = await fetch('/api/dashboard');
-                if (res.ok) {
-                    const json = await res.json();
-                    setData(json);
-                    setError(null);
-                } else if (res.status === 401) {
-                    router.push('/');
-                } else {
-                    setError('Could not load your dashboard. Please try again.');
-                }
+                setData(json);
+                setError(null);
             } catch {
                 setError('Could not load your dashboard. Please try again.');
             } finally {

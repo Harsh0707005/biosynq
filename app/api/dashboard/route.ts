@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
-import { getCurrentKitPricing } from '@/lib/pricing/getCurrentKitPricing';
 import { isConsultationDoneStatus, isConsultationPendingStatus } from '@/lib/consultation/status';
 import { calculateDynamicPricing } from '@/lib/pricing/dynamicPricing';
 import {
@@ -9,7 +8,9 @@ import {
     monthlyCompetitionMRPWithDailyUnits,
     parseDailyUnitsFromDosage,
 } from '@/lib/pricing/skuMaster';
+import { stackToDynamicItems } from '@/lib/pricing/resolveStackPricing';
 import { resolveStoredFileUrl } from '@/lib/storage/resolveFileUrl';
+import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 
 export async function GET(req: NextRequest) {
     try {
@@ -186,37 +187,29 @@ export async function GET(req: NextRequest) {
             };
         }
 
-        // 4b. Get IPD stack (doctor-curated, with dosages) from the latest approved IPD
+        // 4b. Get IPD stack (doctor-curated, with dosages) — single query, best state picked in memory
         let ipdStack: { mandatory: any[]; optional: any[] } | null = null;
         let mandatoryBasePrice: number | null = null;
 
-        let latestApprovedIpd = await prisma.iPD.findFirst({
-            where: { userId: session.userId, state: 'ADMIN_APPROVED' },
+        const APPROVED_STATES = ['ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED', 'TERMINATED'];
+        const allIpds = await prisma.iPD.findMany({
+            where: { userId: session.userId },
             orderBy: { version: 'desc' },
-            select: { clinicalEvaluation: true, foundersDiscount: true },
+            take: 10,
+            select: { clinicalEvaluation: true, foundersDiscount: true, state: true, pricing: true },
         });
-        if (!latestApprovedIpd) {
-            latestApprovedIpd = await prisma.iPD.findFirst({
-                where: {
-                    userId: session.userId,
-                    state: { in: ['ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED', 'TERMINATED'] },
-                },
-                orderBy: { version: 'desc' },
-                select: { clinicalEvaluation: true, foundersDiscount: true },
-            });
-        }
-        if (!latestApprovedIpd) {
-            latestApprovedIpd = await prisma.iPD.findFirst({
-                where: { userId: session.userId },
-                orderBy: { version: 'desc' },
-                select: { clinicalEvaluation: true, foundersDiscount: true },
-            });
-        }
+        const latestApprovedIpd =
+            allIpds.find((i) => i.state === 'ADMIN_APPROVED') ||
+            allIpds.find((i) => APPROVED_STATES.includes(i.state)) ||
+            allIpds[0] ||
+            null;
+        // Latest IPD (any state) for routing
+        const latestIpd = allIpds[0] ?? null;
+
         if (latestApprovedIpd?.clinicalEvaluation) {
             const ce = latestApprovedIpd.clinicalEvaluation as Record<string, any>;
             const stack = ce.stack;
             if (stack && Array.isArray(stack.mandatory)) {
-                // Enrich items with display data from SKU master
                 const { getSkuMaster } = await import('@/lib/pricing/skuMasterLoader');
                 const skuMaster = getSkuMaster();
                 const enrichItem = (item: any) => {
@@ -244,7 +237,6 @@ export async function GET(req: NextRequest) {
                     : [];
                 ipdStack = { mandatory, optional };
 
-                // Calculate mandatory-only base price for the trigger card
                 try {
                     const result = calculateDynamicPricing(mandatory, skuMaster);
                     mandatoryBasePrice = result.finalMRP;
@@ -301,25 +293,46 @@ export async function GET(req: NextRequest) {
             uvOrderId: order.uvOrderId ?? null,
         }));
 
+        // Kit pricing — inline using the already-fetched IPD, avoids 3 extra DB round trips
         let kitPayment: {
             amount: number | null;
             tier: string | null;
             currency: 'INR';
         } = { amount: null, tier: null, currency: 'INR' };
         try {
-            const kp = await getCurrentKitPricing(session.userId);
-            if (kp.price > 0) {
-                kitPayment = {
-                    amount: Math.round(kp.price * 100) / 100,
-                    tier: kp.tier,
-                    currency: 'INR',
-                };
+            const ce = latestApprovedIpd?.clinicalEvaluation as Record<string, any> | null;
+            const storedPricing = latestApprovedIpd?.pricing as Record<string, any> | null;
+            const stack = ce?.stack;
+            if (stack) {
+                const { getSkuMaster } = await import('@/lib/pricing/skuMasterLoader');
+                const skuMaster = getSkuMaster();
+                const dynamicItems = stackToDynamicItems({ mandatory: stack.mandatory ?? [], optional: stack.optional ?? [] });
+                if (dynamicItems.length > 0) {
+                    const dyn = calculateDynamicPricing(dynamicItems, skuMaster);
+                    const storedTier = storedPricing?.finalTier;
+                    const tier =
+                        storedTier && ['Baseline', 'Priority', 'Complex', 'Critical'].includes(storedTier)
+                            ? storedTier
+                            : 'Kit';
+                    if (dyn.finalMRP > 0) {
+                        kitPayment = { amount: Math.round(dyn.finalMRP * 100) / 100, tier, currency: 'INR' };
+                    }
+                }
             }
         } catch (e) {
             console.error('[dashboard] kit pricing:', e);
         }
 
+        const quizSubmitted = user.healthReports.length > 0;
+        const secondaryQuizCompleted = secondaryCompletionPercentage === 100;
+
         return NextResponse.json({
+            // Routing state — lets the client skip the /api/ipd/status round trip
+            ipdState: latestIpd?.state ?? null,
+            quizSubmitted,
+            secondaryQuizCompleted,
+            allowsDashboard: ipdStateAllowsDashboard(latestIpd?.state),
+
             userName: user.name,
             phoneNumber: user.phoneNumber,
             bloodTest: {
@@ -334,7 +347,7 @@ export async function GET(req: NextRequest) {
             bloodLab: bloodLab,
             secondaryQuiz: {
                 progress: secondaryCompletionPercentage,
-                isCompleted: secondaryCompletionPercentage === 100,
+                isCompleted: secondaryQuizCompleted,
             },
             consultation: {
                 id: consultationId,
