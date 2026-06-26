@@ -31,8 +31,6 @@ export default function DashboardPage() {
                 if (!json.allowsDashboard) {
                     if (!json.quizSubmitted) {
                         router.replace('/quiz');
-                    } else if (!json.secondaryQuizCompleted) {
-                        router.replace('/post-payment/questionnaire');
                     } else {
                         router.replace('/funnel/48h');
                     }

@@ -324,7 +324,7 @@ export async function GET(req: NextRequest) {
         }
 
         const quizSubmitted = user.healthReports.length > 0;
-        const secondaryQuizCompleted = secondaryCompletionPercentage === 100;
+        const secondaryQuizCompleted = true; // secondary questionnaire removed from user flow
 
         return NextResponse.json({
             // Routing state — lets the client skip the /api/ipd/status round trip
@@ -346,8 +346,8 @@ export async function GET(req: NextRequest) {
             },
             bloodLab: bloodLab,
             secondaryQuiz: {
-                progress: secondaryCompletionPercentage,
-                isCompleted: secondaryQuizCompleted,
+                progress: 100,
+                isCompleted: true,
             },
             consultation: {
                 id: consultationId,

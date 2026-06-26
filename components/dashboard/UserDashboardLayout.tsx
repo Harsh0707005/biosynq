@@ -206,8 +206,7 @@ export default function UserDashboardLayout({
     );
 
     const pipeline = useMemo(() => {
-        const questionnaireDone =
-            data.secondaryQuiz.isCompleted || Object.keys(data.quizResponses || {}).length > 0;
+        const questionnaireDone = Object.keys(data.quizResponses || {}).length > 0;
         const labDone =
             !!bloodLab?.locked ||
             ['analyzed', 'uploaded', 'completed', 'scheduled', 'pending', 'sample_collected', 'processing'].includes(
@@ -243,7 +242,7 @@ export default function UserDashboardLayout({
         if (activeIdx < 0) activeIdx = steps.length - 1;
 
         return { steps, activeIdx };
-    }, [data.secondaryQuiz.isCompleted, data.quizResponses, bt, report, orders, bloodLab?.locked]);
+    }, [data.quizResponses, bt, report, orders, bloodLab?.locked]);
 
     const kitPaid = useMemo(
         () =>
@@ -259,8 +258,7 @@ export default function UserDashboardLayout({
     );
 
     const showKitPayment = useMemo(() => {
-        const questionnaireDone =
-            data.secondaryQuiz.isCompleted || Object.keys(data.quizResponses || {}).length > 0;
+        const questionnaireDone = Object.keys(data.quizResponses || {}).length > 0;
         const planConfirmed = !!report;
         const labDone =
             !!bloodLab?.locked ||
@@ -277,7 +275,6 @@ export default function UserDashboardLayout({
             typeof onPaymentSuccess === 'function'
         );
     }, [
-        data.secondaryQuiz.isCompleted,
         data.quizResponses,
         report,
         bloodLab?.locked,
