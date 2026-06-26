@@ -39,13 +39,11 @@ interface Props {
     onPaymentSuccess: () => void;
 }
 
-const FOREST = '#1e4a30';
-const RULE = '#e4e0d8';
-const PAPER = '#faf8f4';
-const GREEN_LIGHT = '#edf7f2';
-const GREEN_BORDER = '#c5e0d4';
-const OPTIONAL_CALLOUT_BG = 'rgba(30, 74, 48, 0.07)';
-const OPTIONAL_DASH = '#7a9d8a';
+const BLACK = '#111111';
+const ORANGE = '#FF4800';
+const ORANGE_LIGHT = '#FFF5F0';
+const GREY = '#F4F4F4';
+const RULE = '#EEE';
 
 function fmt(n: number) {
     return new Intl.NumberFormat('en-IN', {
@@ -96,18 +94,14 @@ export default function PlanReviewModal({
         }
     }, []);
 
-    // Load initial price on mount (all optional add-ons selected by default)
     useEffect(() => {
         fetchPrice([...selected], '');
     }, [fetchPrice]);
 
-    // Keep selection in sync if optional add-ons list changes
     useEffect(() => {
         const next = new Set(ipdStack.optional.map((item) => item.skuCode));
         setSelected((prev) => {
-            if (prev.size === next.size && [...prev].every((code) => next.has(code))) {
-                return prev;
-            }
+            if (prev.size === next.size && [...prev].every((code) => next.has(code))) return prev;
             fetchPrice([...next], promoCode);
             return next;
         });
@@ -118,7 +112,6 @@ export default function PlanReviewModal({
             const next = new Set(prev);
             if (next.has(skuCode)) next.delete(skuCode);
             else next.add(skuCode);
-            // Debounce price refresh
             if (debounceRef.current) clearTimeout(debounceRef.current);
             debounceRef.current = setTimeout(() => fetchPrice([...next], promoCode), 320);
             return next;
@@ -148,27 +141,14 @@ export default function PlanReviewModal({
                 const vRes = await fetch('/api/payment/verify', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        orderId: orderData.orderId,
-                        paymentId: 'mock_payment_id',
-                        isMock: true,
-                    }),
+                    body: JSON.stringify({ orderId: orderData.orderId, paymentId: 'mock_payment_id', isMock: true }),
                 });
-                if (vRes.ok) {
-                    onPaymentSuccess();
-                    onClose();
-                } else {
-                    throw new Error('Mock verification failed');
-                }
+                if (vRes.ok) { onPaymentSuccess(); onClose(); }
+                else throw new Error('Mock verification failed');
                 return;
             }
 
-            const Rzp = (
-                window as unknown as {
-                    Razorpay: new (o: Record<string, unknown>) => { open: () => void };
-                }
-            ).Razorpay;
-
+            const Rzp = (window as unknown as { Razorpay: new (o: Record<string, unknown>) => { open: () => void } }).Razorpay;
             const rzp = new Rzp({
                 key: orderData.key,
                 amount: Math.round(orderData.amount * 100),
@@ -176,34 +156,22 @@ export default function PlanReviewModal({
                 name: 'Uveraa',
                 description: 'Personalized 30-day supplement kit',
                 order_id: orderData.orderId,
-                handler: async (response: {
-                    razorpay_payment_id: string;
-                    razorpay_signature: string;
-                }) => {
+                handler: async (response: { razorpay_payment_id: string; razorpay_signature: string }) => {
                     try {
                         const vRes = await fetch('/api/payment/verify', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                orderId: orderData.orderId,
-                                paymentId: response.razorpay_payment_id,
-                                signature: response.razorpay_signature,
-                                isMock: false,
-                            }),
+                            body: JSON.stringify({ orderId: orderData.orderId, paymentId: response.razorpay_payment_id, signature: response.razorpay_signature, isMock: false }),
                         });
-                        if (vRes.ok) {
-                            onPaymentSuccess();
-                            onClose();
-                        } else {
-                            setPayError('Payment verification failed. Contact support.');
-                        }
+                        if (vRes.ok) { onPaymentSuccess(); onClose(); }
+                        else setPayError('Payment verification failed. Contact support.');
                     } finally {
                         setPaying(false);
                     }
                 },
                 modal: { ondismiss: () => setPaying(false) },
                 prefill: { name: userName || '', contact: phoneNumber || '' },
-                theme: { color: FOREST },
+                theme: { color: BLACK },
             });
             rzp.open();
         } catch (e) {
@@ -220,17 +188,15 @@ export default function PlanReviewModal({
         <>
             <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
 
-            {/* Backdrop */}
             <div
-                className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-[rgba(26,26,24,0.55)] backdrop-blur-[3px] p-0 sm:p-4"
+                className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-[rgba(0,0,0,0.6)] backdrop-blur-[2px] p-0 sm:p-4"
                 role="dialog"
                 aria-modal="true"
                 aria-label="Review your supplement kit"
                 onClick={onClose}
             >
-                {/* Sheet / Card */}
                 <div
-                    className="w-full sm:max-w-lg flex flex-col bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden"
+                    className="w-full sm:max-w-lg flex flex-col bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden"
                     style={{ maxHeight: '92dvh' }}
                     onClick={(e) => e.stopPropagation()}
                 >
@@ -240,17 +206,28 @@ export default function PlanReviewModal({
                         style={{ borderColor: RULE }}
                     >
                         <div>
-                            <h2 className="font-dash-serif text-xl text-forest leading-tight">
+                            <div className="flex items-center gap-2 mb-0.5">
+                                <div
+                                    className="w-5 h-5 rounded-full flex items-center justify-center text-white text-[9px] font-bold shrink-0"
+                                    style={{ background: BLACK }}
+                                >
+                                    ✓
+                                </div>
+                                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8a8a84]">
+                                    Doctor Approved
+                                </span>
+                            </div>
+                            <h2 className="font-dash-serif text-xl text-[#111111] leading-tight">
                                 Your 30-Day Kit
                             </h2>
                             <p className="text-xs text-[#8a8a84] mt-0.5 leading-snug">
-                                Personalized supplement plan approved by your doctor
+                                Personalized supplement plan · review before paying
                             </p>
                         </div>
                         <button
                             type="button"
                             onClick={onClose}
-                            className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-[#8a8a84] hover:bg-slate-100 transition-colors text-sm"
+                            className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-[#8a8a84] hover:bg-[#F4F4F4] transition-colors text-sm"
                             aria-label="Close"
                         >
                             ✕
@@ -260,9 +237,9 @@ export default function PlanReviewModal({
                     {/* ── Scrollable body ── */}
                     <div className="overflow-y-auto flex-1 px-5 py-4 space-y-5">
 
-                        {/* Mandatory section */}
+                        {/* Core supplements */}
                         <div>
-                            <p className="font-dash-mono text-[9px] uppercase tracking-[0.12em] text-[#8a8a84] mb-2.5">
+                            <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#8a8a84] mb-2.5">
                                 Core supplements · always included
                             </p>
                             <div className="space-y-2">
@@ -270,20 +247,19 @@ export default function PlanReviewModal({
                                     <div
                                         key={idx}
                                         className="flex gap-3 items-start rounded-xl p-3.5"
-                                        style={{ background: GREEN_LIGHT, border: `1px solid ${GREEN_BORDER}` }}
+                                        style={{ background: GREY, border: `1px solid ${RULE}` }}
                                     >
-                                        {/* Locked checkmark */}
                                         <div
                                             className="w-5 h-5 rounded flex items-center justify-center shrink-0 mt-0.5"
-                                            style={{ background: FOREST }}
+                                            style={{ background: BLACK }}
                                         >
                                             <span className="text-white text-[9px] font-bold leading-none">✓</span>
                                         </div>
                                         <div className="flex-1 min-w-0">
                                             <div className="flex items-center gap-2 flex-wrap">
-                                                <span className="text-sm font-semibold text-ink">{item.name}</span>
+                                                <span className="text-sm font-semibold text-[#111111]">{item.name}</span>
                                                 {item.category && (
-                                                    <span className="text-[9px] text-[#8a8a84]">{item.category}</span>
+                                                    <span className="text-[9px] text-[#8a8a84] font-medium uppercase tracking-wide">{item.category}</span>
                                                 )}
                                             </div>
                                             {item.subText && (
@@ -291,7 +267,7 @@ export default function PlanReviewModal({
                                             )}
                                             <div className="flex flex-wrap gap-3 mt-1.5">
                                                 {item.dosagePerDay && (
-                                                    <span className="text-[11px] font-semibold" style={{ color: FOREST }}>
+                                                    <span className="text-[11px] font-semibold text-[#111111]">
                                                         {item.dosagePerDay}
                                                     </span>
                                                 )}
@@ -302,7 +278,7 @@ export default function PlanReviewModal({
                                                 )}
                                             </div>
                                             {item.reason && (
-                                                <p className="text-[11px] text-ink-mid mt-1.5 leading-relaxed">
+                                                <p className="text-[11px] text-[#666] mt-1.5 leading-relaxed">
                                                     {item.reason}
                                                 </p>
                                             )}
@@ -312,53 +288,46 @@ export default function PlanReviewModal({
                             </div>
                         </div>
 
-                        {/* Optional section — high-visibility: users must see these are optional, tap to add */}
+                        {/* Optional add-ons */}
                         {optionalCount > 0 && (
                             <div
-                                className="rounded-2xl p-4 sm:p-4 border-2"
-                                style={{
-                                    background: OPTIONAL_CALLOUT_BG,
-                                    borderColor: FOREST,
-                                }}
+                                className="rounded-2xl p-4 border-2"
+                                style={{ background: ORANGE_LIGHT, borderColor: ORANGE }}
                             >
                                 <div className="flex gap-2.5 items-start mb-1">
                                     <div
                                         className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                                        style={{ background: 'rgba(30, 74, 48, 0.18)' }}
+                                        style={{ background: `${ORANGE}20` }}
                                     >
-                                        <PackagePlus className="w-4 h-4" style={{ color: FOREST }} strokeWidth={2.25} />
+                                        <PackagePlus className="w-4 h-4" style={{ color: ORANGE }} strokeWidth={2.25} />
                                     </div>
                                     <div className="min-w-0 flex-1">
                                         <div className="flex items-start justify-between gap-2 flex-wrap">
                                             <div>
-                                                <p className="text-sm sm:text-base font-bold text-forest leading-tight">
+                                                <p className="text-sm font-bold text-[#111111] leading-tight">
                                                     Optional add-ons
                                                 </p>
-                                                <p className="text-[9px] font-dash-mono uppercase tracking-[0.1em] text-forest/70 mt-0.5">
+                                                <p className="text-[9px] font-semibold uppercase tracking-[0.1em] mt-0.5" style={{ color: ORANGE }}>
                                                     Doctor-recommended · not required
                                                 </p>
                                             </div>
                                             {selectedCount > 0 && (
                                                 <span
-                                                    className="shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full"
-                                                    style={{
-                                                        background: FOREST,
-                                                        color: 'white',
-                                                    }}
+                                                    className="shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full text-white"
+                                                    style={{ background: ORANGE }}
                                                 >
                                                     {selectedCount} in order
                                                 </span>
                                             )}
                                         </div>
-                                        <p className="text-xs text-ink/90 mt-2.5 leading-snug pr-0.5">
-                                            <span className="font-semibold text-forest">Your choice: </span>
-                                            tap any row below to add it to this kit. Uncheck to remove. You can pay
-                                            for the core kit only — unselected add-ons are not charged.
+                                        <p className="text-xs text-[#555] mt-2 leading-snug pr-0.5">
+                                            <span className="font-semibold text-[#111111]">Your choice: </span>
+                                            tap to add or remove. Unselected items are not charged.
                                         </p>
                                     </div>
                                 </div>
 
-                                <div className="space-y-2.5 mt-4">
+                                <div className="space-y-2 mt-3">
                                     {ipdStack.optional.map((item, idx) => {
                                         const isOn = selected.has(item.skuCode);
                                         return (
@@ -366,37 +335,32 @@ export default function PlanReviewModal({
                                                 key={idx}
                                                 type="button"
                                                 onClick={() => toggleOptional(item.skuCode)}
-                                                className="w-full text-left flex gap-3 items-start rounded-xl p-3.5 transition-colors"
+                                                className="w-full text-left flex gap-3 items-start rounded-xl p-3.5 transition-all"
                                                 style={{
-                                                    background: isOn ? GREEN_LIGHT : PAPER,
+                                                    background: isOn ? '#FFFFFF' : 'rgba(255,255,255,0.55)',
                                                     border: isOn
-                                                        ? `2px solid ${GREEN_BORDER}`
-                                                        : `2px dashed ${OPTIONAL_DASH}`,
-                                                    boxShadow: isOn
-                                                        ? '0 1px 0 rgba(30, 74, 48, 0.12)'
-                                                        : 'inset 0 1px 0 rgba(255,255,255,0.65)',
+                                                        ? `2px solid ${ORANGE}`
+                                                        : `2px dashed #DDD`,
                                                 }}
                                             >
-                                                {/* Interactive checkbox */}
+                                                {/* Checkbox */}
                                                 <div
-                                                    className="w-5 h-5 rounded border-2 flex items-center justify-center shrink-0 mt-0.5 transition-colors"
+                                                    className="w-5 h-5 rounded border-2 flex items-center justify-center shrink-0 mt-0.5 transition-all"
                                                     style={{
-                                                        borderColor: isOn ? FOREST : '#6b7f72',
-                                                        background: isOn ? FOREST : 'white',
+                                                        borderColor: isOn ? ORANGE : '#CCC',
+                                                        background: isOn ? ORANGE : 'white',
                                                     }}
                                                 >
                                                     {isOn && (
-                                                        <span className="text-white text-[9px] font-bold leading-none">
-                                                            ✓
-                                                        </span>
+                                                        <span className="text-white text-[9px] font-bold leading-none">✓</span>
                                                     )}
                                                 </div>
                                                 <div className="flex-1 min-w-0">
                                                     <div className="flex items-start justify-between gap-2">
                                                         <div className="flex items-center gap-2 flex-wrap min-w-0">
-                                                            <span className="text-sm font-semibold text-ink">{item.name}</span>
+                                                            <span className="text-sm font-semibold text-[#111111]">{item.name}</span>
                                                             {item.category && (
-                                                                <span className="text-[9px] text-[#8a8a84]">
+                                                                <span className="text-[9px] text-[#8a8a84] font-medium uppercase tracking-wide">
                                                                     {item.category}
                                                                 </span>
                                                             )}
@@ -412,10 +376,7 @@ export default function PlanReviewModal({
                                                     )}
                                                     <div className="flex flex-wrap gap-3 mt-1.5">
                                                         {item.dosagePerDay && (
-                                                            <span
-                                                                className="text-[11px] font-semibold"
-                                                                style={{ color: FOREST }}
-                                                            >
+                                                            <span className="text-[11px] font-semibold" style={{ color: isOn ? ORANGE : '#8a8a84' }}>
                                                                 {item.dosagePerDay}
                                                             </span>
                                                         )}
@@ -426,7 +387,7 @@ export default function PlanReviewModal({
                                                         )}
                                                     </div>
                                                     {item.reason && (
-                                                        <p className="text-[11px] text-ink-mid mt-1.5 leading-relaxed">
+                                                        <p className="text-[11px] text-[#666] mt-1.5 leading-relaxed">
                                                             {item.reason}
                                                         </p>
                                                     )}
@@ -438,33 +399,39 @@ export default function PlanReviewModal({
                             </div>
                         )}
 
-                        {/* Bottom spacer so footer doesn't cover last item */}
-                        <div className="rounded-xl border border-slate-200 bg-white p-3.5">
-                            <p className="text-xs font-medium text-slate-700 mb-2">Promo code</p>
+                        {/* Promo code */}
+                        <div className="rounded-xl border p-3.5" style={{ borderColor: RULE }}>
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8a8a84] mb-2">
+                                Promo code
+                            </p>
                             <div className="flex gap-2">
                                 <input
                                     value={promoCode}
                                     onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
                                     placeholder="Enter promo code"
-                                    className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-300"
+                                    className="flex-1 rounded-lg border px-3 py-2 text-sm outline-none transition-colors"
+                                    style={{ borderColor: RULE }}
+                                    onFocus={(e) => { e.target.style.borderColor = BLACK; }}
+                                    onBlur={(e) => { e.target.style.borderColor = RULE; }}
                                 />
                                 <button
                                     type="button"
                                     onClick={() => fetchPrice([...selected], promoCode)}
                                     disabled={loadingPrice}
-                                    className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                                    className="rounded-lg px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 hover:opacity-90 transition"
+                                    style={{ background: BLACK }}
                                 >
                                     Apply
                                 </button>
                             </div>
                             {priceData?.discountAmount ? (
-                                <p className="text-xs text-emerald-700 mt-2">
-                                    Applied {priceData.appliedPromoCode}: saved {fmt(priceData.discountAmount)}
+                                <p className="text-xs mt-2 font-medium" style={{ color: '#1B5E3F' }}>
+                                    ✓ {priceData.appliedPromoCode}: saved {fmt(priceData.discountAmount)}
                                 </p>
                             ) : null}
                             {(priceData?.foundersDiscountAmount ?? 0) > 0 && (
-                                <p className="text-xs text-amber-700 mt-1.5 font-medium">
-                                    Founders Benefit applied: −{fmt(priceData!.foundersDiscountAmount)}
+                                <p className="text-xs mt-1.5 font-medium" style={{ color: ORANGE }}>
+                                    ★ Founders Benefit applied: −{fmt(priceData!.foundersDiscountAmount)}
                                 </p>
                             )}
                         </div>
@@ -473,24 +440,21 @@ export default function PlanReviewModal({
                     </div>
 
                     {/* ── Sticky footer ── */}
-                    <div
-                        className="border-t px-5 py-4 bg-white shrink-0"
-                        style={{ borderColor: RULE }}
-                    >
+                    <div className="border-t px-5 py-4 bg-white shrink-0" style={{ borderColor: RULE }}>
                         {payError && (
                             <p className="text-xs text-red-600 mb-2 text-center">{payError}</p>
                         )}
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-4">
                             {/* Price display */}
                             <div className="flex-1 min-w-0">
-                                <div className="text-[10px] text-[#8a8a84] leading-tight">
+                                <div className="text-[10px] text-[#8a8a84] leading-tight mb-0.5">
                                     {selectedCount > 0
                                         ? `Core + ${selectedCount} add-on${selectedCount > 1 ? 's' : ''}`
                                         : 'Core kit only'}
                                 </div>
                                 <div
                                     className="font-dash-serif text-2xl leading-none transition-opacity"
-                                    style={{ color: FOREST, opacity: loadingPrice ? 0.4 : 1 }}
+                                    style={{ color: BLACK, opacity: loadingPrice ? 0.35 : 1 }}
                                 >
                                     {displayPrice != null ? fmt(displayPrice) : '—'}
                                 </div>
@@ -502,28 +466,18 @@ export default function PlanReviewModal({
                                             currency: 'INR',
                                             maximumFractionDigits: 0,
                                         }).format(priceData.totalSeparatePrice)}{' '}
-                                        retail
-                                    </div>
-                                )}
-                                {priceData?.discountAmount ? (
-                                    <div className="text-[10px] text-emerald-700 mt-0.5">
-                                        Promo saved {fmt(priceData.discountAmount)}
-                                    </div>
-                                ) : null}
-                                {(priceData?.foundersDiscountAmount ?? 0) > 0 && (
-                                    <div className="text-[10px] text-amber-700 mt-0.5 font-medium">
-                                        Founders Benefit −{fmt(priceData!.foundersDiscountAmount)}
+                                        retail · {priceData.savingsPercent}% off
                                     </div>
                                 )}
                             </div>
 
-                            {/* Pay button */}
+                            {/* Pay CTA */}
                             <button
                                 type="button"
                                 disabled={paying || loadingPrice || displayPrice == null}
                                 onClick={handlePay}
-                                className="shrink-0 rounded-xl py-3 px-5 text-sm font-semibold text-white transition disabled:opacity-50 disabled:cursor-not-allowed"
-                                style={{ background: FOREST }}
+                                className="shrink-0 rounded-xl py-3.5 px-6 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
+                                style={{ background: BLACK }}
                             >
                                 {paying
                                     ? 'Processing…'
