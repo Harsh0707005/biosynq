@@ -1123,10 +1123,10 @@ export default function UserDashboardLayout({
 
                             <div className="rounded-xl border bg-white overflow-hidden" style={{ borderColor: RULE }}>
                                 {[
-                                    ['Primary goal', data.quizResponses?.primary_goal || data.quizResponses?.goals?.primary || '—'],
-                                    ['Diet type', data.secondaryResponses?.diet?.dietType || '—'],
-                                    ['Activity', data.secondaryResponses?.activity?.activityLevel || '—'],
-                                    ['Mobile', data.quizResponses?.phone || data.quizResponses?.mobile || '—'],
+                                    ['Primary goal', data.quizResponses?.primary_goal || data.quizResponses?.goals?.primary || data.quizResponses?.primaryGoal || '—'],
+                                    ['Diet type', data.quizResponses?.dietType || data.quizResponses?.diet || data.quizResponses?.dietaryPreference || data.secondaryResponses?.diet?.dietType || '—'],
+                                    ['Activity', data.quizResponses?.dailyActivityLevel || data.quizResponses?.activityLevel || data.quizResponses?.occupation || data.quizResponses?.activity || data.secondaryResponses?.activity?.activityLevel || '—'],
+                                    ['Mobile', data.phoneNumber || '—'],
                                 ].map(([k, v]) => (
                                     <div
                                         key={k as string}
