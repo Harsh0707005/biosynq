@@ -112,7 +112,13 @@ export default function UserDashboardLayout({
     onPaymentSuccess?: () => void;
     onConsultationBooked?: () => void | Promise<void>;
 }) {
-    const [tab, setTab] = useState<TabId>('home');
+    const [tab, setTab] = useState<TabId>(() => {
+        if (typeof window !== 'undefined') {
+            const hash = window.location.hash.replace('#', '') as TabId;
+            if (['home', 'kit', 'health', 'account'].includes(hash)) return hash;
+        }
+        return 'home';
+    });
     const [consultationSubmitting, setConsultationSubmitting] = useState(false);
     const [consultBookPhase, setConsultBookPhase] = useState<null | 'submitting' | 'success' | 'info' | 'error'>(
         null,
@@ -1361,19 +1367,16 @@ export default function UserDashboardLayout({
                                     </Link>
                                     {(['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED'].includes(data.ipdState ?? '')) && (
                                         <Link
-                                            href="/api/report/user-report/download"
-                                            target="_blank"
+                                            href="/report/user-report"
                                             className="flex items-center gap-3 rounded-xl border p-4 bg-white transition-colors hover:border-[#111111]/30"
                                             style={{ borderColor: RULE }}
                                         >
                                             <span className="text-xl">📋</span>
                                             <div className="flex-1 min-w-0">
                                                 <div className="text-sm font-semibold text-ink">Your health report</div>
-                                                <div className="text-[11px] text-[#8a8a84]">
-                                                    {data.hasUserReport ? 'Full personalised report' : 'Generating — may take a moment'}
-                                                </div>
+                                                <div className="text-[11px] text-[#8a8a84]">Full personalised report</div>
                                             </div>
-                                            <span className="text-[#8a8a84]">↓</span>
+                                            <span className="text-[#8a8a84]">→</span>
                                         </Link>
                                     )}
                                     {report && (

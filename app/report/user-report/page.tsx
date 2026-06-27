@@ -1,0 +1,145 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/contexts/AuthContext';
+import Link from 'next/link';
+
+const BLACK = '#111111';
+const ORANGE = '#FF4800';
+const RULE = '#EEEEEE';
+
+export default function UserReportPage() {
+    const router = useRouter();
+    const { user, loading: authLoading } = useAuth();
+    const [htmlContent, setHtmlContent] = useState<string | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [generating, setGenerating] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (authLoading) return;
+        if (!user) {
+            router.push('/');
+            return;
+        }
+
+        const fetchReport = async () => {
+            try {
+                // Check if already stored (fast path, no generation)
+                const quick = await fetch('/api/report/user-report/html', { signal: AbortSignal.timeout(8000) });
+                if (quick.ok) {
+                    const data = await quick.json();
+                    setHtmlContent(data.htmlContent);
+                    setLoading(false);
+                    return;
+                }
+                if (quick.status === 404) {
+                    setError('Your report is not available yet. Please check back after admin approval.');
+                    setLoading(false);
+                    return;
+                }
+            } catch {
+                // Timeout — report is being generated, fall through to generation fetch
+            }
+
+            // Generation path — may take up to ~60s
+            setGenerating(true);
+            try {
+                const res = await fetch('/api/report/user-report/html');
+                if (res.ok) {
+                    const data = await res.json();
+                    setHtmlContent(data.htmlContent);
+                } else {
+                    const body = await res.json().catch(() => ({}));
+                    setError(body.error ?? 'Could not load your report. Please try again.');
+                }
+            } catch {
+                setError('Could not load your report. Please try again.');
+            } finally {
+                setLoading(false);
+                setGenerating(false);
+            }
+        };
+
+        fetchReport();
+    }, [user, router, authLoading]);
+
+    if (authLoading || (loading && !generating)) {
+        return (
+            <div className="min-h-screen flex items-center justify-center bg-white">
+                <div
+                    className="animate-spin rounded-full h-10 w-10 border-2 border-t-transparent"
+                    style={{ borderColor: `${ORANGE} transparent ${ORANGE} ${ORANGE}` }}
+                />
+            </div>
+        );
+    }
+
+    if (generating) {
+        return (
+            <div className="min-h-screen flex flex-col items-center justify-center bg-white gap-5 px-6 text-center">
+                <div
+                    className="animate-spin rounded-full h-10 w-10 border-2 border-t-transparent"
+                    style={{ borderColor: `${ORANGE} transparent ${ORANGE} ${ORANGE}` }}
+                />
+                <div>
+                    <p className="text-base font-semibold text-[#111111]">Generating your health report</p>
+                    <p className="text-sm text-[#8a8a84] mt-1">This takes about a minute — please keep this page open.</p>
+                </div>
+            </div>
+        );
+    }
+
+    if (error) {
+        return (
+            <div className="min-h-screen flex flex-col items-center justify-center bg-white gap-4 px-6 text-center">
+                <p className="text-sm text-[#8a8a84]">{error}</p>
+                <Link
+                    href="/dashboard"
+                    className="text-sm font-semibold underline"
+                    style={{ color: ORANGE }}
+                >
+                    Back to dashboard
+                </Link>
+            </div>
+        );
+    }
+
+    return (
+        <div className="flex flex-col" style={{ height: '100dvh' }}>
+            {/* Thin header bar */}
+            <div
+                className="flex items-center justify-between px-4 md:px-6 py-3 shrink-0 border-b"
+                style={{ background: BLACK, borderColor: '#222' }}
+            >
+                <Link
+                    href="/dashboard?tab=account"
+                    className="text-xs text-white/60 hover:text-white transition-colors"
+                >
+                    ← Dashboard
+                </Link>
+                <span className="text-xs text-white/40 font-medium tracking-wide uppercase hidden sm:block">
+                    Your Health Report
+                </span>
+                <a
+                    href="/api/report/user-report/download"
+                    className="text-xs font-semibold px-3 py-1.5 rounded-lg text-white border border-white/20 hover:bg-white/10 transition-colors"
+                    style={{ color: ORANGE, borderColor: `${ORANGE}66` }}
+                >
+                    Download ↓
+                </a>
+            </div>
+
+            {/* Full-height iframe */}
+            {htmlContent && (
+                <iframe
+                    srcDoc={htmlContent}
+                    className="flex-1 w-full border-0"
+                    title="Your Uveraa Health Report"
+                    sandbox="allow-same-origin allow-popups"
+                />
+            )}
+        </div>
+    );
+}
