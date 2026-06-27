@@ -4,11 +4,12 @@ import { createSession } from '@/lib/session';
 import { logAppError } from '@/lib/logging/appErrorLog';
 
 export async function GET(
-    _req: NextRequest,
+    req: NextRequest,
     { params }: { params: Promise<{ token: string }> }
 ) {
     try {
         const { token } = await params;
+        const to = req.nextUrl.searchParams.get('to');
         const result = await consumeMagicLink(token);
 
         const base = process.env.NEXTAUTH_URL?.replace(/\/$/, '') || 'https://uveraa.com';
@@ -27,7 +28,12 @@ export async function GET(
 
         const { session: _session, token: sessionToken } = await createSession(result.userId);
 
-        const response = NextResponse.redirect(`${base}/start?from=whatsapp`);
+        const destination =
+            to === 'dashboard' && !result.isNewUser
+                ? `${base}/dashboard`
+                : `${base}/start?from=whatsapp`;
+
+        const response = NextResponse.redirect(destination);
         response.cookies.set('session_token', sessionToken, {
             httpOnly: true,
             secure: process.env.NODE_ENV === 'production',
@@ -39,6 +45,6 @@ export async function GET(
         return response;
     } catch (error) {
         logAppError('auth.whatsapp_link', error);
-        return NextResponse.redirect(new URL('/start', _req.url));
+        return NextResponse.redirect(new URL('/start', req.url));
     }
 }

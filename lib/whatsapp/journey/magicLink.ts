@@ -21,7 +21,7 @@ export async function generateMagicLink(phoneNumber: string, conversationId: str
 }
 
 export type MagicLinkResult =
-    | { ok: true; userId: string }
+    | { ok: true; userId: string; isNewUser: boolean }
     | { ok: false; reason: 'not_found' | 'expired' | 'used' | 'no_user' };
 
 /** Validates a magic-link token, marks it used, and returns the userId to log in. */
@@ -37,6 +37,7 @@ export async function consumeMagicLink(token: string): Promise<MagicLinkResult> 
         ? await prisma.user.findFirst({ where: { OR: [{ phoneNumber: { in: candidates } }, { whatsappNumber: { in: candidates } }] }, select: { id: true } })
         : null;
 
+    let isNewUser = false;
     if (!user) {
         // Lead exists in WaitlistUser but not yet in User (hasn't signed up via OTP).
         // Auto-create a User so they can start the questionnaire immediately.
@@ -49,9 +50,10 @@ export async function consumeMagicLink(token: string): Promise<MagicLinkResult> 
             data: { phoneNumber: phone, whatsappNumber: phone, name: waitlistUser?.name ?? '', hasCompletedOnboarding: false },
             select: { id: true },
         });
+        isNewUser = true;
     }
 
     await prisma.whatsAppMagicLink.update({ where: { token }, data: { usedAt: new Date() } });
 
-    return { ok: true, userId: user.id };
+    return { ok: true, userId: user.id, isNewUser };
 }

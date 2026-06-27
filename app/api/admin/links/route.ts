@@ -22,9 +22,11 @@ export async function POST(req: NextRequest) {
     }
 
     let phoneNumber: string;
+    let linkType: string;
     try {
         const body = await req.json();
         phoneNumber = (body.phoneNumber ?? '').trim().replace(/\D/g, '');
+        linkType = body.type === 'dashboard' ? 'dashboard' : 'questionnaire';
     } catch {
         return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
     }
@@ -43,7 +45,9 @@ export async function POST(req: NextRequest) {
     const linkToken = await generateMagicLink(e164, 'admin-generated');
 
     const base = process.env.NEXTAUTH_URL?.replace(/\/$/, '') || 'https://uveraa.com';
-    const link = `${base}/api/auth/whatsapp-link/${linkToken}`;
+    const link = linkType === 'dashboard'
+        ? `${base}/api/auth/whatsapp-link/${linkToken}?to=dashboard`
+        : `${base}/api/auth/whatsapp-link/${linkToken}`;
 
     return NextResponse.json({ link, token: linkToken });
 }
