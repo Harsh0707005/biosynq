@@ -26,30 +26,32 @@ export default function UserReportPage() {
 
         const fetchReport = async () => {
             try {
-                // Check if already stored (fast path, no generation)
-                const quick = await fetch('/api/report/user-report/html', { signal: AbortSignal.timeout(8000) });
+                // Fast path: check if report is already stored — never triggers generation
+                const quick = await fetch('/api/report/user-report/html?noGenerate=true', {
+                    signal: AbortSignal.timeout(5000),
+                });
                 if (quick.ok) {
                     const data = await quick.json();
                     setHtmlContent(data.htmlContent);
                     setLoading(false);
                     return;
                 }
-                if (quick.status === 404) {
-                    setError('Your report is not available yet. Please check back after admin approval.');
-                    setLoading(false);
-                    return;
-                }
+                // 404 = not stored yet or stale; fall through to generate
+                // Any other non-ok = unexpected; still fall through so we try generation
             } catch {
-                // Timeout — report is being generated, fall through to generation fetch
+                // Timeout on the fast check — fall through to generation
             }
 
-            // Generation path — may take up to ~60s
+            // Generation path: single request, may take up to ~60s (OpenAI)
+            // noGenerate is NOT set here, so the server will generate and store if needed
             setGenerating(true);
             try {
                 const res = await fetch('/api/report/user-report/html');
                 if (res.ok) {
                     const data = await res.json();
                     setHtmlContent(data.htmlContent);
+                } else if (res.status === 404) {
+                    setError('Your report is not available yet. Please check back after admin approval.');
                 } else {
                     const body = await res.json().catch(() => ({}));
                     setError(body.error ?? 'Could not load your report. Please try again.');

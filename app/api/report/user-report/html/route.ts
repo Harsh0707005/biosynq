@@ -16,6 +16,9 @@ export async function GET(req: NextRequest) {
         }
 
         const userId = session.userId;
+        // When noGenerate=true, only return stored report — never trigger generation.
+        // Used by the fast-path check so a timeout never spawns a concurrent generation.
+        const noGenerate = req.nextUrl.searchParams.get('noGenerate') === 'true';
 
         const report = await prisma.healthReport.findFirst({
             where: { userId },
@@ -27,12 +30,16 @@ export async function GET(req: NextRequest) {
         let htmlContent = np?.userReport?.htmlContent as string | undefined;
         const templateVersion = np?.userReport?.templateVersion as number | undefined;
 
-        // Stale v1 report (OpenAI-generated HTML, not template-rendered) — force regeneration
+        // Stale v1 report (OpenAI-generated HTML, not template-rendered) — treat as missing
         if (htmlContent && (templateVersion ?? 1) < 2) {
             htmlContent = undefined;
         }
 
         if (!htmlContent) {
+            if (noGenerate) {
+                return NextResponse.json({ error: 'Report not yet available' }, { status: 404 });
+            }
+
             const hasReleasedIpd = await prisma.iPD.findFirst({
                 where: { userId, state: { in: RELEASED_STATES } },
                 select: { id: true },
