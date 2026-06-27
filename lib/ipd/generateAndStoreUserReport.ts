@@ -9,6 +9,25 @@ import { generateUserReport } from '@/lib/ipd/generateUserReport';
 
 const RELEASED_STATES = ['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED'];
 
+function splitName(fullName: string): { firstName: string; lastName: string } {
+  const parts = fullName.trim().split(/\s+/);
+  if (parts.length === 1) return { firstName: parts[0], lastName: '' };
+  return { firstName: parts[0], lastName: parts.slice(1).join(' ') };
+}
+
+function formatGoals(goals: unknown): string {
+  if (Array.isArray(goals)) return goals.join(' · ');
+  if (typeof goals === 'string') return goals;
+  return 'Better Health';
+}
+
+function formatDate(dateStr: string | undefined): string {
+  if (!dateStr) return new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' });
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' });
+}
+
 export async function generateAndStoreUserReport(userId: string): Promise<{ ok: boolean; reason?: string }> {
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
     if (!user) return { ok: false, reason: 'User not found' };
@@ -41,13 +60,40 @@ export async function generateAndStoreUserReport(userId: string): Promise<{ ok: 
 
     const approvalBlock = clinicalEval.doctorReport?.approvalBlock ?? {};
 
+    const fullName = user.name || 'User';
+    const { firstName, lastName } = splitName(fullName);
+
+    const diet =
+        questionnaire.dietType ||
+        questionnaire.diet ||
+        questionnaire.dietaryPattern ||
+        'Not specified';
+
+    const goals = formatGoals(
+        questionnaire.goals ?? questionnaire.primaryGoal ?? questionnaire.mainGoal,
+    );
+
+    const city =
+        questionnaire.city ||
+        questionnaire.location ||
+        questionnaire.cityOfResidence ||
+        '';
+
+    const approvalDate = formatDate(approvalBlock.approval_date);
+    const reportDate = formatDate(approvalBlock.approval_date || new Date().toISOString());
+
     const report = await generateUserReport({
         patientId: userId,
-        patientName: user.name || 'User',
+        patientName: fullName,
+        patientFirstName: firstName,
+        patientLastName: lastName,
         age: questionnaire.age ? Number(questionnaire.age) : 30,
         gender: questionnaire.gender || 'Male',
+        diet,
+        goals,
+        reportDate,
         ipdSections: clinicalEval.ipdSections ?? [],
-        ipdMetadata,
+        ipdMetadata: { ...ipdMetadata, city },
         domainScores: bodyScores,
         bodyScore: bodyScores.overallScore ?? 0,
         stack: clinicalEval.stack ?? null,
@@ -55,7 +101,7 @@ export async function generateAndStoreUserReport(userId: string): Promise<{ ok: 
         dietGuidance,
         doctorApproval: {
             doctor_name: approvalBlock.doctor_name ?? 'Uveraa Clinical Team',
-            approval_date: approvalBlock.approval_date ?? new Date().toISOString(),
+            approval_date: approvalDate,
             approval_status: approvalBlock.approval_status ?? 'APPROVED',
             user_report_released: true,
         },
