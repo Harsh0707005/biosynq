@@ -42,11 +42,18 @@ export async function POST(req: NextRequest) {
         try {
             // If the user made optional selections, recalculate price from those exact SKUs
             if (Array.isArray(selectedOptionalSkuCodes)) {
-                const ipd = await prisma.iPD.findFirst({
-                    where: { userId: session.userId, state: 'ADMIN_APPROVED' },
+                const RELEASED_STATES = ['ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED', 'TERMINATED'];
+                const allIpds = await prisma.iPD.findMany({
+                    where: { userId: session.userId },
                     orderBy: { version: 'desc' },
-                    select: { clinicalEvaluation: true, foundersDiscount: true },
+                    take: 10,
+                    select: { clinicalEvaluation: true, foundersDiscount: true, state: true },
                 });
+                const ipd =
+                    allIpds.find((i) => i.state === 'ADMIN_APPROVED') ||
+                    allIpds.find((i) => RELEASED_STATES.includes(i.state)) ||
+                    allIpds[0] ||
+                    null;
                 const ce = (ipd?.clinicalEvaluation ?? {}) as Record<string, unknown>;
                 const stack = (ce.stack ?? {}) as Record<string, unknown>;
                 if (!Array.isArray(stack.mandatory)) {

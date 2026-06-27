@@ -35,11 +35,18 @@ export async function POST(req: NextRequest) {
         /* empty body = no optionals selected */
     }
 
-    const ipd = await prisma.iPD.findFirst({
-        where: { userId: session.userId, state: 'ADMIN_APPROVED' },
+    const allIpds = await prisma.iPD.findMany({
+        where: { userId: session.userId },
         orderBy: { version: 'desc' },
-        select: { clinicalEvaluation: true, foundersDiscount: true },
+        take: 10,
+        select: { clinicalEvaluation: true, foundersDiscount: true, state: true },
     });
+    const RELEASED_STATES = ['ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED', 'TERMINATED'];
+    const ipd =
+        allIpds.find((i) => i.state === 'ADMIN_APPROVED') ||
+        allIpds.find((i) => RELEASED_STATES.includes(i.state)) ||
+        allIpds[0] ||
+        null;
 
     if (!ipd?.clinicalEvaluation) {
         return NextResponse.json({ error: 'No approved plan found' }, { status: 404 });

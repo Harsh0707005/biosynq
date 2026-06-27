@@ -69,6 +69,7 @@ export default function PlanReviewModal({
     const [paying, setPaying] = useState(false);
     const [payError, setPayError] = useState('');
     const [promoCode, setPromoCode] = useState('');
+    const [availablePromos, setAvailablePromos] = useState<{ code: string; type: 'PERCENT' | 'FIXED'; value: number }[]>([]);
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const fetchPrice = useCallback(async (codes: string[], promoCodeArg: string) => {
@@ -96,6 +97,10 @@ export default function PlanReviewModal({
 
     useEffect(() => {
         fetchPrice([...selected], '');
+        fetch('/api/promo-codes')
+            .then((r) => r.json())
+            .then((d) => setAvailablePromos(d.promoCodes || []))
+            .catch(() => {});
     }, [fetchPrice]);
 
     useEffect(() => {
@@ -433,6 +438,39 @@ export default function PlanReviewModal({
                                 <p className="text-xs mt-1.5 font-medium" style={{ color: ORANGE }}>
                                     ★ Founders Benefit applied: −{fmt(priceData!.foundersDiscountAmount)}
                                 </p>
+                            )}
+                            {availablePromos.length > 0 && (
+                                <div className="mt-3">
+                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8a8a84] mb-1.5">
+                                        Available codes
+                                    </p>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {availablePromos.map((p) => {
+                                            const isApplied = priceData?.appliedPromoCode === p.code;
+                                            const label = p.type === 'PERCENT' ? `${p.value}% off` : `${fmt(p.value)} off`;
+                                            return (
+                                                <button
+                                                    key={p.code}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setPromoCode(p.code);
+                                                        fetchPrice([...selected], p.code);
+                                                    }}
+                                                    className="flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all"
+                                                    style={{
+                                                        borderColor: isApplied ? '#1B5E3F' : RULE,
+                                                        background: isApplied ? '#F0FAF5' : '#FAFAFA',
+                                                        color: isApplied ? '#1B5E3F' : BLACK,
+                                                    }}
+                                                >
+                                                    {isApplied && <span className="text-[9px]">✓</span>}
+                                                    <span>{p.code}</span>
+                                                    <span className="text-[#8a8a84] font-normal">· {label}</span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
                             )}
                         </div>
 
