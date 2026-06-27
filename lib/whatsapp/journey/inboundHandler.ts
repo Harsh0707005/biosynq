@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma/db';
 import { normalizePhoneToE164, buildPhoneCandidates } from '@/lib/whatsapp/phone';
-import { sendWhatsAppTextMessage, sendWhatsAppReplyButtons } from '@/lib/whatsapp/sendWhatsapp';
+import { sendWhatsAppTextMessage, sendWhatsAppReplyButtons, sendWhatsAppCtaUrlMessage } from '@/lib/whatsapp/sendWhatsapp';
 import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
 import { evaluateIncomingMessage } from '@/lib/whatsapp/journey/keywordEngine';
 import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
@@ -8,6 +8,7 @@ import { createInboxItem } from '@/lib/whatsapp/journey/inbox';
 import { sendT2, sendFaqReplyText } from '@/lib/whatsapp/journey/phase1Messages';
 import { resolveConversationName } from '@/lib/whatsapp/journey/resolveName';
 import { normalizeBookingField } from '@/lib/whatsapp/journey/bookingNormalizer';
+import { generateMagicLink } from '@/lib/whatsapp/journey/magicLink';
 
 export interface IncomingWhatsappMessage {
     from: string;
@@ -97,6 +98,31 @@ type BookingContext = {
     bookingDate?: string;
     bookingTime?: string;
 };
+
+const START_QUESTIONNAIRE_BODY =
+    `Here's what founding cohort members get:
+
+🩸 Blood work — ₹1,000 (powered by Thyrocare, NABL certified)
+🎁 100% redeemable when you start your plan
+💊 10% discount on supplement subscription
+👩‍⚕️ Dietitian + clinical team
+📦 Curated Uveraa welcome kit
+Offer Valid till June 2026 only*
+
+30-Day Supplement package, personalised to your blood work, delivered to your doorstep
+
+Step 1: A 5-minute questionnaire to help us understand your body better. Then you upload or schedule for blood work.`;
+
+async function handleStartQuestionnaire(conversationId: string, waPhoneNumber: string): Promise<void> {
+    const token = await generateMagicLink(waPhoneNumber, conversationId);
+    log('start_questionnaire_link', { conversationId, token });
+    const base = (process.env.NEXTAUTH_URL ?? 'https://uveraa.com').replace(/\/$/, '');
+    await sendWhatsAppCtaUrlMessage(waPhoneNumber, {
+        bodyText: START_QUESTIONNAIRE_BODY,
+        ctaText: 'Start Questionnaire',
+        ctaUrl: `${base}/api/auth/whatsapp-link/${token}`,
+    });
+}
 
 async function startBookingFlow(conversationId: string, waPhoneNumber: string): Promise<void> {
     await prisma.whatsAppConversation.update({
@@ -284,6 +310,13 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
         log('booking_step_active', { conversationId, step: bookingCtx.bookingStep, text });
         const handled = await handleBookingStep(conversationId, waPhoneNumber, text, bookingCtx);
         if (handled) return;
+    }
+
+    // "Start Questionnaire" — generate a fresh one-time link and send it.
+    if (text.toLowerCase().trim() === 'start questionnaire') {
+        log('start_questionnaire', { conversationId, waPhoneNumber });
+        await handleStartQuestionnaire(conversationId, waPhoneNumber);
+        return;
     }
 
     log('keyword_scan', { conversationId, text });
