@@ -1365,22 +1365,11 @@ export default function UserDashboardLayout({
                             <div>
                                 <SecLabel>Reports</SecLabel>
                                 <div className="space-y-2 mt-1">
-                                    <Link
-                                        href="/api/report/download"
-                                        target="_blank"
-                                        className="flex items-center gap-3 rounded-xl border p-4 bg-white transition-colors hover:border-[#111111]/30"
-                                        style={{ borderColor: RULE }}
-                                    >
-                                        <span className="text-xl">📄</span>
-                                        <div className="flex-1 min-w-0">
-                                            <div className="text-sm font-semibold text-ink">Health report PDF</div>
-                                            <div className="text-[11px] text-[#8a8a84]">Assessment + blood context</div>
-                                        </div>
-                                        <span className="text-[#8a8a84]">↓</span>
-                                    </Link>
                                     {(['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED'].includes(data.ipdState ?? '')) && (
                                         <Link
                                             href="/report/user-report"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
                                             className="flex items-center gap-3 rounded-xl border p-4 bg-white transition-colors hover:border-[#111111]/30"
                                             style={{ borderColor: RULE }}
                                         >
@@ -1389,21 +1378,7 @@ export default function UserDashboardLayout({
                                                 <div className="text-sm font-semibold text-ink">Your health report</div>
                                                 <div className="text-[11px] text-[#8a8a84]">Full personalised report</div>
                                             </div>
-                                            <span className="text-[#8a8a84]">→</span>
-                                        </Link>
-                                    )}
-                                    {report && (
-                                        <Link
-                                            href="/funnel/deficiencies"
-                                            className="flex items-center gap-3 rounded-xl border p-4 bg-white transition-colors hover:border-[#111111]/30"
-                                            style={{ borderColor: RULE }}
-                                        >
-                                            <span className="text-xl">🔬</span>
-                                            <div className="flex-1 min-w-0">
-                                                <div className="text-sm font-semibold text-ink">Deficiency detail</div>
-                                                <div className="text-[11px] text-[#8a8a84]">Full breakdown</div>
-                                            </div>
-                                            <span className="text-[#8a8a84]">→</span>
+                                            <span className="text-[#8a8a84]">↗</span>
                                         </Link>
                                     )}
                                 </div>
