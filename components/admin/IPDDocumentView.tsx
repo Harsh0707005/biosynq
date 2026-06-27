@@ -802,26 +802,33 @@ ${innerHTML}
                     </div>
 
                     {/* ── SEC 02: Biomarkers ────────────────────────────────── */}
-                    <div style={secStyle}>
-                        <SecHeader num="02" title="Biomarkers & Blood Work Analysis" />
-                        {labMarkers.length > 0 ? (
-                            <Table headers={['Marker', 'Value', 'Threshold', 'Status', 'Clinical Note']}>
-                                {labMarkers.map((m, i) => (
-                                    <TR key={i} even={i % 2 !== 0}>
-                                        <TD bold>{m.name}</TD>
-                                        <TD bold mono>{m.value}</TD>
-                                        <TD><span style={{ fontSize: '9px' }}>{m.threshold || '—'}</span></TD>
-                                        <TD>
-                                            {m.status ? <Flag type={labFlagType(m.status)} text={m.status} /> : <span style={{ color: INK_XS, fontSize: '9px' }}>—</span>}
-                                        </TD>
-                                        <TD><span style={{ fontSize: '9px', color: '#666' }}>{m.clinicalNote || '—'}</span></TD>
-                                    </TR>
-                                ))}
-                            </Table>
-                        ) : (
-                            <div style={{ padding: '10px', fontFamily: 'monospace', fontSize: '10px', color: INK_XS }}>Lab data not yet uploaded.</div>
-                        )}
-                    </div>
+                    {(() => {
+                        const llmSec2 = getLlmSec(2);
+                        return (
+                            <div style={secStyle}>
+                                <SecHeader num="02" title={labMarkers.length > 0 ? 'Biomarkers & Blood Work Analysis' : sv(llmSec2?.title, 'Biomarkers & Blood Work Analysis')} />
+                                {labMarkers.length > 0 ? (
+                                    <Table headers={['Marker', 'Value', 'Threshold', 'Status', 'Clinical Note']}>
+                                        {labMarkers.map((m, i) => (
+                                            <TR key={i} even={i % 2 !== 0}>
+                                                <TD bold>{m.name}</TD>
+                                                <TD bold mono>{m.value}</TD>
+                                                <TD><span style={{ fontSize: '9px' }}>{m.threshold || '—'}</span></TD>
+                                                <TD>
+                                                    {m.status ? <Flag type={labFlagType(m.status)} text={m.status} /> : <span style={{ color: INK_XS, fontSize: '9px' }}>—</span>}
+                                                </TD>
+                                                <TD><span style={{ fontSize: '9px', color: '#666' }}>{m.clinicalNote || '—'}</span></TD>
+                                            </TR>
+                                        ))}
+                                    </Table>
+                                ) : llmSec2?.content ? (
+                                    <div style={{ padding: '10px', fontSize: '11px', color: INK_M, lineHeight: '1.6' }} dangerouslySetInnerHTML={{ __html: sv(llmSec2.content, '') }} />
+                                ) : (
+                                    <div style={{ padding: '10px', fontFamily: 'monospace', fontSize: '10px', color: INK_XS }}>Lab data not yet uploaded.</div>
+                                )}
+                            </div>
+                        );
+                    })()}
 
                     {/* ── SEC 03: Mode Activation ───────────────────────────── */}
                     <div style={secStyle}>
