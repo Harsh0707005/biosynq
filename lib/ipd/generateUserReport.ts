@@ -64,12 +64,6 @@ const parseJsonSafely = <T>(value: string): T | null => {
 };
 
 export async function generateUserReport(input: UserReportInput): Promise<UserReportOutput | null> {
-  // Gate: must have doctor approval with user_report_released = true
-  if (!input.doctorApproval?.user_report_released) {
-    console.error('User report blocked: doctor has not released the report');
-    return null;
-  }
-
   // Gate: escalation mode blocks user report
   if (input.ipdMetadata?.escalationMode) {
     console.error('User report blocked: Escalation Mode is active');

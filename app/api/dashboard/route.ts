@@ -170,8 +170,11 @@ export async function GET(req: NextRequest) {
 
         // 4. Get Health Report Data
         let reportData = null;
+        let hasUserReport = false;
         if (user.healthReports.length > 0) {
             const report = user.healthReports[0];
+            const np = report.nutrientPlan as Record<string, any> | null;
+            hasUserReport = Boolean(np?.userReport?.htmlContent);
             reportData = {
                 scores: {
                     energyScore: report.energyScore,
@@ -360,6 +363,7 @@ export async function GET(req: NextRequest) {
                 isBooked: Boolean(pendingConsultation),
             },
             report: reportData,
+            hasUserReport,
             ipdStack,
             mandatoryBasePrice,
             foundersDiscount: latestApprovedIpd?.foundersDiscount ?? false,

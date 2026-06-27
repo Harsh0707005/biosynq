@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import { prisma } from '@/lib/prisma/db';
 import { applyAdminApproval, resetAdminApprovalFields } from '@/lib/ipd/adminApproval';
 import { notifyAllDoctorsNewCase } from '@/lib/whatsapp/journey/doctorMessages';
+import { generateAndStoreUserReport } from '@/lib/ipd/generateAndStoreUserReport';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -107,6 +108,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                     ? 'IPD released to user with Founders Benefit discount (₹1,000 off)'
                     : 'IPD released to user — supplement purchase now available',
             },
+        });
+
+        // Auto-generate user report in the background — fire-and-forget
+        setImmediate(() => {
+            generateAndStoreUserReport(ipd.userId).catch((err) =>
+                console.error('[release_to_user] user report generation failed:', err),
+            );
         });
 
         return NextResponse.json({ success: true, state: 'ADMIN_APPROVED', foundersDiscount });
