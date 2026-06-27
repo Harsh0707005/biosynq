@@ -6,7 +6,7 @@ import {
     Activity, Beaker, Pill, FileText,
     AlertTriangle, RotateCcw, Loader2, ChevronDown, ChevronUp,
     ExternalLink, MessageCircle, BarChart3, History,
-    Edit3, CheckCircle2, MessageSquare, GitBranch, Eye, Save, X,
+    Edit3, CheckCircle2, MessageSquare, GitBranch, Eye, Save, X, Upload, CloudUpload,
 } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
@@ -397,6 +397,8 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
     const [lastUserMessage, setLastUserMessage] = useState<string | null>(null);
     const [approveLoading, setApproveLoading] = useState(false);
     const [approveMsg, setApproveMsg] = useState<{ ok: boolean; text: string } | null>(null);
+    const [bloodUploadLoading, setBloodUploadLoading] = useState(false);
+    const [bloodUploadMsg, setBloodUploadMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
     const fetchIPD = useCallback(async () => {
         setLoading(true);
@@ -477,6 +479,30 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
             setApproveMsg({ ok: false, text: 'Network error during approval' });
         } finally {
             setApproveLoading(false);
+        }
+    }
+
+    async function handleBloodUpload(file: File) {
+        setBloodUploadLoading(true);
+        setBloodUploadMsg(null);
+        try {
+            const formData = new FormData();
+            formData.append('file', file);
+            const res = await fetch(`/api/admin/ipd/${ipdId}/upload-blood-report`, {
+                method: 'POST',
+                body: formData,
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                setBloodUploadMsg({ ok: false, text: data.error || 'Upload failed' });
+                return;
+            }
+            setBloodUploadMsg({ ok: true, text: 'Blood report uploaded — IPD regeneration queued.' });
+            await fetchIPD();
+        } catch {
+            setBloodUploadMsg({ ok: false, text: 'Network error during upload' });
+        } finally {
+            setBloodUploadLoading(false);
         }
     }
 
@@ -960,6 +986,38 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
             {/* ── Tab: Blood report ─────────────────────────────────────── */}
             {activeTab === 'blood' && (
                 <div className="space-y-4">
+                    {/* Admin upload panel */}
+                    <div className="border border-slate-200 rounded-xl bg-white p-4 space-y-3">
+                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                            <Upload size={12} /> Upload blood report for this user
+                        </p>
+                        {bloodUploadMsg && (
+                            <div className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm border ${bloodUploadMsg.ok ? 'bg-teal-50 border-teal-100 text-teal-700' : 'bg-red-50 border-red-100 text-red-600'}`}>
+                                {bloodUploadMsg.ok ? <CheckCircle2 size={13} /> : <AlertTriangle size={13} />}
+                                {bloodUploadMsg.text}
+                            </div>
+                        )}
+                        <label className={`flex flex-col items-center justify-center gap-2 border-2 border-dashed rounded-xl px-6 py-8 transition-colors cursor-pointer ${bloodUploadLoading ? 'opacity-50 pointer-events-none border-slate-200 bg-slate-50' : 'border-slate-300 hover:border-teal-400 hover:bg-teal-50/30 bg-white'}`}>
+                            <CloudUpload size={22} className="text-slate-400" />
+                            <span className="text-sm font-medium text-slate-600">
+                                {bloodUploadLoading ? 'Uploading…' : 'Click to upload PDF / JPG / PNG'}
+                            </span>
+                            <span className="text-xs text-slate-400">Max ~5 MB — replaces any existing report</span>
+                            <input
+                                type="file"
+                                accept=".pdf,.jpg,.jpeg,.png"
+                                className="sr-only"
+                                disabled={bloodUploadLoading}
+                                onChange={(e) => {
+                                    const f = e.target.files?.[0];
+                                    if (f) handleBloodUpload(f);
+                                    e.target.value = '';
+                                }}
+                            />
+                            {bloodUploadLoading && <Loader2 size={16} className="animate-spin text-teal-500" />}
+                        </label>
+                    </div>
+
                     {bloodReports.length === 0 && !hasLabs ? (
                         <p className="text-sm text-slate-400 py-6 text-center">No blood report or lab snapshot on file for this user.</p>
                     ) : (
