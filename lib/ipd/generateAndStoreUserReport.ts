@@ -23,10 +23,6 @@ export async function generateAndStoreUserReport(userId: string): Promise<{ ok: 
     const clinicalEval = (ipd.clinicalEvaluation ?? {}) as Record<string, any>;
     const ipdMetadata = clinicalEval.ipdMetadata ?? {};
 
-    if (ipdMetadata.escalationMode) {
-        return { ok: false, reason: 'Escalation Mode active — user report blocked' };
-    }
-
     const bodyScores = (ipd.bodyScores ?? {}) as Record<string, any>;
     const questionnaire = (ipd.questionnaire ?? {}) as Record<string, any>;
 

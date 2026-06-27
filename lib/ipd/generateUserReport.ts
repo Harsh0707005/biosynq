@@ -64,12 +64,6 @@ const parseJsonSafely = <T>(value: string): T | null => {
 };
 
 export async function generateUserReport(input: UserReportInput): Promise<UserReportOutput | null> {
-  // Gate: escalation mode blocks user report
-  if (input.ipdMetadata?.escalationMode) {
-    console.error('User report blocked: Escalation Mode is active');
-    return null;
-  }
-
   if (!process.env.OPENAI_API_KEY) {
     console.error('No OpenAI API key configured');
     return null;

@@ -18,9 +18,7 @@ export async function POST(req: NextRequest) {
         const result = await generateAndStoreUserReport(session.userId);
 
         if (!result.ok) {
-            const status = result.reason?.includes('No ADMIN_APPROVED') ? 400
-                : result.reason?.includes('Escalation') ? 403
-                : 500;
+            const status = result.reason?.includes('No released IPD') ? 400 : 500;
             return NextResponse.json({ error: result.reason ?? 'User report generation failed' }, { status });
         }
 
