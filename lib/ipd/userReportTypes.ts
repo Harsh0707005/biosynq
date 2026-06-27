@@ -76,15 +76,6 @@ export interface UserReportAiData {
   interactionChecklist: InteractionCheckItem[];
   // Improvement outlook (3 phases)
   improvementPhases: ImprovementPhase[];
-  // Month 2 & 3 adaptation
-  month2Title: string;
-  month2Text: string;
-  month2Footnote: string;
-  month3Title: string;
-  month3Text: string;
-  month3Footnote: string;
-  // Doctor
-  doctorNote: string; // quoted note from doctor
   // Pricing (optional – may be absent)
   uveraaMRP?: number;
   marketMRP?: number;

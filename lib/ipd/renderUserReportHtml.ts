@@ -458,16 +458,19 @@ function renderSupplementRows(supplements: UserReportAiData['supplements']): str
 
 function renderOptionalAddons(addons: UserReportAiData['optionalAddons']): string {
   return addons
-    .map(
-      (a) => `<div class="addon-card">
+    .map((a) => {
+      const priceBlock = a.pricePerMonth
+        ? `<div><div class="ao-price">&#x20B9;${h(a.pricePerMonth)}</div><div class="ao-price-note">per month</div></div>`
+        : '';
+      return `<div class="addon-card">
       <div class="addon-info">
         <div class="ao-name">${h(a.name)}</div>
         <div class="ao-sub">${h(a.sub)}</div>
         <div class="ao-why">${h(a.why)}</div>
       </div>
-      <div><div class="ao-price">&#x20B9;${h(a.pricePerMonth)}</div><div class="ao-price-note">per month</div></div>
-    </div>`,
-    )
+      ${priceBlock}
+    </div>`;
+    })
     .join('\n    ');
 }
 
@@ -550,6 +553,7 @@ export function renderUserReportHtml(
   },
   doctorName: string,
   approvalDate: string,
+  doctorNote: string,
 ): string {
   const overallScore = Math.round(
     (aiData.domainScores.energy +
@@ -731,26 +735,26 @@ ${CSS}
         <div class="pcs-body">Managing ${h(patient.supplementCount)} separate bottles, timings, and interactions every single day leads to confusion — and stops within 2 weeks for most people.</div>
       </div>
     </div>
-    <div class="pcs-vs">
+    ${aiData.uveraaMRP && aiData.marketMRP ? `<div class="pcs-vs">
       <div class="pcs-vs-left">
         <div class="pcs-vs-label">Buying these supplements separately</div>
-        <div class="pcs-vs-price strike">${marketPriceDisplay}<span class="pcs-vs-suffix">/month</span></div>
+        <div class="pcs-vs-price strike">&#x20B9;${h(aiData.marketMRP)}<span class="pcs-vs-suffix">/month</span></div>
         <div class="pcs-vs-sub">Generic · Bottles · No personalization · No clinical review</div>
       </div>
       <div class="pcs-vs-divider">vs</div>
       <div class="pcs-vs-right">
         <div class="pcs-vs-label">Your Uveraa plan</div>
-        <div class="pcs-vs-price green">${uveraaPriceDisplay}<span class="pcs-vs-suffix">/month</span></div>
+        <div class="pcs-vs-price green">&#x20B9;${h(aiData.uveraaMRP)}<span class="pcs-vs-suffix">/month</span></div>
         <div class="pcs-vs-sub">Calibrated · Sachet · Built for your biology · Doctor reviewed</div>
       </div>
-    </div>
+    </div>` : ''}
   </div>
-  <div class="price-card">
+  ${aiData.uveraaMRP ? `<div class="price-card">
     <div class="pc-label">Your 30-Day Personalized Kit — ${h(patient.supplementCount)} Supplements</div>
-    <div class="pc-amount"><sup>&#x20B9;</sup>${h(uveraaMRP)}</div>
+    <div class="pc-amount"><sup>&#x20B9;</sup>${h(aiData.uveraaMRP)}</div>
     <div class="pc-meta">GST inclusive &nbsp;·&nbsp; Free delivery &nbsp;·&nbsp; 30 personalized daily sachets</div>
     <div class="pc-desc">Every supplement selected exclusively for ${h(patient.firstName)}'s biology &nbsp;·&nbsp; Clinically reviewed &amp; cleared</div>
-  </div>
+  </div>` : ''}
 </div>
 
 <!-- 07 WANT MORE IMPACT? -->
@@ -904,27 +908,6 @@ ${CSS}
   </div>
 </div>
 
-<!-- 13 MONTH 2 & 3 ADAPTATION PREVIEW -->
-<div class="sec fadein" style="--delay:0.2s">
-  <div class="sec-head"><div class="sec-num">13</div><div class="sec-title">Month 2 &amp; 3 Adaptation Preview</div></div>
-  <div class="sec-rule"></div>
-  <div class="sec-lede">Month 2 is different from Month 1. Your stack adapts to your progress — not a static repeat.</div>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
-    <div style="border-radius:var(--r);padding:24px 26px;background:var(--parch);">
-      <div style="font-family:'Syne',sans-serif;font-size:10px;font-weight:700;letter-spacing:0.15em;text-transform:uppercase;color:var(--ink-xs);margin-bottom:6px;">Month 2 · Days 31–60</div>
-      <div style="font-family:'Playfair Display',serif;font-size:17px;font-weight:500;color:var(--forest);margin-bottom:12px;">${h(aiData.month2Title)}</div>
-      <div style="font-size:13px;color:var(--ink-m);line-height:1.7;">${h(aiData.month2Text)}</div>
-      <div style="font-family:'Syne',sans-serif;font-size:11px;font-weight:600;color:var(--forest-m);margin-top:10px;">${h(aiData.month2Footnote)}</div>
-    </div>
-    <div style="border-radius:var(--r);padding:24px 26px;background:var(--gold-l);">
-      <div style="font-family:'Syne',sans-serif;font-size:10px;font-weight:700;letter-spacing:0.15em;text-transform:uppercase;color:var(--ink-xs);margin-bottom:6px;">Month 3 · Days 61–90</div>
-      <div style="font-family:'Playfair Display',serif;font-size:17px;font-weight:500;color:var(--forest);margin-bottom:12px;">${h(aiData.month3Title)}</div>
-      <div style="font-size:13px;color:var(--ink-m);line-height:1.7;">${h(aiData.month3Text)}</div>
-      <div style="font-family:'Syne',sans-serif;font-size:11px;font-weight:600;color:var(--forest-m);margin-top:10px;">${h(aiData.month3Footnote)}</div>
-    </div>
-  </div>
-</div>
-
 <!-- 14 DOCTOR SIGNATURE -->
 <div class="sec-sm fadein" style="--delay:0.2s">
   <div class="sec-head"><div class="sec-num">14</div><div class="sec-title">Doctor's Note</div></div>
@@ -934,7 +917,7 @@ ${CSS}
     <div style="height:56px;border-bottom:1px solid rgba(26,74,58,0.15);margin-bottom:10px;"></div>
     <div style="font-family:'Playfair Display',serif;font-size:17px;color:var(--forest);">${h(doctorName)}</div>
     <div style="font-family:'Syne',sans-serif;font-size:11px;color:var(--ink-xs);margin-top:4px;">Approved ${h(approvalDate)} · Uveraa Clinical Partner</div>
-    <div style="font-family:'Lora',serif;font-style:italic;font-size:14px;color:var(--ink-s);margin-top:18px;line-height:1.7;">"${h(aiData.doctorNote)}"</div>
+    ${doctorNote ? `<div style="font-family:'Lora',serif;font-style:italic;font-size:14px;color:var(--ink-s);margin-top:18px;line-height:1.7;">"${h(doctorNote)}"</div>` : ''}
   </div>
 </div>
 
@@ -944,33 +927,6 @@ ${CSS}
   <div class="sec-rule"></div>
   <div class="sec-lede">From the moment you confirm your plan to your 90-day biological review — here is exactly what Uveraa does, and when.</div>
   <div class="journey-timeline">
-
-    <div class="jt-phase phase-pre">
-      <div class="jt-phase-label">Before You Begin</div>
-      <div class="jt-events">
-        <div class="jt-event">
-          <div class="jt-day">Day −6</div>
-          <div class="jt-content">
-            <div class="jt-title">You confirm your personalized plan</div>
-            <div class="jt-body">Review your report, confirm your stack, and activate your plan. Our clinical team is notified.</div>
-          </div>
-        </div>
-        <div class="jt-event">
-          <div class="jt-day">Day −3</div>
-          <div class="jt-content">
-            <div class="jt-title">Your personalized supplement kit is dispatched</div>
-            <div class="jt-body">Your 30 pre-measured daily sachets are packed and shipped. You'll receive a tracking link via WhatsApp and email.</div>
-          </div>
-        </div>
-        <div class="jt-event highlight">
-          <div class="jt-day">Day 0</div>
-          <div class="jt-content">
-            <div class="jt-title">Kit arrives at your doorstep</div>
-            <div class="jt-body">Your sachet kit is delivered. Open Day 1 sachet and you're ready to begin.</div>
-          </div>
-        </div>
-      </div>
-    </div>
 
     <div class="jt-phase phase-active">
       <div class="jt-phase-label">Your Active Month</div>

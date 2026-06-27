@@ -39,6 +39,7 @@ export interface UserReportInput {
     approval_status: string;
     user_report_released: boolean;
   };
+  doctorNote: string;
 }
 
 export interface UserReportOutput {
@@ -155,15 +156,8 @@ Required JSON structure:
     { "phase": "Phase 2", "when": "Month 2 (Momentum)", "items": ["<expected improvement>"] },
     { "phase": "Phase 3", "when": "Month 3 (Optimization)", "items": ["<expected improvement>"] }
   ],
-  "month2Title": "<Month 2 phase name>",
-  "month2Text": "<2-3 sentences about what changes in month 2>",
-  "month2Footnote": "<brief note about dosage changes or new additions>",
-  "month3Title": "<Month 3 phase name> ✨",
-  "month3Text": "<2-3 sentences about month 3 outcomes>",
-  "month3Footnote": "<brief note about reassessment or maintenance>",
-  "doctorNote": "<personalized quoted statement from doctor about this patient's plan>",
-  "uveraaMRP": <monthly price if known, omit if unknown>,
-  "marketMRP": <market comparison price if known, omit if unknown>
+  "uveraaMRP": <monthly price in INR if available in IPD, omit field entirely if unknown>,
+  "marketMRP": <market comparison price in INR if available in IPD, omit field entirely if unknown>
 }
 
 VARIANT GUIDE:
@@ -176,8 +170,8 @@ RULES:
 - Supplement count in "supplements" array MUST exactly match IPD mandatory stack count
 - Reference patient's actual scores, lab values, and goals in all text
 - Use warm, encouraging, non-clinical language
-- doctorNote should be a personal, motivating quote from the doctor to this specific patient
-- 3-5 blood observations, 3-5 focus areas, 3-7 dietary rows, 3-6 timing notes`;
+- 3-5 blood observations, 3-5 focus areas, 3-7 dietary rows, 3-6 timing notes
+- If pricing data is not in the IPD, omit uveraaMRP and marketMRP entirely (do not guess)`;
 
   const userPrompt = JSON.stringify({
     patient_id: input.patientId,
@@ -227,6 +221,7 @@ RULES:
       },
       input.doctorApproval.doctor_name,
       input.doctorApproval.approval_date,
+      input.doctorNote,
     );
 
     return {

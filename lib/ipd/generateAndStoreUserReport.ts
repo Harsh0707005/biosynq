@@ -82,6 +82,9 @@ export async function generateAndStoreUserReport(userId: string): Promise<{ ok: 
     const approvalDate = formatDate(approvalBlock.approval_date);
     const reportDate = formatDate(approvalBlock.approval_date || new Date().toISOString());
 
+    const doctorReportOverrides = (clinicalEval.doctorReportOverrides ?? {}) as Record<string, any>;
+    const doctorNote: string = doctorReportOverrides.doctorNote ?? '';
+
     const report = await generateUserReport({
         patientId: userId,
         patientName: fullName,
@@ -105,6 +108,7 @@ export async function generateAndStoreUserReport(userId: string): Promise<{ ok: 
             approval_status: approvalBlock.approval_status ?? 'APPROVED',
             user_report_released: true,
         },
+        doctorNote,
     });
 
     if (!report) return { ok: false, reason: 'generateUserReport returned null' };
