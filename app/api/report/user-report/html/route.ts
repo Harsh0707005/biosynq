@@ -25,6 +25,12 @@ export async function GET(req: NextRequest) {
 
         const np = report?.nutrientPlan as Record<string, any> | null;
         let htmlContent = np?.userReport?.htmlContent as string | undefined;
+        const templateVersion = np?.userReport?.templateVersion as number | undefined;
+
+        // Stale v1 report (OpenAI-generated HTML, not template-rendered) — force regeneration
+        if (htmlContent && (templateVersion ?? 1) < 2) {
+            htmlContent = undefined;
+        }
 
         if (!htmlContent) {
             const hasReleasedIpd = await prisma.iPD.findFirst({

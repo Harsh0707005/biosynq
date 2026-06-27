@@ -114,6 +114,7 @@ export async function generateAndStoreUserReport(userId: string): Promise<{ ok: 
             sections: report.sections,
             htmlContent: report.htmlContent,
             generatedAt: new Date().toISOString(),
+            templateVersion: 2,
         },
     }));
 

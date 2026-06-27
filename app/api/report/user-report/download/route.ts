@@ -30,6 +30,12 @@ export async function GET(req: NextRequest) {
 
         const np = report?.nutrientPlan as Record<string, any> | null;
         let htmlContent = np?.userReport?.htmlContent as string | undefined;
+        const templateVersion = np?.userReport?.templateVersion as number | undefined;
+
+        // Stale v1 report — force regeneration with new template renderer
+        if (htmlContent && (templateVersion ?? 1) < 2) {
+            htmlContent = undefined;
+        }
 
         // Lazy-generate for existing users who don't have a stored report yet
         if (!htmlContent) {
