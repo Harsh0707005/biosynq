@@ -143,6 +143,19 @@ export default function UserDashboardLayout({
     const kitTier = data.kitPayment?.tier ?? null;
 
     useEffect(() => {
+        window.history.replaceState(null, '', `#${tab}`);
+    }, [tab]);
+
+    useEffect(() => {
+        const onHashChange = () => {
+            const hash = window.location.hash.replace('#', '') as TabId;
+            if (['home', 'kit', 'health', 'account'].includes(hash)) setTab(hash);
+        };
+        window.addEventListener('hashchange', onHashChange);
+        return () => window.removeEventListener('hashchange', onHashChange);
+    }, []);
+
+    useEffect(() => {
         const startDate = new Date(enrolledFrom);
         const today = new Date();
         const diffTime = today.getTime() - startDate.getTime();
