@@ -385,7 +385,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
     const [regenProvider, setRegenProvider] = useState<'openai' | 'claude'>('openai');
     const [waOpen, setWaOpen] = useState(false);
     const [activeTab, setActiveTab] = useState<
-        'ipd' | 'questionnaire' | 'blood' | 'preliminary' | 'audit'
+        'ipd' | 'questionnaire' | 'blood' | 'preliminary' | 'health-report' | 'audit'
     >('ipd');
     const [draft, setDraft] = useState<IPDDraft | null>(null);
     const [chatMessages, setChatMessages] = useState<IPDChatMessage[]>([]);
@@ -399,6 +399,10 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
     const [approveMsg, setApproveMsg] = useState<{ ok: boolean; text: string } | null>(null);
     const [bloodUploadLoading, setBloodUploadLoading] = useState(false);
     const [bloodUploadMsg, setBloodUploadMsg] = useState<{ ok: boolean; text: string } | null>(null);
+    const [healthReportHtml, setHealthReportHtml] = useState<string | null>(null);
+    const [healthReportLoading, setHealthReportLoading] = useState(false);
+    const [healthReportError, setHealthReportError] = useState<string | null>(null);
+    const [healthReportJob, setHealthReportJob] = useState<{ status: 'PROCESSING' | 'FAILED'; error?: string } | null>(null);
 
     const fetchIPD = useCallback(async () => {
         setLoading(true);
@@ -503,6 +507,78 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
             setBloodUploadMsg({ ok: false, text: 'Network error during upload' });
         } finally {
             setBloodUploadLoading(false);
+        }
+    }
+
+    const applyHealthReportResponse = useCallback((data: Record<string, any>) => {
+        if (data.htmlContent) {
+            setHealthReportHtml(data.htmlContent);
+            setHealthReportError(null);
+        }
+        setHealthReportJob(data.job ?? null);
+    }, []);
+
+    const fetchHealthReport = useCallback(async () => {
+        setHealthReportLoading(true);
+        setHealthReportError(null);
+        try {
+            const res = await fetch(`/api/admin/ipd/${ipdId}/user-report`);
+            if (res.status === 404) {
+                setHealthReportError('not_generated');
+                setHealthReportJob(null);
+                return;
+            }
+            if (!res.ok) {
+                const d = await res.json().catch(() => ({}));
+                setHealthReportError(d.error || 'Failed to load report');
+                return;
+            }
+            const data = await res.json();
+            applyHealthReportResponse(data);
+        } catch {
+            setHealthReportError('Network error loading health report');
+        } finally {
+            setHealthReportLoading(false);
+        }
+    }, [ipdId, applyHealthReportResponse]);
+
+    useEffect(() => {
+        if (activeTab === 'health-report' && healthReportHtml === null && !healthReportLoading && healthReportError === null && healthReportJob === null) {
+            fetchHealthReport();
+        }
+    }, [activeTab, healthReportHtml, healthReportLoading, healthReportError, healthReportJob, fetchHealthReport]);
+
+    // Poll every 4s while generation is in progress (mirrors IPD generation polling)
+    useEffect(() => {
+        if (healthReportJob?.status !== 'PROCESSING') return;
+        const interval = setInterval(async () => {
+            try {
+                const res = await fetch(`/api/admin/ipd/${ipdId}/user-report`);
+                if (!res.ok) return;
+                const data = await res.json();
+                applyHealthReportResponse(data);
+                if (!data.job || data.job.status !== 'PROCESSING') {
+                    clearInterval(interval);
+                }
+            } catch {
+                // non-fatal poll failure
+            }
+        }, 4000);
+        return () => clearInterval(interval);
+    }, [healthReportJob?.status, ipdId, applyHealthReportResponse]);
+
+    async function handleHealthRegenerate() {
+        setHealthReportError(null);
+        try {
+            const res = await fetch(`/api/admin/ipd/${ipdId}/user-report`, { method: 'POST' });
+            const data = await res.json();
+            if (!res.ok) {
+                setHealthReportJob({ status: 'FAILED', error: data.error || 'Generation failed' });
+                return;
+            }
+            setHealthReportJob({ status: 'PROCESSING' });
+        } catch {
+            setHealthReportJob({ status: 'FAILED', error: 'Network error during regeneration' });
         }
     }
 
@@ -731,6 +807,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
         { id: 'questionnaire' as const, label: 'Raw questionnaire', icon: <ClipboardList size={13} /> },
         { id: 'blood' as const, label: 'Blood report', icon: <Beaker size={13} /> },
         { id: 'preliminary' as const, label: 'Preliminary report', icon: <BarChart3 size={13} /> },
+        { id: 'health-report' as const, label: 'Health report', icon: <Activity size={13} /> },
         { id: 'audit' as const, label: `History${versions.length > 1 ? ` (${versions.length}v)` : changeLogs.length ? ` (${changeLogs.length})` : ''}`, icon: <History size={13} /> },
     ];
 
@@ -1082,6 +1159,70 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                         domainScores={domainScoresFromBodyScoresJson(ipd.bodyScores)}
                         showCta={false}
                     />
+                </div>
+            )}
+
+            {/* ── Tab: User Health Report ──────────────────────────────── */}
+            {activeTab === 'health-report' && (
+                <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                        <p className="text-xs text-slate-500">Patient-facing health report for {ipd.userName}</p>
+                        <div className="flex items-center gap-2">
+                            {healthReportJob?.status === 'FAILED' && (
+                                <span className="text-xs flex items-center gap-1 text-red-600">
+                                    <AlertTriangle size={12} />
+                                    {healthReportJob.error || 'Generation failed'}
+                                </span>
+                            )}
+                            <button
+                                type="button"
+                                onClick={handleHealthRegenerate}
+                                disabled={healthReportJob?.status === 'PROCESSING'}
+                                className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {healthReportJob?.status === 'PROCESSING' ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}
+                                {healthReportJob?.status === 'PROCESSING' ? 'Generating…' : 'Regenerate'}
+                            </button>
+                        </div>
+                    </div>
+
+                    {healthReportJob?.status === 'PROCESSING' && !healthReportHtml ? (
+                        <div className="flex items-center justify-center gap-2 py-16 text-amber-700 text-sm bg-amber-50 border border-amber-200 rounded-xl">
+                            <Loader2 size={16} className="animate-spin" />
+                            Generating health report — auto-refreshing every 4 seconds
+                        </div>
+                    ) : healthReportLoading ? (
+                        <div className="flex items-center justify-center gap-2 py-16 text-slate-400 text-sm">
+                            <Loader2 size={16} className="animate-spin" />
+                            Loading report…
+                        </div>
+                    ) : healthReportError === 'not_generated' ? (
+                        <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+                            <Activity size={28} className="text-slate-300" />
+                            <p className="text-sm text-slate-500">No health report generated yet for this user.</p>
+                            <p className="text-xs text-slate-400">Click &quot;Regenerate&quot; to generate it now (requires a released IPD).</p>
+                        </div>
+                    ) : healthReportError ? (
+                        <div className="flex items-center gap-2 px-4 py-3 rounded-xl text-sm border bg-red-50 border-red-100 text-red-600">
+                            <AlertTriangle size={13} />
+                            {healthReportError}
+                        </div>
+                    ) : healthReportHtml ? (
+                        <div className="relative rounded-xl border border-slate-200 overflow-hidden" style={{ height: 'min(88vh, calc(100vh - 200px))' }}>
+                            {healthReportJob?.status === 'PROCESSING' && (
+                                <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-center gap-2 py-2 text-xs text-amber-700 bg-amber-50 border-b border-amber-200">
+                                    <Loader2 size={11} className="animate-spin" />
+                                    Regenerating in background…
+                                </div>
+                            )}
+                            <iframe
+                                srcDoc={healthReportHtml}
+                                className="w-full h-full"
+                                sandbox="allow-same-origin"
+                                title="User health report preview"
+                            />
+                        </div>
+                    ) : null}
                 </div>
             )}
 

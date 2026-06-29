@@ -174,7 +174,7 @@ export async function GET(req: NextRequest) {
         if (user.healthReports.length > 0) {
             const report = user.healthReports[0];
             const np = report.nutrientPlan as Record<string, any> | null;
-            hasUserReport = Boolean(np?.userReport?.htmlContent);
+            hasUserReport = Boolean(np?.userReport?.htmlContent) && ((np?.userReport?.templateVersion ?? 1) >= 2);
             reportData = {
                 scores: {
                     energyScore: report.energyScore,

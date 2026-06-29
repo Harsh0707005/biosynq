@@ -1365,7 +1365,7 @@ export default function UserDashboardLayout({
                             <div>
                                 <SecLabel>Reports</SecLabel>
                                 <div className="space-y-2 mt-1">
-                                    {(['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED'].includes(data.ipdState ?? '')) && (
+                                    {data.hasUserReport && (
                                         <Link
                                             href="/report/user-report"
                                             target="_blank"

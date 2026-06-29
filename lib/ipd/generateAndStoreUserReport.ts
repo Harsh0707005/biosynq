@@ -28,16 +28,16 @@ function formatDate(dateStr: string | undefined): string {
   return d.toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
-export async function generateAndStoreUserReport(userId: string): Promise<{ ok: boolean; reason?: string }> {
+export async function generateAndStoreUserReport(userId: string, options?: { skipStateFilter?: boolean }): Promise<{ ok: boolean; reason?: string }> {
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
     if (!user) return { ok: false, reason: 'User not found' };
 
     const ipd = await prisma.iPD.findFirst({
-        where: { userId, state: { in: RELEASED_STATES } },
+        where: options?.skipStateFilter ? { userId } : { userId, state: { in: RELEASED_STATES } },
         orderBy: { version: 'desc' },
     });
 
-    if (!ipd) return { ok: false, reason: 'No released IPD found for this user' };
+    if (!ipd) return { ok: false, reason: 'No IPD found for this user' };
 
     const clinicalEval = (ipd.clinicalEvaluation ?? {}) as Record<string, any>;
     const ipdMetadata = clinicalEval.ipdMetadata ?? {};
