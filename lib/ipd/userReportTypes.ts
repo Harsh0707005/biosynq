@@ -34,6 +34,7 @@ export interface OptionalAddon {
   name: string;
   sub: string;
   why: string;
+  benefit: string;
   pricePerMonth: number;
 }
 

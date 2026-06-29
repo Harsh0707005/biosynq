@@ -6,6 +6,8 @@
 
 import { prisma } from '@/lib/prisma/db';
 import { generateUserReport } from '@/lib/ipd/generateUserReport';
+import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMasterLoader';
+import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
 
 const RELEASED_STATES = ['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED'];
 
@@ -58,6 +60,26 @@ export async function generateAndStoreUserReport(userId: string, options?: { ski
 
     const dietGuidance = (ipd.nutrientPlan as any)?.dietGuidance ?? null;
 
+    // Compute a fresh live price from the SKU master — same path as the dashboard
+    // Review & Pay and the admin IPD viewer, so the health report always matches.
+    await ensureSkuMasterLoaded();
+    const rawStack = clinicalEval.stack as { mandatory?: any[]; optional?: any[] } | null ?? null;
+    const stack = rawStack ? { mandatory: rawStack.mandatory ?? [], optional: rawStack.optional ?? [] } : null;
+    const livePricing = await resolveStackPricingFromExcel(
+        stack,
+        (ipd.pricing ?? null) as Record<string, unknown> | null,
+    );
+
+    const skuPricingLines = (livePricing?.skuPricingLines ?? []) as Array<{ skuName: string; tier: string; uveraaAmount: number }>;
+    const optionalPricingLines = skuPricingLines
+        .filter(l => l.tier === 'optional')
+        .map(l => ({ skuName: l.skuName, uveraaAmount: l.uveraaAmount }));
+
+    const kitPriceMRP: number | undefined =
+        typeof livePricing?.finalMRP === 'number' && livePricing.finalMRP > 0
+            ? livePricing.finalMRP
+            : undefined;
+
     const approvalBlock = clinicalEval.doctorReport?.approvalBlock ?? {};
 
     const fullName = user.name || 'User';
@@ -99,9 +121,11 @@ export async function generateAndStoreUserReport(userId: string, options?: { ski
         ipdMetadata: { ...ipdMetadata, city },
         domainScores: bodyScores,
         bodyScore: bodyScores.overallScore ?? 0,
-        stack: clinicalEval.stack ?? null,
+        stack,
         deficiencies,
         dietGuidance,
+        optionalPricingLines: optionalPricingLines.length ? optionalPricingLines : undefined,
+        kitPriceMRP,
         doctorApproval: {
             doctor_name: approvalBlock.doctor_name ?? 'Uveraa Clinical Team',
             approval_date: approvalDate,

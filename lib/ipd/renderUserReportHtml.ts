@@ -206,7 +206,7 @@ body {
 .jt-event { display: grid; grid-template-columns: 90px 1fr; border-top: 1px solid rgba(26,74,58,0.07); }
 .jt-event:first-child { border-top: none; }
 .jt-event.highlight { background: var(--forest-xl); }
-.jt-day { padding: 16px 18px; font-family: 'Playfair Display', serif; font-size: 14px; font-weight: 500; color: var(--forest); border-right: 1px solid rgba(26,74,58,0.1); background: rgba(26,74,58,0.03); display: flex; align-items: flex-start; justify-content: flex-end; text-align: right; line-height: 1.4; }
+.jt-day { padding: 16px 18px; font-family: 'Playfair Display', serif; font-size: 14px; font-weight: 500; color: var(--forest); border-right: 1px solid rgba(26,74,58,0.1); background: rgba(26,74,58,0.03); display: flex; align-items: flex-start; justify-content: flex-end; text-align: right; line-height: 1.4; white-space: nowrap; }
 .jt-content { padding: 16px 20px; }
 .jt-title { font-family: 'Syne', sans-serif; font-size: 12.5px; font-weight: 700; color: var(--ink); margin-bottom: 5px; }
 .jt-body { font-family: 'Syne', sans-serif; font-size: 11.5px; color: var(--ink-s); line-height: 1.65; }
@@ -216,6 +216,8 @@ body {
 .fda-text { font-family: 'Syne', sans-serif; font-size: 11px; font-weight: 800; color: var(--forest); letter-spacing: 0.05em; line-height: 1; }
 .fda-sub { font-family: 'Syne', sans-serif; font-size: 8px; font-weight: 600; color: var(--ink-xs); letter-spacing: 0.08em; line-height: 1; }
 .supp-foot { font-family: 'Lora', serif; font-style: italic; font-size: 13px; color: var(--ink-s); margin-top: 14px; }
+.supp-section-sep { padding: 10px 18px; background: rgba(26,74,58,0.06); border-top: 1px solid rgba(26,74,58,0.12); font-family: 'Syne', sans-serif; font-size: 9.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--forest-m); }
+.supp-optional-badge { display: inline-block; font-family: 'Syne', sans-serif; font-size: 9.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--forest-m); background: rgba(26,74,58,0.07); border-radius: 4px; padding: 2px 7px; }
 .sachet-hero { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
 .sachet-photo-wrap { position: relative; border-radius: var(--r); overflow: hidden; }
 .sachet-photo { width: 100%; height: 360px; object-fit: cover; object-position: center 30%; display: block; border-radius: var(--r); }
@@ -456,22 +458,22 @@ function renderSupplementRows(supplements: UserReportAiData['supplements']): str
     .join('\n    ');
 }
 
-function renderOptionalAddons(addons: UserReportAiData['optionalAddons']): string {
-  return addons
-    .map((a) => {
-      const priceBlock = a.pricePerMonth
-        ? `<div><div class="ao-price">&#x20B9;${h(a.pricePerMonth)}</div><div class="ao-price-note">per month</div></div>`
+function renderOptionalAddonRows(addons: UserReportAiData['optionalAddons'], mandatoryCount: number): string {
+  if (!addons.length) return '';
+  const rows = addons
+    .map((a, i) => {
+      const bg = (mandatoryCount + i) % 2 === 1 ? ' style="background:rgba(26,74,58,0.025)"' : '';
+      const priceSub = a.pricePerMonth
+        ? `<div class="supp-sub">&#x20B9;${h(a.pricePerMonth)}/mo</div>`
         : '';
-      return `<div class="addon-card">
-      <div class="addon-info">
-        <div class="ao-name">${h(a.name)}</div>
-        <div class="ao-sub">${h(a.sub)}</div>
-        <div class="ao-why">${h(a.why)}</div>
-      </div>
-      ${priceBlock}
+      return `<div class="supp-row supp-row-3col"${bg}>
+      <div class="supp-cell"><div class="supp-name">${h(a.name)}</div>${priceSub}</div>
+      <div class="supp-cell">${h(a.why)}</div>
+      <div class="supp-cell"><div class="supp-benefit">${h(a.benefit || a.sub)}</div></div>
     </div>`;
     })
     .join('\n    ');
+  return `<div class="supp-section-sep">Optional Add-Ons</div>\n    ${rows}`;
 }
 
 function renderImprovementPhases(phases: ImprovementPhase[]): string {
@@ -554,16 +556,19 @@ export function renderUserReportHtml(
   doctorName: string,
   approvalDate: string,
   doctorNote: string,
+  bodyScoreOverride?: number,
 ): string {
-  const overallScore = Math.round(
-    (aiData.domainScores.energy +
-      aiData.domainScores.nutrient +
-      aiData.domainScores.sleep +
-      aiData.domainScores.metabolic +
-      aiData.domainScores.gut +
-      aiData.domainScores.inflammation) /
-      6,
-  );
+  const overallScore = bodyScoreOverride !== undefined
+    ? Math.round(bodyScoreOverride)
+    : Math.round(
+        (aiData.domainScores.energy +
+          aiData.domainScores.nutrient +
+          aiData.domainScores.sleep +
+          aiData.domainScores.metabolic +
+          aiData.domainScores.gut +
+          aiData.domainScores.inflammation) /
+          6,
+      );
 
   const uveraaMRP = aiData.uveraaMRP ?? '—';
   const marketMRP = aiData.marketMRP ?? '—';
@@ -686,6 +691,7 @@ ${CSS}
       <div class="supp-th">Primary Benefit</div>
     </div>
     ${renderSupplementRows(aiData.supplements)}
+    ${renderOptionalAddonRows(aiData.optionalAddons, aiData.supplements.length)}
   </div>
   <div class="supp-foot">Your personalized stack is clinically reviewed and optimized for absorption timing, safety, and daily compliance. No dosages are shown in this document — your exact formulation is included in your kit documentation.</div>
 </div>
@@ -712,9 +718,22 @@ ${CSS}
 </div>
 
 
-<!-- 06 YOUR PLAN INVESTMENT -->
+<!-- DOCTOR SIGNATURE -->
+<div class="sec-sm fadein" style="--delay:0.2s">
+  <div class="sec-head"><div class="sec-num">06</div><div class="sec-title">Doctor's Note</div></div>
+  <div class="sec-rule"></div>
+  <div style="background:var(--white);border:1px solid rgba(26,74,58,0.12);border-radius:var(--r);padding:36px 40px;text-align:center;">
+    <div style="display:inline-block;background:var(--forest-xl);border:1px solid rgba(26,74,58,0.2);border-radius:100px;padding:7px 18px;font-family:'Syne',sans-serif;font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--forest);margin-bottom:20px;">✓ Clinically Reviewed &amp; Approved</div>
+    <div style="height:56px;border-bottom:1px solid rgba(26,74,58,0.15);margin-bottom:10px;"></div>
+    <div style="font-family:'Playfair Display',serif;font-size:17px;color:var(--forest);">${h(doctorName)}</div>
+    <div style="font-family:'Syne',sans-serif;font-size:11px;color:var(--ink-xs);margin-top:4px;">Approved ${h(approvalDate)} · Uveraa Clinical Partner</div>
+    ${doctorNote ? `<div style="font-family:'Lora',serif;font-style:italic;font-size:14px;color:var(--ink-s);margin-top:18px;line-height:1.7;">"${h(doctorNote)}"</div>` : ''}
+  </div>
+</div>
+
+<!-- 07 YOUR PLAN INVESTMENT -->
 <div class="sec fadein" style="--delay:0.2s">
-  <div class="sec-head"><div class="sec-num">06</div><div class="sec-title">Your Plan Investment</div></div>
+  <div class="sec-head"><div class="sec-num">07</div><div class="sec-title">Your Plan Investment</div></div>
   <div class="sec-rule"></div>
   <div class="price-compare-strip">
     <div class="pcs-heading">Why buying supplements separately doesn't work</div>
@@ -735,19 +754,6 @@ ${CSS}
         <div class="pcs-body">Managing ${h(patient.supplementCount)} separate bottles, timings, and interactions every single day leads to confusion — and stops within 2 weeks for most people.</div>
       </div>
     </div>
-    ${aiData.uveraaMRP && aiData.marketMRP ? `<div class="pcs-vs">
-      <div class="pcs-vs-left">
-        <div class="pcs-vs-label">Buying these supplements separately</div>
-        <div class="pcs-vs-price strike">&#x20B9;${h(aiData.marketMRP)}<span class="pcs-vs-suffix">/month</span></div>
-        <div class="pcs-vs-sub">Generic · Bottles · No personalization · No clinical review</div>
-      </div>
-      <div class="pcs-vs-divider">vs</div>
-      <div class="pcs-vs-right">
-        <div class="pcs-vs-label">Your Uveraa plan</div>
-        <div class="pcs-vs-price green">&#x20B9;${h(aiData.uveraaMRP)}<span class="pcs-vs-suffix">/month</span></div>
-        <div class="pcs-vs-sub">Calibrated · Sachet · Built for your biology · Doctor reviewed</div>
-      </div>
-    </div>` : ''}
   </div>
   ${aiData.uveraaMRP ? `<div class="price-card">
     <div class="pc-label">Your 30-Day Personalized Kit — ${h(patient.supplementCount)} Supplements</div>
@@ -757,84 +763,6 @@ ${CSS}
   </div>` : ''}
 </div>
 
-<!-- 07 WANT MORE IMPACT? -->
-<div class="sec fadein" style="--delay:0.2s">
-  <div class="sec-head"><div class="sec-num">07</div><div class="sec-title">Want More Impact? — Optional Add-Ons Built for Your Biology</div></div>
-  <div class="sec-rule"></div>
-  <div class="sec-lede">Your core plan is complete as it is. These add-ons are matched to your biology for an extra edge — not required, but if you want stronger results, they're already waiting. <strong>Select any or all and they'll be included in your daily sachet automatically.</strong></div>
-  <div class="addon-grid">
-    ${renderOptionalAddons(aiData.optionalAddons)}
-  </div>
-</div>
-
-<!-- 08 START YOUR JOURNEY + RESET ADVANTAGE -->
-<div class="sec fadein" style="--delay:0.2s">
-  <div class="sec-head"><div class="sec-num">08</div><div class="sec-title">Start Your Personalized Journey</div></div>
-  <div class="sec-rule"></div>
-  <div style="font-family:'Playfair Display',serif;font-size:18px;font-style:italic;color:var(--forest);line-height:1.65;margin-bottom:28px;">Your health transformation does not require extremes. It requires structure, consistency, and precision.</div>
-
-  <div class="cta-grid">
-    <div class="cta-card primary">
-      <div class="cta-ey">1-Month Plan</div>
-      <div class="cta-amt">${uveraaPriceDisplay}</div>
-      <div class="cta-note">GST inclusive · Free delivery · 30 daily sachets</div>
-      <div class="cta-btn-inner">Start 1-Month Plan</div>
-    </div>
-    <div class="cta-card secondary">
-      <div class="cta-ey">3-Month Health Upgrade</div>
-      <div class="cta-amt">${aiData.uveraaMRP ? `&#x20B9;${aiData.uveraaMRP + 1000}` : '—'} <span style="font-size:14px;color:var(--ink-s);font-family:'Syne',sans-serif">due today</span></div>
-      <div class="cta-note">${uveraaPriceDisplay} Month 1 &nbsp;+&nbsp; &#x20B9;1,000 redeemable in Month 3</div>
-      <div class="cta-btn-inner">Start 3-Month Plan</div>
-    </div>
-  </div>
-
-  <div class="upgrade-block">
-    <div class="ub-heading">How the Reset Advantage works</div>
-    <div class="ub-body">Pay just <strong>&#x20B9;1,000 extra today</strong> as a fully redeemable deposit — and we promise you <strong>12% off your personalized kit for both Month 2 and Month 3</strong>, whatever your updated plan comes out to be. The &#x20B9;1,000 is fully adjusted in Month 3. Your biology may change, your stack may update, your price may shift — the 12% discount is guaranteed regardless.</div>
-
-    <div class="upgrade-table-wrap">
-      <table class="upgrade-table">
-        <thead>
-          <tr>
-            <th></th>
-            <th>Base Price</th>
-            <th>Deposit</th>
-            <th>Discount</th>
-            <th>Redeem</th>
-            <th>You Pay</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr class="ut-m1">
-            <td class="ut-label">Month 1</td>
-            <td class="ut-num">${uveraaPriceDisplay}</td>
-            <td class="ut-num">&#x20B9;1,000</td>
-            <td class="ut-dash">—</td>
-            <td class="ut-dash">—</td>
-            <td class="ut-pay">${aiData.uveraaMRP ? `&#x20B9;${aiData.uveraaMRP + 1000}` : '—'}</td>
-          </tr>
-          <tr class="ut-m2">
-            <td class="ut-label">Month 2</td>
-            <td class="ut-num ut-muted">Your kit price</td>
-            <td class="ut-dash">—</td>
-            <td class="ut-disc">12%</td>
-            <td class="ut-dash">—</td>
-            <td class="ut-pay ut-formula">Kit × 0.88</td>
-          </tr>
-          <tr class="ut-m3">
-            <td class="ut-label">Month 3</td>
-            <td class="ut-num ut-muted">Your kit price</td>
-            <td class="ut-dash">—</td>
-            <td class="ut-disc">12%</td>
-            <td class="ut-redeem">&#x20B9;1,000</td>
-            <td class="ut-pay ut-formula">(Kit × 0.88) − &#x20B9;1,000</td>
-          </tr>
-        </tbody>
-      </table>
-      <div class="ut-footnote">* Base price for Months 2 and 3 is recalculated based on your updated stack at each reassessment. The 12% discount and &#x20B9;1,000 redemption apply regardless of the updated amount. &nbsp;·&nbsp; Cancel before Month 2 dispatch and your &#x20B9;1,000 deposit is refunded in full.</div>
-    </div>
-  </div>
-</div>
 
 <!-- 09 EXPECTED IMPROVEMENT OUTLOOK -->
 <div class="sec fadein" style="--delay:0.2s">
@@ -905,19 +833,6 @@ ${CSS}
       <div class="rv-lbl">Full Thyrocare Panel</div>
       <div class="rv-txt">Complete panel — Vitamin D, B12, lipids, inflammation, liver, kidney, thyroid. New Body Score calculated. Month 3 plan built from your verified numbers.</div>
     </div>
-  </div>
-</div>
-
-<!-- 14 DOCTOR SIGNATURE -->
-<div class="sec-sm fadein" style="--delay:0.2s">
-  <div class="sec-head"><div class="sec-num">14</div><div class="sec-title">Doctor's Note</div></div>
-  <div class="sec-rule"></div>
-  <div style="background:var(--white);border:1px solid rgba(26,74,58,0.12);border-radius:var(--r);padding:36px 40px;text-align:center;">
-    <div style="display:inline-block;background:var(--forest-xl);border:1px solid rgba(26,74,58,0.2);border-radius:100px;padding:7px 18px;font-family:'Syne',sans-serif;font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--forest);margin-bottom:20px;">✓ Clinically Reviewed &amp; Approved</div>
-    <div style="height:56px;border-bottom:1px solid rgba(26,74,58,0.15);margin-bottom:10px;"></div>
-    <div style="font-family:'Playfair Display',serif;font-size:17px;color:var(--forest);">${h(doctorName)}</div>
-    <div style="font-family:'Syne',sans-serif;font-size:11px;color:var(--ink-xs);margin-top:4px;">Approved ${h(approvalDate)} · Uveraa Clinical Partner</div>
-    ${doctorNote ? `<div style="font-family:'Lora',serif;font-style:italic;font-size:14px;color:var(--ink-s);margin-top:18px;line-height:1.7;">"${h(doctorNote)}"</div>` : ''}
   </div>
 </div>
 
@@ -1046,9 +961,8 @@ ${CSS}
 <div class="sec-sm fadein" style="--delay:0.2s">
   <div class="sec-head"><div class="sec-num">18</div><div class="sec-title">We're Here For You</div></div>
   <div class="sec-rule"></div>
-  <div class="support-grid">
-    <div class="support-card"><div class="sup-icon">💬</div><div><div class="sup-title">Chat With Us</div><div class="sup-body">Available on WhatsApp. Questions about your plan, sachets, or progress — we respond within hours.</div></div></div>
-    <div class="support-card"><div class="sup-icon">📞</div><div><div class="sup-title">Call Our Care Team</div><div class="sup-body">Speak with a nutritionist or clinical coordinator. Book a call from your dashboard at any time.</div></div></div>
+  <div class="support-grid" style="grid-template-columns:1fr">
+    <a href="https://wa.me/919536199000" target="_blank" rel="noopener noreferrer" style="text-decoration:none;color:inherit"><div class="support-card"><div class="sup-icon">💬</div><div><div class="sup-title">Chat With Us</div><div class="sup-body">Available on WhatsApp. Questions about your plan, sachets, or progress — we respond within hours.</div></div></div></a>
   </div>
 </div>
 

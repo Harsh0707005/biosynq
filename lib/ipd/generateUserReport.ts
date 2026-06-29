@@ -33,6 +33,8 @@ export interface UserReportInput {
   } | null;
   deficiencies: Array<{ name: string; severity: string; description: string }>;
   dietGuidance: Record<string, any> | null;
+  optionalPricingLines?: Array<{ skuName: string; uveraaAmount: number }>;
+  kitPriceMRP?: number;
   doctorApproval: {
     doctor_name: string;
     approval_date: string;
@@ -136,6 +138,7 @@ Required JSON structure:
       "name": "<supplement display name>",
       "sub": "<category>",
       "why": "<why it would help this patient>",
+      "benefit": "<primary benefit for this patient>",
       "pricePerMonth": <number>
     }
   ],
@@ -206,6 +209,64 @@ RULES:
       return null;
     }
 
+    // ── Override domain scores with exact IPD values ─────────────────────────
+    const ds = input.domainScores as Record<string, any>;
+    const pick = (...keys: string[]): number | undefined => {
+      for (const k of keys) {
+        if (typeof ds[k] === 'number') return ds[k] as number;
+      }
+      return undefined;
+    };
+    aiData.domainScores = {
+      energy:       pick('energyScore',   'energy')                                        ?? aiData.domainScores.energy,
+      sleep:        pick('sleepScore',    'sleep')                                         ?? aiData.domainScores.sleep,
+      metabolic:    pick('stressScore',   'metabolicScore', 'stress', 'metabolic')         ?? aiData.domainScores.metabolic,
+      gut:          pick('gutScore',      'gut')                                            ?? aiData.domainScores.gut,
+      inflammation: pick('hormonalScore', 'inflammationScore', 'hormonal', 'inflammation') ?? aiData.domainScores.inflammation,
+      nutrient:     pick('nutrientScore', 'nutrient')                                      ?? aiData.domainScores.nutrient,
+    };
+
+    // ── Override supplement names with exact IPD stack names ──────────────────
+    const mandatoryStack = (input.stack?.mandatory ?? []) as Array<Record<string, any>>;
+    const optionalStack  = (input.stack?.optional  ?? []) as Array<Record<string, any>>;
+
+    if (mandatoryStack.length > 0) {
+      // Ensure array length matches the stack; trim or extend if LLM drifted in count
+      while (aiData.supplements.length < mandatoryStack.length) {
+        aiData.supplements.push({ name: '', sub: '', why: '', benefit: '' });
+      }
+      aiData.supplements = aiData.supplements.slice(0, mandatoryStack.length).map((s, i) => ({
+        ...s,
+        name: mandatoryStack[i].name ?? mandatoryStack[i].skuCode ?? s.name,
+        sub:  mandatoryStack[i].category ?? s.sub,
+      }));
+    }
+
+    if (optionalStack.length > 0) {
+      while (aiData.optionalAddons.length < optionalStack.length) {
+        aiData.optionalAddons.push({ name: '', sub: '', why: '', benefit: '', pricePerMonth: 0 });
+      }
+      aiData.optionalAddons = aiData.optionalAddons.slice(0, optionalStack.length).map((a, i) => {
+        const stackItem = optionalStack[i];
+        const name = stackItem.name ?? stackItem.skuCode ?? a.name;
+        // Match pricing line by name (case-insensitive) or fall back to index
+        const pricingLine = input.optionalPricingLines?.find(
+          p => p.skuName.toLowerCase() === name.toLowerCase()
+        ) ?? input.optionalPricingLines?.[i];
+        return {
+          ...a,
+          name,
+          sub:          stackItem.category ?? a.sub,
+          pricePerMonth: pricingLine?.uveraaAmount ?? a.pricePerMonth,
+        };
+      });
+    }
+
+    // ── Override kit price with stored IPD finalMRP ───────────────────────────
+    if (input.kitPriceMRP != null && input.kitPriceMRP > 0) {
+      aiData.uveraaMRP = input.kitPriceMRP;
+    }
+
     const htmlContent = renderUserReportHtml(
       aiData,
       {
@@ -222,6 +283,7 @@ RULES:
       input.doctorApproval.doctor_name,
       input.doctorApproval.approval_date,
       input.doctorNote,
+      input.bodyScore,
     );
 
     return {
