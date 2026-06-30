@@ -582,6 +582,15 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
         }
     }
 
+    async function handleHealthReportStop() {
+        try {
+            await fetch(`/api/admin/ipd/${ipdId}/user-report`, { method: 'DELETE' });
+        } catch {
+            // non-fatal
+        }
+        setHealthReportJob(null);
+    }
+
     async function handleRegenerate() {
         setRegenMsg(null);
         setApproveMsg(null);
@@ -1173,6 +1182,16 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                                     <AlertTriangle size={12} />
                                     {healthReportJob.error || 'Generation failed'}
                                 </span>
+                            )}
+                            {healthReportJob?.status === 'PROCESSING' && (
+                                <button
+                                    type="button"
+                                    onClick={handleHealthReportStop}
+                                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-red-200 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 transition-colors"
+                                >
+                                    <X size={13} />
+                                    Stop generating
+                                </button>
                             )}
                             <button
                                 type="button"

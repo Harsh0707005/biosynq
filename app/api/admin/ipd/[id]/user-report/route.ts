@@ -101,6 +101,20 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: 'No user health report generated yet' }, { status: 404 });
 }
 
+// DELETE — cancel an in-progress generation (marks job as failed in DB so polling stops)
+export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(COOKIE_NAME)?.value;
+    if (!isAdminAuthed(token)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const { id } = await params;
+    const userId = await getIpdUserId(id);
+    if (!userId) return NextResponse.json({ error: 'IPD not found' }, { status: 404 });
+
+    await upsertJobStatus(userId, 'FAILED', 'Cancelled by admin');
+    return NextResponse.json({ cancelled: true });
+}
+
 // POST — kick off background generation and return immediately
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     const cookieStore = await cookies();
