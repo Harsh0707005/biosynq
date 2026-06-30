@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
         return new NextResponse('Invalid or expired session token', { status: 401 });
     }
 
-    const base = (process.env.NEXTAUTH_URL ?? req.nextUrl.origin).replace(/\/$/, '');
+    const base = process.env.NEXTAUTH_URL?.replace(/\/$/, '') || 'https://uveraa.com';
     const response = NextResponse.redirect(`${base}/dashboard`);
     response.cookies.set('session_token', token, {
         httpOnly: true,
