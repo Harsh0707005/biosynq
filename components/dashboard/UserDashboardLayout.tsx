@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import TrackerCard from '@/components/dashboard/TrackerCard';
@@ -91,6 +91,58 @@ function initials(name: string) {
     return (p[0][0] + p[p.length - 1][0]).toUpperCase();
 }
 
+// Renders the full health-report HTML document inside a Shadow DOM so that the
+// report's CSS (global resets, custom properties) is fully isolated from the
+// dashboard while the content sits in the normal page flow and scrolls naturally.
+// skipSections: list of sec-num text values to remove (e.g. ['01', '02']) plus
+// 'cover' to remove the cover block.
+function UserReportEmbed({ html, skipSections }: { html: string; skipSections?: string[] }) {
+    const hostRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        const el = hostRef.current;
+        if (!el || !html) return;
+
+        const shadow = el.shadowRoot ?? el.attachShadow({ mode: 'open' });
+        shadow.innerHTML = html;
+
+        // Strip the report's own max-width/centering and side padding so content
+        // aligns with the dashboard sections above it (outer container handles padding).
+        const embedOverride = document.createElement('style');
+        embedOverride.textContent = `
+          .wrap { max-width: none !important; padding-left: 0 !important; padding-right: 0 !important; }
+          .sec, .sec-sm { padding-left: 0 !important; padding-right: 0 !important; }
+          .sec-num { display: none !important; }
+        `;
+        shadow.appendChild(embedOverride);
+
+        // Remove unwanted sections
+        if (skipSections?.includes('cover')) {
+            shadow.querySelector('.cover')?.remove();
+        }
+        if (skipSections?.length) {
+            shadow.querySelectorAll('.sec, .sec-sm').forEach(sec => {
+                const num = sec.querySelector('.sec-num')?.textContent?.trim() ?? '';
+                if (skipSections.includes(num)) sec.remove();
+            });
+        }
+
+        const sizeToContent = () => {
+            const wrap = (shadow.querySelector<HTMLElement>('.wrap') ?? shadow.firstElementChild) as HTMLElement | null;
+            if (wrap) el.style.height = wrap.scrollHeight + 'px';
+        };
+
+        const ro = new ResizeObserver(sizeToContent);
+        const wrap = (shadow.querySelector<HTMLElement>('.wrap') ?? shadow.firstElementChild) as HTMLElement | null;
+        if (wrap) ro.observe(wrap);
+        const t = window.setTimeout(sizeToContent, 300);
+
+        return () => { ro.disconnect(); window.clearTimeout(t); };
+    }, [html, skipSections]);
+
+    return <div ref={hostRef} style={{ width: '100%', display: 'block' }} />;
+}
+
 function SecLabel({ children }: { children: React.ReactNode }) {
     return (
         <p className="font-dash-mono text-[9px] uppercase tracking-[0.12em] text-[#8a8a84] mb-3">{children}</p>
@@ -133,6 +185,8 @@ export default function UserDashboardLayout({
     const [faqOpen, setFaqOpen] = useState<string | null>(null);
     const [paymentSuccessModal, setPaymentSuccessModal] = useState(false);
     const [showPlanModal, setShowPlanModal] = useState(false);
+    const [homeReportHtml, setHomeReportHtml] = useState<string | null>(null);
+    const [homeReportLoading, setHomeReportLoading] = useState(false);
 
     const enrolledFrom = data.enrolledFrom;
     const orders = data.orders || [];
@@ -145,6 +199,16 @@ export default function UserDashboardLayout({
     useEffect(() => {
         window.history.replaceState(null, '', `#${tab}`);
     }, [tab]);
+
+    useEffect(() => {
+        if (!data.hasUserReport || homeReportHtml !== null || homeReportLoading) return;
+        setHomeReportLoading(true);
+        fetch('/api/report/user-report/html?noGenerate=true')
+            .then(r => r.ok ? r.json() : null)
+            .then(d => { if (d?.htmlContent) setHomeReportHtml(d.htmlContent); })
+            .catch(() => {})
+            .finally(() => setHomeReportLoading(false));
+    }, [data.hasUserReport, homeReportHtml, homeReportLoading]);
 
     useEffect(() => {
         const onHashChange = () => {
@@ -601,12 +665,9 @@ export default function UserDashboardLayout({
                             </section>
                         ) : null}
 
-                        <div className="lg:grid lg:grid-cols-5 lg:gap-8 xl:gap-10 lg:items-start">
-                            <div className="lg:col-span-3 space-y-5 md:space-y-6">
-                                <section>
-                                    <SecLabel>Biosynq Body Score</SecLabel>
-                                    {overallScore != null ? (
-                                        <>
+                        <section>
+                            <SecLabel>Biosynq Body Score</SecLabel>
+                            {overallScore != null ? (
                                             <div className="rounded-2xl p-5 md:p-6 text-white" style={{ background: BLACK }}>
                                                 <div className="flex flex-col items-center mb-5">
                                                     <div className="relative w-40 h-[88px]">
@@ -681,56 +742,6 @@ export default function UserDashboardLayout({
                                                     </div>
                                                 )}
                                             </div>
-                                            <div
-                                                className="mt-3 rounded-xl border p-4 md:p-5 bg-white"
-                                                style={{ borderColor: RULE }}
-                                            >
-                                                <div className="text-xs md:text-sm font-semibold text-ink-mid mb-3">
-                                                    Monthly score progress
-                                                </div>
-                                                <div className="flex items-end gap-1.5 md:gap-2 pt-1">
-                                                    {chartMonths.map((m) => {
-                                                        const barH =
-                                                            m.val != null
-                                                                ? Math.max(10, Math.round((m.val / 100) * 56))
-                                                                : 3;
-                                                        const cur = m.val != null;
-                                                        return (
-                                                            <div
-                                                                key={m.key}
-                                                                className="flex-1 flex flex-col items-center gap-1 min-w-0"
-                                                            >
-                                                                <span
-                                                                    className={`text-[9px] font-semibold tabular-nums ${
-                                                                        cur ? 'text-ink-mid' : 'text-[#8a8a84]/50'
-                                                                    }`}
-                                                                >
-                                                                    {cur ? m.val : '—'}
-                                                                </span>
-                                                                <div className="w-full h-14 flex flex-col justify-end">
-                                                                    <div
-                                                                        className="w-full rounded-t transition-all"
-                                                                        style={{
-                                                                            height: barH,
-                                                                            background: cur ? BLACK : RULE,
-                                                                        }}
-                                                                    />
-                                                                </div>
-                                                                <span
-                                                                    className={`text-[9px] font-semibold`}
-                                                                    style={{ color: cur ? ORANGE : '#8a8a84' }}
-                                                                >
-                                                                    {m.label}
-                                                                </span>
-                                                            </div>
-                                                        );
-                                                    })}
-                                                </div>
-                                                <p className="text-[10px] text-[#8a8a84] mt-3 text-center">
-                                                    Scores update after each 30-day recalibration
-                                                </p>
-                                            </div>
-                                        </>
                                     ) : (
                                         <div
                                             className="rounded-2xl border p-6 text-sm text-ink-mid"
@@ -749,92 +760,24 @@ export default function UserDashboardLayout({
                                             )}
                                         </div>
                                     )}
-                                </section>
-                            </div>
-
-                            <aside className="lg:col-span-2 space-y-5 md:space-y-6 lg:sticky lg:top-28 self-start">
-                                <section>
-                                    <SecLabel>Kit Progress</SecLabel>
-                                    <div
-                                        className="rounded-xl border p-4 md:p-5 bg-white"
-                                        style={{ borderColor: RULE }}
-                                    >
-                                        <div className="flex justify-between gap-3 items-start mb-3">
-                                            <div>
-                                                <div className="text-sm md:text-base font-semibold text-ink">
-                                                    Current cycle
-                                                </div>
-                                                <div className="text-[11px] text-[#8a8a84] mt-0.5">
-                                                    Day {currentCycleDay} of 30
-                                                </div>
-                                            </div>
-                                            <div className="text-[11px] font-medium whitespace-nowrap" style={{ color: ORANGE }}>
-                                                Next review:{' '}
-                                                {nextReview.toLocaleDateString(undefined, {
-                                                    month: 'short',
-                                                    day: 'numeric',
-                                                })}
-                                            </div>
-                                        </div>
-                                        <div className="h-1.5 rounded-full overflow-hidden mb-1" style={{ background: RULE }}>
-                                            <div
-                                                className="h-full rounded-full transition-all"
-                                                style={{ width: `${kitProgressPct}%`, background: ORANGE }}
-                                            />
-                                        </div>
-                                        <div className="flex justify-between text-[10px] text-[#8a8a84]">
-                                            <span>Day 1</span>
-                                            <span>Day 30</span>
-                                        </div>
+                        </section>
+                        {data.hasUserReport && (
+                            <section>
+                                {homeReportLoading ? (
+                                    <div className="flex items-center justify-center py-16">
+                                        <div className="animate-spin rounded-full h-7 w-7 border-2 border-t-transparent" style={{ borderColor: `${ORANGE} transparent ${ORANGE} ${ORANGE}` }} />
                                     </div>
-                                </section>
-
-                                <section className="pb-6 md:pb-8">
-                                    <SecLabel>Recalibration</SecLabel>
-                                    <div className="grid grid-cols-2 gap-2">
-                                        <div className="rounded-xl border p-4 bg-white" style={{ borderColor: RULE }}>
-                                            <div className="font-dash-serif text-3xl leading-none" style={{ color: BLACK }}>{daysToRecal}</div>
-                                            <div className="text-[10px] text-[#8a8a84] mt-1">days remaining</div>
-                                            <div className="text-[11px] font-medium mt-2">Monthly check-in</div>
-                                        </div>
-                                        <div className="rounded-xl border p-4 bg-white" style={{ borderColor: RULE }}>
-                                            <div className="font-dash-serif text-3xl leading-none" style={{ color: BLACK }}>{quarterlyDays}</div>
-                                            <div className="text-[10px] text-[#8a8a84] mt-1">days (approx.)</div>
-                                            <div className="text-[11px] font-medium mt-2">Quarterly labs</div>
-                                        </div>
-                                    </div>
-                                </section>
-
-                                <section className="pb-4">
-                                    <SecLabel>Compliance Streak</SecLabel>
-                                    <div
-                                        className="rounded-xl border px-4 py-3.5 flex items-center gap-4"
-                                        style={{ background: GREY, borderColor: RULE }}
-                                    >
-                                        <div className="font-dash-serif text-4xl leading-none" style={{ color: BLACK }}>{streak}</div>
-                                        <div>
-                                            <div className="text-sm font-semibold text-[#111111]">Day streak</div>
-                                            <div className="text-[11px] text-[#8a8a84] mt-0.5">
-                                                Mark your daily sachet in{' '}
-                                                <button
-                                                    type="button"
-                                                    className="underline font-medium"
-                                                    style={{ color: ORANGE }}
-                                                    onClick={() => setTab('kit')}
-                                                >
-                                                    My Kit
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </section>
-                            </aside>
-                        </div>
+                                ) : homeReportHtml ? (
+                                    <UserReportEmbed html={homeReportHtml} skipSections={['cover', '01', '02']} />
+                                ) : null}
+                            </section>
+                        )}
                     </div>
                 )}
 
                 {tab === 'kit' && (
                     <div className="space-y-6 md:space-y-8">
+
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 items-start">
                             <div>
                                 <SecLabel>Daily Sachet</SecLabel>
@@ -901,7 +844,7 @@ export default function UserDashboardLayout({
                             </div>
                         </div>
 
-                        <div>
+                        {false && <div>
                             <SecLabel>Today&apos;s stack</SecLabel>
                             <SecTitle>What&apos;s in your plan</SecTitle>
                             <div className="mt-3 space-y-2">
@@ -944,9 +887,9 @@ export default function UserDashboardLayout({
                                     <p className="text-sm text-[#8a8a84]">Your supplement details will show here with your report.</p>
                                 )}
                             </div>
-                        </div>
+                        </div>}
 
-                        <div>
+                        {false && <div>
                             <SecLabel>Symptom log</SecLabel>
                             <SecTitle>Observations & side effects</SecTitle>
                             <div className="mt-3 flex gap-2">
@@ -986,7 +929,79 @@ export default function UserDashboardLayout({
                                     ))
                                 )}
                             </div>
+                        </div>}
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <section className="md:col-span-2">
+                                <SecLabel>Kit Progress</SecLabel>
+                                <div className="rounded-xl border p-4 md:p-5 bg-white" style={{ borderColor: RULE }}>
+                                    <div className="flex justify-between gap-3 items-start mb-3">
+                                        <div>
+                                            <div className="text-sm font-semibold text-ink">Current cycle</div>
+                                            <div className="text-[11px] text-[#8a8a84] mt-0.5">Day {currentCycleDay} of 30</div>
+                                        </div>
+                                        <div className="text-[11px] font-medium whitespace-nowrap" style={{ color: ORANGE }}>
+                                            Next review:{' '}
+                                            {nextReview.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                        </div>
+                                    </div>
+                                    <div className="h-1.5 rounded-full overflow-hidden mb-1" style={{ background: RULE }}>
+                                        <div className="h-full rounded-full transition-all" style={{ width: `${kitProgressPct}%`, background: ORANGE }} />
+                                    </div>
+                                    <div className="flex justify-between text-[10px] text-[#8a8a84]">
+                                        <span>Day 1</span><span>Day 30</span>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <section>
+                                <SecLabel>Compliance Streak</SecLabel>
+                                <div className="rounded-xl border px-4 py-3.5 flex items-center gap-4 bg-white h-[calc(100%-28px)]" style={{ borderColor: RULE }}>
+                                    <div className="font-dash-serif text-4xl leading-none" style={{ color: BLACK }}>{streak}</div>
+                                    <div className="text-sm font-semibold text-[#111111]">Day streak</div>
+                                </div>
+                            </section>
+
+                            <section>
+                                <SecLabel>Recalibration</SecLabel>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <div className="rounded-xl border p-3 bg-white" style={{ borderColor: RULE }}>
+                                        <div className="font-dash-serif text-2xl leading-none" style={{ color: BLACK }}>{daysToRecal}</div>
+                                        <div className="text-[9px] text-[#8a8a84] mt-1">days left</div>
+                                        <div className="text-[10px] font-medium mt-1.5">Monthly</div>
+                                    </div>
+                                    <div className="rounded-xl border p-3 bg-white" style={{ borderColor: RULE }}>
+                                        <div className="font-dash-serif text-2xl leading-none" style={{ color: BLACK }}>{quarterlyDays}</div>
+                                        <div className="text-[9px] text-[#8a8a84] mt-1">days approx.</div>
+                                        <div className="text-[10px] font-medium mt-1.5">Quarterly</div>
+                                    </div>
+                                </div>
+                            </section>
                         </div>
+
+                        <section>
+                            <SecLabel>Monthly Score Progress</SecLabel>
+                            <div className="rounded-xl border p-4 md:p-5 bg-white" style={{ borderColor: RULE }}>
+                                <div className="flex items-end gap-1.5 md:gap-2 pt-1">
+                                    {chartMonths.map((m) => {
+                                        const barH = m.val != null ? Math.max(10, Math.round((m.val / 100) * 56)) : 3;
+                                        const cur = m.val != null;
+                                        return (
+                                            <div key={m.key} className="flex-1 flex flex-col items-center gap-1 min-w-0">
+                                                <span className={`text-[9px] font-semibold tabular-nums ${cur ? 'text-ink-mid' : 'text-[#8a8a84]/50'}`}>
+                                                    {cur ? m.val : '—'}
+                                                </span>
+                                                <div className="w-full h-14 flex flex-col justify-end">
+                                                    <div className="w-full rounded-t transition-all" style={{ height: barH, background: cur ? BLACK : RULE }} />
+                                                </div>
+                                                <span className="text-[9px] font-semibold" style={{ color: cur ? ORANGE : '#8a8a84' }}>{m.label}</span>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                                <p className="text-[10px] text-[#8a8a84] mt-3 text-center">Scores update after each 30-day recalibration</p>
+                            </div>
+                        </section>
                     </div>
                 )}
 
@@ -1438,71 +1453,81 @@ export default function UserDashboardLayout({
                 className="fixed bottom-0 left-0 right-0 z-[95] border-t bg-white/95 backdrop-blur-sm py-3 px-4 md:px-8"
                 style={{ borderColor: RULE }}
             >
-                <div className="max-w-6xl mx-auto">
-                    {data.consultation.canBook ? (
-                        <button
-                            type="button"
-                            disabled={consultationSubmitting}
-                            onClick={async () => {
-                                setConsultBookMessage('');
-                                setConsultBookPhase('submitting');
-                                setConsultationSubmitting(true);
-                                try {
-                                    const res = await fetch('/api/consultation/book', {
-                                        method: 'POST',
-                                        headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({}),
-                                    });
-                                    const json = await res.json().catch(() => ({}));
-                                    if (res.status === 409) {
+                <div className="max-w-6xl mx-auto flex gap-2">
+                    {/* Book Consultation — 25% */}
+                    <div className="w-1/4 shrink-0">
+                        {data.consultation.canBook ? (
+                            <button
+                                type="button"
+                                disabled={consultationSubmitting}
+                                onClick={async () => {
+                                    setConsultBookMessage('');
+                                    setConsultBookPhase('submitting');
+                                    setConsultationSubmitting(true);
+                                    try {
+                                        const res = await fetch('/api/consultation/book', {
+                                            method: 'POST',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({}),
+                                        });
+                                        const json = await res.json().catch(() => ({}));
+                                        if (res.status === 409) {
+                                            await onConsultationBooked?.();
+                                            setConsultBookMessage(
+                                                typeof json.message === 'string'
+                                                    ? json.message
+                                                    : 'You already have a consultation in progress.',
+                                            );
+                                            setConsultBookPhase('info');
+                                            window.setTimeout(() => {
+                                                setConsultBookPhase(null);
+                                                setConsultBookMessage('');
+                                            }, 2200);
+                                            return;
+                                        }
+                                        if (!res.ok) {
+                                            setConsultBookMessage(
+                                                typeof json.error === 'string'
+                                                    ? json.error
+                                                    : 'Could not book consultation.',
+                                            );
+                                            setConsultBookPhase('error');
+                                            return;
+                                        }
                                         await onConsultationBooked?.();
-                                        setConsultBookMessage(
-                                            typeof json.message === 'string'
-                                                ? json.message
-                                                : 'You already have a consultation in progress.',
-                                        );
-                                        setConsultBookPhase('info');
-                                        window.setTimeout(() => {
-                                            setConsultBookPhase(null);
-                                            setConsultBookMessage('');
-                                        }, 2200);
-                                        return;
-                                    }
-                                    if (!res.ok) {
-                                        setConsultBookMessage(
-                                            typeof json.error === 'string'
-                                                ? json.error
-                                                : 'Could not book consultation.',
-                                        );
+                                        setConsultBookPhase('success');
+                                        window.setTimeout(() => setConsultBookPhase(null), 2000);
+                                    } catch {
+                                        setConsultBookMessage('Could not book consultation.');
                                         setConsultBookPhase('error');
-                                        return;
+                                    } finally {
+                                        setConsultationSubmitting(false);
                                     }
-                                    await onConsultationBooked?.();
-                                    setConsultBookPhase('success');
-                                    window.setTimeout(() => setConsultBookPhase(null), 2000);
-                                } catch {
-                                    setConsultBookMessage('Could not book consultation.');
-                                    setConsultBookPhase('error');
-                                } finally {
-                                    setConsultationSubmitting(false);
-                                }
-                            }}
-                            className="flex w-full items-center justify-center gap-2 rounded-xl border-2 py-3 text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90"
-                            style={{ borderColor: ORANGE, color: ORANGE }}
-                        >
-                            {consultationSubmitting ? 'Submitting…' : 'Book a consultation'}
-                        </button>
-                    ) : (
-                        <div
-                            className="rounded-xl border px-4 py-3 text-center"
-                            style={{ borderColor: RULE, background: ORANGE_LIGHT }}
-                        >
-                            <p className="text-sm font-semibold text-ink">{data.consultation.pendingMessage}</p>
-                            <p className="text-[11px] text-ink-mid mt-1">
-                                Your consultation request is pending. You can book again after our team marks it complete.
-                            </p>
-                        </div>
-                    )}
+                                }}
+                                className="flex w-full h-full items-center justify-center gap-2 rounded-xl border-2 py-3 text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90"
+                                style={{ borderColor: ORANGE, color: ORANGE }}
+                            >
+                                {consultationSubmitting ? 'Submitting…' : 'Book Consultation'}
+                            </button>
+                        ) : (
+                            <div
+                                className="h-full rounded-xl border px-3 py-3 flex items-center justify-center text-center"
+                                style={{ borderColor: RULE, background: ORANGE_LIGHT }}
+                            >
+                                <p className="text-xs font-semibold text-ink leading-tight">{data.consultation.pendingMessage}</p>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Review & Pay — remaining 75% */}
+                    <button
+                        type="button"
+                        className="flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white transition hover:opacity-90"
+                        style={{ background: BLACK }}
+                        onClick={() => setShowPlanModal(true)}
+                    >
+                        Review &amp; Pay
+                    </button>
                 </div>
             </div>
 

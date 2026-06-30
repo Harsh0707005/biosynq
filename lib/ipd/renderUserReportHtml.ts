@@ -20,7 +20,7 @@ function gradientStops(score: number): { from: string; to: string } {
 }
 
 const CSS = `
-:root {
+:root, :host {
   --forest:    #111111;
   --forest-d:  #0a0a0a;
   --forest-m:  #FF4800;
