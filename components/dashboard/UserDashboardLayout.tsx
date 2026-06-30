@@ -113,12 +113,36 @@ function UserReportEmbed({ html, skipSections }: { html: string; skipSections?: 
           .wrap { max-width: none !important; padding-left: 0 !important; padding-right: 0 !important; }
           .sec, .sec-sm { padding-left: 0 !important; padding-right: 0 !important; }
           .sec-num { display: none !important; }
-          /* Restore mobile side padding so narrow screens aren't edge-to-edge */
+
+          /* Force all multi-column grids to be auto-fit responsive regardless of stored HTML CSS */
+          .obs-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)) !important; }
+          .focus-grid-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)) !important; }
+          .pcs-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)) !important; }
+          .addon-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)) !important; }
+          .safety-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)) !important; }
+          .cta-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)) !important; }
+          .timeline-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)) !important; }
+          .id-band { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)) !important; }
+          .sachet-hero { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)) !important; }
+
           @media (max-width: 768px) {
             .sec { padding-left: 4px !important; padding-right: 4px !important; }
             .sec-sm { padding-left: 4px !important; padding-right: 4px !important; }
             .disclaimer { margin-left: 0 !important; margin-right: 0 !important; }
             .footer { padding-left: 4px !important; padding-right: 4px !important; }
+            .score-section { grid-template-columns: 1fr !important; }
+            .three-mo { grid-template-columns: 1fr !important; }
+            .pcs-vs { flex-direction: column !important; }
+            .review-strip { flex-direction: column !important; }
+            .rv-phase + .rv-phase { border-left: none !important; border-top: 1px solid rgba(26,74,58,0.1) !important; }
+            .diet-row { grid-template-columns: 1fr !important; }
+            .diet-val { border-left: none !important; border-top: 1px solid rgba(26,74,58,0.08) !important; }
+            .id-right { border-left: none !important; border-top: 1px solid rgba(26,74,58,0.12) !important; }
+            .supp-wrap { border: none !important; border-radius: 0 !important; overflow: visible !important; }
+            .supp-thead { display: none !important; }
+            .supp-row { display: block !important; border: 1px solid rgba(26,74,58,0.12) !important; border-radius: 8px !important; margin-bottom: 10px !important; overflow: hidden !important; }
+            .supp-cell { display: block !important; padding: 11px 14px !important; border-top: 1px solid rgba(26,74,58,0.08) !important; }
+            .supp-cell:first-child { border-top: none !important; background: rgba(26,74,58,0.04) !important; }
           }
         `;
         shadow.appendChild(embedOverride);
