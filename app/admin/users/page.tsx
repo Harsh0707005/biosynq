@@ -309,26 +309,20 @@ export default function AdminUsersPage() {
                                         </td>
                                         <td className="px-4 py-4">
                                             {user.latestOrder ? (
-                                                <div className="space-y-1">
-                                                    <Badge
-                                                        label={user.latestOrder.status}
-                                                        colorClass={ORDER_STATUS_COLORS[user.latestOrder.status] || 'bg-slate-100 text-slate-600'}
-                                                    />
-                                                    <p className="text-xs text-slate-400">₹{user.latestOrder.amount.toLocaleString('en-IN')}</p>
-                                                </div>
+                                                <Badge
+                                                    label={user.latestOrder.status}
+                                                    colorClass={ORDER_STATUS_COLORS[user.latestOrder.status] || 'bg-slate-100 text-slate-600'}
+                                                />
                                             ) : (
                                                 <span className="text-slate-300 text-xs">—</span>
                                             )}
                                         </td>
                                         <td className="px-4 py-4">
                                             {user.latestBloodReport ? (
-                                                <div className="space-y-1">
-                                                    <Badge
-                                                        label={user.latestBloodReport.status}
-                                                        colorClass={BLOOD_STATUS_COLORS[user.latestBloodReport.status] || 'bg-slate-100 text-slate-600'}
-                                                    />
-                                                    <p className="text-xs text-slate-400 capitalize">{user.latestBloodReport.reportType}</p>
-                                                </div>
+                                                <Badge
+                                                    label={user.latestBloodReport.status}
+                                                    colorClass={BLOOD_STATUS_COLORS[user.latestBloodReport.status] || 'bg-slate-100 text-slate-600'}
+                                                />
                                             ) : (
                                                 <span className="text-slate-300 text-xs">—</span>
                                             )}
