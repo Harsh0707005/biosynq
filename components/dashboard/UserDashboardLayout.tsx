@@ -1461,8 +1461,8 @@ export default function UserDashboardLayout({
                 style={{ borderColor: RULE }}
             >
                 <div className="max-w-6xl mx-auto flex gap-2">
-                    {/* Book Consultation — 25% */}
-                    <div className="w-1/4 shrink-0">
+                    {/* Book Consultation — 50% on mobile, 25% on sm+ */}
+                    <div className="w-1/2 sm:w-1/4 shrink-0">
                         {data.consultation.canBook ? (
                             <button
                                 type="button"
