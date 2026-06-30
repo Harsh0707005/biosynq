@@ -6,7 +6,8 @@ import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { ensureUvPatientId } from '@/lib/patient/allocateUvPatientId';
 import { buildSachetBackData, buildSachetFrontData } from '@/lib/ops/stickerData';
 import { generateSachetFrontMessages } from '@/lib/ops/generateSachetFrontMessages';
-import { parsePaidStackSnapshot } from '@/lib/ops/paidStackSnapshot';
+import { parsePaidStackSnapshot, buildPaidStackSnapshot, kitDaysFromStackItems } from '@/lib/ops/paidStackSnapshot';
+import type { OpsStackItem } from '@/lib/ops/skuOpsMeta';
 import {
     parseOrderStickerAssets,
     setStickerAsset,
@@ -49,13 +50,26 @@ async function _processStickerGeneration(orderId: string): Promise<void> {
     });
     if (!order) return;
 
-    const snapshot = parsePaidStackSnapshot(order.paidStackSnapshot);
+    let snapshot = parsePaidStackSnapshot(order.paidStackSnapshot);
     if (!snapshot) {
-        await markStickerFailed(
-            orderId,
-            'No paid stack on this order. Customer checkout snapshot required.',
-        );
-        return;
+        // Fall back to the latest approved IPD stack when no paid checkout snapshot exists.
+        const ipd = await prisma.iPD.findFirst({
+            where: {
+                userId: order.userId,
+                state: { in: ['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW'] },
+            },
+            orderBy: { version: 'desc' },
+            select: { clinicalEvaluation: true },
+        });
+        const ce = (ipd?.clinicalEvaluation ?? {}) as Record<string, unknown>;
+        const stackRaw = ce.stack as { mandatory?: unknown[]; optional?: unknown[] } | undefined;
+        const mandatory = (Array.isArray(stackRaw?.mandatory) ? stackRaw.mandatory : []) as OpsStackItem[];
+        const optional = (Array.isArray(stackRaw?.optional) ? stackRaw.optional : []) as OpsStackItem[];
+        if (mandatory.length === 0) {
+            await markStickerFailed(orderId, 'No supplement stack found on paid snapshot or IPD.');
+            return;
+        }
+        snapshot = buildPaidStackSnapshot({ mandatory, optional, selectedOptionalSkuCodes: [] });
     }
 
     const patientId = await ensureUvPatientId(order.userId);
@@ -125,16 +139,9 @@ export async function enqueueStickerGeneration(
 ): Promise<{ started: boolean; error?: string }> {
     const order = await prisma.order.findUnique({
         where: { id: orderId },
-        select: { stickerAssets: true, paidStackSnapshot: true },
+        select: { stickerAssets: true },
     });
     if (!order) return { started: false, error: 'Order not found' };
-
-    if (!parsePaidStackSnapshot(order.paidStackSnapshot)) {
-        return {
-            started: false,
-            error: 'No paid stack snapshot on this order.',
-        };
-    }
 
     const assets = parseOrderStickerAssets(order.stickerAssets);
     const current = assets[COMBINED_SIDE];
