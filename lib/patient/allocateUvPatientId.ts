@@ -21,10 +21,16 @@ export async function ensureUvPatientId(userId: string): Promise<string> {
                 });
                 if (user?.uvPatientId) return user.uvPatientId;
 
-                const count = await tx.user.count({
-                    where: { uvPatientId: { not: null } },
+                // Use MAX existing ID rather than COUNT to avoid collisions when gaps exist.
+                const maxUser = await tx.user.findFirst({
+                    where: { uvPatientId: { startsWith: PATIENT_ID_PREFIX } },
+                    orderBy: { uvPatientId: 'desc' },
+                    select: { uvPatientId: true },
                 });
-                const nextId = `${PATIENT_ID_PREFIX}${String(count + 1).padStart(4, '0')}`;
+                const maxNum = maxUser?.uvPatientId
+                    ? parseInt(maxUser.uvPatientId.slice(PATIENT_ID_PREFIX.length), 10) || 0
+                    : 0;
+                const nextId = `${PATIENT_ID_PREFIX}${String(maxNum + 1).padStart(4, '0')}`;
 
                 await tx.user.update({
                     where: { id: userId },
