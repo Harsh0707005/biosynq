@@ -114,7 +114,7 @@ function UserReportEmbed({ html, skipSections }: { html: string; skipSections?: 
           .sec, .sec-sm { padding-left: 0 !important; padding-right: 0 !important; }
           .sec-num { display: none !important; }
           /* Restore mobile side padding so narrow screens aren't edge-to-edge */
-          @media (max-width: 640px) {
+          @media (max-width: 768px) {
             .sec { padding-left: 4px !important; padding-right: 4px !important; }
             .sec-sm { padding-left: 4px !important; padding-right: 4px !important; }
             .disclaimer { margin-left: 0 !important; margin-right: 0 !important; }
@@ -1514,7 +1514,12 @@ export default function UserDashboardLayout({
                                 className="flex w-full h-full items-center justify-center gap-2 rounded-xl border-2 py-3 text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90"
                                 style={{ borderColor: ORANGE, color: ORANGE }}
                             >
-                                {consultationSubmitting ? 'Submitting…' : 'Book Consultation'}
+                                {consultationSubmitting ? 'Submitting…' : (
+                                    <>
+                                        <span className="hidden sm:inline">Book Consultation</span>
+                                        <span className="sm:hidden">Book</span>
+                                    </>
+                                )}
                             </button>
                         ) : (
                             <div

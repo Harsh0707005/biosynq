@@ -347,7 +347,7 @@ body {
 .focus-panel-body { font-size: 13px; color: var(--ink-m); line-height: 1.75; }
 
 /* ─── Mobile breakpoint ───────────────────────────────────────────── */
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .wrap { padding-bottom: 48px; }
   .cover { padding: 40px 20px 36px; min-height: unset; }
   .cover-headline { font-size: 34px; }
@@ -376,10 +376,20 @@ body {
   /* Observations — single column */
   .obs-grid { grid-template-columns: 1fr; }
 
-  /* Supplement table — horizontal scroll */
-  .supp-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .supp-thead { min-width: 560px; }
-  .supp-row { min-width: 560px; }
+  /* Supplement table — card layout (avoids overflow:hidden + scroll conflict) */
+  .supp-wrap { border: none; border-radius: 0; overflow: visible; background: transparent; }
+  .supp-thead { display: none; }
+  .supp-row {
+    display: block;
+    border: 1px solid rgba(26,74,58,0.12);
+    border-radius: 8px;
+    margin-bottom: 10px;
+    overflow: hidden;
+  }
+  .supp-row.supp-row-3col { grid-template-columns: unset; }
+  .supp-cell { display: block; padding: 11px 14px; border-top: 1px solid rgba(26,74,58,0.08); }
+  .supp-cell:first-child { background: rgba(26,74,58,0.04); border-top: none; }
+  .supp-section-sep { border-radius: 8px 8px 0 0; margin-bottom: 0; }
 
   /* Price compare — single column cards, stack VS */
   .pcs-grid { grid-template-columns: 1fr; }
@@ -409,7 +419,6 @@ body {
   .addon-grid { grid-template-columns: 1fr; }
 
   /* Diet table — stack label above value */
-  .diet-table { overflow: hidden; }
   .diet-row { grid-template-columns: 1fr; }
   .diet-val { border-left: none; border-top: 1px solid rgba(26,74,58,0.08); padding: 12px 16px; }
   .diet-key { padding: 12px 16px; }
@@ -421,7 +430,7 @@ body {
   /* Safety list — single column */
   .safety-list { grid-template-columns: 1fr; }
 
-  /* Support grid — already 1fr but ensure single column */
+  /* Support grid — single column */
   .support-grid { grid-template-columns: 1fr; }
 
   /* Focus cards — single column */
