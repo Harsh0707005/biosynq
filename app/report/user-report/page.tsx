@@ -9,6 +9,51 @@ const BLACK = '#111111';
 const ORANGE = '#FF4800';
 const RULE = '#EEEEEE';
 
+const RESPONSIVE_CSS = `
+<style>
+.obs-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)) !important; }
+.focus-grid-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)) !important; }
+.pcs-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)) !important; }
+.addon-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)) !important; }
+.safety-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)) !important; }
+.cta-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)) !important; }
+.timeline-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)) !important; }
+.id-band { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)) !important; }
+.sachet-hero { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)) !important; }
+@media (max-width: 768px) {
+  .sec { padding-left: 20px !important; padding-right: 20px !important; }
+  .sec-sm { padding-left: 20px !important; padding-right: 20px !important; }
+  .cover { padding-left: 20px !important; padding-right: 20px !important; }
+  .disclaimer { margin-left: 20px !important; margin-right: 20px !important; }
+  .footer { padding-left: 20px !important; padding-right: 20px !important; }
+  .score-section { grid-template-columns: 1fr !important; }
+  .three-mo { grid-template-columns: 1fr !important; padding: 28px 20px !important; }
+  .pcs-vs { flex-direction: column !important; }
+  .review-strip { flex-direction: column !important; }
+  .rv-phase + .rv-phase { border-left: none !important; border-top: 1px solid rgba(26,74,58,0.1) !important; }
+  .diet-row { grid-template-columns: 1fr !important; }
+  .diet-val { border-left: none !important; border-top: 1px solid rgba(26,74,58,0.08) !important; }
+  .id-right { border-left: none !important; border-top: 1px solid rgba(26,74,58,0.12) !important; }
+  .supp-wrap { border: none !important; border-radius: 0 !important; overflow: visible !important; }
+  .supp-thead { display: none !important; }
+  .supp-row { display: block !important; border: 1px solid rgba(26,74,58,0.12) !important; border-radius: 8px !important; margin-bottom: 10px !important; overflow: hidden !important; }
+  .supp-cell { display: block !important; padding: 11px 14px !important; border-top: 1px solid rgba(26,74,58,0.08) !important; }
+  .supp-cell:first-child { border-top: none !important; background: rgba(26,74,58,0.04) !important; }
+  .cover-headline { font-size: 34px !important; }
+  .sec-title { font-size: 22px !important; }
+  .pc-amount { font-size: 52px !important; }
+  .rc-big { font-size: 52px !important; }
+  .sachet-photo { height: 220px !important; }
+}
+</style>
+`;
+
+function injectResponsiveCss(html: string): string {
+    return html.includes('</head>')
+        ? html.replace('</head>', `${RESPONSIVE_CSS}</head>`)
+        : html + RESPONSIVE_CSS;
+}
+
 export default function UserReportPage() {
     const router = useRouter();
     const { user, loading: authLoading } = useAuth();
@@ -32,7 +77,7 @@ export default function UserReportPage() {
                 });
                 if (quick.ok) {
                     const data = await quick.json();
-                    setHtmlContent(data.htmlContent);
+                    setHtmlContent(injectResponsiveCss(data.htmlContent));
                     setLoading(false);
                     return;
                 }
@@ -49,7 +94,7 @@ export default function UserReportPage() {
                 const res = await fetch('/api/report/user-report/html');
                 if (res.ok) {
                     const data = await res.json();
-                    setHtmlContent(data.htmlContent);
+                    setHtmlContent(injectResponsiveCss(data.htmlContent));
                 } else if (res.status === 404) {
                     setError('Your report is not available yet. Please check back after admin approval.');
                 } else {
