@@ -47,7 +47,7 @@ const styles = StyleSheet.create({
         marginBottom: 8,
     },
     message: {
-        fontFamily: 'Courier',
+        fontFamily: 'Helvetica-Bold',
         fontSize: 10,
         lineHeight: 1.4,
         maxWidth: 170,
@@ -59,7 +59,7 @@ const styles = StyleSheet.create({
         alignItems: 'flex-end',
     },
     patientId: {
-        fontFamily: 'Courier',
+        fontFamily: 'Helvetica-Bold',
         fontSize: 8,
         color: INK,
     },
