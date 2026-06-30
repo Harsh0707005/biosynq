@@ -361,13 +361,6 @@ export default function AdminUsersPage() {
                                                 Impersonate
                                             </button>
                                             <button
-                                                onClick={() => setWaModal({ name: user.name, phone: user.phoneNumber })}
-                                                className="ml-1 p-1.5 text-slate-300 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors cursor-pointer"
-                                                title="Send WhatsApp message"
-                                            >
-                                                <MessageCircle size={14} />
-                                            </button>
-                                            <button
                                                 type="button"
                                                 onClick={() => {
                                                     setActionError(null);
