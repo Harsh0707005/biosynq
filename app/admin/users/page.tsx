@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { Search, ChevronLeft, ChevronRight, UserCheck, UserX, Activity, MessageCircle, Trash2, FileDown } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight, UserCheck, UserX, Activity, MessageCircle, Trash2, FileDown, LogIn } from 'lucide-react';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
 
 interface User {
@@ -350,8 +350,25 @@ export default function AdminUsersPage() {
                                         </td>
                                         <td className="px-4 py-4">
                                             <button
+                                                type="button"
+                                                onClick={async () => {
+                                                    try {
+                                                        const res = await fetch(`/api/admin/impersonate/${user.id}`, { method: 'POST' });
+                                                        if (!res.ok) throw new Error('Failed');
+                                                        const { token } = await res.json();
+                                                        window.open(`/api/admin/impersonate/go?token=${encodeURIComponent(token)}`, '_blank');
+                                                    } catch {
+                                                        setActionError('Could not impersonate user.');
+                                                    }
+                                                }}
+                                                className="p-1.5 text-slate-300 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                                                title="Impersonate user"
+                                            >
+                                                <LogIn size={14} />
+                                            </button>
+                                            <button
                                                 onClick={() => setWaModal({ name: user.name, phone: user.phoneNumber })}
-                                                className="p-1.5 text-slate-300 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors cursor-pointer"
+                                                className="ml-1 p-1.5 text-slate-300 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors cursor-pointer"
                                                 title="Send WhatsApp message"
                                             >
                                                 <MessageCircle size={14} />
