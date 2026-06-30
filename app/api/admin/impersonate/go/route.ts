@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
         return new NextResponse('Invalid or expired session token', { status: 401 });
     }
 
-    const response = NextResponse.redirect(new URL('/dashboard', req.url));
+    const response = NextResponse.redirect(new URL('/dashboard', req.nextUrl.origin));
     response.cookies.set('session_token', token, {
         httpOnly: true,
         secure: process.env.NODE_ENV === 'production',
