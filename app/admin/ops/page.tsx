@@ -525,23 +525,19 @@ function OrderDetail({
                                 </button>
                             </div>
                         ) : null}
-                        {order.hasPaidStack ? (
+                        {order.ipdStack ? (
                             <div className="mt-3">
                                 <StickerSheetRow
                                     orderId={order.id}
                                     asset={order.stickerAssets?.combined}
                                     kitDays={order.ipdStack?.kitDays}
-                                    disabled={!order.hasPaidStack}
+                                    disabled={false}
                                     onRefresh={() => {
                                         setStickerPoll((n) => n + 1);
                                         refreshStickerStatus();
                                     }}
                                 />
                             </div>
-                        ) : order.ipdStack ? (
-                            <p className="mt-2 text-[10px] text-amber-700 italic">
-                                Sticker sheets require a paid-stack snapshot (orders paid after this release).
-                            </p>
                         ) : (
                             <p className="text-xs text-slate-400 italic">
                                 Generate after doctor-approved IPD stack exists.
