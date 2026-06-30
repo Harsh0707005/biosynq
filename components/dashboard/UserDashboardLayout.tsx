@@ -147,6 +147,29 @@ function UserReportEmbed({ html, skipSections }: { html: string; skipSections?: 
             .supp-row.supp-open .supp-cell { display: block !important; }
             .supp-cell:first-child::after { content: '▾'; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 16px; color: #AEA89F; display: inline-block; transition: transform 0.2s; }
             .supp-row.supp-open .supp-cell:first-child::after { transform: translateY(-50%) rotate(180deg); }
+            /* Observation panels accordion */
+            .obs-panel { cursor: pointer !important; }
+            .obs-panel .obs-body { display: none !important; }
+            .obs-panel.obs-open .obs-body { display: block !important; }
+            .obs-panel .obs-heading { position: relative !important; padding-right: 28px !important; margin-bottom: 0 !important; }
+            .obs-panel .obs-heading::after { content: '▾'; position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 14px; color: #AEA89F; display: inline-block; transition: transform 0.2s; }
+            .obs-panel.obs-open .obs-heading { margin-bottom: 10px !important; }
+            .obs-panel.obs-open .obs-heading::after { transform: translateY(-50%) rotate(180deg); }
+            /* Focus panels accordion */
+            .focus-panel { cursor: pointer !important; }
+            .focus-panel .focus-panel-body { display: none !important; }
+            .focus-panel.focus-open .focus-panel-body { display: block !important; }
+            .focus-panel .focus-panel-title { position: relative !important; padding-right: 28px !important; margin-bottom: 0 !important; }
+            .focus-panel .focus-panel-title::after { content: '▾'; position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 14px; color: #AEA89F; display: inline-block; transition: transform 0.2s; }
+            .focus-panel.focus-open .focus-panel-title { margin-bottom: 10px !important; }
+            .focus-panel.focus-open .focus-panel-title::after { transform: translateY(-50%) rotate(180deg); }
+            /* Diet rows accordion */
+            .diet-row { cursor: pointer !important; }
+            .diet-val { display: none !important; }
+            .diet-row.diet-open .diet-val { display: block !important; }
+            .diet-key { position: relative !important; padding-right: 36px !important; user-select: none; }
+            .diet-key::after { content: '▾'; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 14px; color: #AEA89F; display: inline-block; transition: transform 0.2s; }
+            .diet-row.diet-open .diet-key::after { transform: translateY(-50%) rotate(180deg); }
           }
         `;
         shadow.appendChild(embedOverride);
@@ -162,10 +185,19 @@ function UserReportEmbed({ html, skipSections }: { html: string; skipSections?: 
             });
         }
 
-        // Mobile supplement accordion
+        // Mobile accordions
         if (window.innerWidth <= 768) {
             shadow.querySelectorAll<HTMLElement>('.supp-row').forEach(row => {
                 row.addEventListener('click', () => row.classList.toggle('supp-open'));
+            });
+            shadow.querySelectorAll<HTMLElement>('.obs-panel').forEach(panel => {
+                panel.addEventListener('click', () => panel.classList.toggle('obs-open'));
+            });
+            shadow.querySelectorAll<HTMLElement>('.focus-panel').forEach(panel => {
+                panel.addEventListener('click', () => panel.classList.toggle('focus-open'));
+            });
+            shadow.querySelectorAll<HTMLElement>('.diet-row').forEach(row => {
+                row.addEventListener('click', () => row.classList.toggle('diet-open'));
             });
         }
 

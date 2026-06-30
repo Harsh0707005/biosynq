@@ -43,6 +43,26 @@ const RESPONSIVE_CSS = `
   .supp-row.supp-open .supp-cell { display: block !important; }
   .supp-cell:first-child::after { content: '▾'; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 16px; color: #AEA89F; display: inline-block; transition: transform 0.2s; }
   .supp-row.supp-open .supp-cell:first-child::after { transform: translateY(-50%) rotate(180deg); }
+  .obs-panel { cursor: pointer !important; }
+  .obs-panel .obs-body { display: none !important; }
+  .obs-panel.obs-open .obs-body { display: block !important; }
+  .obs-panel .obs-heading { position: relative !important; padding-right: 28px !important; margin-bottom: 0 !important; }
+  .obs-panel .obs-heading::after { content: '▾'; position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 14px; color: #AEA89F; display: inline-block; transition: transform 0.2s; }
+  .obs-panel.obs-open .obs-heading { margin-bottom: 10px !important; }
+  .obs-panel.obs-open .obs-heading::after { transform: translateY(-50%) rotate(180deg); }
+  .focus-panel { cursor: pointer !important; }
+  .focus-panel .focus-panel-body { display: none !important; }
+  .focus-panel.focus-open .focus-panel-body { display: block !important; }
+  .focus-panel .focus-panel-title { position: relative !important; padding-right: 28px !important; margin-bottom: 0 !important; }
+  .focus-panel .focus-panel-title::after { content: '▾'; position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 14px; color: #AEA89F; display: inline-block; transition: transform 0.2s; }
+  .focus-panel.focus-open .focus-panel-title { margin-bottom: 10px !important; }
+  .focus-panel.focus-open .focus-panel-title::after { transform: translateY(-50%) rotate(180deg); }
+  .diet-row { cursor: pointer !important; }
+  .diet-val { display: none !important; }
+  .diet-row.diet-open .diet-val { display: block !important; }
+  .diet-key { position: relative !important; padding-right: 36px !important; user-select: none; }
+  .diet-key::after { content: '▾'; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 14px; color: #AEA89F; display: inline-block; transition: transform 0.2s; }
+  .diet-row.diet-open .diet-key::after { transform: translateY(-50%) rotate(180deg); }
   .cover-headline { font-size: 34px !important; }
   .sec-title { font-size: 22px !important; }
   .pc-amount { font-size: 52px !important; }
@@ -55,14 +75,15 @@ const RESPONSIVE_CSS = `
 const ACCORDION_JS = `
 <script>
 (function(){
-  function initAccordion(){
+  function initAccordions(){
     if(window.innerWidth>768)return;
-    document.querySelectorAll('.supp-row').forEach(function(row){
-      row.addEventListener('click',function(){ row.classList.toggle('supp-open'); });
-    });
+    document.querySelectorAll('.supp-row').forEach(function(r){ r.addEventListener('click',function(){ r.classList.toggle('supp-open'); }); });
+    document.querySelectorAll('.obs-panel').forEach(function(p){ p.addEventListener('click',function(){ p.classList.toggle('obs-open'); }); });
+    document.querySelectorAll('.focus-panel').forEach(function(p){ p.addEventListener('click',function(){ p.classList.toggle('focus-open'); }); });
+    document.querySelectorAll('.diet-row').forEach(function(r){ r.addEventListener('click',function(){ r.classList.toggle('diet-open'); }); });
   }
-  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',initAccordion);}
-  else{initAccordion();}
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',initAccordions);}
+  else{initAccordions();}
 })();
 </script>
 `;

@@ -390,9 +390,35 @@ body {
   /* Collapsed by default: hide non-first cells */
   .supp-row .supp-cell:not(:first-child) { display: none; }
   .supp-row.supp-open .supp-cell { display: block; }
-  /* Chevron arrow */
+  /* Chevron arrow — supp */
   .supp-cell:first-child::after { content: '▾'; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 16px; color: #AEA89F; display: inline-block; transition: transform 0.2s; }
   .supp-row.supp-open .supp-cell:first-child::after { transform: translateY(-50%) rotate(180deg); }
+
+  /* Observation panels accordion */
+  .obs-panel { cursor: pointer; }
+  .obs-panel .obs-body { display: none; }
+  .obs-panel.obs-open .obs-body { display: block; }
+  .obs-panel .obs-heading { position: relative; padding-right: 28px; margin-bottom: 0; }
+  .obs-panel .obs-heading::after { content: '▾'; position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 14px; color: #AEA89F; display: inline-block; transition: transform 0.2s; }
+  .obs-panel.obs-open .obs-heading { margin-bottom: 10px; }
+  .obs-panel.obs-open .obs-heading::after { transform: translateY(-50%) rotate(180deg); }
+
+  /* Focus panels accordion */
+  .focus-panel { cursor: pointer; }
+  .focus-panel .focus-panel-body { display: none; }
+  .focus-panel.focus-open .focus-panel-body { display: block; }
+  .focus-panel .focus-panel-title { position: relative; padding-right: 28px; margin-bottom: 0; }
+  .focus-panel .focus-panel-title::after { content: '▾'; position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 14px; color: #AEA89F; display: inline-block; transition: transform 0.2s; }
+  .focus-panel.focus-open .focus-panel-title { margin-bottom: 10px; }
+  .focus-panel.focus-open .focus-panel-title::after { transform: translateY(-50%) rotate(180deg); }
+
+  /* Diet rows accordion */
+  .diet-row { cursor: pointer; }
+  .diet-val { display: none; }
+  .diet-row.diet-open .diet-val { display: block; }
+  .diet-key { position: relative; padding-right: 36px !important; user-select: none; }
+  .diet-key::after { content: '▾'; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 14px; color: #AEA89F; display: inline-block; transition: transform 0.2s; }
+  .diet-row.diet-open .diet-key::after { transform: translateY(-50%) rotate(180deg); }
 
   /* Price compare VS strip — stack on narrow */
   .pcs-vs { flex-direction: column; gap: 12px; padding: 18px 20px; }
