@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
     ChevronLeft, ChevronRight, RefreshCw, ClipboardList, ArrowLeft,
     Activity, Beaker, Pill, FileText,
@@ -378,15 +379,39 @@ function savedStateFingerprint(
     }
 }
 
+const VALID_TABS = ['ipd', 'questionnaire', 'blood', 'preliminary', 'health-report', 'audit'] as const;
+type TabId = typeof VALID_TABS[number];
+
+function isValidTab(v: string | null): v is TabId {
+    return VALID_TABS.includes(v as TabId);
+}
+
 export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipdId: string; onBack: () => void; onNavigateToIpd?: (id: string) => void }) {
+    const router = useRouter();
+    const searchParams = useSearchParams();
     const [ipd, setIpd] = useState<IPDRow | null>(null);
     const [loading, setLoading] = useState(true);
     const [regenMsg, setRegenMsg] = useState<{ ok: boolean; text: string } | null>(null);
     const [regenProvider, setRegenProvider] = useState<'openai' | 'claude'>('openai');
     const [waOpen, setWaOpen] = useState(false);
-    const [activeTab, setActiveTab] = useState<
-        'ipd' | 'questionnaire' | 'blood' | 'preliminary' | 'health-report' | 'audit'
-    >('ipd');
+
+    const rawTab = searchParams.get('tab');
+    const [activeTab, setActiveTab] = useState<TabId>(isValidTab(rawTab) ? rawTab : 'ipd');
+
+    const ipdIdRef = useRef(ipdId);
+    ipdIdRef.current = ipdId;
+
+    function setActiveTabAndUrl(tab: TabId) {
+        setActiveTab(tab);
+        const params = new URLSearchParams(searchParams.toString());
+        if (tab === 'ipd') {
+            params.delete('tab');
+        } else {
+            params.set('tab', tab);
+        }
+        const qs = params.toString();
+        router.replace(`/admin/ipds/${ipdIdRef.current}${qs ? `?${qs}` : ''}`, { scroll: false });
+    }
     const [draft, setDraft] = useState<IPDDraft | null>(null);
     const [chatMessages, setChatMessages] = useState<IPDChatMessage[]>([]);
     const [chatProvider, setChatProvider] = useState<'openai' | 'claude'>('openai');
@@ -1012,7 +1037,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
             {/* Tab bar */}
             <div className="flex flex-wrap rounded-xl border border-slate-200 overflow-hidden bg-white">
                 {TABS.map(tab => (
-                    <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)}
+                    <button key={tab.id} type="button" onClick={() => setActiveTabAndUrl(tab.id)}
                         className={`min-w-0 flex-1 basis-[100px] flex items-center justify-center gap-1.5 px-1.5 py-2.5 text-xs sm:text-sm font-medium transition-colors ${activeTab === tab.id ? 'bg-teal-500 text-white' : 'text-slate-500 hover:bg-slate-50'}`}>
                         {tab.icon}<span className="text-center leading-tight">{tab.label}</span>
                     </button>
