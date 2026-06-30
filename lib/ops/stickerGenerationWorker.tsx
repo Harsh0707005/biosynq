@@ -20,8 +20,12 @@ import { buildOrderStickerS3Key } from '@/lib/storage/orderStickerS3';
 const COMBINED_SIDE: StickerSide = 'combined';
 
 export function dispatchStickerGeneration(orderId: string): void {
-    _processStickerGeneration(orderId).catch((err) => {
+    _processStickerGeneration(orderId).catch(async (err) => {
         console.error(`[StickerGen] Unhandled error order=${orderId}:`, err);
+        await markStickerFailed(
+            orderId,
+            err instanceof Error ? err.message : 'Unexpected error during sticker generation',
+        ).catch(() => {});
     });
 }
 

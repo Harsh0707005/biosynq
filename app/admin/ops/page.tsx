@@ -201,6 +201,22 @@ function StickerSheetRow({
         }
     };
 
+    const stopGenerate = async () => {
+        setBusy(true);
+        setLocalError('');
+        try {
+            const res = await fetch(`/api/admin/ops/orders/${orderId}/stickers/reset`, {
+                method: 'POST',
+            });
+            if (!res.ok) throw new Error('Could not stop generation');
+            onRefresh();
+        } catch (e) {
+            setLocalError(e instanceof Error ? e.message : 'Failed');
+        } finally {
+            setBusy(false);
+        }
+    };
+
     const download = async () => {
         setBusy(true);
         setLocalError('');
@@ -248,6 +264,16 @@ function StickerSheetRow({
                 >
                     {busy && status !== 'ready' ? '…' : status === 'ready' ? 'Regenerate' : 'Generate'}
                 </button>
+                {status === 'processing' && (
+                    <button
+                        type="button"
+                        disabled={busy}
+                        onClick={stopGenerate}
+                        className="px-2 py-1.5 rounded-md bg-red-50 border border-red-200 text-red-700 text-[11px] font-semibold hover:bg-red-100 disabled:opacity-50"
+                    >
+                        {busy ? '…' : 'Stop'}
+                    </button>
+                )}
                 {status === 'ready' && (
                     <button
                         type="button"

@@ -1,4 +1,4 @@
-import { callAnthropicMessages } from '@/lib/anthropic/messagesApi';
+import { callResponsesApi } from '@/lib/openai/responsesApi';
 import type { PaidStackSnapshot } from '@/lib/ops/paidStackSnapshot';
 import { stackSummaryForLlm } from '@/lib/ops/stickerData';
 
@@ -59,19 +59,19 @@ export async function generateSachetFrontMessages(input: {
     const { snapshot, firstName } = input;
     const kitDays = snapshot.kitDays;
 
-    const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+    const apiKey = process.env.OPENAI_API_KEY?.trim();
     if (!apiKey) {
         return fallbackMessages(kitDays, firstName);
     }
 
-    const model = process.env.ANTHROPIC_OPS_MODEL?.trim() || 'claude-sonnet-4-20250514';
+    const model = process.env.OPENAI_OPS_MODEL?.trim() || 'gpt-4o-mini';
     const stackBlock = stackSummaryForLlm(snapshot);
 
     const userText = `Generate exactly ${kitDays} short motivational lines for daily supplement sachet labels.
 
 Patient first name: ${firstName}
 Kit length: ${kitDays} days
-Paid supplement stack:
+Supplement stack:
 ${stackBlock}
 
 Rules:
@@ -83,12 +83,12 @@ Rules:
 - Middle days can reference consistency, biology, trust, habits — avoid medical claims
 - Do not mention brand names`;
 
-    const raw = await callAnthropicMessages({
+    const raw = await callResponsesApi({
         model,
-        system:
+        instructions:
             'You write brief patient-facing copy for Uveraa personalized nutrition sachets. Respond with JSON only, no markdown.',
         userText,
-        maxTokens: 4096,
+        jsonObject: true,
     });
 
     if (!raw) return fallbackMessages(kitDays, firstName);
