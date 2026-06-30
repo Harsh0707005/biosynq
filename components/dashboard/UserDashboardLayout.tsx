@@ -140,9 +140,13 @@ function UserReportEmbed({ html, skipSections }: { html: string; skipSections?: 
             .id-right { border-left: none !important; border-top: 1px solid rgba(26,74,58,0.12) !important; }
             .supp-wrap { border: none !important; border-radius: 0 !important; overflow: visible !important; }
             .supp-thead { display: none !important; }
-            .supp-row { display: block !important; border: 1px solid rgba(26,74,58,0.12) !important; border-radius: 8px !important; margin-bottom: 10px !important; overflow: hidden !important; }
+            .supp-row { display: block !important; border: 1px solid rgba(26,74,58,0.12) !important; border-radius: 8px !important; margin-bottom: 10px !important; overflow: hidden !important; cursor: pointer; }
             .supp-cell { display: block !important; padding: 11px 14px !important; border-top: 1px solid rgba(26,74,58,0.08) !important; }
-            .supp-cell:first-child { border-top: none !important; background: rgba(26,74,58,0.04) !important; }
+            .supp-cell:first-child { border-top: none !important; background: rgba(26,74,58,0.04) !important; position: relative !important; padding-right: 36px !important; user-select: none; }
+            .supp-row .supp-cell:not(:first-child) { display: none !important; }
+            .supp-row.supp-open .supp-cell { display: block !important; }
+            .supp-cell:first-child::after { content: '▾'; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 16px; color: #AEA89F; display: inline-block; transition: transform 0.2s; }
+            .supp-row.supp-open .supp-cell:first-child::after { transform: translateY(-50%) rotate(180deg); }
           }
         `;
         shadow.appendChild(embedOverride);
@@ -155,6 +159,13 @@ function UserReportEmbed({ html, skipSections }: { html: string; skipSections?: 
             shadow.querySelectorAll('.sec, .sec-sm').forEach(sec => {
                 const num = sec.querySelector('.sec-num')?.textContent?.trim() ?? '';
                 if (skipSections.includes(num)) sec.remove();
+            });
+        }
+
+        // Mobile supplement accordion
+        if (window.innerWidth <= 768) {
+            shadow.querySelectorAll<HTMLElement>('.supp-row').forEach(row => {
+                row.addEventListener('click', () => row.classList.toggle('supp-open'));
             });
         }
 

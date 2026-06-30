@@ -36,9 +36,13 @@ const RESPONSIVE_CSS = `
   .id-right { border-left: none !important; border-top: 1px solid rgba(26,74,58,0.12) !important; }
   .supp-wrap { border: none !important; border-radius: 0 !important; overflow: visible !important; }
   .supp-thead { display: none !important; }
-  .supp-row { display: block !important; border: 1px solid rgba(26,74,58,0.12) !important; border-radius: 8px !important; margin-bottom: 10px !important; overflow: hidden !important; }
+  .supp-row { display: block !important; border: 1px solid rgba(26,74,58,0.12) !important; border-radius: 8px !important; margin-bottom: 10px !important; overflow: hidden !important; cursor: pointer; }
   .supp-cell { display: block !important; padding: 11px 14px !important; border-top: 1px solid rgba(26,74,58,0.08) !important; }
-  .supp-cell:first-child { border-top: none !important; background: rgba(26,74,58,0.04) !important; }
+  .supp-cell:first-child { border-top: none !important; background: rgba(26,74,58,0.04) !important; position: relative !important; padding-right: 36px !important; user-select: none; }
+  .supp-row .supp-cell:not(:first-child) { display: none !important; }
+  .supp-row.supp-open .supp-cell { display: block !important; }
+  .supp-cell:first-child::after { content: '▾'; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 16px; color: #AEA89F; display: inline-block; transition: transform 0.2s; }
+  .supp-row.supp-open .supp-cell:first-child::after { transform: translateY(-50%) rotate(180deg); }
   .cover-headline { font-size: 34px !important; }
   .sec-title { font-size: 22px !important; }
   .pc-amount { font-size: 52px !important; }
@@ -48,10 +52,29 @@ const RESPONSIVE_CSS = `
 </style>
 `;
 
+const ACCORDION_JS = `
+<script>
+(function(){
+  function initAccordion(){
+    if(window.innerWidth>768)return;
+    document.querySelectorAll('.supp-row').forEach(function(row){
+      row.addEventListener('click',function(){ row.classList.toggle('supp-open'); });
+    });
+  }
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',initAccordion);}
+  else{initAccordion();}
+})();
+</script>
+`;
+
 function injectResponsiveCss(html: string): string {
-    return html.includes('</head>')
+    let out = html.includes('</head>')
         ? html.replace('</head>', `${RESPONSIVE_CSS}</head>`)
         : html + RESPONSIVE_CSS;
+    out = out.includes('</body>')
+        ? out.replace('</body>', `${ACCORDION_JS}</body>`)
+        : out + ACCORDION_JS;
+    return out;
 }
 
 export default function UserReportPage() {
@@ -184,7 +207,7 @@ export default function UserReportPage() {
                     srcDoc={htmlContent}
                     className="flex-1 w-full border-0"
                     title="Your Uveraa Health Report"
-                    sandbox="allow-same-origin allow-popups"
+                    sandbox="allow-same-origin allow-popups allow-scripts"
                 />
             )}
         </div>

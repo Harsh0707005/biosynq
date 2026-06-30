@@ -372,7 +372,7 @@ body {
   /* Domain score rows — tighten label column */
   .dl-row { grid-template-columns: 120px 32px 1fr; gap: 8px; }
 
-  /* Supplement table — card layout (avoids overflow:hidden + scroll conflict) */
+  /* Supplement table — card layout with accordion */
   .supp-wrap { border: none; border-radius: 0; overflow: visible; background: transparent; }
   .supp-thead { display: none; }
   .supp-row {
@@ -381,11 +381,18 @@ body {
     border-radius: 8px;
     margin-bottom: 10px;
     overflow: hidden;
+    cursor: pointer;
   }
   .supp-row.supp-row-3col { grid-template-columns: unset; }
   .supp-cell { display: block; padding: 11px 14px; border-top: 1px solid rgba(26,74,58,0.08); }
-  .supp-cell:first-child { background: rgba(26,74,58,0.04); border-top: none; }
+  .supp-cell:first-child { background: rgba(26,74,58,0.04); border-top: none; position: relative; padding-right: 36px; user-select: none; }
   .supp-section-sep { border-radius: 8px 8px 0 0; margin-bottom: 0; }
+  /* Collapsed by default: hide non-first cells */
+  .supp-row .supp-cell:not(:first-child) { display: none; }
+  .supp-row.supp-open .supp-cell { display: block; }
+  /* Chevron arrow */
+  .supp-cell:first-child::after { content: '▾'; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 16px; color: #AEA89F; display: inline-block; transition: transform 0.2s; }
+  .supp-row.supp-open .supp-cell:first-child::after { transform: translateY(-50%) rotate(180deg); }
 
   /* Price compare VS strip — stack on narrow */
   .pcs-vs { flex-direction: column; gap: 12px; padding: 18px 20px; }
