@@ -361,10 +361,10 @@ export default function AdminUsersPage() {
                                                         setActionError('Could not impersonate user.');
                                                     }
                                                 }}
-                                                className="p-1.5 text-slate-300 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                                                title="Impersonate user"
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors cursor-pointer"
                                             >
-                                                <LogIn size={14} />
+                                                <LogIn size={13} />
+                                                Impersonate
                                             </button>
                                             <button
                                                 onClick={() => setWaModal({ name: user.name, phone: user.phoneNumber })}
