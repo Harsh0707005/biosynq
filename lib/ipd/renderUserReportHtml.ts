@@ -345,6 +345,102 @@ body {
 .focus-panel.fp-d .focus-panel-title { color: var(--rose); }
 .focus-panel.fp-b .focus-panel-title { color: var(--amber); }
 .focus-panel-body { font-size: 13px; color: var(--ink-m); line-height: 1.75; }
+
+/* ─── Mobile breakpoint ───────────────────────────────────────────── */
+@media (max-width: 640px) {
+  .wrap { padding-bottom: 48px; }
+  .cover { padding: 40px 20px 36px; min-height: unset; }
+  .cover-headline { font-size: 34px; }
+  .cover-tagline { margin-bottom: 28px; }
+  .cover-wordmark { margin-bottom: 32px; }
+
+  .sec { padding: 40px 20px 0; }
+  .sec-sm { padding: 28px 20px 0; }
+  .sec-title { font-size: 22px; }
+  .disclaimer { margin: 36px 20px 0; }
+  .footer { padding: 0 20px; }
+
+  /* Health identity — stack the two columns */
+  .id-band { grid-template-columns: 1fr; }
+  .id-right { border-left: none; border-top: 1px solid rgba(26,74,58,0.12); padding: 24px 20px; }
+  .id-left { padding: 24px 20px; }
+  .id-name { font-size: 26px; }
+
+  /* Body score — stack chart above domain list */
+  .score-section { grid-template-columns: 1fr; gap: 28px; }
+  .rc-big { font-size: 52px; }
+
+  /* Domain score rows — tighten label column */
+  .dl-row { grid-template-columns: 120px 32px 1fr; gap: 8px; }
+
+  /* Observations — single column */
+  .obs-grid { grid-template-columns: 1fr; }
+
+  /* Supplement table — horizontal scroll */
+  .supp-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .supp-thead { min-width: 560px; }
+  .supp-row { min-width: 560px; }
+
+  /* Price compare — single column cards, stack VS */
+  .pcs-grid { grid-template-columns: 1fr; }
+  .pcs-vs { flex-direction: column; gap: 12px; padding: 18px 20px; }
+  .pcs-vs-divider { display: none; }
+
+  /* Price card — reduce giant font */
+  .pc-amount { font-size: 52px; }
+  .price-card { padding: 28px 20px; }
+
+  /* Sachet hero — stack image above text */
+  .sachet-hero { grid-template-columns: 1fr; gap: 24px; }
+  .sachet-photo { height: 220px; }
+  .sachet-heading { font-size: 22px; }
+
+  /* Timeline grid — single column */
+  .timeline-grid { grid-template-columns: 1fr; }
+  .tl-col::after { display: none; }
+
+  /* Three month block — stack */
+  .three-mo { grid-template-columns: 1fr; gap: 24px; padding: 28px 20px; }
+
+  /* CTA grid — single column */
+  .cta-grid { grid-template-columns: 1fr; }
+
+  /* Add-on grid — single column */
+  .addon-grid { grid-template-columns: 1fr; }
+
+  /* Diet table — stack label above value */
+  .diet-table { overflow: hidden; }
+  .diet-row { grid-template-columns: 1fr; }
+  .diet-val { border-left: none; border-top: 1px solid rgba(26,74,58,0.08); padding: 12px 16px; }
+  .diet-key { padding: 12px 16px; }
+
+  /* Review strip — stack phases */
+  .review-strip { flex-direction: column; }
+  .rv-phase + .rv-phase { border-left: none; border-top: 1px solid rgba(26,74,58,0.1); }
+
+  /* Safety list — single column */
+  .safety-list { grid-template-columns: 1fr; }
+
+  /* Support grid — already 1fr but ensure single column */
+  .support-grid { grid-template-columns: 1fr; }
+
+  /* Focus cards — single column */
+  .focus-grid-cards { grid-template-columns: 1fr; }
+
+  /* Upgrade block */
+  .upgrade-block { padding: 20px 16px; }
+
+  /* Journey timeline — reduce day column width */
+  .jt-event { grid-template-columns: 72px 1fr; }
+  .jt-day { padding: 12px 10px; font-size: 12px; }
+  .jt-content { padding: 12px 14px; }
+
+  /* Qual badges — wrap */
+  .qual-row { flex-wrap: wrap; }
+
+  /* Cover tags — wrap tightly */
+  .cover-tag { font-size: 10px; padding: 5px 12px; }
+}
 `;
 
 function renderRadarSvg(scores: UserReportAiData['domainScores']): string {

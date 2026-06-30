@@ -113,6 +113,13 @@ function UserReportEmbed({ html, skipSections }: { html: string; skipSections?: 
           .wrap { max-width: none !important; padding-left: 0 !important; padding-right: 0 !important; }
           .sec, .sec-sm { padding-left: 0 !important; padding-right: 0 !important; }
           .sec-num { display: none !important; }
+          /* Restore mobile side padding so narrow screens aren't edge-to-edge */
+          @media (max-width: 640px) {
+            .sec { padding-left: 4px !important; padding-right: 4px !important; }
+            .sec-sm { padding-left: 4px !important; padding-right: 4px !important; }
+            .disclaimer { margin-left: 0 !important; margin-right: 0 !important; }
+            .footer { padding-left: 4px !important; padding-right: 4px !important; }
+          }
         `;
         shadow.appendChild(embedOverride);
 
