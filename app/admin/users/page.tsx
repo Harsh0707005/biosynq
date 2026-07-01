@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { Search, ChevronLeft, ChevronRight, UserCheck, UserX, Activity, MessageCircle, Trash2, FileDown, LogIn } from 'lucide-react';
+import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
 
 interface User {
@@ -55,6 +56,40 @@ const IPD_STATE_COLORS: Record<string, string> = {
     TERMINATED: 'bg-red-100 text-red-600',
 };
 
+const IPD_STATE_OPTIONS = [
+    { value: '', label: 'All IPD states' },
+    { value: 'DATA_CAPTURED', label: 'Data Captured' },
+    { value: 'STACK_GENERATED', label: 'Stack Generated' },
+    { value: 'IPD_GENERATED', label: 'IPD Generated' },
+    { value: 'DOCTOR_APPROVED', label: 'Doctor Approved' },
+    { value: 'ADMIN_APPROVED', label: 'Admin Approved' },
+    { value: 'ESCALATION_PENDING', label: 'Escalation Pending' },
+    { value: 'ACTIVE_CYCLE', label: 'Active Cycle' },
+    { value: 'REVIEW_WINDOW', label: 'Review Window' },
+    { value: 'PAUSED', label: 'Paused' },
+    { value: 'TERMINATED', label: 'Terminated' },
+];
+
+const BLOOD_STATUS_OPTIONS = [
+    { value: '', label: 'All blood statuses' },
+    { value: 'pending', label: 'Pending' },
+    { value: 'scheduled', label: 'Scheduled' },
+    { value: 'sample_collected', label: 'Sample collected' },
+    { value: 'processing', label: 'Processing' },
+    { value: 'completed', label: 'Completed' },
+    { value: 'analyzed', label: 'Analyzed' },
+];
+
+const ORDER_STATUS_OPTIONS = [
+    { value: '', label: 'All order statuses' },
+    { value: 'pending', label: 'Pending' },
+    { value: 'processing', label: 'Processing' },
+    { value: 'completed', label: 'Completed' },
+    { value: 'dispatched', label: 'Dispatched' },
+    { value: 'delivered', label: 'Delivered' },
+    { value: 'failed', label: 'Failed' },
+];
+
 function Badge({ label, colorClass }: { label: string; colorClass: string }) {
     return (
         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${colorClass}`}>
@@ -69,6 +104,9 @@ export default function AdminUsersPage() {
     const [page, setPage] = useState(1);
     const [search, setSearch] = useState('');
     const [searchInput, setSearchInput] = useState('');
+    const [ipdStateFilter, setIpdStateFilter] = useState('');
+    const [bloodStatusFilter, setBloodStatusFilter] = useState('');
+    const [orderStatusFilter, setOrderStatusFilter] = useState('');
     const [loading, setLoading] = useState(true);
     const [waModal, setWaModal] = useState<{ name: string; phone: string } | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
@@ -81,12 +119,15 @@ export default function AdminUsersPage() {
         setLoading(true);
         const params = new URLSearchParams({ page: String(page), limit: '20' });
         if (search) params.set('search', search);
+        if (ipdStateFilter) params.set('ipdState', ipdStateFilter);
+        if (bloodStatusFilter) params.set('bloodStatus', bloodStatusFilter);
+        if (orderStatusFilter) params.set('orderStatus', orderStatusFilter);
         const res = await fetch(`/api/admin/users?${params}`);
         const data = await res.json();
         setUsers(data.users || []);
         setPagination(data.pagination || null);
         setLoading(false);
-    }, [page, search]);
+    }, [page, search, ipdStateFilter, bloodStatusFilter, orderStatusFilter]);
 
     useEffect(() => { fetchUsers(); }, [fetchUsers]);
 
@@ -100,7 +141,12 @@ export default function AdminUsersPage() {
         if (exporting) return;
         setExporting(true);
         try {
-            const res = await fetch('/api/admin/users?page=1&limit=10000');
+            const params = new URLSearchParams({ page: '1', limit: '10000' });
+            if (search) params.set('search', search);
+            if (ipdStateFilter) params.set('ipdState', ipdStateFilter);
+            if (bloodStatusFilter) params.set('bloodStatus', bloodStatusFilter);
+            if (orderStatusFilter) params.set('orderStatus', orderStatusFilter);
+            const res = await fetch(`/api/admin/users?${params}`);
             const data = await res.json();
             const { exportUsersPdf } = await import('../adminExportPdf');
             exportUsersPdf(data.users || []);
@@ -205,15 +251,18 @@ export default function AdminUsersPage() {
                     )}
                 </div>
 
-                <div className="flex items-center gap-2">
-                <button
-                    onClick={handleExport}
-                    disabled={exporting}
-                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                    <FileDown size={14} className={exporting ? 'animate-bounce' : ''} />
-                    {exporting ? 'Generating…' : 'Export PDF'}
-                </button>
+                <div className="flex items-center gap-2 flex-wrap">
+                    <Dropdown value={ipdStateFilter} onChange={v => { setIpdStateFilter(v); setPage(1); }} options={IPD_STATE_OPTIONS} className="w-44" />
+                    <Dropdown value={bloodStatusFilter} onChange={v => { setBloodStatusFilter(v); setPage(1); }} options={BLOOD_STATUS_OPTIONS} className="w-44" />
+                    <Dropdown value={orderStatusFilter} onChange={v => { setOrderStatusFilter(v); setPage(1); }} options={ORDER_STATUS_OPTIONS} className="w-44" />
+                    <button
+                        onClick={handleExport}
+                        disabled={exporting}
+                        className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                        <FileDown size={14} className={exporting ? 'animate-bounce' : ''} />
+                        {exporting ? 'Generating…' : 'Export PDF'}
+                    </button>
                 </div>
                 <form onSubmit={handleSearch} className="flex gap-2">
                     <div className="relative">

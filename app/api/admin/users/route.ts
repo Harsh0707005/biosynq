@@ -27,10 +27,13 @@ export async function GET(req: NextRequest) {
     const page = parseInt(searchParams.get('page') || '1', 10);
     const limit = parseInt(searchParams.get('limit') || '20', 10);
     const search = searchParams.get('search') || '';
+    const ipdState = searchParams.get('ipdState') || '';
+    const bloodStatus = searchParams.get('bloodStatus') || '';
+    const orderStatus = searchParams.get('orderStatus') || '';
 
     const skip = (page - 1) * limit;
 
-    const where = search
+    const where: Record<string, unknown> = search
         ? {
               OR: [
                   { name: { contains: search, mode: 'insensitive' as const } },
@@ -38,6 +41,9 @@ export async function GET(req: NextRequest) {
               ],
           }
         : {};
+    if (ipdState) where.ipds = { some: { state: ipdState } };
+    if (bloodStatus) where.bloodReports = { some: { status: bloodStatus } };
+    if (orderStatus) where.orders = { some: { status: orderStatus } };
 
     const [users, total] = await Promise.all([
         prisma.user.findMany({
