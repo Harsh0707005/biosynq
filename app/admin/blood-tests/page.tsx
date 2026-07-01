@@ -427,7 +427,7 @@ export default function AdminBloodTestsPage() {
             {/* Table */}
             <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
                 <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="w-full min-w-[900px] text-sm">
                         <thead>
                             <tr className="border-b border-slate-100 bg-slate-50/60">
                                 <th className="text-left px-5 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">User</th>

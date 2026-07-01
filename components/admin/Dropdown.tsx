@@ -74,7 +74,7 @@ export default function Dropdown({
         createPortal(
             <div
                 ref={menuRef}
-                className="fixed z-[200] bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden py-0.5"
+                className="fixed z-[200] bg-white border border-slate-200 rounded-xl shadow-lg overflow-y-auto py-0.5 max-h-[min(400px,80vh)]"
                 style={{
                     top: menuPos.top,
                     left: menuPos.left,
