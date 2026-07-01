@@ -68,12 +68,12 @@ async function _processStickerGeneration(orderId: string): Promise<void> {
         const ce = (ipd?.clinicalEvaluation ?? {}) as Record<string, unknown>;
         const stackRaw = ce.stack as { mandatory?: unknown[]; optional?: unknown[] } | undefined;
         const mandatory = (Array.isArray(stackRaw?.mandatory) ? stackRaw.mandatory : []) as OpsStackItem[];
-        const optional = (Array.isArray(stackRaw?.optional) ? stackRaw.optional : []) as OpsStackItem[];
         if (mandatory.length === 0) {
             await markStickerFailed(orderId, 'No supplement stack found on paid snapshot or IPD.');
             return;
         }
-        snapshot = buildPaidStackSnapshot({ mandatory, optional, selectedOptionalSkuCodes: [] });
+        // We don't know which optional addons the user selected, so include none.
+        snapshot = buildPaidStackSnapshot({ mandatory, optional: [], selectedOptionalSkuCodes: [] });
     }
 
     const patientId = await ensureUvPatientId(order.userId);

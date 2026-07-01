@@ -67,11 +67,9 @@ export async function getOrderOpsContext(orderId: string): Promise<OrderOpsConte
                   enrichStackItem(i, 'mandatory'),
               )
             : [];
-        optional = Array.isArray(stackRaw?.optional)
-            ? (stackRaw.optional as Record<string, unknown>[]).map((i) =>
-                  enrichStackItem(i, 'optional'),
-              )
-            : [];
+        // No paid snapshot means we don't know which optional addons the user selected,
+        // so include none rather than showing all optional items from the IPD.
+        optional = [];
     }
 
     const kitOrders = await prisma.order.findMany({

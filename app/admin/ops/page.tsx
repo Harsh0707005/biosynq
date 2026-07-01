@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import {
     Package, Search, ChevronDown, ChevronUp, RefreshCw,
     CheckCircle2, Truck, MapPin, ClipboardCheck, Activity,
-    AlertCircle, Clock, Box, BadgeCheck, Loader2, Download, FileText, FileDown,
+    AlertCircle, Clock, Box, BadgeCheck, Loader2, Download, FileDown,
 } from 'lucide-react';
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -167,6 +167,82 @@ function stickerStatusLabel(s: StickerAssetStatus | undefined): string {
     }
 }
 
+type DocType =
+    | 'pick-sheet'
+    | 'supplement-summary'
+    | 'outer-box-sticker'
+    | 'packing-sheet-excel'
+    | 'picking-sheet-excel';
+
+const DOC_META: Record<DocType, { label: string; description: string; ext: 'pdf' | 'xlsx'; prefix: string }> = {
+    'pick-sheet':           { label: 'Pick sheet',           description: 'Ingredient-level pick list for warehouse.',                  ext: 'pdf',  prefix: 'UVERAA_Pick_Sheet' },
+    'supplement-summary':   { label: 'Supplement summary',   description: 'Full per-SKU schedule with timing and duration.',            ext: 'pdf',  prefix: 'UVERAA_Supplement_Summary' },
+    'outer-box-sticker':    { label: 'Outer box sticker',    description: '75×100 mm label for the shipping box.',                      ext: 'pdf',  prefix: 'UVERAA_OuterBox_Sticker' },
+    'packing-sheet-excel':  { label: 'Packing sheet',        description: 'Excel packing checklist for warehouse.',                     ext: 'xlsx', prefix: 'UVERAA_Packing_Sheet' },
+    'picking-sheet-excel':  { label: 'Picking sheet',        description: 'Excel picking sheet grouped by SKU.',                        ext: 'xlsx', prefix: 'UVERAA_Picking_Sheet' },
+};
+
+function DocRow({
+    orderId,
+    type,
+    suffix,
+}: {
+    orderId: string;
+    type: DocType;
+    suffix: string;
+}) {
+    const [busy, setBusy] = useState(false);
+    const [downloaded, setDownloaded] = useState(false);
+    const [error, setError] = useState('');
+    const meta = DOC_META[type];
+
+    const handleDownload = async () => {
+        setBusy(true);
+        setError('');
+        try {
+            const res = await fetch(`/api/admin/ops/orders/${orderId}/${type}`);
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                throw new Error((data as { error?: string }).error ?? 'Download failed');
+            }
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${meta.prefix}_${suffix}.${meta.ext}`;
+            a.click();
+            URL.revokeObjectURL(url);
+            setDownloaded(true);
+        } catch (e) {
+            setError(e instanceof Error ? e.message : 'Download failed');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700">{meta.label}</span>
+                {downloaded && (
+                    <span className="text-[10px] font-medium text-emerald-700">Downloaded</span>
+                )}
+            </div>
+            <p className="text-[10px] text-slate-500 leading-relaxed">{meta.description}</p>
+            <button
+                type="button"
+                disabled={busy}
+                onClick={handleDownload}
+                className="flex items-center justify-center gap-1.5 w-full px-2 py-1.5 rounded-md bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-semibold hover:bg-slate-100 disabled:opacity-50 transition"
+            >
+                {busy ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
+                {busy ? 'Downloading…' : downloaded ? 'Download again' : `Download ${meta.ext.toUpperCase()}`}
+            </button>
+            {error && <p className="text-[10px] text-red-600">{error}</p>}
+        </div>
+    );
+}
+
 function StickerSheetRow({
     orderId,
     asset,
@@ -309,7 +385,6 @@ function OrderDetail({
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const [allowedNext, setAllowedNext] = useState<string[]>([]);
-    const [downloadError, setDownloadError] = useState('');
     const [stickerPoll, setStickerPoll] = useState(0);
 
     const refreshStickerStatus = useCallback(async () => {
@@ -335,38 +410,6 @@ function OrderDetail({
         }, 2500);
         return () => clearInterval(t);
     }, [order.stickerAssets?.combined?.status, refreshStickerStatus, stickerPoll]);
-
-    const downloadPdf = async (
-        type: 'pick-sheet' | 'supplement-summary' | 'outer-box-sticker',
-    ) => {
-        setDownloadError('');
-        try {
-            const res = await fetch(`/api/admin/ops/orders/${order.id}/${type}`);
-            if (!res.ok) {
-                const data = await res.json().catch(() => ({}));
-                throw new Error(data.error ?? 'Download failed');
-            }
-            const blob = await res.blob();
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            const prefix =
-                type === 'pick-sheet'
-                    ? 'UVERAA_Pick_Sheet'
-                    : type === 'supplement-summary'
-                      ? 'UVERAA_Supplement_Summary'
-                      : 'UVERAA_OuterBox_Sticker';
-            const suffix =
-                type === 'outer-box-sticker'
-                    ? (order.uvPatientId ?? order.user.uvPatientId ?? order.id)
-                    : (order.uvOrderId ?? order.id);
-            a.download = `${prefix}_${suffix}.pdf`;
-            a.click();
-            URL.revokeObjectURL(url);
-        } catch (e) {
-            setDownloadError(e instanceof Error ? e.message : 'Download failed');
-        }
-    };
 
     // Load allowed transitions
     useEffect(() => {
@@ -525,34 +568,31 @@ function OrderDetail({
                         </p>
                         {order.ipdStack ? (
                             <div className="flex flex-col gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => downloadPdf('pick-sheet')}
-                                    className="flex items-center justify-center gap-2 w-full px-3 py-2.5 rounded-lg border border-teal-200 bg-teal-50 text-teal-800 text-xs font-semibold hover:bg-teal-100 transition"
-                                >
-                                    <Download size={14} />
-                                    Pick sheet (PDF)
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => downloadPdf('supplement-summary')}
-                                    className="flex items-center justify-center gap-2 w-full px-3 py-2.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition"
-                                >
-                                    <FileText size={14} />
-                                    Supplement summary (PDF)
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => downloadPdf('outer-box-sticker')}
-                                    className="flex items-center justify-center gap-2 w-full px-3 py-2.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition"
-                                >
-                                    <Download size={14} />
-                                    Outer box sticker (75×100 mm)
-                                </button>
-                            </div>
-                        ) : null}
-                        {order.ipdStack ? (
-                            <div className="mt-3">
+                                <DocRow
+                                    orderId={order.id}
+                                    type="pick-sheet"
+                                    suffix={order.uvOrderId ?? order.id}
+                                />
+                                <DocRow
+                                    orderId={order.id}
+                                    type="supplement-summary"
+                                    suffix={order.uvOrderId ?? order.id}
+                                />
+                                <DocRow
+                                    orderId={order.id}
+                                    type="outer-box-sticker"
+                                    suffix={order.uvPatientId ?? order.user.uvPatientId ?? order.id}
+                                />
+                                <DocRow
+                                    orderId={order.id}
+                                    type="packing-sheet-excel"
+                                    suffix={order.uvOrderId ?? order.id}
+                                />
+                                <DocRow
+                                    orderId={order.id}
+                                    type="picking-sheet-excel"
+                                    suffix={order.uvOrderId ?? order.id}
+                                />
                                 <StickerSheetRow
                                     orderId={order.id}
                                     asset={order.stickerAssets?.combined}
@@ -568,9 +608,6 @@ function OrderDetail({
                             <p className="text-xs text-slate-400 italic">
                                 Generate after doctor-approved IPD stack exists.
                             </p>
-                        )}
-                        {downloadError && (
-                            <p className="text-xs text-red-600 mt-2">{downloadError}</p>
                         )}
                     </div>
                     <div>

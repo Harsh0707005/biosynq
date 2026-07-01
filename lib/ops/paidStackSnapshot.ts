@@ -51,10 +51,24 @@ export function parsePaidStackSnapshot(raw: unknown): PaidStackSnapshot | null {
     const mandatory = Array.isArray(o.mandatory)
         ? (o.mandatory as unknown[]).filter(isStackItem)
         : [];
-    const optional = Array.isArray(o.optional)
+    const allOptional = Array.isArray(o.optional)
         ? (o.optional as unknown[]).filter(isStackItem)
         : [];
     if (mandatory.length === 0) return null;
+
+    // If selectedOptionalSkuCodes is explicitly stored, filter the optional list to only
+    // those the user actually selected and paid for. If the field is absent (old snapshots),
+    // include all stored optional items for backward compatibility.
+    const selectedOptionalSkuCodes = Array.isArray(o.selectedOptionalSkuCodes)
+        ? (o.selectedOptionalSkuCodes as string[])
+        : null;
+    const selectedSet = selectedOptionalSkuCodes !== null
+        ? new Set(selectedOptionalSkuCodes)
+        : null;
+    const optional = selectedSet !== null
+        ? allOptional.filter((item) => selectedSet.has(String((item as Record<string, unknown>).skuCode ?? '')))
+        : allOptional;
+
     const kitDays =
         typeof o.kitDays === 'number' && o.kitDays > 0
             ? Math.min(Math.round(o.kitDays), MAX_STACK_DURATION_DAYS)
@@ -63,9 +77,7 @@ export function parsePaidStackSnapshot(raw: unknown): PaidStackSnapshot | null {
     return {
         mandatory: enriched.mandatory,
         optional: enriched.optional,
-        selectedOptionalSkuCodes: Array.isArray(o.selectedOptionalSkuCodes)
-            ? (o.selectedOptionalSkuCodes as string[])
-            : enriched.optional.map((i) => String(i.skuCode ?? '')),
+        selectedOptionalSkuCodes: selectedOptionalSkuCodes ?? enriched.optional.map((i) => String(i.skuCode ?? '')),
         kitDays,
         savedAt: typeof o.savedAt === 'string' ? o.savedAt : new Date().toISOString(),
     };

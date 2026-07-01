@@ -17,18 +17,22 @@ export async function finalizePaidOrderExtras(
 ): Promise<void> {
     const { prisma } = await import('@/lib/prisma/db');
 
-    let snapshot = await buildPaidStackSnapshotForCheckout(userId, selectedOptionalSkuCodes);
+    await ensureUvPatientId(userId);
+
+    // If the order already has a paid snapshot (set at create-order time with the user's
+    // exact addon selections), keep it — don't overwrite it with a snapshot built from
+    // an incomplete or missing selectedOptionalSkuCodes.
     const existing = await prisma.order.findUnique({
         where: { id: orderId },
         select: { paidStackSnapshot: true },
     });
-    if (!snapshot && existing?.paidStackSnapshot) return;
+    if (existing?.paidStackSnapshot) return;
 
+    // No snapshot yet — build one as a fallback (e.g. if create-order failed to store it).
+    let snapshot = await buildPaidStackSnapshotForCheckout(userId, selectedOptionalSkuCodes);
     if (!snapshot) {
         snapshot = await buildPaidStackFromIpd(userId, []);
     }
-
-    await ensureUvPatientId(userId);
 
     if (snapshot) {
         await prisma.order.update({
