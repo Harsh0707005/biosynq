@@ -21,11 +21,12 @@ export { RESET_DEPOSIT, RESET_DISCOUNT };
 export function calculateDynamicPricing(
   stack: Parameters<typeof calculateDynamicPricingCore>[0],
   registry?: Record<string, SkuEntry>,
+  config?: Parameters<typeof calculateDynamicPricingCore>[2],
 ) {
   return calculateDynamicPricingCore(
     stack,
     registry ?? getSkuMaster(),
-    FALLBACK_CONFIG,
+    config ?? FALLBACK_CONFIG,
   );
 }
 

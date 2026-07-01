@@ -42,6 +42,10 @@ export async function getCurrentKitPricing(userId: string): Promise<CurrentKitPr
 
     const storedPricing = (ipd?.pricing ?? null) as {
         finalTier?: string;
+        finalMRP?: number;
+        price?: number;
+        mandatoryMRP?: number;
+        pricingConfig?: Record<string, number>;
     } | null;
 
     const clinical = (ipd?.clinicalEvaluation ?? null) as {
@@ -104,14 +108,23 @@ export async function getCurrentKitPricing(userId: string): Promise<CurrentKitPr
             optional: clinical.stack.optional ?? [],
         });
         if (dynamicItems.length > 0) {
-            const dyn = calculateDynamicPricing(dynamicItems, master);
+            // Use the config stored in the IPD so recalculation is consistent with generation time.
+            const storedConfig = storedPricing?.pricingConfig as Parameters<typeof calculateDynamicPricing>[2] | undefined;
+            const dyn = calculateDynamicPricing(dynamicItems, master, storedConfig);
+            // Prefer the price stored in the IPD; fall back to the recalculated value for old IPDs.
+            const storedFinalMRP =
+                typeof storedPricing?.finalMRP === 'number' && storedPricing.finalMRP > 0
+                    ? storedPricing.finalMRP
+                    : typeof storedPricing?.price === 'number' && storedPricing.price > 0
+                      ? storedPricing.price
+                      : null;
             const tier =
                 storedPricing?.finalTier &&
                 ['Baseline', 'Priority', 'Complex', 'Critical'].includes(storedPricing.finalTier)
                     ? storedPricing.finalTier
                     : 'Kit';
             return {
-                price: dyn.finalMRP,
+                price: storedFinalMRP ?? dyn.finalMRP,
                 tier,
                 savingsPercent: dyn.savingsPercent,
                 comparisonItems: dyn.comparisonItems,

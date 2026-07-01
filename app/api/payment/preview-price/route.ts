@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
         where: { userId: session.userId },
         orderBy: { version: 'desc' },
         take: 10,
-        select: { clinicalEvaluation: true, foundersDiscount: true, state: true },
+        select: { clinicalEvaluation: true, foundersDiscount: true, state: true, pricing: true },
     });
     const RELEASED_STATES = ['ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED', 'TERMINATED'];
     const ipd =
@@ -64,10 +64,23 @@ export async function POST(req: NextRequest) {
         selectedOptionalSkuCodes.includes(String(item.skuCode || '')),
     );
 
-    const baseResult = calculateDynamicPricing(mandatory, skuMaster);
+    // Use the pricing config stored in the IPD (set at generation time with the live rulebook)
+    // so every recalculation on this surface uses the same assumptions.
+    const storedP = (ipd as any)?.pricing as Record<string, any> | null;
+    const storedConfig = (storedP?.pricingConfig ?? undefined) as Parameters<typeof calculateDynamicPricing>[2];
+    const storedMandatoryMRP: number | null =
+        typeof storedP?.mandatoryMRP === 'number' && storedP.mandatoryMRP > 0
+            ? storedP.mandatoryMRP : null;
+
+    const baseCalc = calculateDynamicPricing(mandatory, skuMaster, storedConfig);
+    // Prefer the stored mandatory price; fall back to the recalculated value for old IPDs.
+    const baseResult = storedMandatoryMRP
+        ? { ...baseCalc, finalMRP: storedMandatoryMRP }
+        : baseCalc;
+
     const totalResult =
         selectedOptional.length > 0
-            ? calculateDynamicPricing([...mandatory, ...selectedOptional], skuMaster)
+            ? calculateDynamicPricing([...mandatory, ...selectedOptional], skuMaster, storedConfig)
             : baseResult;
 
     let appliedPromo = null;

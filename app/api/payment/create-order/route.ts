@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
                     where: { userId: session.userId },
                     orderBy: { version: 'desc' },
                     take: 10,
-                    select: { clinicalEvaluation: true, foundersDiscount: true, state: true },
+                    select: { clinicalEvaluation: true, foundersDiscount: true, state: true, pricing: true },
                 });
                 const ipd =
                     allIpds.find((i) => i.state === 'ADMIN_APPROVED') ||
@@ -64,9 +64,14 @@ export async function POST(req: NextRequest) {
                 const selectedOptional = allOptional.filter((item) =>
                     selectedOptionalSkuCodes.includes(String(item.skuCode || '')),
                 );
+                // Use the pricing config stored in the IPD so the authorized amount
+                // is computed with the same assumptions as the preview-price surface.
+                const storedP = (ipd as any)?.pricing as Record<string, any> | null;
+                const storedConfig = (storedP?.pricingConfig ?? undefined) as Parameters<typeof calculateDynamicPricing>[2];
                 const result = calculateDynamicPricing(
                     [...mandatory, ...selectedOptional],
                     skuMaster,
+                    storedConfig,
                 );
                 authorizedAmount = result.finalMRP;
                 foundersDiscountAmount = ipd?.foundersDiscount ? 1000 : 0;

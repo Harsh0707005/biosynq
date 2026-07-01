@@ -240,14 +240,23 @@ export async function GET(req: NextRequest) {
                     : [];
                 ipdStack = { mandatory, optional };
 
-                try {
-                    const result = calculateDynamicPricing(mandatory, skuMaster);
-                    mandatoryBasePrice = result.finalMRP;
-                    if (latestApprovedIpd.foundersDiscount && mandatoryBasePrice != null) {
-                        mandatoryBasePrice = Math.max(0, mandatoryBasePrice - 1000);
+                // Use the price stored in the IPD (computed with the rulebook config at
+                // generation time) rather than recalculating with a potentially different
+                // runtime config. mandatoryMRP is the mandatory-only price; fall back to
+                // a fresh calculation only for old IPDs that pre-date this field.
+                const storedP = latestApprovedIpd.pricing as Record<string, any> | null;
+                if (typeof storedP?.mandatoryMRP === 'number' && storedP.mandatoryMRP > 0) {
+                    mandatoryBasePrice = storedP.mandatoryMRP;
+                } else {
+                    try {
+                        const result = calculateDynamicPricing(mandatory, skuMaster);
+                        mandatoryBasePrice = result.finalMRP;
+                    } catch {
+                        mandatoryBasePrice = null;
                     }
-                } catch {
-                    mandatoryBasePrice = null;
+                }
+                if (latestApprovedIpd.foundersDiscount && mandatoryBasePrice != null) {
+                    mandatoryBasePrice = Math.max(0, mandatoryBasePrice - 1000);
                 }
             }
         }
@@ -296,29 +305,48 @@ export async function GET(req: NextRequest) {
             uvOrderId: order.uvOrderId ?? null,
         }));
 
-        // Kit pricing — inline using the already-fetched IPD, avoids 3 extra DB round trips
+        // Kit pricing — read from IPD stored pricing (source of truth).
+        // The IPD was priced at generation time with the live rulebook config;
+        // recalculating at runtime risks using a different config and drifting.
         let kitPayment: {
             amount: number | null;
             tier: string | null;
             currency: 'INR';
         } = { amount: null, tier: null, currency: 'INR' };
         try {
-            const ce = latestApprovedIpd?.clinicalEvaluation as Record<string, any> | null;
             const storedPricing = latestApprovedIpd?.pricing as Record<string, any> | null;
-            const stack = ce?.stack;
-            if (stack) {
-                const { getSkuMaster } = await import('@/lib/pricing/skuMasterLoader');
-                const skuMaster = getSkuMaster();
-                const dynamicItems = stackToDynamicItems({ mandatory: stack.mandatory ?? [], optional: stack.optional ?? [] });
-                if (dynamicItems.length > 0) {
-                    const dyn = calculateDynamicPricing(dynamicItems, skuMaster);
-                    const storedTier = storedPricing?.finalTier;
-                    const tier =
-                        storedTier && ['Baseline', 'Priority', 'Complex', 'Critical'].includes(storedTier)
-                            ? storedTier
-                            : 'Kit';
-                    if (dyn.finalMRP > 0) {
-                        kitPayment = { amount: Math.round(dyn.finalMRP * 100) / 100, tier, currency: 'INR' };
+            const storedFinalMRP: number | null =
+                typeof storedPricing?.finalMRP === 'number' && storedPricing.finalMRP > 0
+                    ? storedPricing.finalMRP
+                    : typeof storedPricing?.price === 'number' && storedPricing.price > 0
+                      ? storedPricing.price
+                      : null;
+
+            if (storedFinalMRP) {
+                const storedTier = storedPricing?.finalTier;
+                const tier =
+                    storedTier && ['Baseline', 'Priority', 'Complex', 'Critical'].includes(storedTier)
+                        ? storedTier
+                        : 'Kit';
+                kitPayment = { amount: storedFinalMRP, tier, currency: 'INR' };
+            } else {
+                // Old IPD with no stored price — fall back to recalculation.
+                const ce = latestApprovedIpd?.clinicalEvaluation as Record<string, any> | null;
+                const stack = ce?.stack;
+                if (stack) {
+                    const { getSkuMaster } = await import('@/lib/pricing/skuMasterLoader');
+                    const skuMaster = getSkuMaster();
+                    const dynamicItems = stackToDynamicItems({ mandatory: stack.mandatory ?? [], optional: stack.optional ?? [] });
+                    if (dynamicItems.length > 0) {
+                        const dyn = calculateDynamicPricing(dynamicItems, skuMaster);
+                        const storedTier = storedPricing?.finalTier;
+                        const tier =
+                            storedTier && ['Baseline', 'Priority', 'Complex', 'Critical'].includes(storedTier)
+                                ? storedTier
+                                : 'Kit';
+                        if (dyn.finalMRP > 0) {
+                            kitPayment = { amount: Math.round(dyn.finalMRP * 100) / 100, tier, currency: 'INR' };
+                        }
                     }
                 }
             }

@@ -194,11 +194,18 @@ export function mergeLlmPricingWithDynamicBreakdown(
   registry: Record<string, SkuEntry>,
   config?: PricingConfig,
 ): Record<string, unknown> {
+  const cfg = config ?? BUILT_IN_FALLBACK;
   const items = [...(stack.mandatory ?? []), ...(stack.optional ?? [])] as DynamicStackItem[];
   if (items.length === 0) {
     return { ...(llmPricing ?? {}) };
   }
-  const dyn = calculateDynamicPricing(items, registry, config);
+  const dyn = calculateDynamicPricing(items, registry, cfg);
+  // Also compute mandatory-only price with the same config so callers can use it
+  // without re-running the engine with a potentially different config.
+  const mandatoryItems = (stack.mandatory ?? []) as DynamicStackItem[];
+  const dynMandatory = mandatoryItems.length > 0
+    ? calculateDynamicPricing(mandatoryItems, registry, cfg)
+    : null;
   const p = llmPricing ?? {};
   return {
     ...p,
@@ -221,5 +228,9 @@ export function mergeLlmPricingWithDynamicBreakdown(
     warnings: dyn.warnings,
     finalMRP: dyn.finalMRP,
     price: dyn.finalMRP,
+    // Source-of-truth prices stored alongside the config used so runtime surfaces
+    // can read directly without recalculating with a potentially different config.
+    mandatoryMRP: dynMandatory?.finalMRP ?? dyn.finalMRP,
+    pricingConfig: cfg,
   };
 }
