@@ -5,6 +5,7 @@ import {
     sendPhase3DoctorDelayed,
     sendPhase3PlanExpiring,
     sendPhase3PlanExpired,
+    sendPaymentReminder,
 } from '@/lib/whatsapp/journey/phase3Messages';
 import { hasAutomationEventFired } from '@/lib/whatsapp/journey/automationEvents';
 import { logAppError } from '@/lib/logging/appErrorLog';
@@ -57,7 +58,7 @@ export async function runPhase3Tick(): Promise<{ processed: number; actions: str
     const paidUserIds = new Set(confirmedOrders.map(o => o.userId));
 
     // Get plan_ready and results_received event timestamps per conversation.
-    const eventKeys = ['phase3_plan_ready_sent', 'phase2_results_received'];
+    const eventKeys = ['phase3_plan_ready_sent', 'phase2_results_received', 'ipd_released_to_user'];
     const events = await prisma.whatsAppAutomationEvent.findMany({
         where: {
             conversationId: { in: phase3Convs.map(c => c.id) },
@@ -84,6 +85,7 @@ export async function runPhase3Tick(): Promise<{ processed: number; actions: str
         try {
             const planReadyAt = eventMap.get(`${conv.id}:phase3_plan_ready_sent`);
             const resultsReceivedAt = eventMap.get(`${conv.id}:phase2_results_received`);
+            const releasedAt = eventMap.get(`${conv.id}:ipd_released_to_user`);
 
             // ── CASE 1: No approved IPD yet → check for doctor-delayed ──────────────
             if (!ipd || ipd.state !== 'ADMIN_APPROVED') {
@@ -102,6 +104,15 @@ export async function runPhase3Tick(): Promise<{ processed: number; actions: str
 
             const hoursSincePlan = hoursSince(planReadyAt);
             const daysSincePlan  = hoursSincePlan / 24;
+
+            // Payment reminder — 6h after IPD released to user ("Release to User"), if still unpaid.
+            if (releasedAt && hoursSince(releasedAt) >= 6) {
+                if (!(await hasAutomationEventFired(conv.id, 'payment_template_sent'))) {
+                    await sendPaymentReminder(userId);
+                    actions.push(`payment_reminder:${userId.slice(-6)}`);
+                    log('payment_reminder_triggered', { userId });
+                }
+            }
 
             // 30-min follow-up (fires once between 25 min and 2h after plan ready).
             if (hoursSincePlan >= 0.417 && hoursSincePlan < 2) {

@@ -11,6 +11,9 @@ const REPORT_LINK = `${BASE_URL}/funnel/48h`;
 // Meta template ID: 1745194189975504
 const USER_REPORT_GENERATED_TEMPLATE_NAME = 'user_report_generated';
 
+// Meta template ID: 992713006926728
+const PAYMENT_TEMPLATE_NAME = 'payment_template';
+
 const log = (tag: string, data?: Record<string, unknown>) =>
     console.log(`[whatsapp:phase3:${tag}]`, JSON.stringify(data ?? {}));
 
@@ -86,6 +89,45 @@ export async function sendUserReportGenerated(userId: string) {
         log('sent', { event: 'user_report_generated', userId });
     } catch (err) {
         logAppError('whatsapp.phase3.user_report_generated', err, { userId });
+    }
+}
+
+/** Records the moment an IPD is released to the user (admin "Release to User") — anchors the 6h payment-reminder tick. */
+export async function markIpdReleasedToUser(userId: string) {
+    try {
+        const ctx = await resolveConv(userId);
+        if (!ctx) { log('no_conv', { userId }); return; }
+        await recordAutomationEvent(ctx.conversationId, 'ipd_released_to_user');
+    } catch (err) {
+        logAppError('whatsapp.phase3.mark_released_to_user', err, { userId });
+    }
+}
+
+/** 6h-unpaid reminder — fired by runPhase3Tick, once per conversation. */
+export async function sendPaymentReminder(userId: string) {
+    try {
+        const ctx = await resolveConv(userId);
+        if (!ctx) { log('no_conv', { userId }); return; }
+        if (await hasAutomationEventFired(ctx.conversationId, 'payment_template_sent')) return;
+
+        const token = await generateMagicLink(ctx.waPhoneNumber, ctx.conversationId);
+
+        await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
+            templateName: PAYMENT_TEMPLATE_NAME,
+            components: [
+                { type: 'body', parameters: [{ type: 'text', text: ctx.name }] },
+                {
+                    type: 'button',
+                    sub_type: 'url',
+                    index: '0',
+                    parameters: [{ type: 'text', text: `${token}?to=dashboard` }],
+                },
+            ],
+        });
+        await recordAutomationEvent(ctx.conversationId, 'payment_template_sent');
+        log('sent', { event: 'payment_template', userId });
+    } catch (err) {
+        logAppError('whatsapp.phase3.payment_reminder', err, { userId });
     }
 }
 
