@@ -5,6 +5,7 @@
   "scripts": {
     "postinstall": "prisma generate",
     "dev": "next dev",
+    "seed:report": "tsx scripts/seed-test-report.ts",
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint",
