@@ -7,7 +7,7 @@ export interface EnqueueResult {
     alreadyRunning: boolean;
 }
 
-const JOB_TIMEOUT_MS = 5 * 60 * 1000;
+const JOB_TIMEOUT_MS = 15 * 60 * 1000;
 
 class JobTimeoutError extends Error {
     constructor(ms: number) {
