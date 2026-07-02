@@ -8,6 +8,7 @@ import {
 import { isS3Configured } from '@/lib/storage/s3';
 import { saveBloodReportTextExtractFromBytes } from '@/lib/blood-report/bloodReportContext';
 import { enqueueAndDispatch } from '@/lib/ipd/worker';
+import { sendBloodWorkUploaded } from '@/lib/whatsapp/journey/phase2Messages';
 
 export async function POST(req: NextRequest) {
     try {
@@ -81,6 +82,8 @@ export async function POST(req: NextRequest) {
             where: { id: report.id },
             data: { fileUrl: storageKey },
         });
+
+        await sendBloodWorkUploaded(session.userId);
 
         try {
             await saveBloodReportTextExtractFromBytes({

@@ -1,8 +1,11 @@
 import { prisma } from '@/lib/prisma/db';
 import { buildPhoneCandidates } from '@/lib/whatsapp/phone';
-import { sendWhatsAppTextMessage } from '@/lib/whatsapp/sendWhatsapp';
+import { sendWhatsAppTextMessage, sendWhatsAppTemplateMessage } from '@/lib/whatsapp/sendWhatsapp';
 import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
 import { logAppError } from '@/lib/logging/appErrorLog';
+
+// Meta template ID: 1232231005578031
+const BLOOD_WORK_UPLOADED_TEMPLATE_NAME = 'blood_work_uploaded';
 
 const log = (tag: string, data?: Record<string, unknown>) =>
     console.log(`[whatsapp:phase2:${tag}]`, JSON.stringify(data ?? {}));
@@ -106,6 +109,23 @@ export async function sendPhase2SampleCollected(userId: string) {
         log('sent', { event: 'sample_collected', userId });
     } catch (err) {
         logAppError('whatsapp.phase2.sample_collected', err, { userId });
+    }
+}
+
+export async function sendBloodWorkUploaded(userId: string) {
+    try {
+        const ctx = await resolveConv(userId);
+        if (!ctx) { log('no_conv', { userId }); return; }
+        if (await hasAutomationEventFired(ctx.conversationId, 'blood_work_uploaded')) return;
+
+        await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
+            templateName: BLOOD_WORK_UPLOADED_TEMPLATE_NAME,
+            components: [{ type: 'body', parameters: [{ type: 'text', text: ctx.name }] }],
+        });
+        await recordAutomationEvent(ctx.conversationId, 'blood_work_uploaded');
+        log('sent', { event: 'blood_work_uploaded', userId });
+    } catch (err) {
+        logAppError('whatsapp.phase2.blood_work_uploaded', err, { userId });
     }
 }
 

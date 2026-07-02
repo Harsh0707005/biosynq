@@ -6,6 +6,7 @@ import { uploadBloodReportToS3, validateBloodReportFile } from '@/lib/storage/bl
 import { isS3Configured } from '@/lib/storage/s3';
 import { saveBloodReportTextExtractFromBytes } from '@/lib/blood-report/bloodReportContext';
 import { enqueueAndDispatch } from '@/lib/ipd/worker';
+import { sendBloodWorkUploaded } from '@/lib/whatsapp/journey/phase2Messages';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -83,6 +84,8 @@ export async function POST(
         where: { id: report.id },
         data: { fileUrl: storageKey },
     });
+
+    await sendBloodWorkUploaded(ipd.userId);
 
     try {
         await saveBloodReportTextExtractFromBytes({

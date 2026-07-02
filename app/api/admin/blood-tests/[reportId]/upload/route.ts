@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import { uploadBloodReportToS3, validateBloodReportFile } from '@/lib/storage/bloodReportUpload';
 import { isS3Configured } from '@/lib/storage/s3';
 import { saveBloodReportTextExtractFromBytes } from '@/lib/blood-report/bloodReportContext';
+import { sendBloodWorkUploaded } from '@/lib/whatsapp/journey/phase2Messages';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -35,11 +36,7 @@ export async function POST(
 
     const report = await prisma.bloodReport.findUnique({
         where: { id: reportId },
-        select: {
-            id: true,
-            userId: true,
-            user: { select: { name: true, phoneNumber: true, whatsappNumber: true } },
-        },
+        select: { id: true, userId: true },
     });
     if (!report) {
         return NextResponse.json({ error: 'Blood report not found' }, { status: 404 });
@@ -105,33 +102,7 @@ export async function POST(
         console.error('[AdminBloodUpload] IPD regeneration trigger failed:', err);
     }
 
-    try {
-        const phone = report.user.phoneNumber || report.user.whatsappNumber;
-        if (phone) {
-            const { sendWhatsAppTextMessage } = await import('@/lib/whatsapp/sendWhatsapp');
-            const { buildPhoneCandidates } = await import('@/lib/whatsapp/phone');
-            const { getPresignedDownloadUrl, isStoredS3Key } = await import('@/lib/storage/s3');
-
-            const REPORT_LINK_TTL = 7 * 24 * 3600;
-            const downloadUrl = isStoredS3Key(storageKey)
-                ? await getPresignedDownloadUrl(storageKey, REPORT_LINK_TTL)
-                : storageKey;
-
-            const name = report.user.name?.split(' ')[0] || 'there';
-            const waPhone = buildPhoneCandidates(phone)[0];
-
-            await sendWhatsAppTextMessage(
-                waPhone,
-                `🩸 ${name}, your Thyrocare blood report is ready.\n\n` +
-                `📄 Download your report here:\n${downloadUrl}\n\n` +
-                `(Link valid for 7 days)\n\n` +
-                `Our clinical team is reviewing your results — your personalised supplement plan will be ready within 24 hours. 👨‍⚕️`,
-                true,
-            );
-        }
-    } catch (err) {
-        console.error('[AdminBloodUpload] WhatsApp notification failed:', err);
-    }
+    await sendBloodWorkUploaded(report.userId);
 
     return NextResponse.json({ success: true });
 }
