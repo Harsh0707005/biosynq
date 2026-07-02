@@ -6,6 +6,7 @@ import {
     sendPhase3PlanExpiring,
     sendPhase3PlanExpired,
     sendPaymentReminder,
+    sendPaymentFollowUpReminder,
 } from '@/lib/whatsapp/journey/phase3Messages';
 import { hasAutomationEventFired } from '@/lib/whatsapp/journey/automationEvents';
 import { logAppError } from '@/lib/logging/appErrorLog';
@@ -58,7 +59,7 @@ export async function runPhase3Tick(): Promise<{ processed: number; actions: str
     const paidUserIds = new Set(confirmedOrders.map(o => o.userId));
 
     // Get plan_ready and results_received event timestamps per conversation.
-    const eventKeys = ['phase3_plan_ready_sent', 'phase2_results_received', 'ipd_released_to_user'];
+    const eventKeys = ['phase3_plan_ready_sent', 'phase2_results_received', 'ipd_released_to_user', 'payment_template_sent'];
     const events = await prisma.whatsAppAutomationEvent.findMany({
         where: {
             conversationId: { in: phase3Convs.map(c => c.id) },
@@ -86,6 +87,7 @@ export async function runPhase3Tick(): Promise<{ processed: number; actions: str
             const planReadyAt = eventMap.get(`${conv.id}:phase3_plan_ready_sent`);
             const resultsReceivedAt = eventMap.get(`${conv.id}:phase2_results_received`);
             const releasedAt = eventMap.get(`${conv.id}:ipd_released_to_user`);
+            const paymentReminderSentAt = eventMap.get(`${conv.id}:payment_template_sent`);
 
             // ── CASE 1: No approved IPD yet → check for doctor-delayed ──────────────
             if (!ipd || ipd.state !== 'ADMIN_APPROVED') {
@@ -111,6 +113,15 @@ export async function runPhase3Tick(): Promise<{ processed: number; actions: str
                     await sendPaymentReminder(userId);
                     actions.push(`payment_reminder:${userId.slice(-6)}`);
                     log('payment_reminder_triggered', { userId });
+                }
+            }
+
+            // Payment follow-up — 6h after payment_template was sent, if still unpaid.
+            if (paymentReminderSentAt && hoursSince(paymentReminderSentAt) >= 6) {
+                if (!(await hasAutomationEventFired(conv.id, 'payment_template_follow_up_sent'))) {
+                    await sendPaymentFollowUpReminder(userId);
+                    actions.push(`payment_followup:${userId.slice(-6)}`);
+                    log('payment_followup_triggered', { userId });
                 }
             }
 

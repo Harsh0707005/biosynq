@@ -14,6 +14,9 @@ const USER_REPORT_GENERATED_TEMPLATE_NAME = 'user_report_generated';
 // Meta template ID: 992713006926728
 const PAYMENT_TEMPLATE_NAME = 'payment_template';
 
+// Meta template ID: 1537771427903144
+const PAYMENT_TEMPLATE_FOLLOW_UP_NAME = 'payment_template_follow_up';
+
 const log = (tag: string, data?: Record<string, unknown>) =>
     console.log(`[whatsapp:phase3:${tag}]`, JSON.stringify(data ?? {}));
 
@@ -128,6 +131,34 @@ export async function sendPaymentReminder(userId: string) {
         log('sent', { event: 'payment_template', userId });
     } catch (err) {
         logAppError('whatsapp.phase3.payment_reminder', err, { userId });
+    }
+}
+
+/** 6h-after-payment_template follow-up — fired by runPhase3Tick, once per conversation, only if still unpaid. */
+export async function sendPaymentFollowUpReminder(userId: string) {
+    try {
+        const ctx = await resolveConv(userId);
+        if (!ctx) { log('no_conv', { userId }); return; }
+        if (await hasAutomationEventFired(ctx.conversationId, 'payment_template_follow_up_sent')) return;
+
+        const token = await generateMagicLink(ctx.waPhoneNumber, ctx.conversationId);
+
+        await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
+            templateName: PAYMENT_TEMPLATE_FOLLOW_UP_NAME,
+            components: [
+                { type: 'body', parameters: [{ type: 'text', text: ctx.name }] },
+                {
+                    type: 'button',
+                    sub_type: 'url',
+                    index: '0',
+                    parameters: [{ type: 'text', text: `${token}?to=dashboard` }],
+                },
+            ],
+        });
+        await recordAutomationEvent(ctx.conversationId, 'payment_template_follow_up_sent');
+        log('sent', { event: 'payment_template_follow_up', userId });
+    } catch (err) {
+        logAppError('whatsapp.phase3.payment_followup_reminder', err, { userId });
     }
 }
 
