@@ -1,11 +1,15 @@
 import { prisma } from '@/lib/prisma/db';
 import { buildPhoneCandidates } from '@/lib/whatsapp/phone';
-import { sendWhatsAppTextMessage } from '@/lib/whatsapp/sendWhatsapp';
+import { sendWhatsAppTextMessage, sendWhatsAppTemplateMessage } from '@/lib/whatsapp/sendWhatsapp';
 import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
+import { generateMagicLink } from '@/lib/whatsapp/journey/magicLink';
 import { logAppError } from '@/lib/logging/appErrorLog';
 
 const BASE_URL = (process.env.NEXTAUTH_URL ?? 'https://uveraa.com').replace(/\/$/, '');
 const REPORT_LINK = `${BASE_URL}/funnel/48h`;
+
+// Meta template ID: 1745194189975504
+const USER_REPORT_GENERATED_TEMPLATE_NAME = 'user_report_generated';
 
 const log = (tag: string, data?: Record<string, unknown>) =>
     console.log(`[whatsapp:phase3:${tag}]`, JSON.stringify(data ?? {}));
@@ -56,6 +60,33 @@ async function getIpdSummary(userId: string): Promise<{
     const priceInr = typeof pr.finalMRP === 'number' ? pr.finalMRP : null;
 
     return { bodyScore, topDeficiency, priceInr };
+}
+
+/** Fires every time a user's health report is (re)generated — unlike other phase3 sends, this is not a one-time event. */
+export async function sendUserReportGenerated(userId: string) {
+    try {
+        const ctx = await resolveConv(userId);
+        if (!ctx) { log('no_conv', { userId }); return; }
+
+        const token = await generateMagicLink(ctx.waPhoneNumber, ctx.conversationId);
+
+        await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
+            templateName: USER_REPORT_GENERATED_TEMPLATE_NAME,
+            components: [
+                { type: 'body', parameters: [{ type: 'text', text: ctx.name }] },
+                {
+                    type: 'button',
+                    sub_type: 'url',
+                    index: '0',
+                    parameters: [{ type: 'text', text: `${token}?to=dashboard` }],
+                },
+            ],
+        });
+        await recordAutomationEvent(ctx.conversationId, 'user_report_generated');
+        log('sent', { event: 'user_report_generated', userId });
+    } catch (err) {
+        logAppError('whatsapp.phase3.user_report_generated', err, { userId });
+    }
 }
 
 export async function sendPhase3PlanReady(userId: string) {
