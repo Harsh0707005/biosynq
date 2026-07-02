@@ -7,7 +7,7 @@ import {
     Activity, Beaker, Pill, FileText,
     AlertTriangle, RotateCcw, Loader2, ChevronDown, ChevronUp,
     ExternalLink, MessageCircle, BarChart3, History,
-    Edit3, CheckCircle2, MessageSquare, GitBranch, Eye, Save, X, Upload, CloudUpload,
+    Edit3, CheckCircle2, MessageSquare, GitBranch, Eye, Save, X, Upload, CloudUpload, Download,
 } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
@@ -1217,6 +1217,15 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                                     <X size={13} />
                                     Stop generating
                                 </button>
+                            )}
+                            {healthReportHtml && (
+                                <a
+                                    href={`/api/admin/ipd/${ipdId}/user-report/download`}
+                                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors"
+                                >
+                                    <Download size={13} />
+                                    Download
+                                </a>
                             )}
                             <button
                                 type="button"
