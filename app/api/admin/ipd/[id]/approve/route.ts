@@ -5,7 +5,7 @@ import { cookies } from 'next/headers';
 import { prisma } from '@/lib/prisma/db';
 import { applyAdminApproval, resetAdminApprovalFields } from '@/lib/ipd/adminApproval';
 import { notifyAllDoctorsNewCase } from '@/lib/whatsapp/journey/doctorMessages';
-import { sendPaymentTemplate } from '@/lib/whatsapp/journey/phase3Messages';
+import { sendUserReportGenerated } from '@/lib/whatsapp/journey/phase3Messages';
 import { generateAndStoreUserReport } from '@/lib/ipd/generateAndStoreUserReport';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
@@ -116,7 +116,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             generateAndStoreUserReport(ipd.userId).catch((err) =>
                 console.error('[release_to_user] user report generation failed:', err),
             );
-            sendPaymentTemplate(ipd.userId).catch((err) =>
+            sendUserReportGenerated(ipd.userId).catch((err) =>
                 console.error('[release_to_user] WhatsApp notification failed:', err),
             );
         });
