@@ -28,6 +28,9 @@ const TEMPLATES = {
     RC: { name: 'sequence_message3_pending_bloodwork' },
 } as const;
 
+// Meta template ID: 1702370937462035
+const QUESTIONNAIRE_BLOOD_TEST1_TEMPLATE_NAME = 'questionnaire_blood_test1';
+
 export async function sendT1(conversationId: string, waPhoneNumber: string, name: string) {
     // Header (video) is static in the approved template — Meta uses it automatically.
     // Only pass body params for variable fields.
@@ -95,6 +98,18 @@ export async function sendRC(conversationId: string, waPhoneNumber: string, name
         components: [{ type: 'body', parameters: [{ type: 'text', text: name }] }],
     });
     await recordAutomationEvent(conversationId, 'rc_sent');
+}
+
+/**
+ * 4h nudge after a founders_video/founders_image campaign send — fires only if the user
+ * still hasn't started the questionnaire or uploaded/scheduled a blood test. No body
+ * variables and no dynamic CTA — quick-reply buttons are static, already set in the template.
+ */
+export async function sendQuestionnaireBloodTest1Nudge(conversationId: string, waPhoneNumber: string) {
+    await sendWhatsAppTemplateMessage(waPhoneNumber, {
+        templateName: QUESTIONNAIRE_BLOOD_TEST1_TEMPLATE_NAME,
+    });
+    await recordAutomationEvent(conversationId, 'questionnaire_blood_test1_sent');
 }
 
 /** R-C's second CTA fires the FAQ-2 ("how does it work") reply automatically on tap. */

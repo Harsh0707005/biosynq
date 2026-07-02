@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSession } from '@/lib/auth/adminSession';
 import { sendWhatsAppTemplateMessage } from '@/lib/whatsapp/sendWhatsapp';
+import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
+import { recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
+
+// Anchors the 4h "still haven't started" nudge (questionnaire_blood_test1) in
+// lib/whatsapp/journey/triggers/foundersFollowUp.ts.
+const FOUNDERS_TEMPLATE_NAMES = ['founders_video', 'founders_image'];
 
 function formatSendError(err: unknown): string {
     if (err == null) return 'unknown';
@@ -82,6 +88,15 @@ export async function POST(req: NextRequest) {
 
     const ok = results.filter((r) => r.success);
     const failed = results.filter((r) => !r.success);
+
+    if (FOUNDERS_TEMPLATE_NAMES.includes(templateName) && ok.length > 0) {
+        Promise.allSettled(
+            ok.map(async (r) => {
+                const { id: conversationId } = await getOrCreateConversationByPhone(r.to);
+                await recordAutomationEvent(conversationId, 'founders_template_sent');
+            }),
+        ).catch((err) => console.error('[send-template] failed to mark founders_template_sent:', err));
+    }
 
     if (failed.length === results.length) {
         return NextResponse.json(
