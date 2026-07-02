@@ -7,6 +7,9 @@ import { logAppError } from '@/lib/logging/appErrorLog';
 // Meta template ID: 1232231005578031
 const BLOOD_WORK_UPLOADED_TEMPLATE_NAME = 'blood_work_uploaded';
 
+// Meta template ID: 946309435128670
+const BLOOD_WORK_SCHEDULED_TEMPLATE_NAME = 'blood_work_scheduled';
+
 const log = (tag: string, data?: Record<string, unknown>) =>
     console.log(`[whatsapp:phase2:${tag}]`, JSON.stringify(data ?? {}));
 
@@ -45,11 +48,19 @@ export async function sendPhase2BookingConfirmation(userId: string, appointmentD
         if (!ctx) { log('no_conv', { userId }); return; }
         if (await hasAutomationEventFired(ctx.conversationId, 'phase2_booking_confirmed')) return;
 
-        await sendWhatsAppTextMessage(ctx.waPhoneNumber,
-            `✅ Blood test booked.\n\n` +
-            `🏠 Collection agent will be at your place on ${fmtDate(appointmentDate)} between ${fmtTimeWindow(appointmentDate)}. They'll call 30 minutes before arriving.\n\n` +
-            `⚠️ No fasting needed. Just stay hydrated.`
-        );
+        await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
+            templateName: BLOOD_WORK_SCHEDULED_TEMPLATE_NAME,
+            components: [
+                {
+                    type: 'body',
+                    parameters: [
+                        { type: 'text', text: ctx.name },
+                        { type: 'text', text: fmtDate(appointmentDate) },
+                        { type: 'text', text: fmtTimeWindow(appointmentDate) },
+                    ],
+                },
+            ],
+        });
         await recordAutomationEvent(ctx.conversationId, 'phase2_booking_confirmed');
         log('sent', { event: 'booking_confirmed', userId });
     } catch (err) {
