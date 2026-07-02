@@ -1,0 +1,11 @@
+0 8,10,12,14,16,18,20 * * * curl -s -b "admin_session=b813603fcf363a21eab224773dd751b8ea2e8d1d65d35226ae2ab36b89d828f9" https://uveraa.com/api/admin/whatsapp/automation/run-tick >> /var/log/uveraa-cron.log 2>&1
+
+
+*/30 * * * * curl -s -b "admin_session=b813603fcf363a21eab224773dd751b8ea2e8d1d65d35226ae2ab36b89d828f9" https://uveraa.com/api/admin/whatsapp/phase2-tick >> /var/log/uveraa-cron.log 2>&1
+
+
+*/30 * * * * curl -s -b "admin_session=b813603fcf363a21eab224773dd751b8ea2e8d1d65d35226ae2ab36b89d828f9" https://uveraa.com/api/admin/whatsapp/phase3-tick >> /var/log/uveraa-cron.log 2>&1
+
+0 0 * * * cd /home/ubuntu/uveraa && /usr/bin/env bash -lc 'set -a && [ -f .env ] && . ./.env && set +a && ./scripts/backup-uveraa-db.sh' >> /home/ubuntu/data_backups/backup-cron.log 2>&1
+
+*/15 * * * * curl -s -X POST http://localhost:3000/api/internal/whatsapp-tick >> /home/ubuntu/uveraa/logs/cron-whatsapp-tick.log 2>&1
