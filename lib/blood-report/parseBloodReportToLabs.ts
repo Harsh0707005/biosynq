@@ -27,6 +27,7 @@ export async function parseBloodReportToLabs(
         reportId?: string;
         patientGender?: string | null;
         patientAge?: number | null;
+        signal?: AbortSignal;
     },
 ): Promise<ParsedLabMarker[] | null> {
     if (!bloodReportText?.trim()) return null;
@@ -77,6 +78,7 @@ OUTPUT — a single JSON object with one key "markers" whose value is an array:
         userText,
         fileIds,
         jsonObject: true,
+        signal: options?.signal,
     });
 
     if (!raw) {

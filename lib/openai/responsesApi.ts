@@ -20,6 +20,8 @@ export interface ResponsesApiOptions {
   images?: ResponsesApiImageInput[];
   /** Request valid JSON object output (Responses API text.format). */
   jsonObject?: boolean;
+  /** External cancellation signal — aborts the in-flight request immediately, no retry. */
+  signal?: AbortSignal;
 }
 
 const RESPONSES_API_URL = 'https://api.openai.com/v1/responses';
@@ -46,6 +48,11 @@ export async function callResponsesApi(opts: ResponsesApiOptions): Promise<strin
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
     console.error('[ResponsesAPI] No OPENAI_API_KEY configured');
+    return null;
+  }
+
+  if (opts.signal?.aborted) {
+    console.warn('[ResponsesAPI] Request cancelled before start');
     return null;
   }
 
@@ -89,6 +96,8 @@ export async function callResponsesApi(opts: ResponsesApiOptions): Promise<strin
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt += 1) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const onExternalAbort = () => controller.abort();
+    opts.signal?.addEventListener('abort', onExternalAbort);
     try {
       const response = await fetch(RESPONSES_API_URL, {
         method: 'POST',
@@ -146,6 +155,10 @@ export async function callResponsesApi(opts: ResponsesApiOptions): Promise<strin
 
       return text;
     } catch (err) {
+      if (opts.signal?.aborted) {
+        console.warn(`[ResponsesAPI] Request cancelled (attempt ${attempt}/${MAX_RETRIES}) — not retrying`);
+        return null;
+      }
       const shouldRetry = isRetryableFetchError(err) && attempt < MAX_RETRIES;
       console.error(`[ResponsesAPI] Fetch error (attempt ${attempt}/${MAX_RETRIES}):`, err);
       if (shouldRetry) {
@@ -155,6 +168,7 @@ export async function callResponsesApi(opts: ResponsesApiOptions): Promise<strin
       return null;
     } finally {
       clearTimeout(timeout);
+      opts.signal?.removeEventListener('abort', onExternalAbort);
     }
   }
 

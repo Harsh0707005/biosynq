@@ -39,6 +39,8 @@ export interface IPDInput {
   clinicalEvaluation: Record<string, any> | null;
   safetyFlags: Record<string, any> | null;
   recommendedNutrients?: Array<{ name: string; priority: string; reason: string; dosage?: string }>;
+  /** External cancellation signal — aborts in-flight batch requests immediately. */
+  signal?: AbortSignal;
 }
 
 export interface IPDSection {
@@ -160,7 +162,7 @@ OUTPUT — strict JSON only, no markdown:
     pricing: input.pricing ? { price: (input.pricing as any).price ?? (input.pricing as any).finalMRP ?? null } : null,
   };
 
-  const raw = await callResponsesApi({ model: IPD_MODEL, instructions: system, userText: JSON.stringify(data), fileIds });
+  const raw = await callResponsesApi({ model: IPD_MODEL, instructions: system, userText: JSON.stringify(data), fileIds, signal: input.signal });
   if (!raw) {
     console.error(`[IPD Batch A] ✗ OpenAI returned null (${Date.now() - t0}ms)`);
     return null;
@@ -266,7 +268,7 @@ OUTPUT — strict JSON only:
     } : null,
   };
 
-  const raw = await callResponsesApi({ model: IPD_MODEL, instructions: system, userText: JSON.stringify(data), fileIds });
+  const raw = await callResponsesApi({ model: IPD_MODEL, instructions: system, userText: JSON.stringify(data), fileIds, signal: input.signal });
   if (!raw) {
     console.error(`[IPD Batch B] ✗ OpenAI returned null (${Date.now() - t0}ms)`);
     return null;
@@ -386,7 +388,7 @@ OUTPUT — strict JSON only:
     },
   };
 
-  const raw = await callResponsesApi({ model: IPD_MODEL, instructions: system, userText: JSON.stringify(data), fileIds });
+  const raw = await callResponsesApi({ model: IPD_MODEL, instructions: system, userText: JSON.stringify(data), fileIds, signal: input.signal });
   if (!raw) {
     console.error(`[IPD Batch C] ✗ OpenAI returned null (${Date.now() - t0}ms)`);
     return null;

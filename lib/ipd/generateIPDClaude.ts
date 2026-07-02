@@ -129,6 +129,7 @@ OUTPUT — strict JSON only, no markdown:
     userText: `${JSON.stringify(data)}\n\nReturn only JSON with keys "sections" (array) and "metadata" (object). No markdown fences.`,
     fileIds,
     maxTokens: CLAUDE_MAX_TOKENS,
+    signal: input.signal,
   });
   if (!raw) { console.error(`[IPD-Claude Batch A] ✗ null response (${Date.now() - t0}ms)`); return null; }
   const parsed = parseClaudeJson<{ sections: IPDSection[]; metadata: IPDOutput['metadata'] }>(raw, 'IPD-Claude Batch A');
@@ -231,6 +232,7 @@ OUTPUT — strict JSON only:
     userText: `${JSON.stringify(data)}\n\nReturn only JSON with key "sections" (array). No markdown fences.`,
     fileIds,
     maxTokens: CLAUDE_MAX_TOKENS,
+    signal: input.signal,
   });
   if (!raw) { console.error(`[IPD-Claude Batch B] ✗ null response (${Date.now() - t0}ms)`); return null; }
   const parsed = parseClaudeJson<{ sections: IPDSection[] }>(raw, 'IPD-Claude Batch B');
@@ -343,6 +345,7 @@ OUTPUT — strict JSON only:
     userText: `${JSON.stringify(data)}\n\nReturn only JSON with key "sections" (array). No markdown fences.`,
     fileIds,
     maxTokens: CLAUDE_MAX_TOKENS,
+    signal: input.signal,
   });
   if (!raw) { console.error(`[IPD-Claude Batch C] ✗ null response (${Date.now() - t0}ms)`); return null; }
   const parsed = parseClaudeJson<{ sections: IPDSection[] }>(raw, 'IPD-Claude Batch C');

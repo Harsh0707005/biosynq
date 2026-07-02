@@ -42,6 +42,7 @@ async function callOpenAiForFinalPlan(
   responses: QuizResponses,
   secondaryResponses: Record<string, any>,
   markers?: BloodMarkers,
+  signal?: AbortSignal,
 ): Promise<FinalPlanResult | null> {
   if (!hasOpenAiKey()) {
     console.warn('[FinalPlan] No OPENAI_API_KEY — skipping LLM, will use deterministic fallback');
@@ -133,6 +134,7 @@ async function callOpenAiForFinalPlan(
       instructions: systemPrompt,
       userText: userPrompt,
       fileIds: latestFileIds,
+      signal,
     });
 
     if (!content) {
@@ -157,11 +159,13 @@ export async function runFinalPlanEngine(
   responses: QuizResponses,
   secondaryResponses: Record<string, any>,
   markers?: BloodMarkers,
+  signal?: AbortSignal,
 ): Promise<FinalPlanResult> {
   const llmResult = await callOpenAiForFinalPlan(
     responses,
     secondaryResponses,
     markers,
+    signal,
   );
 
   if (llmResult) {

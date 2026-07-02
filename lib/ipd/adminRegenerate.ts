@@ -101,12 +101,14 @@ async function resolveStackForAdmin(options: {
     bodyScores: Record<string, unknown>;
     nutrientCandidates: NutrientRec[];
     deficiencyNutrients: NutrientRec[];
+    signal?: AbortSignal;
 }): Promise<StackAndPricingResult | null> {
     let stackResult = await runStackAndPricingEngine({
         questionnaire: options.questionnaire,
         secondaryQuestionnaire: options.secondaryQuestionnaire as Record<string, any>,
         labs: options.labs,
         bodyScores: options.bodyScores,
+        signal: options.signal,
     });
 
     if (stackResult?.stack?.mandatory?.length) {
@@ -162,7 +164,7 @@ export interface AdminRegenerateResult {
     };
 }
 
-export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 'claude' = 'openai'): Promise<AdminRegenerateResult> {
+export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 'claude' = 'openai', signal?: AbortSignal): Promise<AdminRegenerateResult> {
     const ipd = await prisma.iPD.findUnique({
         where: { id: ipdId },
         include: {
@@ -259,6 +261,7 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
                 questionnaire,
                 secondaryQuestionnaire as Record<string, any>,
                 bloodMarkersFromLabs(labs),
+                signal,
             );
             recommendedNutrients = plan.recommendedNutrients;
             clinicalEval = {
@@ -292,6 +295,7 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
             bodyScores: stackBodyScores,
             nutrientCandidates: recommendedNutrients,
             deficiencyNutrients: nutrientsFromDeficiencies(deficiencies),
+            signal,
         });
 
         if (!stackResult) {
@@ -357,6 +361,7 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
             reportId: bloodForIpd.reportId ?? undefined,
             patientGender: ipd.user.gender,
             patientAge: ipd.user.age,
+            signal,
         });
         if (parsed) {
             console.log(`[IPD AdminRegenerate] Blood report parsed — ${parsed.length} markers extracted`);
@@ -392,6 +397,7 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
         clinicalEvaluation: clinicalEval,
         safetyFlags: (clinicalEval.safetyFlags ?? null) as Record<string, unknown> | null,
         recommendedNutrients,
+        signal,
     });
 
     if (!ipdResult) {

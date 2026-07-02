@@ -7,6 +7,29 @@ export interface EnqueueResult {
     alreadyRunning: boolean;
 }
 
+const JOB_TIMEOUT_MS = 5 * 60 * 1000;
+
+class JobTimeoutError extends Error {
+    constructor(ms: number) {
+        super(`Generation timed out after ${Math.round(ms / 1000)}s and was cancelled`);
+        this.name = 'JobTimeoutError';
+    }
+}
+
+/** Races `promise` against `ms`; on timeout, aborts `controller` so any in-flight LLM requests are actually cancelled. */
+function withTimeout<T>(promise: Promise<T>, ms: number, controller: AbortController): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+        const timer = setTimeout(() => {
+            controller.abort();
+            reject(new JobTimeoutError(ms));
+        }, ms);
+        promise.then(
+            (value) => { clearTimeout(timer); resolve(value); },
+            (err) => { clearTimeout(timer); reject(err); },
+        );
+    });
+}
+
 export async function enqueueIPDJob(params: {
     userId: string;
     ipdId?: string;
@@ -58,61 +81,59 @@ async function _processIPDJob(jobId: string, userId: string, ipdId: string | und
         data: { status: 'PROCESSING' },
     });
 
+    const abortController = new AbortController();
     try {
-        if (triggeredBy === 'auto') {
-            const { ready } = await checkReadiness(userId);
-            if (!ready) {
-                await finalizeJob(jobId, { status: 'DONE', completedAt: new Date() });
-                return;
-            }
+        await withTimeout(
+            (async () => {
+                if (triggeredBy === 'auto') {
+                    const { ready } = await checkReadiness(userId);
+                    if (!ready) {
+                        await prisma.iPDGenerationJob.updateMany({
+                            where: { id: jobId, status: 'PROCESSING' },
+                            data: { status: 'DONE', completedAt: new Date() },
+                        });
+                        return;
+                    }
 
-            const result = await runAutoGeneratePipeline(userId);
-            await finalizeJob(jobId, {
-                status: result.success ? 'DONE' : 'FAILED',
-                completedAt: new Date(),
-                ipdId: result.ipdId ?? null,
-                error: result.error ?? null,
-            });
-        } else if (triggeredBy === 'admin' && ipdId) {
-            const result = await runAdminIPDRegenerate(ipdId, provider);
-            await finalizeJob(jobId, {
-                status: result.success ? 'DONE' : 'FAILED',
-                completedAt: new Date(),
-                ipdId: result.ipdId ?? ipdId,
-                error: result.error ?? null,
-            });
-        } else {
-            await finalizeJob(jobId, { status: 'FAILED', completedAt: new Date(), error: 'Invalid job params' });
-        }
+                    const result = await runAutoGeneratePipeline(userId, abortController.signal);
+                    await prisma.iPDGenerationJob.updateMany({
+                        where: { id: jobId, status: 'PROCESSING' },
+                        data: {
+                            status: result.success ? 'DONE' : 'FAILED',
+                            completedAt: new Date(),
+                            ipdId: result.ipdId ?? null,
+                            error: result.error ?? null,
+                        },
+                    });
+                } else if (triggeredBy === 'admin' && ipdId) {
+                    const result = await runAdminIPDRegenerate(ipdId, provider, abortController.signal);
+                    await prisma.iPDGenerationJob.updateMany({
+                        where: { id: jobId, status: 'PROCESSING' },
+                        data: {
+                            status: result.success ? 'DONE' : 'FAILED',
+                            completedAt: new Date(),
+                            ipdId: result.ipdId ?? ipdId,
+                            error: result.error ?? null,
+                        },
+                    });
+                } else {
+                    await prisma.iPDGenerationJob.updateMany({
+                        where: { id: jobId, status: 'PROCESSING' },
+                        data: { status: 'FAILED', completedAt: new Date(), error: 'Invalid job params' },
+                    });
+                }
+            })(),
+            JOB_TIMEOUT_MS,
+            abortController,
+        );
     } catch (err) {
-        console.error(`[IPDWorker] Job ${jobId} failed:`, err);
-        await finalizeJob(jobId, { status: 'FAILED', completedAt: new Date(), error: String(err) });
+        const timedOut = err instanceof JobTimeoutError;
+        console.error(`[IPDWorker] Job ${jobId} ${timedOut ? 'timed out' : 'failed'}:`, err);
+        await prisma.iPDGenerationJob.updateMany({
+            where: { id: jobId, status: 'PROCESSING' },
+            data: { status: 'FAILED', completedAt: new Date(), error: timedOut ? err.message : String(err) },
+        });
     }
-}
-
-// Only writes the final status if the job is still PROCESSING — if it was
-// cancelled in the meantime (status flipped to FAILED via the stop endpoint),
-// this leaves the cancellation in place instead of clobbering it.
-async function finalizeJob(jobId: string, data: {
-    status: 'DONE' | 'FAILED';
-    completedAt: Date;
-    ipdId?: string | null;
-    error?: string | null;
-}): Promise<void> {
-    await prisma.iPDGenerationJob.updateMany({
-        where: { id: jobId, status: 'PROCESSING' },
-        data,
-    });
-}
-
-export async function cancelActiveJobForIPD(ipdId: string): Promise<boolean> {
-    const job = await getActiveJobForIPD(ipdId);
-    if (!job) return false;
-    await prisma.iPDGenerationJob.updateMany({
-        where: { id: job.id, status: { in: ['PENDING', 'PROCESSING'] } },
-        data: { status: 'FAILED', completedAt: new Date(), error: 'Cancelled by admin' },
-    });
-    return true;
 }
 
 export async function getActiveJobForUser(userId: string) {

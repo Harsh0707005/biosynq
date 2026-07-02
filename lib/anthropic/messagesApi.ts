@@ -28,6 +28,8 @@ export interface AnthropicMessagesOptions {
   maxTokens?: number;
   /** When set, constrains the assistant message to valid JSON matching the schema (no markdown fences). */
   outputConfig?: AnthropicJsonSchemaOutputConfig;
+  /** External cancellation signal — aborts the in-flight request immediately, no retry. */
+  signal?: AbortSignal;
 }
 
 const sleep = async (ms: number): Promise<void> =>
@@ -45,6 +47,11 @@ export async function callAnthropicMessages(opts: AnthropicMessagesOptions): Pro
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     console.error('[AnthropicMessages] No ANTHROPIC_API_KEY configured');
+    return null;
+  }
+
+  if (opts.signal?.aborted) {
+    console.warn('[AnthropicMessages] Request cancelled before start');
     return null;
   }
 
@@ -75,6 +82,8 @@ export async function callAnthropicMessages(opts: AnthropicMessagesOptions): Pro
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    const onExternalAbort = () => controller.abort();
+    opts.signal?.addEventListener('abort', onExternalAbort);
     try {
       const response = await fetch(MESSAGES_API_URL, {
         method: 'POST',
@@ -126,6 +135,10 @@ export async function callAnthropicMessages(opts: AnthropicMessagesOptions): Pro
 
       return text;
     } catch (err) {
+      if (opts.signal?.aborted) {
+        console.warn(`[AnthropicMessages] Request cancelled (attempt ${attempt}/${MAX_RETRIES}) — not retrying`);
+        return null;
+      }
       const shouldRetry = isRetryableFetchError(err) && attempt < MAX_RETRIES;
       console.error(`[AnthropicMessages] Fetch error (attempt ${attempt}/${MAX_RETRIES}):`, err);
       if (shouldRetry) {
@@ -135,6 +148,7 @@ export async function callAnthropicMessages(opts: AnthropicMessagesOptions): Pro
       return null;
     } finally {
       clearTimeout(timeout);
+      opts.signal?.removeEventListener('abort', onExternalAbort);
     }
   }
 

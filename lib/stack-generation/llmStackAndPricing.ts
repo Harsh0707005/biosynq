@@ -57,6 +57,7 @@ export async function runStackAndPricingEngine(options: {
   secondaryQuestionnaire: Record<string, any> | null;
   labs: Record<string, any> | null;
   bodyScores: Record<string, any> | null;
+  signal?: AbortSignal;
 }): Promise<StackAndPricingResult | null> {
   if (!hasOpenAiKey()) {
     console.warn('[StackPricing] No OPENAI_API_KEY — skipping stack & pricing engine');
@@ -185,6 +186,7 @@ export async function runStackAndPricingEngine(options: {
     userText: userPrompt,
     fileIds: latestFileIds,
     jsonObject: true,
+    signal: options.signal,
   });
 
   if (!content) {

@@ -74,7 +74,7 @@ export async function checkReadiness(userId: string): Promise<{
  * Run the full auto-generation pipeline for a user.
  * This is fire-and-forget safe — logs errors, never throws.
  */
-export async function runAutoGeneratePipeline(userId: string): Promise<PipelineResult> {
+export async function runAutoGeneratePipeline(userId: string, signal?: AbortSignal): Promise<PipelineResult> {
     const tag = `[AutoPipeline user=${userId.slice(-8)}]`;
 
     try {
@@ -151,6 +151,7 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
             quizResponses as any,
             secondaryResponses,
             bloodMarkers,
+            signal,
         );
 
         // Build nutrient plan cards
@@ -234,6 +235,7 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
             secondaryQuestionnaire: secondaryResponses,
             labs: labs as Record<string, unknown> | null,
             bodyScores: (ipdRecord.bodyScores ?? {}) as Record<string, unknown>,
+            signal,
         });
 
         if (!stackResult) {
@@ -339,6 +341,7 @@ export async function runAutoGeneratePipeline(userId: string): Promise<PipelineR
             clinicalEvaluation: updatedClinical as Record<string, any>,
             safetyFlags: (updatedClinical.safetyFlags ?? null) as Record<string, any> | null,
             recommendedNutrients,
+            signal,
         });
 
         if (!ipdResult) {
