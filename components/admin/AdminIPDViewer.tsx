@@ -639,6 +639,16 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
         }
     }
 
+    async function handleStopGeneration() {
+        try {
+            await fetch(`/api/admin/ipd/${ipdId}/regenerate`, { method: 'DELETE' });
+        } catch {
+            // non-fatal
+        }
+        setIpd(prev => prev ? { ...prev, generationJob: null } : prev);
+        setRegenMsg({ ok: false, text: 'Generation cancelled.' });
+    }
+
     if (loading) {
         return <div className="flex items-center justify-center py-24"><Loader2 size={22} className="animate-spin text-teal-400" /></div>;
     }
@@ -948,6 +958,16 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                         {isGenerating ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}
                         {ipdSections.length > 0 ? 'Regenerate' : 'Generate IPD'}
                     </button>
+                    {isGenerating && (
+                        <button
+                            type="button"
+                            onClick={handleStopGeneration}
+                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-red-200 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 transition-colors"
+                        >
+                            <X size={13} />
+                            Stop generation
+                        </button>
+                    )}
                 </div>
             </div>
 

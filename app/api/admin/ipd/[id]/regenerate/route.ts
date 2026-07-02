@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
-import { enqueueIPDJob, dispatchIPDJob } from '@/lib/ipd/worker';
+import { enqueueIPDJob, dispatchIPDJob, cancelActiveJobForIPD } from '@/lib/ipd/worker';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -49,4 +49,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     dispatchIPDJob(jobId, ipd.userId, id, 'admin', provider);
 
     return NextResponse.json({ jobId, status: 'PROCESSING', provider });
+}
+
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(COOKIE_NAME)?.value;
+    if (!isAdminAuthed(token)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const { id } = await params;
+    const cancelled = await cancelActiveJobForIPD(id);
+    return NextResponse.json({ ok: true, cancelled });
 }

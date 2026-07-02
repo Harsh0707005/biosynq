@@ -62,47 +62,57 @@ async function _processIPDJob(jobId: string, userId: string, ipdId: string | und
         if (triggeredBy === 'auto') {
             const { ready } = await checkReadiness(userId);
             if (!ready) {
-                await prisma.iPDGenerationJob.update({
-                    where: { id: jobId },
-                    data: { status: 'DONE', completedAt: new Date() },
-                });
+                await finalizeJob(jobId, { status: 'DONE', completedAt: new Date() });
                 return;
             }
 
             const result = await runAutoGeneratePipeline(userId);
-            await prisma.iPDGenerationJob.update({
-                where: { id: jobId },
-                data: {
-                    status: result.success ? 'DONE' : 'FAILED',
-                    completedAt: new Date(),
-                    ipdId: result.ipdId ?? null,
-                    error: result.error ?? null,
-                },
+            await finalizeJob(jobId, {
+                status: result.success ? 'DONE' : 'FAILED',
+                completedAt: new Date(),
+                ipdId: result.ipdId ?? null,
+                error: result.error ?? null,
             });
         } else if (triggeredBy === 'admin' && ipdId) {
             const result = await runAdminIPDRegenerate(ipdId, provider);
-            await prisma.iPDGenerationJob.update({
-                where: { id: jobId },
-                data: {
-                    status: result.success ? 'DONE' : 'FAILED',
-                    completedAt: new Date(),
-                    ipdId: result.ipdId ?? ipdId,
-                    error: result.error ?? null,
-                },
+            await finalizeJob(jobId, {
+                status: result.success ? 'DONE' : 'FAILED',
+                completedAt: new Date(),
+                ipdId: result.ipdId ?? ipdId,
+                error: result.error ?? null,
             });
         } else {
-            await prisma.iPDGenerationJob.update({
-                where: { id: jobId },
-                data: { status: 'FAILED', completedAt: new Date(), error: 'Invalid job params' },
-            });
+            await finalizeJob(jobId, { status: 'FAILED', completedAt: new Date(), error: 'Invalid job params' });
         }
     } catch (err) {
         console.error(`[IPDWorker] Job ${jobId} failed:`, err);
-        await prisma.iPDGenerationJob.update({
-            where: { id: jobId },
-            data: { status: 'FAILED', completedAt: new Date(), error: String(err) },
-        });
+        await finalizeJob(jobId, { status: 'FAILED', completedAt: new Date(), error: String(err) });
     }
+}
+
+// Only writes the final status if the job is still PROCESSING — if it was
+// cancelled in the meantime (status flipped to FAILED via the stop endpoint),
+// this leaves the cancellation in place instead of clobbering it.
+async function finalizeJob(jobId: string, data: {
+    status: 'DONE' | 'FAILED';
+    completedAt: Date;
+    ipdId?: string | null;
+    error?: string | null;
+}): Promise<void> {
+    await prisma.iPDGenerationJob.updateMany({
+        where: { id: jobId, status: 'PROCESSING' },
+        data,
+    });
+}
+
+export async function cancelActiveJobForIPD(ipdId: string): Promise<boolean> {
+    const job = await getActiveJobForIPD(ipdId);
+    if (!job) return false;
+    await prisma.iPDGenerationJob.updateMany({
+        where: { id: job.id, status: { in: ['PENDING', 'PROCESSING'] } },
+        data: { status: 'FAILED', completedAt: new Date(), error: 'Cancelled by admin' },
+    });
+    return true;
 }
 
 export async function getActiveJobForUser(userId: string) {
