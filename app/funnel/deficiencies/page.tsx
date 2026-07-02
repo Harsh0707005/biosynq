@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import Header from '@/components/Header';
 import DeficiencyInsightsPageLoading from '@/components/report/DeficiencyInsightsPageLoading';
 import FunnelDeficiencyReportView from '@/components/funnel/FunnelDeficiencyReportView';
 import { domainScoresFromBodyScoresJson } from '@/lib/funnel/domainScoresFromBodyScores';
@@ -48,11 +49,45 @@ export default function FunnelDeficienciesPage() {
     const { user, loading: authLoading } = useAuth();
 
     const [loading, setLoading] = useState(true);
+    const [notReady, setNotReady] = useState(false);
     const [deficiencies, setDeficiencies] = useState<DeficiencyForUI[]>([]);
     const [overallSummary, setOverallSummary] = useState<string | undefined>();
     const [bodyScore, setBodyScore] = useState<number | null>(null);
     const [domainScores, setDomainScores] = useState<Record<string, number>>({});
     const [userName, setUserName] = useState('');
+
+    const fetchReport = async () => {
+        try {
+            const resp = await fetch('/api/report/latest');
+            if (!resp.ok) {
+                setLoading(false);
+                setNotReady(true);
+                return;
+            }
+            const data = await resp.json();
+
+            setBodyScore(data.scores?.overallScore ?? null);
+            setUserName(data.userName || user?.name || '');
+            setDomainScores(domainScoresFromBodyScoresJson(data.scores ?? {}));
+
+            const normalized = normalizeDeficienciesInput(data.deficiencies);
+            const { deficiencies: defs, overallSummary: summary } =
+                await resolvePreliminaryDeficiencyUi(
+                    normalized,
+                    data.preliminaryLlmPack,
+                    fetchShortExplanations,
+                    fetchDetailedPack,
+                );
+
+            setDeficiencies(defs);
+            if (summary) setOverallSummary(summary);
+            setLoading(false);
+        } catch (e) {
+            console.error(e);
+            setLoading(false);
+            setNotReady(true);
+        }
+    };
 
     useEffect(() => {
         if (authLoading) return;
@@ -62,43 +97,46 @@ export default function FunnelDeficienciesPage() {
             return;
         }
 
-        const run = async () => {
-            try {
-                const resp = await fetch('/api/report/latest');
-                if (!resp.ok) {
-                    setLoading(false);
-                    router.replace('/funnel/48h');
-                    return;
-                }
-                const data = await resp.json();
-
-                setBodyScore(data.scores?.overallScore ?? null);
-                setUserName(data.userName || user.name || '');
-                setDomainScores(domainScoresFromBodyScoresJson(data.scores ?? {}));
-
-                const normalized = normalizeDeficienciesInput(data.deficiencies);
-                const { deficiencies: defs, overallSummary: summary } =
-                    await resolvePreliminaryDeficiencyUi(
-                        normalized,
-                        data.preliminaryLlmPack,
-                        fetchShortExplanations,
-                        fetchDetailedPack,
-                    );
-
-                setDeficiencies(defs);
-                if (summary) setOverallSummary(summary);
-                setLoading(false);
-            } catch (e) {
-                console.error(e);
-                router.replace('/funnel/48h');
-            }
-        };
-        void run();
+        void fetchReport();
+        const interval = setInterval(fetchReport, 30000);
+        return () => clearInterval(interval);
     }, [user, authLoading, router]);
 
     if (authLoading) return <DeficiencyInsightsPageLoading />;
 
     if (loading) return <DeficiencyInsightsPageLoading />;
+
+    if (notReady) {
+        return (
+            <div className="min-h-screen" style={{ background: '#faf8f4' }}>
+                <Header currentPage="dashboard" showLogin={false} />
+                <div className="container mx-auto px-4 sm:px-6 py-10 min-h-[calc(100vh-80px)] flex items-center justify-center">
+                    <div className="w-full max-w-2xl mx-auto py-8 md:py-10 text-center">
+                        <h2 className="text-2xl font-bold text-forest">Report not ready</h2>
+                        <p className="mt-4 text-ink-mid">Your report isn't available yet. We'll keep checking — or you can retry manually.</p>
+                        <div className="mt-6 flex items-center justify-center gap-3">
+                            <button
+                                onClick={() => {
+                                    setLoading(true);
+                                    setNotReady(false);
+                                    void fetchReport();
+                                }}
+                                className="px-6 py-2 bg-forest text-white rounded-xl font-semibold"
+                            >
+                                Retry
+                            </button>
+                            <button
+                                onClick={() => router.replace('/funnel/48h')}
+                                className="px-6 py-2 border rounded-xl font-semibold"
+                            >
+                                Back
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <FunnelDeficiencyReportView

@@ -99,7 +99,10 @@ function SymptomCard({
       className="p-7 flex flex-row h-full gap-5 cursor-pointer"
       style={{
         background: bg,
-        borderRadius: '24px',
+        borderTopLeftRadius: '24px',
+        borderTopRightRadius: '24px',
+        borderBottomLeftRadius: '24px',
+        borderBottomRightRadius: '24px',
         transition: 'border-radius 0.3s ease',
         ...(hovered && hoverStyle ? hoverStyle : {}),
       }}
