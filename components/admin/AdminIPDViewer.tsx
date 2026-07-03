@@ -8,6 +8,7 @@ import {
     AlertTriangle, RotateCcw, Loader2, ChevronDown, ChevronUp,
     ExternalLink, MessageCircle, BarChart3, History,
     Edit3, CheckCircle2, MessageSquare, GitBranch, Eye, Save, X, Upload, CloudUpload, Download,
+    Stethoscope,
 } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
@@ -15,6 +16,7 @@ import IPDDocumentView, { type IPDPreviewOverrides } from '@/components/admin/IP
 import IPDChatPanel, { type IPDChatMessage } from '@/components/admin/IPDChatPanel';
 import HumanReadableQuestionnaire from '@/components/admin/HumanReadableQuestionnaire';
 import FunnelDeficiencyReportView from '@/components/funnel/FunnelDeficiencyReportView';
+import DoctorReportView from '@/components/doctor/DoctorReportView';
 import { domainScoresFromBodyScoresJson } from '@/lib/funnel/domainScoresFromBodyScores';
 import {
     applyPreliminaryPack,
@@ -379,7 +381,7 @@ function savedStateFingerprint(
     }
 }
 
-const VALID_TABS = ['ipd', 'questionnaire', 'blood', 'preliminary', 'health-report', 'audit'] as const;
+const VALID_TABS = ['ipd', 'questionnaire', 'blood', 'preliminary', 'health-report', 'doctor-report', 'audit'] as const;
 type TabId = typeof VALID_TABS[number];
 
 function isValidTab(v: string | null): v is TabId {
@@ -819,6 +821,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
     const preliminaryLlmPack = ce?.preliminaryLlmPack ?? null;
     const bs = asObj(ipd.bodyScores);
     const overallScore = (ce?.bodyScore ?? bs?.overallScore ?? bs?.bodyScore ?? bs?.overall) as number | undefined;
+    const severityIndices = (ce?.severityIndices ?? bs?.severityIndices ?? {}) as Record<string, number>;
 
     const changeLogs = (ipd as IPDRow & { changeLogs?: IPDRow['changeLogs'] }).changeLogs ?? [];
     const bloodReports = ipd.bloodReports ?? [];
@@ -842,6 +845,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
         { id: 'blood' as const, label: 'Blood report', icon: <Beaker size={13} /> },
         { id: 'preliminary' as const, label: 'Preliminary report', icon: <BarChart3 size={13} /> },
         { id: 'health-report' as const, label: 'Health report', icon: <Activity size={13} /> },
+        { id: 'doctor-report' as const, label: "Doctor's report", icon: <Stethoscope size={13} /> },
         { id: 'audit' as const, label: `History${versions.length > 1 ? ` (${versions.length}v)` : changeLogs.length ? ` (${changeLogs.length})` : ''}`, icon: <History size={13} /> },
     ];
 
@@ -1276,6 +1280,42 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                             />
                         </div>
                     ) : null}
+                </div>
+            )}
+
+            {/* ── Tab: Doctor's report (read-only admin preview, same view + download as doctor sees) ── */}
+            {activeTab === 'doctor-report' && (
+                <div className="space-y-3">
+                    <div className="px-3 py-2.5 text-xs text-slate-600 bg-slate-100 border border-slate-200 rounded-xl text-center">
+                        Admin preview — identical layout to the doctor&apos;s report view. Approve/hold actions are disabled here.
+                    </div>
+                    <DoctorReportView
+                        data={{
+                            id: ipd.id,
+                            userId: ipd.userId,
+                            userName: ipd.userName,
+                            userAge: ipd.userAge ?? null,
+                            userGender: ipd.userGender ?? null,
+                            version: ipd.version,
+                            state: ipd.state,
+                            createdAt: ipd.createdAt,
+                            updatedAt: ipd.updatedAt,
+                            bodyScore: overallScore ?? null,
+                            domainScores: domainScoresFromBodyScoresJson(ipd.bodyScores),
+                            severityIndices,
+                            labs: ipd.labs,
+                            questionnaire: ipd.questionnaire,
+                            secondaryQuestionnaire: ipd.secondaryQuestionnaire,
+                            stack: ce?.stack ?? null,
+                            ipdSections,
+                            ipdMetadata: ipdMeta,
+                            deficiencies,
+                            doctorApproved: Boolean(ce?.doctorApproved),
+                            doctorApprovedAt: (ce?.doctorApprovedAt as string | null) ?? null,
+                            doctorNote: (ce?.doctorNote as string | null) ?? null,
+                            doctorReportOverrides: ce?.doctorReportOverrides ?? null,
+                        }}
+                    />
                 </div>
             )}
 
