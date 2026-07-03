@@ -193,9 +193,12 @@ function SegmentPanel({
                             {convs.map((c) => {
                                 const display = c.userName ?? c.waPhoneNumber;
                                 return (
-                                    <div
+                                    <a
                                         key={c.id}
-                                        className="flex items-start gap-3 px-4 py-3 hover:bg-slate-50 transition-colors"
+                                        href={`/admin/whatsapp/chat?phone=${encodeURIComponent(c.waPhoneNumber)}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="flex items-start gap-3 px-4 py-3 hover:bg-slate-50 transition-colors cursor-pointer"
                                     >
                                         <div
                                             className={`w-9 h-9 rounded-full ${avatarColor(display)} flex items-center justify-center text-white text-xs font-bold shrink-0 mt-0.5`}
@@ -227,7 +230,7 @@ function SegmentPanel({
                                                 </span>
                                             </div>
                                         </div>
-                                    </div>
+                                    </a>
                                 );
                             })}
                         </div>
