@@ -31,7 +31,22 @@ export async function GET() {
     const cases = await prisma.iPD.findMany({
         where: {
             ...latestWhere,
-            state: { in: ['STACK_GENERATED', 'DOCTOR_APPROVED', 'ESCALATION_PENDING'] },
+            // Includes post-approval lifecycle states so a doctor-approved case stays
+            // visible under "Completed" after admin releases it to the user and it
+            // moves through the subscription cycle — previously it vanished from the
+            // doctor panel entirely once the state left DOCTOR_APPROVED.
+            state: {
+                in: [
+                    'STACK_GENERATED',
+                    'DOCTOR_APPROVED',
+                    'ESCALATION_PENDING',
+                    'ADMIN_APPROVED',
+                    'ACTIVE_CYCLE',
+                    'REVIEW_WINDOW',
+                    'PAUSED',
+                    'TERMINATED',
+                ],
+            },
         },
         orderBy: { createdAt: 'asc' }, // oldest pending latest-case first
         include: {
