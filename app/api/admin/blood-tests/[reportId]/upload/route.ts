@@ -70,39 +70,50 @@ export async function POST(
         data: { fileUrl: storageKey },
     });
 
-    try {
-        await saveBloodReportTextExtractFromBytes({
-            reportId: report.id,
-            bytes,
-            contentType,
-            filename: file.name || 'blood-report',
-        });
-    } catch (err) {
-        console.error('[AdminBloodUpload] Text extraction failed:', err);
-    }
-
-    try {
-        const { enqueueAndDispatch } = await import('@/lib/ipd/worker');
-        const latestIpd = await prisma.iPD.findFirst({
-            where: { userId: report.userId },
-            orderBy: { createdAt: 'desc' },
-            select: { id: true },
-        });
-        if (latestIpd) {
-            await enqueueAndDispatch({
-                userId: report.userId,
-                ipdId: latestIpd.id,
-                triggeredBy: 'admin',
-                provider: 'openai',
+    // The file is already durably stored and the report is marked uploaded above —
+    // everything below (OCR extraction, IPD regeneration, WhatsApp notify) is slow
+    // (LLM/WhatsApp calls) and was previously awaited inline, which could blow past
+    // the request timeout and surface a false "Upload failed" even though the upload
+    // itself had already succeeded. Run it in the background instead.
+    setImmediate(async () => {
+        try {
+            await saveBloodReportTextExtractFromBytes({
+                reportId: report.id,
+                bytes,
+                contentType,
+                filename: file.name || 'blood-report',
             });
-        } else {
-            await enqueueAndDispatch({ userId: report.userId, triggeredBy: 'auto' });
+        } catch (err) {
+            console.error('[AdminBloodUpload] Text extraction failed:', err);
         }
-    } catch (err) {
-        console.error('[AdminBloodUpload] IPD regeneration trigger failed:', err);
-    }
 
-    await sendBloodWorkUploaded(report.userId);
+        try {
+            const { enqueueAndDispatch } = await import('@/lib/ipd/worker');
+            const latestIpd = await prisma.iPD.findFirst({
+                where: { userId: report.userId },
+                orderBy: { createdAt: 'desc' },
+                select: { id: true },
+            });
+            if (latestIpd) {
+                await enqueueAndDispatch({
+                    userId: report.userId,
+                    ipdId: latestIpd.id,
+                    triggeredBy: 'admin',
+                    provider: 'openai',
+                });
+            } else {
+                await enqueueAndDispatch({ userId: report.userId, triggeredBy: 'auto' });
+            }
+        } catch (err) {
+            console.error('[AdminBloodUpload] IPD regeneration trigger failed:', err);
+        }
+
+        try {
+            await sendBloodWorkUploaded(report.userId);
+        } catch (err) {
+            console.error('[AdminBloodUpload] WhatsApp notify failed:', err);
+        }
+    });
 
     return NextResponse.json({ success: true });
 }
