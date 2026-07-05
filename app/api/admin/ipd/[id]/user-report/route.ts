@@ -84,7 +84,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     const templateVersion = np?.userReport?.templateVersion as number | undefined;
     const job = np?.userReportJob as { status: string; startedAt?: string; error?: string } | undefined;
 
-    if (htmlContent && (templateVersion ?? 1) < 2) htmlContent = undefined;
+    if (htmlContent && (templateVersion ?? 1) < 3) htmlContent = undefined;
 
     if (htmlContent) {
         return NextResponse.json({ htmlContent, job: job?.status === 'PROCESSING' ? job : null });

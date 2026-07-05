@@ -42,7 +42,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     let htmlContent = np?.userReport?.htmlContent as string | undefined;
     const templateVersion = np?.userReport?.templateVersion as number | undefined;
 
-    if (htmlContent && (templateVersion ?? 1) < 2) htmlContent = undefined;
+    if (htmlContent && (templateVersion ?? 1) < 3) htmlContent = undefined;
 
     if (!htmlContent) {
         return NextResponse.json({ error: 'No user health report generated yet' }, { status: 404 });

@@ -279,6 +279,9 @@ export default function UserDashboardLayout({
         setHomeReportLoading(true);
         fetch('/api/report/user-report/html?noGenerate=true')
             .then(r => r.ok ? r.json() : null)
+            // 404 here means the stored report is stale (older template version) —
+            // fall through to the generating endpoint so it re-renders with the latest template.
+            .then(d => d?.htmlContent ? d : fetch('/api/report/user-report/html').then(r => r.ok ? r.json() : null))
             .then(d => { if (d?.htmlContent) setHomeReportHtml(d.htmlContent); })
             .catch(() => {})
             .finally(() => setHomeReportLoading(false));
