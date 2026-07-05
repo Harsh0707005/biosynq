@@ -103,6 +103,9 @@ export default function PlanReviewModal({
             .catch(() => {});
     }, [fetchPrice]);
 
+    // Re-sync `selected` only when the plan's optional-item list itself changes (e.g. admin
+    // edits the stack) — must NOT depend on promoCode, or every keystroke/promo-chip click
+    // would silently re-select every optional item and undo the user's deselections.
     useEffect(() => {
         const next = new Set(ipdStack.optional.map((item) => item.skuCode));
         setSelected((prev) => {
@@ -110,7 +113,8 @@ export default function PlanReviewModal({
             fetchPrice([...next], promoCode);
             return next;
         });
-    }, [ipdStack.optional, fetchPrice, promoCode]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [ipdStack.optional, fetchPrice]);
 
     const toggleOptional = (skuCode: string) => {
         setSelected((prev) => {
