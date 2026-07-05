@@ -365,18 +365,11 @@ export default function PlanReviewModal({
                                                     )}
                                                 </div>
                                                 <div className="flex-1 min-w-0">
-                                                    <div className="flex items-start justify-between gap-2">
-                                                        <div className="flex items-center gap-2 flex-wrap min-w-0">
-                                                            <span className="text-sm font-semibold text-[#111111]">{item.name}</span>
-                                                            {item.category && (
-                                                                <span className="text-[9px] text-[#8a8a84] font-medium uppercase tracking-wide">
-                                                                    {item.category}
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        {item.competitionMRP30d != null && (
-                                                            <span className="text-[10px] text-[#8a8a84] shrink-0 mt-0.5 whitespace-nowrap">
-                                                                retail ₹{item.competitionMRP30d.toLocaleString('en-IN')}/mo
+                                                    <div className="flex items-center gap-2 flex-wrap min-w-0">
+                                                        <span className="text-sm font-semibold text-[#111111]">{item.name}</span>
+                                                        {item.category && (
+                                                            <span className="text-[9px] text-[#8a8a84] font-medium uppercase tracking-wide">
+                                                                {item.category}
                                                             </span>
                                                         )}
                                                     </div>

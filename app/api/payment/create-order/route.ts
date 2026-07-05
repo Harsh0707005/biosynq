@@ -10,9 +10,14 @@ import { applyPromoCodeToAmount } from '@/lib/payment/promoCodes';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import { buildPaidStackSnapshotForCheckout } from '@/lib/payment/persistPaidOrder';
+import { buildSkuPricingLinesFromStack } from '@/lib/pricing/skuPricingLines';
 import type { Prisma } from '@prisma/client';
 
 const AMOUNT_TOLERANCE_INR = 5; // slightly wider tolerance for rounding with optional selections
+
+// Must match /api/payment/preview-price — each selected optional add-on adds its own
+// IPD-stored Uveraa amount (COGS-based line price) times this multiplier.
+const OPTIONAL_ADDON_MULTIPLIER = 1.6;
 
 function isDynamicStackItem(value: unknown): value is DynamicStackItem {
     if (!value || typeof value !== 'object') {
@@ -68,12 +73,25 @@ export async function POST(req: NextRequest) {
                 // is computed with the same assumptions as the preview-price surface.
                 const storedP = (ipd as any)?.pricing as Record<string, any> | null;
                 const storedConfig = (storedP?.pricingConfig ?? undefined) as Parameters<typeof calculateDynamicPricing>[2];
-                const result = calculateDynamicPricing(
-                    [...mandatory, ...selectedOptional],
-                    skuMaster,
-                    storedConfig,
+                const storedMandatoryMRP: number | null =
+                    typeof storedP?.mandatoryMRP === 'number' && storedP.mandatoryMRP > 0
+                        ? storedP.mandatoryMRP : null;
+                const baseFinalMRP =
+                    storedMandatoryMRP ?? calculateDynamicPricing(mandatory, skuMaster, storedConfig).finalMRP;
+
+                // Each optional add-on's price impact is its own IPD-stored Uveraa (COGS) line
+                // amount × the multiplier — flat per item, matching preview-price exactly.
+                const skuPricingLines = buildSkuPricingLinesFromStack(mandatory, allOptional, null, skuMaster);
+                const optionalLineByCode = new Map(
+                    skuPricingLines.filter((l) => l.tier === 'optional').map((l) => [l.skuId, l]),
                 );
-                authorizedAmount = result.finalMRP;
+                let optionalAddonTotal = 0;
+                for (const item of selectedOptional) {
+                    const line = optionalLineByCode.get(String(item.skuCode || ''));
+                    if (line) optionalAddonTotal += line.uveraaAmount * OPTIONAL_ADDON_MULTIPLIER;
+                }
+
+                authorizedAmount = Math.round(baseFinalMRP + optionalAddonTotal);
                 foundersDiscountAmount = ipd?.foundersDiscount ? 1000 : 0;
             } else {
                 // No optional selection provided — fall back to full stack pricing

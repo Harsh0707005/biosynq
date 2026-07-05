@@ -6,6 +6,11 @@ import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import type { DynamicStackItem } from '@/lib/pricing/dynamicPricing';
 import { applyPromoCodeToAmount } from '@/lib/payment/promoCodes';
+import { buildSkuPricingLinesFromStack } from '@/lib/pricing/skuPricingLines';
+
+// Each selected optional add-on adds its own IPD-stored Uveraa amount (COGS-based line
+// price) times this multiplier — a flat per-item add, independent of the rest of the stack.
+const OPTIONAL_ADDON_MULTIPLIER = 1.6;
 
 function isDynamicStackItem(value: unknown): value is DynamicStackItem {
     if (!value || typeof value !== 'object') {
@@ -78,15 +83,32 @@ export async function POST(req: NextRequest) {
         ? { ...baseCalc, finalMRP: storedMandatoryMRP }
         : baseCalc;
 
-    const totalResult =
-        selectedOptional.length > 0
-            ? calculateDynamicPricing([...mandatory, ...selectedOptional], skuMaster, storedConfig)
-            : baseResult;
+    // Each optional add-on's price impact is its own IPD-stored Uveraa (COGS) line amount ×
+    // the multiplier — flat per item, not a re-run of the whole-stack margin formula.
+    const skuPricingLines = buildSkuPricingLinesFromStack(mandatory, allOptional, null, skuMaster);
+    const optionalLineByCode = new Map(
+        skuPricingLines.filter((l) => l.tier === 'optional').map((l) => [l.skuId, l]),
+    );
+    let optionalAddonTotal = 0;
+    let optionalRetailTotal = 0;
+    for (const item of selectedOptional) {
+        const line = optionalLineByCode.get(String(item.skuCode || ''));
+        if (!line) continue;
+        optionalAddonTotal += line.uveraaAmount * OPTIONAL_ADDON_MULTIPLIER;
+        optionalRetailTotal += line.cbvAmount;
+    }
+
+    const totalFinalMRP = Math.round(baseResult.finalMRP + optionalAddonTotal);
+    const totalSeparatePrice = baseResult.totalSeparatePrice + optionalRetailTotal;
+    const savingsPercent =
+        totalSeparatePrice > 0
+            ? Math.round(((totalSeparatePrice - totalFinalMRP) / totalSeparatePrice) * 100)
+            : 0;
 
     let appliedPromo = null;
     if (promoCode.trim()) {
         try {
-            appliedPromo = await applyPromoCodeToAmount(totalResult.finalMRP, promoCode);
+            appliedPromo = await applyPromoCodeToAmount(totalFinalMRP, promoCode);
         } catch (promoError) {
             return NextResponse.json(
                 { error: promoError instanceof Error ? promoError.message : 'Invalid promo code.' },
@@ -96,16 +118,16 @@ export async function POST(req: NextRequest) {
     }
 
     const foundersDiscountAmount = ipd?.foundersDiscount ? 1000 : 0;
-    const basePayable = appliedPromo?.finalAmount ?? totalResult.finalMRP;
+    const basePayable = appliedPromo?.finalAmount ?? totalFinalMRP;
 
     return NextResponse.json({
         basePrice: Math.max(0, baseResult.finalMRP - foundersDiscountAmount),
-        totalPrice: totalResult.finalMRP,
+        totalPrice: totalFinalMRP,
         payablePrice: Math.max(0, basePayable - foundersDiscountAmount),
         discountAmount: appliedPromo?.discountAmount ?? 0,
         appliedPromoCode: appliedPromo?.code ?? null,
-        totalSeparatePrice: totalResult.totalSeparatePrice,
-        savingsPercent: totalResult.savingsPercent,
+        totalSeparatePrice: totalSeparatePrice,
+        savingsPercent: savingsPercent,
         foundersDiscountAmount,
     });
 }
