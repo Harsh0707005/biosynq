@@ -1436,7 +1436,7 @@ export default function UserDashboardLayout({
                                                 <div className="min-w-0">
                                                     <div className="text-sm font-semibold text-ink">Kit</div>
                                                     <div className="text-[11px] text-[#8a8a84]">
-                                                        {new Date(order.createdAt).toLocaleDateString()}
+                                                        {new Date(order.updatedAt ?? order.createdAt).toLocaleDateString()}
                                                     </div>
                                                 </div>
                                                 <span

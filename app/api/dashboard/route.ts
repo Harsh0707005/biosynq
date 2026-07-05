@@ -297,6 +297,7 @@ export async function GET(req: NextRequest) {
             id: order.id,
             status: order.status,
             createdAt: order.createdAt,
+            updatedAt: order.updatedAt,
             amount: order.amount,
             trackingNumber: order.trackingNumber,
             labelPrinted: order.labelPrinted,
