@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
         const templateVersion = np?.userReport?.templateVersion as number | undefined;
 
         // Stale v1 report — force regeneration with new template renderer
-        if (htmlContent && (templateVersion ?? 1) < 3) {
+        if (htmlContent && (templateVersion ?? 1) < 4) {
             htmlContent = undefined;
         }
 

@@ -31,7 +31,7 @@ export async function GET(req: NextRequest) {
         const templateVersion = np?.userReport?.templateVersion as number | undefined;
 
         // Stale v1 report (OpenAI-generated HTML, not template-rendered) — treat as missing
-        if (htmlContent && (templateVersion ?? 1) < 3) {
+        if (htmlContent && (templateVersion ?? 1) < 4) {
             htmlContent = undefined;
         }
 

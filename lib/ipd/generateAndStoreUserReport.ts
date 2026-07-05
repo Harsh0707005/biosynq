@@ -142,7 +142,7 @@ export async function generateAndStoreUserReport(userId: string, options?: { ski
             sections: report.sections,
             htmlContent: report.htmlContent,
             generatedAt: new Date().toISOString(),
-            templateVersion: 3,
+            templateVersion: 4,
         },
     }));
 
