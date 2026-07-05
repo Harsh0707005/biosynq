@@ -102,6 +102,7 @@ export default function DashboardPage() {
                 fetchDashboardData();
             }}
             onConsultationBooked={() => fetchDashboardData({ silent: true })}
+            onDay1Started={() => fetchDashboardData({ silent: true })}
         />
     );
 }

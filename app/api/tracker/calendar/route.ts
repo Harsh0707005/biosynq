@@ -15,18 +15,22 @@ export async function GET(req: NextRequest) {
             orderBy: { takenAt: 'desc' },
         });
 
-        // Get user enrollment date to calculate current cycle
+        // Get the user-chosen Day 1 start date to calculate current cycle
         const user = await prisma.user.findUnique({
             where: { id: session.userId },
-            select: { createdAt: true },
+            select: { day1StartDate: true },
         });
 
         if (!user) {
             return NextResponse.json({ error: 'User not found' }, { status: 404 });
         }
 
+        if (!user.day1StartDate) {
+            return NextResponse.json({ started: false, days: [], currentDay: 0 });
+        }
+
         // Calculate which day of the 30-day cycle we're on
-        const enrollmentDate = new Date(user.createdAt);
+        const enrollmentDate = new Date(user.day1StartDate);
         enrollmentDate.setHours(0, 0, 0, 0);
         const today = new Date();
         today.setHours(0, 0, 0, 0);
@@ -55,7 +59,7 @@ export async function GET(req: NextRequest) {
             };
         });
 
-        return NextResponse.json({ days, currentDay: currentCycleDay });
+        return NextResponse.json({ started: true, days, currentDay: currentCycleDay });
 
     } catch (error) {
         console.error('Calendar GET Error:', error);
@@ -79,17 +83,21 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Invalid day' }, { status: 400 });
         }
 
-        // Get user enrollment date
+        // Get the user-chosen Day 1 start date
         const user = await prisma.user.findUnique({
             where: { id: session.userId },
-            select: { createdAt: true },
+            select: { day1StartDate: true },
         });
 
         if (!user) {
             return NextResponse.json({ error: 'User not found' }, { status: 404 });
         }
 
-        const enrollmentDate = new Date(user.createdAt);
+        if (!user.day1StartDate) {
+            return NextResponse.json({ error: 'Day 1 has not started yet' }, { status: 400 });
+        }
+
+        const enrollmentDate = new Date(user.day1StartDate);
         enrollmentDate.setHours(0, 0, 0, 0);
         const today = new Date();
         today.setHours(0, 0, 0, 0);

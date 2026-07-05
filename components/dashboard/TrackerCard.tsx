@@ -2,30 +2,40 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { CheckCircle, Flame, Bell } from 'lucide-react';
+import { CheckCircle, Flame } from 'lucide-react';
 
 interface TrackerCardProps {
-    enrolledFrom?: string;
+    day1StartDate: string | null;
+    onDay1Started?: () => void | Promise<void>;
 }
 
-export default function TrackerCard({ enrolledFrom }: TrackerCardProps) {
+function todayIsoDate(): string {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d.toISOString().slice(0, 10);
+}
+
+export default function TrackerCard({ day1StartDate, onDay1Started }: TrackerCardProps) {
     const [loading, setLoading] = useState(true);
     const [taken, setTaken] = useState(false);
     const [streak, setStreak] = useState(0);
     const [currentDay, setCurrentDay] = useState(1);
-    const [reminderSending, setReminderSending] = useState(false);
+    const [starting, setStarting] = useState(false);
+    const [pickingDate, setPickingDate] = useState(false);
+    const [pickedDate, setPickedDate] = useState(todayIsoDate());
+    const [startError, setStartError] = useState('');
 
-    // Calculate current day of 30-day cycle based on enrollment date
+    // Calculate current day of 30-day cycle based on the user-chosen Day 1 start date
     useEffect(() => {
-        if (enrolledFrom) {
-            const startDate = new Date(enrolledFrom);
+        if (day1StartDate) {
+            const startDate = new Date(day1StartDate);
             const today = new Date();
             const diffTime = today.getTime() - startDate.getTime();
             const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
             const dayInCycle = (diffDays % 30) + 1;
             setCurrentDay(dayInCycle > 0 ? dayInCycle : 1);
         }
-    }, [enrolledFrom]);
+    }, [day1StartDate]);
 
     useEffect(() => {
         fetchStatus();
@@ -38,11 +48,6 @@ export default function TrackerCard({ enrolledFrom }: TrackerCardProps) {
             if (res.ok) {
                 setTaken(data.takenToday);
                 setStreak(data.streak);
-                // Only use API currentDay if enrollment date is not available
-                // Otherwise, the enrollment-based calculation takes precedence
-                if (data.currentDay && !enrolledFrom) {
-                    setCurrentDay(data.currentDay);
-                }
             }
         } catch (error) {
             console.error(error);
@@ -63,19 +68,91 @@ export default function TrackerCard({ enrolledFrom }: TrackerCardProps) {
         }
     };
 
-    const handleSimulateReminder = async () => {
-        setReminderSending(true);
+    const startDay1 = async (date?: string) => {
+        setStarting(true);
+        setStartError('');
         try {
-            await fetch('/api/whatsapp/send-reminder', { method: 'POST' });
-            alert('Simulation: WhatsApp reminder sent! Check console logs.');
-        } catch (error) {
-            alert('Failed to send reminder');
+            const res = await fetch('/api/tracker/day1', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(date ? { date } : {}),
+            });
+            if (!res.ok) {
+                const j = await res.json().catch(() => ({}));
+                setStartError(j.error || 'Could not start Day 1. Please try again.');
+                return;
+            }
+            await onDay1Started?.();
+        } catch {
+            setStartError('Could not start Day 1. Please try again.');
         } finally {
-            setReminderSending(false);
+            setStarting(false);
         }
     };
 
     if (loading) return <div className="h-48 bg-white rounded-2xl animate-pulse"></div>;
+
+    if (!day1StartDate) {
+        return (
+            <div className="bg-white rounded-2xl p-5 border h-full flex flex-col" style={{ borderColor: '#EEE' }}>
+                <h3 className="text-base font-semibold mb-0.5 text-[#111111]">Your Daily Sachet</h3>
+                <p className="text-[#8a8a84] text-xs mb-4">
+                    Your 30-day tracker hasn&apos;t started yet — start it whenever you take your first sachet.
+                </p>
+
+                {startError && <p className="text-xs text-red-600 mb-3">{startError}</p>}
+
+                <div className="mt-auto flex flex-col gap-2">
+                    <button
+                        type="button"
+                        disabled={starting}
+                        onClick={() => startDay1()}
+                        className="w-full text-white py-3.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition hover:opacity-90 disabled:opacity-50"
+                        style={{ background: '#111111' }}
+                    >
+                        <span>💊</span>
+                        {starting ? 'Starting…' : 'Start Day 1 Today'}
+                    </button>
+
+                    {pickingDate ? (
+                        <div className="rounded-xl border p-3" style={{ borderColor: '#EEE' }}>
+                            <label className="text-[11px] font-medium text-[#8a8a84] block mb-1.5">
+                                I actually started on
+                            </label>
+                            <div className="flex gap-2">
+                                <input
+                                    type="date"
+                                    value={pickedDate}
+                                    max={todayIsoDate()}
+                                    onChange={(e) => setPickedDate(e.target.value)}
+                                    className="flex-1 rounded-lg border px-2.5 py-2 text-sm outline-none"
+                                    style={{ borderColor: '#DDD' }}
+                                />
+                                <button
+                                    type="button"
+                                    disabled={starting}
+                                    onClick={() => startDay1(pickedDate)}
+                                    className="rounded-lg px-3.5 py-2 text-sm font-semibold text-white disabled:opacity-50 hover:opacity-90 transition"
+                                    style={{ background: '#FF4800' }}
+                                >
+                                    Confirm
+                                </button>
+                            </div>
+                        </div>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={() => setPickingDate(true)}
+                            className="text-xs underline transition-colors"
+                            style={{ color: '#FF4800' }}
+                        >
+                            Started already? Choose your start date
+                        </button>
+                    )}
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="bg-white rounded-2xl p-5 border h-full flex flex-col" style={{ borderColor: '#EEE' }}>
@@ -122,7 +199,7 @@ export default function TrackerCard({ enrolledFrom }: TrackerCardProps) {
                         style={{ background: '#111111' }}
                     >
                         <span>💊</span>
-                        Take Today's Sachet
+                        Take Today&apos;s Sachet
                     </button>
                 )}
 

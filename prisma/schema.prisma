@@ -24,6 +24,10 @@ model User {
   hasCompletedQuiz       Boolean                 @default(false)
   /// Sequential patient ID for labels: UV-2026-0001
   uvPatientId            String?                 @unique
+  /// User-chosen start of their 30-day supplement cycle — set via dashboard ("start
+  /// today" or a backdated pick), not auto-derived from createdAt/kit release. Null
+  /// until the user starts Day 1.
+  day1StartDate          DateTime?
   createdAt              DateTime                @default(now())
   updatedAt              DateTime                @updatedAt
   sessions               Session[]

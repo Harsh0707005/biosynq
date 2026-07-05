@@ -414,7 +414,7 @@ export async function GET(req: NextRequest) {
             secondaryResponses,
             orders,
             hasPrimaryReport: user.healthReports.length > 0,
-            enrolledFrom: user.createdAt,
+            day1StartDate: user.day1StartDate,
             kitPayment,
         });
 

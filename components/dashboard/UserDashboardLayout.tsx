@@ -67,7 +67,7 @@ export interface UserDashboardData {
     quizResponses: Record<string, any>;
     secondaryResponses: Record<string, any>;
     orders: any[];
-    enrolledFrom: string;
+    day1StartDate: string | null;
     kitPayment?: {
         amount: number | null;
         tier: string | null;
@@ -233,11 +233,13 @@ export default function UserDashboardLayout({
     onLogout,
     onPaymentSuccess,
     onConsultationBooked,
+    onDay1Started,
 }: {
     data: UserDashboardData;
     onLogout: () => void;
     onPaymentSuccess?: () => void;
     onConsultationBooked?: () => void | Promise<void>;
+    onDay1Started?: () => void | Promise<void>;
 }) {
     const [tab, setTab] = useState<TabId>(() => {
         if (typeof window !== 'undefined') {
@@ -263,7 +265,7 @@ export default function UserDashboardLayout({
     const [homeReportHtml, setHomeReportHtml] = useState<string | null>(null);
     const [homeReportLoading, setHomeReportLoading] = useState(false);
 
-    const enrolledFrom = data.enrolledFrom;
+    const day1StartDate = data.day1StartDate;
     const orders = data.orders || [];
     const report = data.report;
     const bt = data.bloodTest?.status || 'pending';
@@ -298,13 +300,17 @@ export default function UserDashboardLayout({
     }, []);
 
     useEffect(() => {
-        const startDate = new Date(enrolledFrom);
+        if (!day1StartDate) {
+            setCurrentCycleDay(0);
+            return;
+        }
+        const startDate = new Date(day1StartDate);
         const today = new Date();
         const diffTime = today.getTime() - startDate.getTime();
         const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
         const dayInCycle = (diffDays % 30) + 1;
         setCurrentCycleDay(dayInCycle > 0 ? dayInCycle : 1);
-    }, [enrolledFrom]);
+    }, [day1StartDate]);
 
     useEffect(() => {
         const run = async () => {
@@ -468,15 +474,15 @@ export default function UserDashboardLayout({
 
     const kitProgressPct = Math.min(100, Math.max(0, (currentCycleDay / 30) * 100));
     const nextReview = useMemo(() => {
-        const d = new Date(enrolledFrom);
+        if (!day1StartDate) return null;
+        const d = new Date(day1StartDate);
         d.setDate(d.getDate() + 30);
         return d;
-    }, [enrolledFrom]);
-    const daysToRecal = Math.max(
-        0,
-        Math.ceil((nextReview.getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-    );
-    const quarterlyDays = daysToRecal + 60;
+    }, [day1StartDate]);
+    const daysToRecal = nextReview
+        ? Math.max(0, Math.ceil((nextReview.getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
+        : null;
+    const quarterlyDays = daysToRecal != null ? daysToRecal + 60 : null;
 
     const chartMonths = useMemo(() => {
         const out: { key: string; label: string; val: number | null }[] = [];
@@ -870,7 +876,10 @@ export default function UserDashboardLayout({
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 items-start">
                             <div>
                                 <SecLabel>Daily Sachet</SecLabel>
-                                <TrackerCard enrolledFrom={enrolledFrom} />
+                                <TrackerCard
+                                    day1StartDate={day1StartDate}
+                                    onDay1Started={() => onDay1Started?.()}
+                                />
                             </div>
                             <div>
                                 <SecLabel>30-Day Tracker</SecLabel>
@@ -879,7 +888,11 @@ export default function UserDashboardLayout({
                                     className="mt-3 rounded-xl border p-4 md:p-5 bg-white"
                                     style={{ borderColor: RULE }}
                                 >
-                                    {loadingCalendar ? (
+                                    {!day1StartDate ? (
+                                        <p className="text-xs text-ink-mid text-center py-6">
+                                            Your 30-day tracker will appear here once you start Day 1.
+                                        </p>
+                                    ) : loadingCalendar ? (
                                         <div className="grid grid-cols-7 gap-2">
                                             {Array.from({ length: 14 }).map((_, i) => (
                                                 <div key={i} className="aspect-square rounded-lg bg-slate-100 animate-pulse" />
@@ -889,7 +902,7 @@ export default function UserDashboardLayout({
                                         <>
                                             <div className="grid grid-cols-7 gap-1.5 md:gap-2">
                                                 {calendarDays.map((day) => {
-                                                    const enrollmentDate = new Date(enrolledFrom);
+                                                    const enrollmentDate = new Date(day1StartDate);
                                                     enrollmentDate.setHours(0, 0, 0, 0);
                                                     const today = new Date();
                                                     today.setHours(0, 0, 0, 0);
@@ -1027,12 +1040,16 @@ export default function UserDashboardLayout({
                                     <div className="flex justify-between gap-3 items-start mb-3">
                                         <div>
                                             <div className="text-sm font-semibold text-ink">Current cycle</div>
-                                            <div className="text-[11px] text-[#8a8a84] mt-0.5">Day {currentCycleDay} of 30</div>
+                                            <div className="text-[11px] text-[#8a8a84] mt-0.5">
+                                                {day1StartDate ? `Day ${currentCycleDay} of 30` : 'Not started yet'}
+                                            </div>
                                         </div>
-                                        <div className="text-[11px] font-medium whitespace-nowrap" style={{ color: ORANGE }}>
-                                            Next review:{' '}
-                                            {nextReview.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-                                        </div>
+                                        {nextReview && (
+                                            <div className="text-[11px] font-medium whitespace-nowrap" style={{ color: ORANGE }}>
+                                                Next review:{' '}
+                                                {nextReview.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                            </div>
+                                        )}
                                     </div>
                                     <div className="h-1.5 rounded-full overflow-hidden mb-1" style={{ background: RULE }}>
                                         <div className="h-full rounded-full transition-all" style={{ width: `${kitProgressPct}%`, background: ORANGE }} />
@@ -1055,12 +1072,12 @@ export default function UserDashboardLayout({
                                 <SecLabel>Recalibration</SecLabel>
                                 <div className="grid grid-cols-2 gap-2">
                                     <div className="rounded-xl border p-3 bg-white" style={{ borderColor: RULE }}>
-                                        <div className="font-dash-serif text-2xl leading-none" style={{ color: BLACK }}>{daysToRecal}</div>
+                                        <div className="font-dash-serif text-2xl leading-none" style={{ color: BLACK }}>{daysToRecal ?? '—'}</div>
                                         <div className="text-[9px] text-[#8a8a84] mt-1">days left</div>
                                         <div className="text-[10px] font-medium mt-1.5">Monthly</div>
                                     </div>
                                     <div className="rounded-xl border p-3 bg-white" style={{ borderColor: RULE }}>
-                                        <div className="font-dash-serif text-2xl leading-none" style={{ color: BLACK }}>{quarterlyDays}</div>
+                                        <div className="font-dash-serif text-2xl leading-none" style={{ color: BLACK }}>{quarterlyDays ?? '—'}</div>
                                         <div className="text-[9px] text-[#8a8a84] mt-1">days approx.</div>
                                         <div className="text-[10px] font-medium mt-1.5">Quarterly</div>
                                     </div>
