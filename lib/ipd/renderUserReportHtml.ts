@@ -821,6 +821,7 @@ ${CSS}
   <div class="sec-rule"></div>
   <div class="sachet-hero">
     <div class="sachet-photo-wrap">
+      <img class="sachet-photo" src="https://uveraa.com/sachet-advantage.jpeg" alt="Uveraa daily sachet" />
       <div class="sachet-photo-caption">Your daily sachet — pre-measured, personalized, ready.</div>
     </div>
     <div class="sachet-hero-right">
