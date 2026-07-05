@@ -1528,8 +1528,8 @@ export default function UserDashboardLayout({
                 style={{ borderColor: RULE }}
             >
                 <div className="max-w-6xl mx-auto flex gap-2">
-                    {/* Book Consultation — 50% on mobile, 25% on sm+ */}
-                    <div className="w-1/2 sm:w-1/4 shrink-0">
+                    {/* Book Consultation — 50%/25% when Review & Pay is shown, full width otherwise */}
+                    <div className={showKitPayment ? 'w-1/2 sm:w-1/4 shrink-0' : 'w-full'}>
                         {data.consultation.canBook ? (
                             <button
                                 type="button"
@@ -1598,15 +1598,17 @@ export default function UserDashboardLayout({
                         )}
                     </div>
 
-                    {/* Review & Pay — remaining 75% */}
-                    <button
-                        type="button"
-                        className="flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white transition hover:opacity-90"
-                        style={{ background: BLACK }}
-                        onClick={() => setShowPlanModal(true)}
-                    >
-                        Review &amp; Pay
-                    </button>
+                    {/* Review & Pay — remaining 75%, only while kit payment is outstanding */}
+                    {showKitPayment && (
+                        <button
+                            type="button"
+                            className="flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white transition hover:opacity-90"
+                            style={{ background: BLACK }}
+                            onClick={() => setShowPlanModal(true)}
+                        >
+                            Review &amp; Pay
+                        </button>
+                    )}
                 </div>
             </div>
 
