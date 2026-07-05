@@ -1359,65 +1359,6 @@ export default function UserDashboardLayout({
                                     </div>
                                 </div>
                             ) : null}
-
-                            <div>
-                                <SecLabel>Lab report</SecLabel>
-                                <div
-                                    className="rounded-xl p-4 border mt-1"
-                                    style={
-                                        bloodLab?.locked
-                                            ? { background: GREY, borderColor: '#DDD' }
-                                            : { background: ORANGE_LIGHT, borderColor: `${ORANGE}44` }
-                                    }
-                                >
-                                    {bloodLab?.locked ? (
-                                        <>
-                                            <div className="text-sm font-semibold text-[#111111]">{bloodLab.headline}</div>
-                                            <p className="text-xs text-ink-mid mt-1 leading-relaxed">{bloodLab.detail}</p>
-                                            {bloodLab.updatedAt ? (
-                                                <p className="text-[10px] text-[#8a8a84] mt-2">
-                                                    Updated{' '}
-                                                    {new Date(bloodLab.updatedAt).toLocaleString(undefined, {
-                                                        month: 'short',
-                                                        day: 'numeric',
-                                                        hour: '2-digit',
-                                                        minute: '2-digit',
-                                                    })}
-                                                </p>
-                                            ) : null}
-                                            {bloodLab.reportUrl ? (
-                                                <a
-                                                    href={bloodLab.reportUrl}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white"
-                                                    style={{ background: BLACK }}
-                                                >
-                                                    📄 View Blood Report
-                                                </a>
-                                            ) : (
-                                                <p className="text-[11px] text-[#8a8a84] mt-3">
-                                                    Need help? Contact support — you already have an active lab submission.
-                                                </p>
-                                            )}
-                                        </>
-                                    ) : (
-                                        <>
-                                            <div className="text-sm font-semibold" style={{ color: ORANGE }}>Upload or schedule</div>
-                                            <p className="text-xs mt-1 leading-relaxed" style={{ color: `${ORANGE}bb` }}>
-                                                Keep your blood work up to date so your plan stays accurate.
-                                            </p>
-                                            <Link
-                                                href="/funnel/blood-report?from=dashboard-account"
-                                                className="mt-3 block text-center rounded-lg py-2.5 text-sm font-semibold text-white hover:opacity-90 transition"
-                                                style={{ background: BLACK }}
-                                            >
-                                                Blood test →
-                                            </Link>
-                                        </>
-                                    )}
-                                </div>
-                            </div>
                         </div>
 
                         <div className="space-y-6">
@@ -1473,6 +1414,61 @@ export default function UserDashboardLayout({
                                             <span className="text-[#8a8a84]">↗</span>
                                         </Link>
                                     )}
+                                    <div
+                                        className="rounded-xl p-4 border"
+                                        style={
+                                            bloodLab?.locked
+                                                ? { background: GREY, borderColor: '#DDD' }
+                                                : { background: ORANGE_LIGHT, borderColor: `${ORANGE}44` }
+                                        }
+                                    >
+                                        {bloodLab?.locked ? (
+                                            <>
+                                                <div className="text-sm font-semibold text-[#111111]">{bloodLab.headline}</div>
+                                                <p className="text-xs text-ink-mid mt-1 leading-relaxed">{bloodLab.detail}</p>
+                                                {bloodLab.updatedAt ? (
+                                                    <p className="text-[10px] text-[#8a8a84] mt-2">
+                                                        Updated{' '}
+                                                        {new Date(bloodLab.updatedAt).toLocaleString(undefined, {
+                                                            month: 'short',
+                                                            day: 'numeric',
+                                                            hour: '2-digit',
+                                                            minute: '2-digit',
+                                                        })}
+                                                    </p>
+                                                ) : null}
+                                                {bloodLab.reportUrl ? (
+                                                    <a
+                                                        href={bloodLab.reportUrl}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white"
+                                                        style={{ background: BLACK }}
+                                                    >
+                                                        📄 View Blood Report
+                                                    </a>
+                                                ) : (
+                                                    <p className="text-[11px] text-[#8a8a84] mt-3">
+                                                        Need help? Contact support — you already have an active lab submission.
+                                                    </p>
+                                                )}
+                                            </>
+                                        ) : (
+                                            <>
+                                                <div className="text-sm font-semibold" style={{ color: ORANGE }}>Upload or schedule</div>
+                                                <p className="text-xs mt-1 leading-relaxed" style={{ color: `${ORANGE}bb` }}>
+                                                    Keep your blood work up to date so your plan stays accurate.
+                                                </p>
+                                                <Link
+                                                    href="/funnel/blood-report?from=dashboard-account"
+                                                    className="mt-3 block text-center rounded-lg py-2.5 text-sm font-semibold text-white hover:opacity-90 transition"
+                                                    style={{ background: BLACK }}
+                                                >
+                                                    Blood test →
+                                                </Link>
+                                            </>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
 
