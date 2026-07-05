@@ -18,6 +18,14 @@ import type { DynamicStackItem } from './dynamicStackTypes';
 
 export type { StackSkuTier, SkuPricingLine } from './skuPricingTypes';
 
+/**
+ * Optional add-ons are priced flatly, per item: their stored Uveraa (COGS-based) line
+ * amount times this multiplier — independent of what else is in the stack. Used at
+ * checkout (preview-price, create-order) and anywhere the kit price is previewed
+ * (e.g. the dashboard "from ₹X" summary) so the numbers always agree.
+ */
+export const OPTIONAL_ADDON_MULTIPLIER = 1.6;
+
 /** Core kit SKUs used for patient-facing stack tables and base kit pricing (excludes optional add-ons). */
 export function stackItemsFromMandatory(mandatory: unknown[]): DynamicStackItem[] {
     return mandatory

@@ -10,14 +10,10 @@ import { applyPromoCodeToAmount } from '@/lib/payment/promoCodes';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import { buildPaidStackSnapshotForCheckout } from '@/lib/payment/persistPaidOrder';
-import { buildSkuPricingLinesFromStack } from '@/lib/pricing/skuPricingLines';
+import { buildSkuPricingLinesFromStack, OPTIONAL_ADDON_MULTIPLIER } from '@/lib/pricing/skuPricingLines';
 import type { Prisma } from '@prisma/client';
 
 const AMOUNT_TOLERANCE_INR = 5; // slightly wider tolerance for rounding with optional selections
-
-// Must match /api/payment/preview-price — each selected optional add-on adds its own
-// IPD-stored Uveraa amount (COGS-based line price) times this multiplier.
-const OPTIONAL_ADDON_MULTIPLIER = 1.6;
 
 function isDynamicStackItem(value: unknown): value is DynamicStackItem {
     if (!value || typeof value !== 'object') {

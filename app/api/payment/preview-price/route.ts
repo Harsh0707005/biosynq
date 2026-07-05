@@ -6,11 +6,7 @@ import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import type { DynamicStackItem } from '@/lib/pricing/dynamicPricing';
 import { applyPromoCodeToAmount } from '@/lib/payment/promoCodes';
-import { buildSkuPricingLinesFromStack } from '@/lib/pricing/skuPricingLines';
-
-// Each selected optional add-on adds its own IPD-stored Uveraa amount (COGS-based line
-// price) times this multiplier — a flat per-item add, independent of the rest of the stack.
-const OPTIONAL_ADDON_MULTIPLIER = 1.6;
+import { buildSkuPricingLinesFromStack, OPTIONAL_ADDON_MULTIPLIER } from '@/lib/pricing/skuPricingLines';
 
 function isDynamicStackItem(value: unknown): value is DynamicStackItem {
     if (!value || typeof value !== 'object') {

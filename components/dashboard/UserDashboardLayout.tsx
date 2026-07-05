@@ -62,6 +62,7 @@ export interface UserDashboardData {
         }>;
     } | null;
     mandatoryBasePrice?: number | null;
+    optionalAddonsTotal?: number | null;
     foundersDiscount?: boolean;
     quizResponses: Record<string, any>;
     secondaryResponses: Record<string, any>;
@@ -688,6 +689,17 @@ export default function UserDashboardLayout({
                                                         maximumFractionDigits: 0,
                                                     }).format(data.mandatoryBasePrice)}
                                                 </span>
+                                                {!!data.optionalAddonsTotal && (
+                                                    <span className="text-[10px] text-[#8a8a84]">
+                                                        {' '}+{' '}
+                                                        {new Intl.NumberFormat('en-IN', {
+                                                            style: 'currency',
+                                                            currency: 'INR',
+                                                            maximumFractionDigits: 0,
+                                                        }).format(data.optionalAddonsTotal)}{' '}
+                                                        for add-ons
+                                                    </span>
+                                                )}
                                             </div>
                                         )}
                                     </div>
@@ -1284,13 +1296,26 @@ export default function UserDashboardLayout({
                                                     · 30-day kit
                                                 </div>
                                                 {data.mandatoryBasePrice != null && (
-                                                    <div className="font-dash-serif text-lg text-[#111111] mt-0.5">
-                                                        from{' '}
-                                                        {new Intl.NumberFormat('en-IN', {
-                                                            style: 'currency',
-                                                            currency: 'INR',
-                                                            maximumFractionDigits: 0,
-                                                        }).format(data.mandatoryBasePrice)}
+                                                    <div className="mt-0.5">
+                                                        <span className="font-dash-serif text-lg text-[#111111]">
+                                                            from{' '}
+                                                            {new Intl.NumberFormat('en-IN', {
+                                                                style: 'currency',
+                                                                currency: 'INR',
+                                                                maximumFractionDigits: 0,
+                                                            }).format(data.mandatoryBasePrice)}
+                                                        </span>
+                                                        {!!data.optionalAddonsTotal && (
+                                                            <span className="text-[10px] text-[#8a8a84]">
+                                                                {' '}+{' '}
+                                                                {new Intl.NumberFormat('en-IN', {
+                                                                    style: 'currency',
+                                                                    currency: 'INR',
+                                                                    maximumFractionDigits: 0,
+                                                                }).format(data.optionalAddonsTotal)}{' '}
+                                                                for add-ons
+                                                            </span>
+                                                        )}
                                                     </div>
                                                 )}
                                             </div>

@@ -9,6 +9,7 @@ import {
     parseDailyUnitsFromDosage,
 } from '@/lib/pricing/skuMaster';
 import { stackToDynamicItems } from '@/lib/pricing/resolveStackPricing';
+import { buildSkuPricingLinesFromStack, OPTIONAL_ADDON_MULTIPLIER } from '@/lib/pricing/skuPricingLines';
 import { resolveStoredFileUrl } from '@/lib/storage/resolveFileUrl';
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 
@@ -193,6 +194,7 @@ export async function GET(req: NextRequest) {
         // 4b. Get IPD stack (doctor-curated, with dosages) — single query, best state picked in memory
         let ipdStack: { mandatory: any[]; optional: any[] } | null = null;
         let mandatoryBasePrice: number | null = null;
+        let optionalAddonsTotal: number | null = null;
 
         const APPROVED_STATES = ['ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED', 'TERMINATED'];
         const allIpds = await prisma.iPD.findMany({
@@ -257,6 +259,17 @@ export async function GET(req: NextRequest) {
                 }
                 if (latestApprovedIpd.foundersDiscount && mandatoryBasePrice != null) {
                     mandatoryBasePrice = Math.max(0, mandatoryBasePrice - 1000);
+                }
+
+                // Total add-on cost if every optional item is kept (the default, pre-deselection
+                // state) — same flat per-item formula used at checkout, so the numbers agree.
+                if (optional.length > 0) {
+                    const lines = buildSkuPricingLinesFromStack(mandatory, optional, null, skuMaster);
+                    optionalAddonsTotal = Math.round(
+                        lines
+                            .filter((l) => l.tier === 'optional')
+                            .reduce((sum, l) => sum + l.uveraaAmount * OPTIONAL_ADDON_MULTIPLIER, 0),
+                    );
                 }
             }
         }
@@ -395,6 +408,7 @@ export async function GET(req: NextRequest) {
             hasUserReport,
             ipdStack,
             mandatoryBasePrice,
+            optionalAddonsTotal,
             foundersDiscount: latestApprovedIpd?.foundersDiscount ?? false,
             quizResponses: quizResponsesMap,
             secondaryResponses,
