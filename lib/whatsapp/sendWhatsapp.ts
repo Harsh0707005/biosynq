@@ -150,7 +150,19 @@ const buildApiUrl = (): string => {
     return `https://graph.facebook.com/${DEFAULT_GRAPH_VERSION}/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`;
 };
 
-const sendWhatsAppPayload = async (payload: WhatsAppPayload): Promise<WhatsAppSendResult> => {
+/** Meta's "(#132001) Template name does not exist in the translation" — the template exists but isn't approved for this language code. */
+const TEMPLATE_NOT_FOUND_FOR_LANGUAGE_CODE = 132001;
+
+/** Templates in this account are approved under either 'en_US' or plain 'en' depending on when they were created — try the other one before giving up. */
+const TEMPLATE_LANGUAGE_FALLBACKS: Record<string, string> = {
+    en_US: 'en',
+    en: 'en_US',
+};
+
+const sendWhatsAppPayload = async (
+    payload: WhatsAppPayload,
+    isLanguageFallbackRetry = false,
+): Promise<WhatsAppSendResult> => {
     const outboundMeta =
         payload.type === 'text'
             ? {
@@ -223,6 +235,24 @@ const sendWhatsAppPayload = async (payload: WhatsAppPayload): Promise<WhatsAppSe
                 errorText: JSON.stringify(data),
                 ...outboundMeta,
             });
+
+            if (
+                !isLanguageFallbackRetry &&
+                payload.type === 'template' &&
+                (data as { error?: { code?: number } })?.error?.code === TEMPLATE_NOT_FOUND_FOR_LANGUAGE_CODE
+            ) {
+                const fallbackLang = TEMPLATE_LANGUAGE_FALLBACKS[payload.template.language.code];
+                if (fallbackLang) {
+                    console.warn(
+                        `[WhatsApp] Template "${payload.template.name}" not approved for language "${payload.template.language.code}" — retrying with "${fallbackLang}"`,
+                    );
+                    return sendWhatsAppPayload(
+                        { ...payload, template: { ...payload.template, language: { code: fallbackLang } } },
+                        true,
+                    );
+                }
+            }
+
             return {
                 success: false,
                 error: data,
