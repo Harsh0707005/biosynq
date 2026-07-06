@@ -8,7 +8,7 @@
 const MESSAGES_API_URL = 'https://api.anthropic.com/v1/messages';
 const ANTHROPIC_VERSION = '2023-06-01';
 const ANTHROPIC_FILES_BETA = 'files-api-2025-04-14';
-const REQUEST_TIMEOUT_MS = 300_000;
+const REQUEST_TIMEOUT_MS = 420_000;
 const MAX_RETRIES = 3;
 const RETRYABLE_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504]);
 
@@ -43,7 +43,16 @@ function isRetryableFetchError(err: unknown): boolean {
   return code === 'ECONNRESET' || code === 'ETIMEDOUT' || code === 'ECONNREFUSED';
 }
 
-export async function callAnthropicMessages(opts: AnthropicMessagesOptions): Promise<string | null> {
+export interface AnthropicMessagesResult {
+  text: string;
+  /** e.g. 'end_turn' | 'max_tokens' | 'stop_sequence' | 'tool_use' — 'max_tokens' means the text was cut off mid-output. */
+  stopReason: string | null;
+}
+
+/** Same request/retry behavior as callAnthropicMessages, but also surfaces stop_reason so callers can detect and recover from max_tokens truncation. */
+export async function callAnthropicMessagesWithMeta(
+  opts: AnthropicMessagesOptions,
+): Promise<AnthropicMessagesResult | null> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     console.error('[AnthropicMessages] No ANTHROPIC_API_KEY configured');
@@ -133,7 +142,7 @@ export async function callAnthropicMessages(opts: AnthropicMessagesOptions): Pro
         return null;
       }
 
-      return text;
+      return { text, stopReason: data.stop_reason ?? null };
     } catch (err) {
       if (opts.signal?.aborted) {
         console.warn(`[AnthropicMessages] Request cancelled (attempt ${attempt}/${MAX_RETRIES}) — not retrying`);
@@ -153,4 +162,9 @@ export async function callAnthropicMessages(opts: AnthropicMessagesOptions): Pro
   }
 
   return null;
+}
+
+export async function callAnthropicMessages(opts: AnthropicMessagesOptions): Promise<string | null> {
+  const result = await callAnthropicMessagesWithMeta(opts);
+  return result?.text ?? null;
 }

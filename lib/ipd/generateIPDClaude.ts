@@ -9,7 +9,7 @@
  * Batch C (sections 07,10-17): Journey, commercial & ESI
  */
 
-import { callAnthropicMessages } from '@/lib/anthropic/messagesApi';
+import { callAnthropicMessagesWithMeta, type AnthropicMessagesOptions } from '@/lib/anthropic/messagesApi';
 import { getLatestAnthropicFileIdsOrNull } from '@/lib/anthropic/latestFile';
 import { parseJsonFromLlm } from '@/lib/llm/parseJsonFromLlm';
 import type { IPDInput, IPDOutput, IPDSection } from '@/lib/ipd/generateIPD';
@@ -18,6 +18,32 @@ import { getPricingConfig } from '@/lib/pricing/pricingConfig';
 const CLAUDE_IPD_MODEL = 'claude-sonnet-4-6';
 /** Large HTML sections — raise if logs show max_tokens / truncation. */
 const CLAUDE_MAX_TOKENS = 32_768;
+/** Batch B's per-supplement sealedInternalBlock detail is the heaviest output of the three batches. */
+const CLAUDE_MAX_TOKENS_BATCH_B = 49_152;
+/** Sonnet 4.6 supports up to 128K output tokens; keep the retry ceiling well under that so a doubled request still finishes inside the request timeout. */
+const CLAUDE_MAX_TOKENS_RETRY_CEILING = 65_536;
+
+/**
+ * Calls the model and, if the response was cut off at max_tokens (stop_reason
+ * 'max_tokens' — the JSON is truncated mid-string and will never parse), retries
+ * once with a larger token budget before giving up.
+ */
+async function callWithTruncationRetry(opts: AnthropicMessagesOptions, label: string): Promise<string | null> {
+  const first = await callAnthropicMessagesWithMeta(opts);
+  if (!first) return null;
+  if (first.stopReason !== 'max_tokens') return first.text;
+
+  const retryMaxTokens = Math.min(CLAUDE_MAX_TOKENS_RETRY_CEILING, Math.round((opts.maxTokens ?? 32_768) * 1.5));
+  if (retryMaxTokens <= (opts.maxTokens ?? 0)) return first.text;
+
+  console.warn(`[${label}] Output truncated at max_tokens=${opts.maxTokens} — retrying with max_tokens=${retryMaxTokens}`);
+  const retry = await callAnthropicMessagesWithMeta({ ...opts, maxTokens: retryMaxTokens });
+  if (!retry) return first.text;
+  if (retry.stopReason === 'max_tokens') {
+    console.error(`[${label}] Still truncated after retry at max_tokens=${retryMaxTokens}`);
+  }
+  return retry.text;
+}
 
 /** Minimum sections each batch must return to be considered valid. */
 const MIN_SECTIONS_BATCH_A = 1;
@@ -123,14 +149,14 @@ OUTPUT — strict JSON only, no markdown:
     pricing: input.pricing ? { price: (input.pricing as any).price ?? (input.pricing as any).finalMRP ?? null } : null,
   };
 
-  const raw = await callAnthropicMessages({
+  const raw = await callWithTruncationRetry({
     model: CLAUDE_IPD_MODEL,
     system,
     userText: `${JSON.stringify(data)}\n\nReturn only JSON with keys "sections" (array) and "metadata" (object). No markdown fences.`,
     fileIds,
     maxTokens: CLAUDE_MAX_TOKENS,
     signal: input.signal,
-  });
+  }, 'IPD-Claude Batch A');
   if (!raw) { console.error(`[IPD-Claude Batch A] ✗ null response (${Date.now() - t0}ms)`); return null; }
   const parsed = parseClaudeJson<{ sections: IPDSection[]; metadata: IPDOutput['metadata'] }>(raw, 'IPD-Claude Batch A');
   if (!parsed?.sections?.length || parsed.sections.length < MIN_SECTIONS_BATCH_A) {
@@ -226,14 +252,14 @@ OUTPUT — strict JSON only:
     } : null,
   };
 
-  const raw = await callAnthropicMessages({
+  const raw = await callWithTruncationRetry({
     model: CLAUDE_IPD_MODEL,
     system,
     userText: `${JSON.stringify(data)}\n\nReturn only JSON with key "sections" (array). No markdown fences.`,
     fileIds,
-    maxTokens: CLAUDE_MAX_TOKENS,
+    maxTokens: CLAUDE_MAX_TOKENS_BATCH_B,
     signal: input.signal,
-  });
+  }, 'IPD-Claude Batch B');
   if (!raw) { console.error(`[IPD-Claude Batch B] ✗ null response (${Date.now() - t0}ms)`); return null; }
   const parsed = parseClaudeJson<{ sections: IPDSection[] }>(raw, 'IPD-Claude Batch B');
   if (!parsed?.sections?.length || parsed.sections.length < MIN_SECTIONS_BATCH_B) {
@@ -339,14 +365,14 @@ OUTPUT — strict JSON only:
     },
   };
 
-  const raw = await callAnthropicMessages({
+  const raw = await callWithTruncationRetry({
     model: CLAUDE_IPD_MODEL,
     system,
     userText: `${JSON.stringify(data)}\n\nReturn only JSON with key "sections" (array). No markdown fences.`,
     fileIds,
     maxTokens: CLAUDE_MAX_TOKENS,
     signal: input.signal,
-  });
+  }, 'IPD-Claude Batch C');
   if (!raw) { console.error(`[IPD-Claude Batch C] ✗ null response (${Date.now() - t0}ms)`); return null; }
   const parsed = parseClaudeJson<{ sections: IPDSection[] }>(raw, 'IPD-Claude Batch C');
   if (!parsed?.sections?.length || parsed.sections.length < MIN_SECTIONS_BATCH_C) {
