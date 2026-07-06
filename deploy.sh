@@ -22,20 +22,19 @@ EOF
   local attempt=1
   local max_attempts=3
   while [ $attempt -le $max_attempts ]; do
-    if curl -s -X POST http://localhost:3000/api/internal/email \
+    local curl_output
+    if curl_output=$(curl -s -X POST http://localhost:3000/api/internal/email \
       -H "Content-Type: application/json" \
       -d "$email_payload" \
-      -w "\n%{http_code}" \
-      -o /tmp/deploy_email_response.txt 2>/dev/null; then
+      -w "\n%{http_code}" 2>/dev/null); then
 
       local http_code
-      http_code=$(tail -1 /tmp/deploy_email_response.txt)
+      http_code=$(echo "$curl_output" | tail -1)
       local response
-      response=$(head -n -1 /tmp/deploy_email_response.txt)
+      response=$(echo "$curl_output" | sed '$d')
 
       if [ "$http_code" = "200" ]; then
         echo "deploy.sh: completion email sent successfully"
-        rm -f /tmp/deploy_email_response.txt
         return 0
       else
         echo "deploy.sh: email API returned HTTP $http_code: $response" >&2
@@ -50,7 +49,6 @@ EOF
   done
 
   echo "deploy.sh: failed to send completion email after $max_attempts attempts (deploy still succeeded)" >&2
-  rm -f /tmp/deploy_email_response.txt
   return 0
 }
 

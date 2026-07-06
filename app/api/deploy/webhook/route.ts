@@ -122,7 +122,12 @@ export async function POST(request: NextRequest) {
         const banner = `\n--- ${new Date().toISOString()} webhook → ${scriptPath} cwd=${deployCwd} delivery=${delivery ?? '?'}\n`;
         writeSync(logFd, banner);
     }
-    const child = spawn('bash', [scriptPath], {
+    // Backgrounded via an intermediate `sh` that exits immediately after launch: this orphans
+    // deploy.sh to init(1) right away, so its PPID no longer points into this app's process tree.
+    // Without this, `pm2 reload` (run by deploy.sh itself, against this very app) tree-kills by
+    // PPID and takes deploy.sh down mid-script — `detached: true` alone only changes the process
+    // group, not the PPID chain, so it doesn't protect against that.
+    const child = spawn('sh', ['-c', 'bash "$0" &', scriptPath], {
         detached: true,
         stdio: ['ignore', out, out],
         env: process.env,
