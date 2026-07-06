@@ -30,21 +30,24 @@ const CLAUDE_MAX_TOKENS_RETRY_CEILING = 98_304;
  * 'max_tokens' — the JSON is truncated mid-string and will never parse), retries
  * once with a larger token budget before giving up.
  */
-async function callWithTruncationRetry(opts: AnthropicMessagesOptions, label: string): Promise<string | null> {
+async function callWithTruncationRetry(
+  opts: AnthropicMessagesOptions,
+  label: string,
+): Promise<{ text: string; stopReason: string | null } | null> {
   const first = await callAnthropicMessagesWithMeta(opts);
   if (!first) return null;
-  if (first.stopReason !== 'max_tokens') return first.text;
+  if (first.stopReason !== 'max_tokens') return first;
 
   const retryMaxTokens = Math.min(CLAUDE_MAX_TOKENS_RETRY_CEILING, Math.round((opts.maxTokens ?? 32_768) * 2));
-  if (retryMaxTokens <= (opts.maxTokens ?? 0)) return first.text;
+  if (retryMaxTokens <= (opts.maxTokens ?? 0)) return first;
 
   console.warn(`[${label}] Output truncated at max_tokens=${opts.maxTokens} — retrying with max_tokens=${retryMaxTokens}`);
   const retry = await callAnthropicMessagesWithMeta({ ...opts, maxTokens: retryMaxTokens });
-  if (!retry) return first.text;
+  if (!retry) return first;
   if (retry.stopReason === 'max_tokens') {
     console.error(`[${label}] Still truncated after retry at max_tokens=${retryMaxTokens}`);
   }
-  return retry.text;
+  return retry;
 }
 
 /** Minimum sections each batch must return to be considered valid. */
@@ -52,13 +55,27 @@ const MIN_SECTIONS_BATCH_A = 1;
 const MIN_SECTIONS_BATCH_B = 1;
 const MIN_SECTIONS_BATCH_C = 1;
 
-function parseClaudeJson<T>(raw: string, label: string): T | null {
+/** Pulls the char offset out of V8's "... in JSON at position N" so we can show the actual failure site, not just the start of the string. */
+function extractJsonErrorPosition(err: unknown): number | null {
+  if (!(err instanceof Error)) return null;
+  const match = err.message.match(/position (\d+)/);
+  return match ? Number(match[1]) : null;
+}
+
+function parseClaudeJson<T>(raw: string, label: string, stopReason?: string | null): T | null {
   try {
     return JSON.parse(raw) as T;
-  } catch {
+  } catch (err) {
     const parsed = parseJsonFromLlm<T>(raw);
     if (!parsed) {
-      console.error(`[${label}] JSON parse failed. Response preview:`, raw.slice(0, 500));
+      const pos = extractJsonErrorPosition(err);
+      const windowStart = pos != null ? Math.max(0, pos - 200) : 0;
+      const windowEnd = pos != null ? Math.min(raw.length, pos + 200) : 500;
+      console.error(
+        `[${label}] JSON parse failed. stopReason=${stopReason ?? 'unknown'} length=${raw.length} errorPos=${pos ?? 'n/a'}`,
+      );
+      console.error(`[${label}] Near failure${pos != null ? ` (chars ${windowStart}-${windowEnd})` : ' (start of response)'}:`, raw.slice(windowStart, windowEnd));
+      console.error(`[${label}] Tail (last 200 chars):`, raw.slice(-200));
     }
     return parsed;
   }
@@ -151,7 +168,7 @@ OUTPUT — strict JSON only, no markdown:
     pricing: input.pricing ? { price: (input.pricing as any).price ?? (input.pricing as any).finalMRP ?? null } : null,
   };
 
-  const raw = await callWithTruncationRetry({
+  const result = await callWithTruncationRetry({
     model: CLAUDE_IPD_MODEL,
     system,
     userText: `${JSON.stringify(data)}\n\nReturn only JSON with keys "sections" (array) and "metadata" (object). No markdown fences.`,
@@ -159,8 +176,8 @@ OUTPUT — strict JSON only, no markdown:
     maxTokens: CLAUDE_MAX_TOKENS,
     signal: input.signal,
   }, 'IPD-Claude Batch A');
-  if (!raw) { console.error(`[IPD-Claude Batch A] ✗ null response (${Date.now() - t0}ms)`); return null; }
-  const parsed = parseClaudeJson<{ sections: IPDSection[]; metadata: IPDOutput['metadata'] }>(raw, 'IPD-Claude Batch A');
+  if (!result) { console.error(`[IPD-Claude Batch A] ✗ null response (${Date.now() - t0}ms)`); return null; }
+  const parsed = parseClaudeJson<{ sections: IPDSection[]; metadata: IPDOutput['metadata'] }>(result.text, 'IPD-Claude Batch A', result.stopReason);
   if (!parsed?.sections?.length || parsed.sections.length < MIN_SECTIONS_BATCH_A) {
     console.error(`[IPD-Claude Batch A] ✗ JSON parse failed or no sections (${Date.now() - t0}ms)`);
     return null;
@@ -254,7 +271,7 @@ OUTPUT — strict JSON only:
     } : null,
   };
 
-  const raw = await callWithTruncationRetry({
+  const result = await callWithTruncationRetry({
     model: CLAUDE_IPD_MODEL,
     system,
     userText: `${JSON.stringify(data)}\n\nReturn only JSON with key "sections" (array). No markdown fences.`,
@@ -262,8 +279,8 @@ OUTPUT — strict JSON only:
     maxTokens: CLAUDE_MAX_TOKENS_BATCH_B,
     signal: input.signal,
   }, 'IPD-Claude Batch B');
-  if (!raw) { console.error(`[IPD-Claude Batch B] ✗ null response (${Date.now() - t0}ms)`); return null; }
-  const parsed = parseClaudeJson<{ sections: IPDSection[] }>(raw, 'IPD-Claude Batch B');
+  if (!result) { console.error(`[IPD-Claude Batch B] ✗ null response (${Date.now() - t0}ms)`); return null; }
+  const parsed = parseClaudeJson<{ sections: IPDSection[] }>(result.text, 'IPD-Claude Batch B', result.stopReason);
   if (!parsed?.sections?.length || parsed.sections.length < MIN_SECTIONS_BATCH_B) {
     console.error(`[IPD-Claude Batch B] ✗ JSON parse failed or no sections (${Date.now() - t0}ms)`);
     return null;
@@ -367,7 +384,7 @@ OUTPUT — strict JSON only:
     },
   };
 
-  const raw = await callWithTruncationRetry({
+  const result = await callWithTruncationRetry({
     model: CLAUDE_IPD_MODEL,
     system,
     userText: `${JSON.stringify(data)}\n\nReturn only JSON with key "sections" (array). No markdown fences.`,
@@ -375,8 +392,8 @@ OUTPUT — strict JSON only:
     maxTokens: CLAUDE_MAX_TOKENS_BATCH_C,
     signal: input.signal,
   }, 'IPD-Claude Batch C');
-  if (!raw) { console.error(`[IPD-Claude Batch C] ✗ null response (${Date.now() - t0}ms)`); return null; }
-  const parsed = parseClaudeJson<{ sections: IPDSection[] }>(raw, 'IPD-Claude Batch C');
+  if (!result) { console.error(`[IPD-Claude Batch C] ✗ null response (${Date.now() - t0}ms)`); return null; }
+  const parsed = parseClaudeJson<{ sections: IPDSection[] }>(result.text, 'IPD-Claude Batch C', result.stopReason);
   if (!parsed?.sections?.length || parsed.sections.length < MIN_SECTIONS_BATCH_C) {
     console.error(`[IPD-Claude Batch C] ✗ JSON parse failed or no sections (${Date.now() - t0}ms)`);
     return null;
