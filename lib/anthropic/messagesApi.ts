@@ -8,7 +8,7 @@
 const MESSAGES_API_URL = 'https://api.anthropic.com/v1/messages';
 const ANTHROPIC_VERSION = '2023-06-01';
 const ANTHROPIC_FILES_BETA = 'files-api-2025-04-14';
-const REQUEST_TIMEOUT_MS = 420_000;
+const REQUEST_TIMEOUT_MS = 600_000;
 const MAX_RETRIES = 3;
 const RETRYABLE_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504]);
 

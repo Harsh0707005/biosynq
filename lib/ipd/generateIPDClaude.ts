@@ -20,8 +20,10 @@ const CLAUDE_IPD_MODEL = 'claude-sonnet-4-6';
 const CLAUDE_MAX_TOKENS = 32_768;
 /** Batch B's per-supplement sealedInternalBlock detail is the heaviest output of the three batches. */
 const CLAUDE_MAX_TOKENS_BATCH_B = 49_152;
+/** Batch C covers 9 sections (07, 10-17) including long inline-styled HTML and the ESI appendix — also heavier than Batch A. */
+const CLAUDE_MAX_TOKENS_BATCH_C = 49_152;
 /** Sonnet 4.6 supports up to 128K output tokens; keep the retry ceiling well under that so a doubled request still finishes inside the request timeout. */
-const CLAUDE_MAX_TOKENS_RETRY_CEILING = 65_536;
+const CLAUDE_MAX_TOKENS_RETRY_CEILING = 98_304;
 
 /**
  * Calls the model and, if the response was cut off at max_tokens (stop_reason
@@ -33,7 +35,7 @@ async function callWithTruncationRetry(opts: AnthropicMessagesOptions, label: st
   if (!first) return null;
   if (first.stopReason !== 'max_tokens') return first.text;
 
-  const retryMaxTokens = Math.min(CLAUDE_MAX_TOKENS_RETRY_CEILING, Math.round((opts.maxTokens ?? 32_768) * 1.5));
+  const retryMaxTokens = Math.min(CLAUDE_MAX_TOKENS_RETRY_CEILING, Math.round((opts.maxTokens ?? 32_768) * 2));
   if (retryMaxTokens <= (opts.maxTokens ?? 0)) return first.text;
 
   console.warn(`[${label}] Output truncated at max_tokens=${opts.maxTokens} — retrying with max_tokens=${retryMaxTokens}`);
@@ -370,7 +372,7 @@ OUTPUT — strict JSON only:
     system,
     userText: `${JSON.stringify(data)}\n\nReturn only JSON with key "sections" (array). No markdown fences.`,
     fileIds,
-    maxTokens: CLAUDE_MAX_TOKENS,
+    maxTokens: CLAUDE_MAX_TOKENS_BATCH_C,
     signal: input.signal,
   }, 'IPD-Claude Batch C');
   if (!raw) { console.error(`[IPD-Claude Batch C] ✗ null response (${Date.now() - t0}ms)`); return null; }
