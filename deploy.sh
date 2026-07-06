@@ -68,6 +68,6 @@ if ! NODE_ENV=production npm run build; then
   exit 1
 fi
 
-pm2 reload 0
+pm2 reload ecosystem.config.js
 
 send_deploy_complete_email
