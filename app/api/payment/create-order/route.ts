@@ -4,13 +4,12 @@ import { getSession } from '@/lib/session';
 import Razorpay from 'razorpay';
 import { getCurrentKitPricing } from '@/lib/pricing/getCurrentKitPricing';
 import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
-import { calculateDynamicPricing } from '@/lib/pricing/dynamicPricing';
 import type { DynamicStackItem } from '@/lib/pricing/dynamicPricing';
 import { applyPromoCodeToAmount } from '@/lib/payment/promoCodes';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import { buildPaidStackSnapshotForCheckout } from '@/lib/payment/persistPaidOrder';
-import { buildSkuPricingLinesFromStack, OPTIONAL_ADDON_MULTIPLIER } from '@/lib/pricing/skuPricingLines';
+import { computeKitCheckoutTotals } from '@/lib/pricing/kitCheckoutPricing';
 import type { Prisma } from '@prisma/client';
 
 const AMOUNT_TOLERANCE_INR = 5; // slightly wider tolerance for rounding with optional selections
@@ -62,32 +61,28 @@ export async function POST(req: NextRequest) {
                 }
                 const mandatory = (stack.mandatory as unknown[]).filter(isDynamicStackItem);
                 const allOptional = (Array.isArray(stack.optional) ? stack.optional : []).filter(isDynamicStackItem);
-                const selectedOptional = allOptional.filter((item) =>
-                    selectedOptionalSkuCodes.includes(String(item.skuCode || '')),
-                );
-                // Use the pricing config stored in the IPD so the authorized amount
-                // is computed with the same assumptions as the preview-price surface.
+
+                // Use the pricing config + finalMRP stored in the IPD so the authorized amount
+                // is computed with the exact same anchor/formula as the preview-price surface.
                 const storedP = (ipd as any)?.pricing as Record<string, any> | null;
-                const storedConfig = (storedP?.pricingConfig ?? undefined) as Parameters<typeof calculateDynamicPricing>[2];
-                const storedMandatoryMRP: number | null =
-                    typeof storedP?.mandatoryMRP === 'number' && storedP.mandatoryMRP > 0
-                        ? storedP.mandatoryMRP : null;
-                const baseFinalMRP =
-                    storedMandatoryMRP ?? calculateDynamicPricing(mandatory, skuMaster, storedConfig).finalMRP;
+                const storedConfig = (storedP?.pricingConfig ?? undefined) as Parameters<typeof computeKitCheckoutTotals>[5];
+                const storedFinalMRP: number | null =
+                    typeof storedP?.finalMRP === 'number' && storedP.finalMRP > 0
+                        ? storedP.finalMRP
+                        : typeof storedP?.price === 'number' && storedP.price > 0
+                          ? storedP.price
+                          : null;
 
-                // Each optional add-on's price impact is its own IPD-stored Uveraa (COGS) line
-                // amount × the multiplier — flat per item, matching preview-price exactly.
-                const skuPricingLines = buildSkuPricingLinesFromStack(mandatory, allOptional, null, skuMaster);
-                const optionalLineByCode = new Map(
-                    skuPricingLines.filter((l) => l.tier === 'optional').map((l) => [l.skuId, l]),
+                const totals = computeKitCheckoutTotals(
+                    mandatory,
+                    allOptional,
+                    selectedOptionalSkuCodes.map((c: unknown) => String(c)),
+                    skuMaster,
+                    storedFinalMRP,
+                    storedConfig,
                 );
-                let optionalAddonTotal = 0;
-                for (const item of selectedOptional) {
-                    const line = optionalLineByCode.get(String(item.skuCode || ''));
-                    if (line) optionalAddonTotal += line.uveraaAmount * OPTIONAL_ADDON_MULTIPLIER;
-                }
 
-                authorizedAmount = Math.round(baseFinalMRP + optionalAddonTotal);
+                authorizedAmount = Math.round(totals.preDiscountTotal);
                 foundersDiscountAmount = ipd?.foundersDiscount ? 1000 : 0;
             } else {
                 // No optional selection provided — fall back to full stack pricing

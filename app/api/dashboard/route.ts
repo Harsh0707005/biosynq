@@ -9,7 +9,7 @@ import {
     parseDailyUnitsFromDosage,
 } from '@/lib/pricing/skuMaster';
 import { stackToDynamicItems } from '@/lib/pricing/resolveStackPricing';
-import { buildSkuPricingLinesFromStack, OPTIONAL_ADDON_MULTIPLIER } from '@/lib/pricing/skuPricingLines';
+import { computeKitCheckoutTotals } from '@/lib/pricing/kitCheckoutPricing';
 import { resolveStoredFileUrl } from '@/lib/storage/resolveFileUrl';
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 
@@ -242,34 +242,36 @@ export async function GET(req: NextRequest) {
                     : [];
                 ipdStack = { mandatory, optional };
 
-                // Use the price stored in the IPD (computed with the rulebook config at
-                // generation time) rather than recalculating with a potentially different
-                // runtime config. mandatoryMRP is the mandatory-only price; fall back to
-                // a fresh calculation only for old IPDs that pre-date this field.
+                // Anchor on the IPD's stored finalMRP (whole-stack price at generation time) and
+                // derive core = finalMRP − all optional add-ons, so "core + add-ons" always sums
+                // back to finalMRP — same formula used at checkout (see kitCheckoutPricing.ts).
                 const storedP = latestApprovedIpd.pricing as Record<string, any> | null;
-                if (typeof storedP?.mandatoryMRP === 'number' && storedP.mandatoryMRP > 0) {
-                    mandatoryBasePrice = storedP.mandatoryMRP;
-                } else {
-                    try {
-                        const result = calculateDynamicPricing(mandatory, skuMaster);
-                        mandatoryBasePrice = result.finalMRP;
-                    } catch {
-                        mandatoryBasePrice = null;
+                const storedFinalMRP: number | null =
+                    typeof storedP?.finalMRP === 'number' && storedP.finalMRP > 0
+                        ? storedP.finalMRP
+                        : typeof storedP?.price === 'number' && storedP.price > 0
+                          ? storedP.price
+                          : null;
+                const storedConfig = storedP?.pricingConfig as Parameters<typeof computeKitCheckoutTotals>[5];
+
+                try {
+                    const totals = computeKitCheckoutTotals(
+                        mandatory,
+                        optional,
+                        optional.map((item: any) => String(item.skuCode || '')),
+                        skuMaster,
+                        storedFinalMRP,
+                        storedConfig,
+                    );
+                    mandatoryBasePrice = Math.round(totals.corePrice);
+                    if (optional.length > 0) {
+                        optionalAddonsTotal = Math.round(totals.totalOptionalAddon);
                     }
+                } catch {
+                    mandatoryBasePrice = null;
                 }
                 if (latestApprovedIpd.foundersDiscount && mandatoryBasePrice != null) {
                     mandatoryBasePrice = Math.max(0, mandatoryBasePrice - 1000);
-                }
-
-                // Total add-on cost if every optional item is kept (the default, pre-deselection
-                // state) — same flat per-item formula used at checkout, so the numbers agree.
-                if (optional.length > 0) {
-                    const lines = buildSkuPricingLinesFromStack(mandatory, optional, null, skuMaster);
-                    optionalAddonsTotal = Math.round(
-                        lines
-                            .filter((l) => l.tier === 'optional')
-                            .reduce((sum, l) => sum + l.uveraaAmount * OPTIONAL_ADDON_MULTIPLIER, 0),
-                    );
                 }
             }
         }
