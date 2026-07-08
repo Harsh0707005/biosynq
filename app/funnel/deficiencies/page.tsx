@@ -146,6 +146,7 @@ export default function FunnelDeficienciesPage() {
             bodyScore={bodyScore}
             domainScores={domainScores}
             showCta
+            interactiveCarousel
         />
     );
 }
