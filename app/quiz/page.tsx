@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -12,8 +12,18 @@ import type { QuizScreen } from '@/lib/types/quiz';
 import QuizProgress from '@/components/quiz/QuizProgress';
 import QuestionCard from '@/components/quiz/QuestionCard';
 import MicroPrompt from '@/components/quiz/MicroPrompt';
+import QuizMilestoneNudge from '@/components/quiz/QuizMilestoneNudge';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Header from '@/components/Header';
+import {
+    getQuizProgressMilestone,
+    MILESTONE_NUDGE_PERCENT,
+} from '@/lib/quiz/progressMilestones';
+import {
+    markMilestoneNudgeShown,
+    shouldShowMilestoneNudge,
+    syncQuizMilestoneTracking,
+} from '@/lib/analytics/trackQuizMilestone';
 
 // "None" sentinel values used in multi-select questions
 const NONE_VALUES = ['None of the above', 'None of these'];
@@ -46,7 +56,7 @@ function evaluateSpecialConditional(sentinel: string, dependentValue: any): bool
     return false;
 }
 
-export default function QuizPage() {
+export function QuizPageClient() {
     const router = useRouter();
     const { user } = useAuth();
     const [currentScreenIndex, setCurrentScreenIndex] = useState(0);
@@ -54,6 +64,9 @@ export default function QuizPage() {
     const [loading, setLoading] = useState(false);
     const [restoringFromServer, setRestoringFromServer] = useState(false);
     const [quizScreens, setQuizScreens] = useState<QuizScreen[]>(QUIZ_SCREENS);
+    const [nudgePercent, setNudgePercent] = useState<number | null>(null);
+    const prevMilestoneRef = useRef<number | null>(null);
+    const dismissNudge = useCallback(() => setNudgePercent(null), []);
 
     const shouldSkipQuestion = (questionId: string): boolean => {
         if (!user) return false;
@@ -181,6 +194,26 @@ export default function QuizPage() {
         ? ((safeScreenIndex + 1) / effectiveScreens.length) * 100
         : 100;
     const isLastScreen = safeScreenIndex === effectiveScreens.length - 1;
+    const progressMilestone = getQuizProgressMilestone(progress);
+
+    // URL slug + Meta Pixel at each 10% milestone; 50% encouragement nudge.
+    useEffect(() => {
+        if (effectiveScreens.length === 0 || restoringFromServer) return;
+
+        syncQuizMilestoneTracking(progressMilestone);
+
+        const prev = prevMilestoneRef.current;
+        if (
+            progressMilestone === MILESTONE_NUDGE_PERCENT &&
+            prev != null &&
+            prev < MILESTONE_NUDGE_PERCENT &&
+            shouldShowMilestoneNudge(progressMilestone)
+        ) {
+            markMilestoneNudgeShown(progressMilestone);
+            setNudgePercent(progressMilestone);
+        }
+        prevMilestoneRef.current = progressMilestone;
+    }, [progressMilestone, effectiveScreens.length, restoringFromServer]);
 
     // Filter questions based on conditional logic (supports special sentinels)
     const visibleQuestions = currentScreen.questions.filter(question => {
@@ -425,6 +458,13 @@ export default function QuizPage() {
     return (
         <div className="min-h-screen pt-20" style={{ background: '#FFFFFF' }}>
             <Header currentPage="home" />
+            {nudgePercent != null && (
+                <QuizMilestoneNudge
+                    percent={nudgePercent}
+                    message="Great Work! You're 50% Done"
+                    onDismiss={dismissNudge}
+                />
+            )}
             <div
                 className="mx-auto px-4 sm:px-6 py-8"
                 style={{
@@ -547,4 +587,8 @@ export default function QuizPage() {
             </div>
         </div>
     );
+}
+
+export default function QuizPage() {
+    return <QuizPageClient />;
 }
