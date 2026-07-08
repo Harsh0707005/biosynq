@@ -7,6 +7,7 @@ import { logAppError } from '@/lib/logging/appErrorLog';
 import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
 import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
 import { sendT3 } from '@/lib/whatsapp/journey/phase1Messages';
+import { enrichQuestionnaireSnapshot } from '@/lib/quiz/questionnaireProfile';
 
 export async function POST(req: NextRequest) {
   try {
@@ -81,13 +82,17 @@ export async function POST(req: NextRequest) {
       ? existingIpds[0].version + 1
       : 1;
 
+    const enrichedQuestionnaire = enrichQuestionnaireSnapshot(assessment.answersJson, {
+      severityIndices: (assessment.severityIndices ?? {}) as Record<string, number>,
+    });
+
     await prisma.iPD.create({
       data: {
         userId: session.userId,
         version: nextVersion,
         state: 'DATA_CAPTURED',
         reportType: 'preliminary',
-        questionnaire: assessment.answersJson as Prisma.InputJsonValue,
+        questionnaire: enrichedQuestionnaire as Prisma.InputJsonValue,
         bodyScores: {
           energyScore: domainScores.energy ?? null,
           sleepScore: domainScores.sleep ?? null,

@@ -260,6 +260,33 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
         e.preventDefault();
     };
 
+    // Waist input handler - stores value in cm
+    const handleWaistChange = (inputValue: string, unit: 'cm' | 'inch', inputElement?: HTMLInputElement) => {
+        const sanitized = inputValue.replace(/[^0-9.]/g, '');
+        const parts = sanitized.split('.');
+        const finalValue = parts.length > 2
+            ? parts[0] + '.' + parts.slice(1).join('')
+            : sanitized;
+
+        if (inputElement) {
+            inputElement.value = finalValue;
+        }
+
+        if (finalValue === '' || finalValue === '.') {
+            onChange({ value: '', unit });
+            return;
+        }
+
+        const num = parseFloat(finalValue);
+        if (isNaN(num)) {
+            onChange({ value: '', unit });
+            return;
+        }
+
+        const waistInCm = unit === 'inch' ? num * 2.54 : num;
+        onChange({ value: num, unit, waistInCm });
+    };
+
     const handlePrimaryGoalToggle = (goal: string) => {
         const currentValue = value || { primary_goals: [], secondary_goals: [] };
         const primaryGoals = Array.isArray(currentValue.primary_goals) ? currentValue.primary_goals : [];
@@ -404,6 +431,58 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
                     </div>
                     <p className="text-xs" style={{ fontFamily: 'DM Sans, sans-serif', color: '#999' }}>
                         Enter height in cm, inch, or feet + inches
+                    </p>
+                </div>
+            )}
+
+            {question.type === 'waist' && (
+                <div className="space-y-3">
+                    <div className="flex gap-2 md:gap-3">
+                        <input
+                            type="text"
+                            inputMode="numeric"
+                            value={
+                                typeof value === 'number'
+                                    ? String(value)
+                                    : value?.value !== undefined && value?.value !== null && value?.value !== ''
+                                        ? String(value.value)
+                                        : ''
+                            }
+                            onChange={(e) => handleWaistChange(e.target.value, typeof value === 'number' ? 'cm' : (value?.unit || 'cm'), e.target)}
+                            onKeyDown={handleHeightKeyDown}
+                            placeholder={question.placeholder}
+                            className="flex-1 min-w-0 px-4 py-3 focus:outline-none transition text-sm bg-white"
+                            style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
+                            onFocus={e => (e.currentTarget.style.borderColor = '#FF4800')}
+                            onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
+                        />
+                        <CustomDropdown
+                            value={typeof value === 'number' ? 'cm' : (value?.unit || 'cm')}
+                            onChange={(unit) => {
+                                const waistUnit: 'cm' | 'inch' = unit === 'inch' ? 'inch' : 'cm';
+                                const waistCm = typeof value === 'number'
+                                    ? value
+                                    : value?.waistInCm
+                                        ? Number(value.waistInCm)
+                                        : null;
+
+                                if (waistCm) {
+                                    const converted = waistUnit === 'cm' ? waistCm : waistCm / 2.54;
+                                    handleWaistChange(String(converted), waistUnit);
+                                } else if (value?.value) {
+                                    handleWaistChange(String(value.value), waistUnit);
+                                } else {
+                                    onChange({ value: '', unit: waistUnit });
+                                }
+                            }}
+                            options={[
+                                { value: 'cm', label: 'cm' },
+                                { value: 'inch', label: 'inch' },
+                            ]}
+                        />
+                    </div>
+                    <p className="text-xs" style={{ fontFamily: 'DM Sans, sans-serif', color: '#999' }}>
+                        Enter waist circumference in cm or inch
                     </p>
                 </div>
             )}

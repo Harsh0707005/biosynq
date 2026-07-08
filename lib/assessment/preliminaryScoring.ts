@@ -13,6 +13,7 @@
 import { NextRequest } from 'next/server';
 import { calculateAllScores, calculateAllIndices } from '@/lib/scoring/calculateScores';
 import { detectDeficiencies } from '@/lib/deficiency/detectDeficiencies';
+import { normalizeWaistInResponses } from '@/lib/quiz/measurements';
 
 type DeficiencyResult = {
   name: string;
@@ -106,7 +107,7 @@ export async function runPreliminaryAssessmentFromRequest(
     throw new Error('Invalid responses data');
   }
 
-  const formattedResponses: Record<string, any> = { ...responses };
+  const formattedResponses: Record<string, any> = normalizeWaistInResponses({ ...responses });
 
   // Minimal normalization — gender & goal fallbacks
   if (!formattedResponses['gender']) {

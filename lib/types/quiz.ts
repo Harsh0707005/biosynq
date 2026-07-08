@@ -3,7 +3,7 @@
 export interface QuizQuestion {
     id: string;
     question: string;
-    type: 'single' | 'multi' | 'text' | 'number' | 'height' | 'goals';
+    type: 'single' | 'multi' | 'text' | 'number' | 'height' | 'waist' | 'goals';
     optional?: boolean;
     options?: string[];
     placeholder?: string;

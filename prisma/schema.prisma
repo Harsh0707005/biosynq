@@ -20,6 +20,7 @@ model User {
   whatsappNumber         String?
   heightCm               Float?
   weightKg               Float?
+  waistCm                Float?
   hasCompletedOnboarding Boolean                 @default(false)
   hasCompletedQuiz       Boolean                 @default(false)
   /// Sequential patient ID for labels: UV-2026-0001

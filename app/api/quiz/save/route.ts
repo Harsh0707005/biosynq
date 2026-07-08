@@ -4,6 +4,7 @@ import { getSession } from '@/lib/session';
 import { logAppError } from '@/lib/logging/appErrorLog';
 import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
 import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
+import { waistCmFromAnswer } from '@/lib/quiz/measurements';
 
 export async function POST(req: NextRequest) {
     try {
@@ -23,7 +24,7 @@ export async function POST(req: NextRequest) {
         // - Strings (single select, text)
         // - Numbers (age, weight)
         // - Arrays (multi-select)
-        // - Objects (height: {value, unit, heightInCm}, goals: {primary_goals: [], secondary_goals: []})
+        // - Objects (height: {value, unit, heightInCm}, waist_cm: {value, unit, waistInCm}, goals: {primary_goals: [], secondary_goals: []})
         // Gender-specific questions (like hormonal balance) are only saved when visible/answered
         // due to frontend conditional filtering
         
@@ -80,6 +81,12 @@ export async function POST(req: NextRequest) {
             }
             if (questionId === 'weight') {
                 updateData.weightKg = typeof answer === 'number' ? answer : parseFloat(answer);
+            }
+            if (questionId === 'waist_cm') {
+                const waistCm = waistCmFromAnswer(answer);
+                if (waistCm != null) {
+                    updateData.waistCm = waistCm;
+                }
             }
 
             if (Object.keys(updateData).length > 0) {

@@ -1,5 +1,7 @@
 'use client';
 
+import { formatQuestionnaireValue } from '@/lib/quiz/formatAnswer';
+
 function asObj(v: unknown): Record<string, unknown> | null {
     if (v && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>;
     return null;
@@ -78,7 +80,9 @@ export default function HumanReadableQuestionnaire({ questionnaire, title }: { q
 
     return (
         <div className="space-y-4">
-            {entries.map(([key, value]) => (
+            {entries.map(([key, value]) => {
+                const formatted = formatQuestionnaireValue(value);
+                return (
                 <div
                     key={key}
                     className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm"
@@ -87,10 +91,15 @@ export default function HumanReadableQuestionnaire({ questionnaire, title }: { q
                         {humanizeFieldKey(key)}
                     </h4>
                     <div className="text-sm">
-                        <AnswerValue value={value} depth={0} />
+                        {formatted ? (
+                            <span className="text-slate-800 wrap-break-word">{formatted}</span>
+                        ) : (
+                            <AnswerValue value={value} depth={0} />
+                        )}
                     </div>
                 </div>
-            ))}
+                );
+            })}
         </div>
     );
 }

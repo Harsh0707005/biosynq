@@ -1,4 +1,5 @@
 import { formatQuestionnaireValue, normalizeMultiSelectAnswer } from '@/lib/quiz/formatAnswer';
+import { normalizeWaistInResponses, waistCmFromAnswer } from '@/lib/quiz/measurements';
 import { calculateTSI } from '@/lib/scoring/calculateScores';
 import type { QuizResponses } from '@/lib/types/quiz';
 
@@ -241,11 +242,12 @@ export function enrichQuestionnaireSnapshot(
     const raw = asObj(questionnaire) ?? {};
     const merged = mergeQuestionnaireExtras(raw, options?.questionnaireResponse);
     const profile = extractQuestionnaireProfile(merged, options);
+    const waistCm = waistCmFromAnswer(merged.waist_cm);
 
     return {
-        ...merged,
+        ...normalizeWaistInResponses(merged),
         ...(profile.bmi ? { bmi: profile.bmi } : {}),
-        ...(profile.waist ? { waist_cm: profile.waist, waist: profile.waist } : {}),
+        ...(waistCm != null ? { waist_cm: waistCm, waist: String(Math.round(waistCm)) } : {}),
         ...(profile.city ? { city: profile.city } : {}),
         ...(profile.primaryGoal ? { primaryGoal: profile.primaryGoal } : {}),
         ...(profile.secondaryGoal ? { secondaryGoal: profile.secondaryGoal } : {}),

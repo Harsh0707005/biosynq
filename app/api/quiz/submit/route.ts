@@ -4,6 +4,7 @@ import { getSession } from '@/lib/session';
 import { calculateAllScores } from '@/lib/scoring/calculateScores';
 import { detectDeficiencies } from '@/lib/deficiency/detectDeficiencies';
 import { generateNutrientPlan } from '@/lib/nutrients/generatePlan';
+import { normalizeWaistInResponses } from '@/lib/quiz/measurements';
 import { logAppError } from '@/lib/logging/appErrorLog';
 import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
 import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
@@ -26,6 +27,7 @@ export async function POST(req: NextRequest) {
         quizResponses.forEach((r: { questionId: string | number; answer: any; }) => {
             formattedResponses[r.questionId] = r.answer;
         });
+        const normalizedResponses = normalizeWaistInResponses(formattedResponses);
 
         // 2. Fetch user for gender/goal info if not in responses (though they should be)
         const user = await prisma.user.findUnique({
@@ -38,28 +40,28 @@ export async function POST(req: NextRequest) {
 
         // Ensure we have gender and goal
         // If not in responses, try user profile or fallbacks
-        const gender = (formattedResponses['gender'] as string) || (user as any).gender || 'Other';
+        const gender = (normalizedResponses['gender'] as string) || (user as any).gender || 'Other';
         
         // Handle goals - can be new format { primary_goals: [], secondary_goals: [] } or old format string
         let goal = 'Overall Wellness';
-        if (formattedResponses['goals'] && typeof formattedResponses['goals'] === 'object') {
-            const goalsData = formattedResponses['goals'] as { primary_goals?: string[]; secondary_goals?: string[] };
+        if (normalizedResponses['goals'] && typeof normalizedResponses['goals'] === 'object') {
+            const goalsData = normalizedResponses['goals'] as { primary_goals?: string[]; secondary_goals?: string[] };
             if (goalsData.primary_goals && goalsData.primary_goals.length > 0) {
                 goal = goalsData.primary_goals[0]; // Use first primary goal
             }
-        } else if (formattedResponses['primary_goal']) {
-            goal = formattedResponses['primary_goal'] as string;
+        } else if (normalizedResponses['primary_goal']) {
+            goal = normalizedResponses['primary_goal'] as string;
         }
 
         // Add missing critical info to responses object for calculation
-        formattedResponses['gender'] = gender;
-        formattedResponses['primary_goal'] = goal;
+        normalizedResponses['gender'] = gender;
+        normalizedResponses['primary_goal'] = goal;
 
         // 3. Calculate Scores
-        const scores = calculateAllScores(formattedResponses);
+        const scores = calculateAllScores(normalizedResponses);
 
         // 4. Detect Deficiencies
-        const deficiencies = detectDeficiencies(formattedResponses, scores);
+        const deficiencies = detectDeficiencies(normalizedResponses, scores);
 
         // 5. Generate Nutrient Plan
         const nutrientPlan = generateNutrientPlan(deficiencies, goal, gender);

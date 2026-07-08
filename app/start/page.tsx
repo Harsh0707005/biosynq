@@ -311,7 +311,7 @@ function StartPageContent() {
       <div style={{ minHeight: '100vh', background: '#FFFFFF' }}>
         <Header currentPage="home" />
         <div style={{ paddingTop: 'calc(var(--header-h) + 40px)' }}>
-          <div style={{ maxWidth: '780px', margin: '0 auto', padding: '40px 24px 80px' }}>
+          <div style={{ maxWidth: '780px', margin: '0 auto', padding: '40px 24px', paddingBottom: 'calc(9rem + env(safe-area-inset-bottom, 0px))' }}>
 
             {/* Time banner */}
             <div className="flex items-center gap-5 p-6" style={{ background: '#F4F4F4', borderRadius: '8px' }}>
@@ -327,7 +327,7 @@ function StartPageContent() {
 
             {/* Founder note */}
             <div className="mt-8">
-              <p className="mb-4" style={{ fontFamily: 'DM Sans, sans-serif', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1px', color: '#999' }}>BEFORE YOU START</p>
+              <p className="mb-4 font-semibold" style={{ fontFamily: 'DM Sans, sans-serif', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1px', color: '#999' }}>BEFORE YOU START</p>
               <div className="p-5" style={{ background: '#FFFFFF', border: '1px solid #DDD', borderRadius: '6px' }}>
                 <div className="space-y-3 text-sm leading-relaxed" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>
                   <p>We skipped the 90-second quiz. Every question scores seven biological indices and shapes what's in your sachet — <strong className="font-semibold" style={{ color: '#111111' }}>not a template. Your biology.</strong></p>
@@ -345,7 +345,7 @@ function StartPageContent() {
 
             {/* What we'll cover */}
             <div className="mt-8">
-              <p className="mb-4" style={{ fontFamily: 'DM Sans, sans-serif', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px', color: '#999' }}>WHAT WE'LL COVER</p>
+              <p className="mb-4 font-semibold" style={{ fontFamily: 'DM Sans, sans-serif', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px', color: '#999' }}>WHAT WE'LL COVER</p>
               <div className="flex flex-col gap-3">
                 {[
                   { icon: '👤', label: 'Profile & Goals', desc: 'Who you are, what you want to fix', time: '~1 min' },
@@ -409,20 +409,30 @@ function StartPageContent() {
               Fill this honestly. Share your blood work. The rest is on us.
             </p>
 
-            {/* CTA — WhatsApp users go directly to quiz, web users see the options stage */}
-            <div className="mt-8">
-              <button
-                onClick={() => fromWhatsapp ? router.push('/quiz') : setStage('next')}
-                className="w-full py-3 text-white text-sm font-semibold transition"
-                style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
-              >
-                Start My Biology Assessment →
-              </button>
-              <p className="text-center mt-3 text-xs" style={{ fontFamily: 'DM Sans, sans-serif', color: '#999' }}>
-                Your answers are clinically reviewed, not shared, and used only to build your plan.
-              </p>
-            </div>
+          </div>
+        </div>
 
+        {/* Sticky CTA — WhatsApp users go directly to quiz, web users see the options stage */}
+        <div
+          className="fixed bottom-0 left-0 right-0 z-40 border-t"
+          style={{
+            background: 'rgba(255,255,255,0.95)',
+            borderColor: '#EEE',
+            backdropFilter: 'blur(8px)',
+            paddingBottom: 'max(12px, env(safe-area-inset-bottom, 0px))',
+          }}
+        >
+          <div className="mx-auto px-6 pt-3" style={{ maxWidth: '780px' }}>
+            <button
+              onClick={() => fromWhatsapp ? router.push('/quiz') : setStage('next')}
+              className="w-full py-3 text-white text-sm font-semibold transition"
+              style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
+            >
+              Start My Biology Assessment →
+            </button>
+            <p className="text-center mt-3 text-xs" style={{ fontFamily: 'DM Sans, sans-serif', color: '#999' }}>
+              Your answers are clinically reviewed, not shared, and used only to build your plan.
+            </p>
           </div>
         </div>
       </div>

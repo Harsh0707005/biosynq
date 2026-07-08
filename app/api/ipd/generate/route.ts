@@ -7,6 +7,7 @@ import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing'
 import { captureIpdGenerationFileRefs } from '@/lib/ipd/generationFileRefs';
 import { generationFileRefsCreatePayload } from '@/lib/ipd/generationFileRefsDb';
 import { prepareBloodReportForIpdGeneration } from '@/lib/blood-report/bloodReportContext';
+import { enrichQuestionnaireSnapshot } from '@/lib/quiz/questionnaireProfile';
 
 /**
  * POST /api/ipd/generate
@@ -58,7 +59,9 @@ export async function POST(req: NextRequest) {
     const bloodCtx = await prepareBloodReportForIpdGeneration(userId);
 
     // Build input data from all sources
-    const questionnaire = (assessment.answersJson ?? {}) as Record<string, any>;
+    const questionnaire = enrichQuestionnaireSnapshot(assessment.answersJson, {
+      severityIndices: (assessment.severityIndices ?? {}) as Record<string, number>,
+    }) as Record<string, any>;
     const severityIndices = (assessment.severityIndices ?? {}) as Record<string, number>;
     const domainScores = (assessment.domainScores ?? {}) as Record<string, number>;
     const bodyScore = assessment.bodyScore ?? 0;

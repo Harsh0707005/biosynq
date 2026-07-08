@@ -16,6 +16,7 @@
  */
 
 import { BodyScores, SeverityIndices } from '../types/quiz';
+import { waistCmFromAnswer } from '@/lib/quiz/measurements';
 
 interface QuizResponses {
     [key: string]: any;
@@ -171,7 +172,7 @@ export function calculateMLI(r: QuizResponses): number {
     else if (ed === '5 or more days') mli += 15;
 
     // waist above Asian threshold (computed from waist_cm)
-    const waist = Number(r.waist_cm);
+    const waist = waistCmFromAnswer(r.waist_cm);
     const gender = r.gender;
     if (waist) {
         const threshold = gender === 'Female' ? 80 : 90;

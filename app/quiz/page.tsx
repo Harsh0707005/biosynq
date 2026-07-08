@@ -235,7 +235,7 @@ export default function QuizPage() {
             return typeof answer === 'string' && answer.trim().length > 0;
         }
 
-        if (q.type === 'height') {
+        if (q.type === 'height' || q.type === 'waist') {
             return answer &&
                    typeof answer === 'object' &&
                    answer.value !== undefined &&

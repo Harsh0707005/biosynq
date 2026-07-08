@@ -22,7 +22,7 @@ export default function QuizProgress({
                 <span className="text-xs font-medium" style={{ color: '#999' }}>
                     Step {currentStep} of {totalSteps}
                 </span>
-                <span className="text-xs font-semibold" style={{ color: '#FF4800' }}>
+                <span className="text-lg font-bold tabular-nums" style={{ color: '#FF4800' }}>
                     {Math.round(progress)}%
                 </span>
             </div>

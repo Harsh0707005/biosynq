@@ -42,10 +42,10 @@ export const QUIZ_SCREENS: QuizScreen[] = [
             },
             {
                 id: 'waist_cm',
-                question: 'Waist Circumference (cm)',
-                type: 'number',
+                question: 'Waist Circumference',
+                type: 'waist',
                 optional: true,
-                placeholder: 'Enter waist circumference in cm',
+                placeholder: 'Enter waist circumference',
             },
             {
                 id: 'pregnant',

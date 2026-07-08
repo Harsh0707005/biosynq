@@ -81,6 +81,8 @@ function randomAnswer(q: QuizQuestion): unknown {
         }
         case 'height':
             return { value: '172', unit: 'cm', heightInCm: 172 };
+        case 'waist':
+            return { value: 32, unit: 'inch', waistInCm: 81.28 };
         case 'goals':
             return {
                 primary_goals: [GOAL_SELECTION_OPTIONS[0]!],
