@@ -327,13 +327,11 @@ function StartPageContent() {
 
             {/* Founder note */}
             <div className="mt-8">
-              <p className="mb-4" style={{ fontFamily: 'DM Sans, sans-serif', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1px', color: '#999' }}>A NOTE BEFORE YOU START</p>
+              <p className="mb-4" style={{ fontFamily: 'DM Sans, sans-serif', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1px', color: '#999' }}>BEFORE YOU START</p>
               <div className="p-5" style={{ background: '#FFFFFF', border: '1px solid #DDD', borderRadius: '6px' }}>
                 <div className="space-y-3 text-sm leading-relaxed" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>
-                  <p>We had a choice. I could have built a 90-second quiz — ask your age, your goal, maybe your sleep quality. A lot of supplement brands do exactly that.</p>
-                  <p>I wouldn't do that to myself. So I won't do it to you.</p>
-                  <p>Every question ahead has a clinical reason. Your answers score seven biological indices — from how your body metabolises energy, to inflammation signals, to hormonal patterns. These scores determine what actually goes in your sachet. <strong className="font-semibold" style={{ color: '#111111' }}>Not a template. Your biology.</strong></p>
-                  <p>Give it 8–10 honest minutes. That's all we need to start getting this right.</p>
+                  <p>We skipped the 90-second quiz. Every question scores seven biological indices and shapes what's in your sachet — <strong className="font-semibold" style={{ color: '#111111' }}>not a template. Your biology.</strong></p>
+                  <p>Eight honest minutes. That's all we need.</p>
                 </div>
                 <div className="mt-4 pt-4 flex items-center gap-3" style={{ borderTop: '1px solid #EEE' }}>
                   <div className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-sm font-semibold" style={{ background: '#F4F4F4', color: '#999', fontFamily: 'DM Serif Display, Georgia, serif' }}>P</div>
