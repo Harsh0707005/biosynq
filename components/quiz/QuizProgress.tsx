@@ -16,7 +16,15 @@ export default function QuizProgress({
     onMasterGroupClick,
 }: QuizProgressProps) {
     return (
-        <div>
+        <div
+            className="sticky z-30 -mx-4 sm:-mx-6 px-4 sm:px-6 pt-3 pb-4 mb-2 border-b"
+            style={{
+                top: 'var(--header-h)',
+                background: 'rgba(255,255,255,0.95)',
+                borderColor: '#EEE',
+                backdropFilter: 'blur(8px)',
+            }}
+        >
             {/* Step counter + percentage */}
             <div className="flex justify-between items-center mb-3" style={{ fontFamily: 'DM Sans, sans-serif' }}>
                 <span className="text-xs font-medium" style={{ color: '#999' }}>
