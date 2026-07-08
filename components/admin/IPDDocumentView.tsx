@@ -397,13 +397,19 @@ export default function IPDDocumentView({
     const [isSavingOverride, setIsSavingOverride] = useState(false);
     const [savedOverride, setSavedOverride] = useState<Record<string, unknown> | null>(null);
 
+    // Stack frequency editing (sec 07-08) — allowed in any IPD state, incl. post-release
+    const [stackEditMode, setStackEditMode] = useState(false);
+    const [freqDraft, setFreqDraft] = useState<Record<string, string>>({});
+    const [isSavingFreq, setIsSavingFreq] = useState(false);
+    const [savedStack, setSavedStack] = useState<Record<string, unknown> | null>(null);
+
     // ── Parse all data ──────────────────────────────────────────────────────────
     const ce = asObj(ipd.clinicalEvaluation);
     const ipdSections =
         previewOverrides?.sections != null ? previewOverrides.sections : asArr(ce?.ipdSections);
     const ipdMeta = asObj(ce?.ipdMetadata);
     const stackData =
-        previewOverrides?.stack != null ? previewOverrides.stack : asObj(ce?.stack);
+        previewOverrides?.stack != null ? previewOverrides.stack : (savedStack ?? asObj(ce?.stack));
     const mandatory = asArr(stackData?.mandatory);
     const optional = asArr(stackData?.optional);
     const stackDisplayRows = useMemo(
@@ -598,6 +604,49 @@ export default function IPDDocumentView({
             setIsSavingOverride(false);
         }
     }, [ipd.id]);
+
+    const saveStackFrequencies = useCallback(async () => {
+        const updates = Object.entries(freqDraft)
+            .map(([key, frequency]) => {
+                const sep = key.indexOf(':');
+                return {
+                    tier: key.slice(0, sep) as 'mandatory' | 'optional',
+                    skuCode: key.slice(sep + 1),
+                    frequency: frequency.trim(),
+                };
+            })
+            .filter((u) => u.skuCode && u.frequency);
+        if (updates.length === 0) {
+            setStackEditMode(false);
+            setFreqDraft({});
+            return;
+        }
+        const ok = confirm(
+            `Update frequency for ${updates.length} SKU${updates.length === 1 ? '' : 's'}?\n\nThis will sync unshipped ops orders and regenerate their sachet stickers. Outer-box stickers, pick sheets and packing sheets pick up the change on next download.`,
+        );
+        if (!ok) return;
+        setIsSavingFreq(true);
+        try {
+            const res = await fetch(`/api/admin/ipd/${ipd.id}/stack-frequency`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ updates }),
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok) throw new Error((data as { error?: string } | null)?.error ?? 'Save failed');
+            const result = data as { stack?: Record<string, unknown>; changes?: unknown[]; ordersUpdated?: number; stickersRegenerating?: number };
+            if (result.stack) setSavedStack(result.stack);
+            setFreqDraft({});
+            setStackEditMode(false);
+            alert(
+                `Frequency updated for ${result.changes?.length ?? updates.length} SKU(s).\n${result.ordersUpdated ?? 0} ops order(s) synced, ${result.stickersRegenerating ?? 0} sticker set(s) regenerating.`,
+            );
+        } catch (e) {
+            alert(e instanceof Error ? e.message : 'Failed to update frequencies. Please try again.');
+        } finally {
+            setIsSavingFreq(false);
+        }
+    }, [freqDraft, ipd.id]);
 
     const setDraftField = useCallback((key: keyof PricingOverrideDraft, value: string) => {
         setOverrideDraft((d) => ({ ...d, [key]: value }));
@@ -944,6 +993,22 @@ ${innerHTML}
                                                     DOCTOR MODIFIED
                                                 </span>
                                             )}
+                                            {adminMode && !stackEditMode && stackDisplayRows.length > 0 && (
+                                                <button
+                                                    onClick={() => { setFreqDraft({}); setStackEditMode(true); }}
+                                                    style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '2px 8px', background: 'rgba(0,0,0,0.25)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)', borderRadius: '3px', fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 700, letterSpacing: '0.08em', cursor: 'pointer', textTransform: 'uppercase' }}
+                                                >
+                                                    <Edit3 size={9} /> Edit Frequency
+                                                </button>
+                                            )}
+                                            {adminMode && stackEditMode && (
+                                                <button
+                                                    onClick={() => { setStackEditMode(false); setFreqDraft({}); }}
+                                                    style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '2px 8px', background: 'rgba(0,0,0,0.35)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)', borderRadius: '3px', fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 700, letterSpacing: '0.08em', cursor: 'pointer', textTransform: 'uppercase' }}
+                                                >
+                                                    <X size={9} /> Close
+                                                </button>
+                                            )}
                                         </div>
                                     }
                                 />
@@ -967,7 +1032,12 @@ ${innerHTML}
                                             const qtyLabel = kitQty
                                                 ? formatKitQuantity(kitQty.qty, kitQty.qtyUnit)
                                                 : '—';
-                                            const freq = sv(so.frequency ?? so.timing ?? '—');
+                                            const freqRaw =
+                                                (typeof so.frequency === 'string' && so.frequency) ||
+                                                (typeof so.timing === 'string' && so.timing) ||
+                                                '';
+                                            const freq = sv(freqRaw || '—');
+                                            const draftKey = `${row.tier}:${skuCode}`;
                                             const dur = formatStackDuration(enriched);
                                             const trigger = sv(so.triggerFlag ?? so.reason ?? so.category ?? '—');
                                             const triggerType: FlagType = trigger.toLowerCase().includes('high') || trigger.toLowerCase().includes('critical') || trigger.toLowerCase().includes('defici') || trigger.toLowerCase().includes('severe') ? 'red' : trigger.toLowerCase().includes('low') || trigger.toLowerCase().includes('moderate') ? 'amber' : 'green';
@@ -983,7 +1053,24 @@ ${innerHTML}
                                                     </TD>
                                                     <TD color={FOREST} mono>{dosage}</TD>
                                                     <TD mono style={{ fontSize: '9px' }}>{qtyLabel}</TD>
-                                                    <TD>{freq}</TD>
+                                                    <TD>
+                                                        {adminMode && stackEditMode && skuCode && skuCode !== '—' ? (
+                                                            <input
+                                                                value={freqDraft[draftKey] ?? freqRaw}
+                                                                onChange={(e) => {
+                                                                    const v = e.target.value;
+                                                                    setFreqDraft((d) => {
+                                                                        const next = { ...d };
+                                                                        if (v === freqRaw) delete next[draftKey];
+                                                                        else next[draftKey] = v;
+                                                                        return next;
+                                                                    });
+                                                                }}
+                                                                placeholder="e.g. With breakfast"
+                                                                style={{ fontFamily: 'monospace', fontSize: '10px', padding: '3px 6px', border: `1px solid ${freqDraft[draftKey] != null ? AMBER : RULE}`, borderRadius: '3px', background: freqDraft[draftKey] != null ? '#fffbf0' : PAGE, color: INK, width: '100%', minWidth: '130px', outline: 'none' }}
+                                                            />
+                                                        ) : freq}
+                                                    </TD>
                                                     <TD>{dur}</TD>
                                                     <TD><Flag type={triggerType} text={trigger.length > 40 ? trigger.substring(0, 38) + '…' : trigger} /></TD>
                                                 </TR>
@@ -992,6 +1079,27 @@ ${innerHTML}
                                     </Table>
                                 ) : (
                                     <div style={{ padding: '10px', fontFamily: 'monospace', fontSize: '10px', color: INK_XS }}>Stack not yet generated.</div>
+                                )}
+                                {adminMode && stackEditMode && (
+                                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', padding: '8px 10px', background: 'rgba(183,104,10,0.08)', border: `1px dashed ${AMBER}`, borderRadius: '4px', marginTop: '6px' }}>
+                                        <button
+                                            onClick={saveStackFrequencies}
+                                            disabled={isSavingFreq || Object.keys(freqDraft).length === 0}
+                                            style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '5px 12px', background: FOREST, color: '#fff', border: 'none', borderRadius: '4px', fontFamily: 'monospace', fontSize: '10px', fontWeight: 700, cursor: 'pointer', opacity: isSavingFreq || Object.keys(freqDraft).length === 0 ? 0.6 : 1 }}
+                                        >
+                                            <Save size={11} /> {isSavingFreq ? 'Saving…' : `Save Frequency (${Object.keys(freqDraft).length})`}
+                                        </button>
+                                        <button
+                                            onClick={() => { setStackEditMode(false); setFreqDraft({}); }}
+                                            disabled={isSavingFreq}
+                                            style={{ padding: '5px 12px', background: 'transparent', color: INK_M, border: `1px solid ${RULE}`, borderRadius: '4px', fontFamily: 'monospace', fontSize: '10px', fontWeight: 600, cursor: 'pointer' }}
+                                        >
+                                            Cancel
+                                        </button>
+                                        <span style={{ fontFamily: 'monospace', fontSize: '8px', color: AMBER, letterSpacing: '0.04em' }}>
+                                            Editable in any state. Saving syncs unshipped ops orders & regenerates sachet stickers; outer-box / pick / packing sheets update on next download.
+                                        </span>
+                                    </div>
                                 )}
                             </div>
                         );
