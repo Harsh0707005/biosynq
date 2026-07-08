@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma/db';
 import { buildPhoneCandidates } from '@/lib/whatsapp/phone';
-import { sendWhatsAppTextMessage, sendWhatsAppTemplateMessage } from '@/lib/whatsapp/sendWhatsapp';
+import { sendWhatsAppTemplateMessage } from '@/lib/whatsapp/sendWhatsapp';
 import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
 import { logAppError } from '@/lib/logging/appErrorLog';
 
@@ -74,14 +74,7 @@ export async function sendPhase2BiotinAdvisory(userId: string) {
         if (!ctx) return;
         if (await hasAutomationEventFired(ctx.conversationId, 'phase2_biotin_advisory')) return;
 
-        await sendWhatsAppTextMessage(ctx.waPhoneNumber,
-            `⚠️ Quick reminder before tomorrow's blood test:\n\n` +
-            `If you take any Biotin supplement — common in hair, skin, or nail vitamins — please pause it for 72 hours before your sample is taken.\n\n` +
-            `It can affect how your TSH and Vitamin D results read.\n` +
-            `Everything else — continue normally. 💚`
-        );
-        await recordAutomationEvent(ctx.conversationId, 'phase2_biotin_advisory');
-        log('sent', { event: 'biotin_advisory', userId });
+        log('skipped_text', { event: 'biotin_advisory', userId, reason: 'awaiting_meta_template' });
     } catch (err) {
         logAppError('whatsapp.phase2.biotin_advisory', err, { userId });
     }
@@ -93,13 +86,7 @@ export async function sendPhase2MorningReminder(userId: string) {
         if (!ctx) return;
         if (await hasAutomationEventFired(ctx.conversationId, 'phase2_morning_reminder')) return;
 
-        await sendWhatsAppTextMessage(ctx.waPhoneNumber,
-            `☀️ Good morning — blood collection is today.\n\n` +
-            `💧 Stay hydrated, eat normally (no fasting).\n` +
-            `📞 Keep your phone handy — agent calls 30 min before arriving.`
-        );
-        await recordAutomationEvent(ctx.conversationId, 'phase2_morning_reminder');
-        log('sent', { event: 'morning_reminder', userId });
+        log('skipped_text', { event: 'morning_reminder', userId, reason: 'awaiting_meta_template' });
     } catch (err) {
         logAppError('whatsapp.phase2.morning_reminder', err, { userId });
     }
@@ -111,13 +98,7 @@ export async function sendPhase2SampleCollected(userId: string) {
         if (!ctx) return;
         if (await hasAutomationEventFired(ctx.conversationId, 'phase2_sample_collected')) return;
 
-        await sendWhatsAppTextMessage(ctx.waPhoneNumber,
-            `✅ Sample collected.\n\n` +
-            `🩸 Results expected in 7-10 hours.\n` +
-            `We'll message you here the moment they arrive.`
-        );
-        await recordAutomationEvent(ctx.conversationId, 'phase2_sample_collected');
-        log('sent', { event: 'sample_collected', userId });
+        log('skipped_text', { event: 'sample_collected', userId, reason: 'awaiting_meta_template' });
     } catch (err) {
         logAppError('whatsapp.phase2.sample_collected', err, { userId });
     }
@@ -146,12 +127,7 @@ export async function sendPhase2ResultsDelayed(userId: string) {
         if (!ctx) return;
         if (await hasAutomationEventFired(ctx.conversationId, 'phase2_results_delayed')) return;
 
-        await sendWhatsAppTextMessage(ctx.waPhoneNumber,
-            `⏱️ Results are taking slightly longer than usual — lab processing can run to 12 hours.\n\n` +
-            `Still on track. We'll notify you the moment they arrive.`
-        );
-        await recordAutomationEvent(ctx.conversationId, 'phase2_results_delayed');
-        log('sent', { event: 'results_delayed', userId });
+        log('skipped_text', { event: 'results_delayed', userId, reason: 'awaiting_meta_template' });
     } catch (err) {
         logAppError('whatsapp.phase2.results_delayed', err, { userId });
     }
@@ -163,19 +139,13 @@ export async function sendPhase2ResultsReceived(userId: string) {
         if (!ctx) return;
         if (await hasAutomationEventFired(ctx.conversationId, 'phase2_results_received')) return;
 
-        await sendWhatsAppTextMessage(ctx.waPhoneNumber,
-            `🩸 Your blood results are in.\n\n` +
-            `👨‍⚕️ Clinical review underway.\n` +
-            `Plan ready within 24 hours.`
-        );
-
         await prisma.whatsAppConversation.update({
             where: { id: ctx.conversationId },
             data: { phase: 3, phaseEnteredAt: new Date() },
         });
 
         await recordAutomationEvent(ctx.conversationId, 'phase2_results_received');
-        log('sent', { event: 'results_received', userId, phaseNow: 3 });
+        log('phase_advanced', { event: 'results_received', userId, phaseNow: 3, reason: 'text_message_removed_awaiting_template' });
     } catch (err) {
         logAppError('whatsapp.phase2.results_received', err, { userId });
     }

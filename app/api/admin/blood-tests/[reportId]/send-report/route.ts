@@ -3,7 +3,6 @@ import { prisma } from '@/lib/prisma/db';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 import { getPresignedDownloadUrl, isStoredS3Key } from '@/lib/storage/s3';
-import { sendWhatsAppTextMessage } from '@/lib/whatsapp/sendWhatsapp';
 import { buildPhoneCandidates } from '@/lib/whatsapp/phone';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
@@ -62,14 +61,8 @@ export async function POST(
     const candidates = buildPhoneCandidates(phone);
     const waPhone = candidates[0];
 
-    await sendWhatsAppTextMessage(
-        waPhone,
-        `🩸 ${name}, your Thyrocare blood report is ready.\n\n` +
-        `📄 Download your report here:\n${downloadUrl}\n\n` +
-        `(Link valid for 7 days)\n\n` +
-        `Our clinical team is reviewing your results — your personalised supplement plan will be ready within 24 hours. 👨‍⚕️`,
-        true,
-    );
+    // Temporarily disabled — hardcoded Thyrocare report text; re-enable when Meta template is wired.
+    console.log('[send-report] skipped', { reportId, waPhone, name, downloadUrl: downloadUrl.slice(0, 80) });
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, skipped: true, reason: 'hardcoded_report_text_temporarily_disabled' });
 }
