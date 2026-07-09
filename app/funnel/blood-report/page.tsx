@@ -55,7 +55,11 @@ function FunnelBloodReportContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, loading: authLoading } = useAuth();
-  const [mode, setMode] = useState<Mode>('choose');
+  // WhatsApp CTA buttons (schedule_bloodwork, etc.) deep-link straight into a tab,
+  // skipping the choose-a-path screen.
+  const requestedTab = searchParams.get('tab');
+  const initialMode: Mode = requestedTab === 'upload' || requestedTab === 'schedule' ? requestedTab : 'choose';
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [dashLoading, setDashLoading] = useState(true);

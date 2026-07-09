@@ -12,7 +12,9 @@ export type BloodTestTab = 'schedule' | 'upload';
 
 export const FUNNEL_DESTINATION_PATHS: Record<FunnelDestination, string> = {
     quiz: '/start?from=whatsapp',
-    'blood-test': '/blood-test',
+    // Same page website users go through (post-payment/dashboard "Schedule" flow) — the
+    // WhatsApp CTA reuses it instead of a separate mock booking page.
+    'blood-test': '/funnel/blood-report',
     dashboard: '/dashboard',
     funnel: '/funnel/48h',
 };
