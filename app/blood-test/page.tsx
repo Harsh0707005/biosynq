@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Upload, Calendar, Check } from 'lucide-react';
 
 const DASHBOARD_PAPER = '#f7f4ee';
@@ -9,11 +9,18 @@ const DASHBOARD_CARD = '#fcfbf8';
 const DASHBOARD_RULE = '#e4e0d8';
 const FOREST = '#1e4a30';
 
-export default function BloodTestPage() {
+function BloodTestPageContent() {
     const router = useRouter();
-    const [activeTab, setActiveTab] = useState<'upload' | 'schedule'>('schedule');
+    const searchParams = useSearchParams();
+    // WhatsApp CTA buttons (schedule_bloodwork) deep-link straight into step 2 with the
+    // tab the recipient tapped already picked, skipping the selection screen.
+    const requestedTab = searchParams.get('tab');
+    const preselectedTab: 'upload' | 'schedule' | null =
+        requestedTab === 'upload' || requestedTab === 'schedule' ? requestedTab : null;
+
+    const [activeTab, setActiveTab] = useState<'upload' | 'schedule'>(preselectedTab ?? 'schedule');
     const [loading, setLoading] = useState(false);
-    const [step, setStep] = useState(1); // 1 = Selection, 2 = Action, 3 = Success
+    const [step, setStep] = useState(preselectedTab ? 2 : 1); // 1 = Selection, 2 = Action, 3 = Success
 
     // Schedule State
     const [date, setDate] = useState('');
@@ -214,5 +221,13 @@ export default function BloodTestPage() {
 
             </div>
         </div>
+    );
+}
+
+export default function BloodTestPage() {
+    return (
+        <Suspense fallback={<div className="min-h-screen" style={{ background: DASHBOARD_PAPER }} />}>
+            <BloodTestPageContent />
+        </Suspense>
     );
 }

@@ -1386,6 +1386,11 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
     // Auto-populate it when there is exactly one known-user chip; otherwise leave
     // the input open for the admin to fill in manually (e.g. when sending to a raw phone number).
     const FOUNDERS_TEMPLATE_IDS = ['3367253516782794', '1337005531941360'];
+    // founders_image's "Start Questionnaire" button and questionnaire_blood_test1's two
+    // buttons carry server-generated one-time magic links (see
+    // app/api/admin/whatsapp/send-template/route.ts) — hide their raw button-URL-variable
+    // inputs so the admin isn't tempted to type a value that would just get discarded.
+    const AUTO_LINK_BUTTON_TEMPLATE_IDS = ['1337005531941360', '1702370937462035', '3491436207678089', '1410351721113016', '2258920491543835', '980076828121783'];
     useEffect(() => {
         if (!FOUNDERS_TEMPLATE_IDS.includes(selectedTemplateId)) return;
         const firstVar = sendVariables.find((v) => v.kind === 'placeholder');
@@ -2890,6 +2895,9 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                 <div className="space-y-2">
                                     <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Template Inputs</p>
                                     {sendVariables.map((variable, varIdx) => {
+                                        if (variable.kind === 'buttonUrlVar' && AUTO_LINK_BUTTON_TEMPLATE_IDS.includes(selectedTemplateId)) {
+                                            return null;
+                                        }
                                         const isNameField =
                                             FOUNDERS_TEMPLATE_IDS.includes(selectedTemplateId) &&
                                             variable.kind === 'placeholder' &&
@@ -2906,6 +2914,11 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                             />
                                         );
                                     })}
+                                    {AUTO_LINK_BUTTON_TEMPLATE_IDS.includes(selectedTemplateId) && (
+                                        <p className="text-xs text-slate-400">
+                                            Button links are generated automatically per recipient.
+                                        </p>
+                                    )}
                                 </div>
                             )}
 

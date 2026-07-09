@@ -1,6 +1,11 @@
 import { sendWhatsAppTemplateMessage, sendWhatsAppTextMessage, sendWhatsAppCtaUrlMessage } from '@/lib/whatsapp/sendWhatsapp';
 import { recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
 import { generateMagicLink } from '@/lib/whatsapp/journey/magicLink';
+import {
+    buildSmartCtaButtonComponents,
+    buildScheduleBloodTestButtonComponent,
+    buildStartQuestionnaireButtonComponent,
+} from '@/lib/whatsapp/journey/funnelDestination';
 
 /**
  * Phase 1 (lead -> questionnaire) Meta templates, per UVERAA_AUTOMATED_JOURNEY_SPEC_V8 Part 2.
@@ -68,9 +73,15 @@ export async function sendT2(conversationId: string, waPhoneNumber: string, _nam
 }
 
 export async function sendT3(conversationId: string, waPhoneNumber: string, name: string) {
+    // "Schedule Blood Test" is a dynamic URL button (magic link, smart_schedule waterfall);
+    // "Know Test" stays a static QUICK_REPLY — no component needed for it.
+    const token = await generateMagicLink(waPhoneNumber, conversationId);
     await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: TEMPLATES.T3.name,
-        components: [{ type: 'body', parameters: [{ type: 'text', text: name }] }],
+        components: [
+            { type: 'body', parameters: [{ type: 'text', text: name }] },
+            ...buildScheduleBloodTestButtonComponent(token),
+        ],
     });
     await recordAutomationEvent(conversationId, 't3_sent');
 }
@@ -85,29 +96,48 @@ export async function sendRA(conversationId: string, waPhoneNumber: string, name
 }
 
 export async function sendRB(conversationId: string, waPhoneNumber: string, name: string) {
+    // "Get me started" is a dynamic URL button (magic link, smart waterfall) — logs the
+    // recipient in and resumes wherever they left off: questionnaire if unfinished, else
+    // blood-test / dashboard / funnel page. Header (image) is static in the approved
+    // template — only pass body + button params.
+    const token = await generateMagicLink(waPhoneNumber, conversationId);
     await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: TEMPLATES.RB.name,
-        components: [{ type: 'body', parameters: [{ type: 'text', text: name }] }],
+        components: [
+            { type: 'body', parameters: [{ type: 'text', text: name }] },
+            ...buildStartQuestionnaireButtonComponent(token),
+        ],
     });
     await recordAutomationEvent(conversationId, 'rb_sent');
 }
 
 export async function sendRC(conversationId: string, waPhoneNumber: string, name: string) {
+    // "Book the Blood Work" is a dynamic URL button (magic link, smart_schedule waterfall);
+    // "Want to Know More" stays a static QUICK_REPLY — no component needed for it.
+    const token = await generateMagicLink(waPhoneNumber, conversationId);
     await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: TEMPLATES.RC.name,
-        components: [{ type: 'body', parameters: [{ type: 'text', text: name }] }],
+        components: [
+            { type: 'body', parameters: [{ type: 'text', text: name }] },
+            ...buildScheduleBloodTestButtonComponent(token),
+        ],
     });
     await recordAutomationEvent(conversationId, 'rc_sent');
 }
 
 /**
  * 4h nudge after a founders_video/founders_image campaign send — fires only if the user
- * still hasn't started the questionnaire or uploaded/scheduled a blood test. No body
- * variables and no dynamic CTA — quick-reply buttons are static, already set in the template.
+ * still hasn't started the questionnaire or uploaded/scheduled a blood test. Both buttons
+ * ("Start Questionnaire", "Schedule Your Blood Test") are dynamic URL buttons carrying the
+ * same magic-link token with `?to=smart` — the whatsapp-link redirect resolves whichever
+ * step the recipient is actually on (see lib/whatsapp/journey/funnelDestination.ts),
+ * regardless of which button they tap.
  */
 export async function sendQuestionnaireBloodTest1Nudge(conversationId: string, waPhoneNumber: string) {
+    const token = await generateMagicLink(waPhoneNumber, conversationId);
     await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: QUESTIONNAIRE_BLOOD_TEST1_TEMPLATE_NAME,
+        components: buildSmartCtaButtonComponents(token),
     });
     await recordAutomationEvent(conversationId, 'questionnaire_blood_test1_sent');
 }

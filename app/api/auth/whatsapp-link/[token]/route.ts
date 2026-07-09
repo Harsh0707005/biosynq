@@ -1,7 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { consumeMagicLink } from '@/lib/whatsapp/journey/magicLink';
+import {
+    resolveFunnelDestination,
+    withBloodTestTab,
+    FUNNEL_DESTINATION_PATHS,
+    type BloodTestTab,
+} from '@/lib/whatsapp/journey/funnelDestination';
 import { createSession } from '@/lib/session';
 import { logAppError } from '@/lib/logging/appErrorLog';
+
+// schedule_bloodwork's two buttons both run the smart waterfall, but each wants a
+// different blood-test tab pre-selected if that's where the recipient lands.
+const SMART_BLOOD_TEST_TAB_BY_TO: Record<string, BloodTestTab> = {
+    smart_schedule: 'schedule',
+    smart_upload: 'upload',
+};
 
 export async function GET(
     req: NextRequest,
@@ -28,10 +41,20 @@ export async function GET(
 
         const { session: _session, token: sessionToken } = await createSession(result.userId);
 
-        const destination =
-            to === 'dashboard' && !result.isNewUser
-                ? `${base}/dashboard`
-                : `${base}/start?from=whatsapp`;
+        let destination: string;
+        const bloodTestTab = to ? SMART_BLOOD_TEST_TAB_BY_TO[to] : undefined;
+        if (to === 'smart' || bloodTestTab) {
+            const stage = await resolveFunnelDestination(result.userId);
+            const path = bloodTestTab
+                ? withBloodTestTab(FUNNEL_DESTINATION_PATHS[stage], stage, bloodTestTab)
+                : FUNNEL_DESTINATION_PATHS[stage];
+            destination = `${base}${path}`;
+        } else {
+            destination =
+                to === 'dashboard' && !result.isNewUser
+                    ? `${base}/dashboard`
+                    : `${base}/start?from=whatsapp`;
+        }
 
         const response = NextResponse.redirect(destination);
         response.cookies.set('session_token', sessionToken, {

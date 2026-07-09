@@ -2,11 +2,140 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSession } from '@/lib/auth/adminSession';
 import { sendWhatsAppTemplateMessage } from '@/lib/whatsapp/sendWhatsapp';
 import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
-import { recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
+import { recordAutomationEvent, hasAutomationEventFired } from '@/lib/whatsapp/journey/automationEvents';
+import { generateMagicLink } from '@/lib/whatsapp/journey/magicLink';
+import {
+    buildSmartCtaButtonComponents,
+    buildScheduleBloodworkButtonComponents,
+    buildScheduleBloodTestButtonComponent,
+    buildStartQuestionnaireButtonComponent,
+} from '@/lib/whatsapp/journey/funnelDestination';
 
 // Anchors the 4h "still haven't started" nudge (questionnaire_blood_test1) in
 // lib/whatsapp/journey/triggers/foundersFollowUp.ts.
 const FOUNDERS_TEMPLATE_NAMES = ['founders_video', 'founders_image'];
+
+// founders_image ships a "Start Questionnaire" URL button at index 0 whose {{1}} must be
+// a real one-time magic-link token — not free text an admin types into the generic
+// button-URL-variable field. Resolve the recipient's conversation, mint the token, and
+// splice/override the index-0 button component before send. founders_video has no URL
+// button yet, so it's excluded here.
+const FOUNDERS_MAGIC_LINK_BUTTON_TEMPLATE_NAMES = ['founders_image'];
+
+// questionnaire_blood_test1 ships two dynamic URL buttons (index 0 "Start Questionnaire",
+// index 1 "Schedule Your Blood Test) that both need a real magic-link token — same reason
+// as above. This is normally sent by sendQuestionnaireBloodTest1Nudge (the automated 4h
+// tick), but an admin can also broadcast it ad-hoc from this generic send UI, so it needs
+// the same server-side override here.
+const QUESTIONNAIRE_BLOOD_TEST1_TEMPLATE_NAME = 'questionnaire_blood_test1';
+
+// schedule_bloodwork ships two dynamic URL buttons (index 0 "Schedule Blood Test", index 1
+// "Upload Blood Test") — same magic-link override, but each button carries its own `to`
+// value (smart_schedule / smart_upload) so the resolved blood-test destination lands on
+// the matching tab. No dedicated automated sender exists for this template yet, so it's
+// only ever sent ad-hoc from this admin UI.
+const SCHEDULE_BLOODWORK_TEMPLATE_NAME = 'schedule_bloodwork';
+
+// sequence_message2_bloodwork2 ("Schedule Blood Test" / "Know Test") and
+// sequence_message3_pending_bloodwork ("Book the Blood Work" / "Want to Know More") each
+// ship one dynamic URL button at index 0, with their sibling button staying a static
+// QUICK_REPLY. Normally sent by sendT3 / sendRC (the automated triggers), but ad-hoc admin
+// sends need the same override.
+const SINGLE_SCHEDULE_BUTTON_TEMPLATE_NAMES = ['sequence_message2_bloodwork2', 'sequence_message3_pending_bloodwork'];
+
+// sequence_message3_pending_questionnaire ships one dynamic URL button (index 0 "Get me
+// started") running the generic smart waterfall (`?to=smart`) — logs the recipient in and
+// resumes wherever they actually are, not just the questionnaire. Normally sent by sendRB
+// (the automated repeat-nudge trigger), but ad-hoc admin sends need the same override.
+const START_QUESTIONNAIRE_BUTTON_TEMPLATE_NAME = 'sequence_message3_pending_questionnaire';
+
+type TemplateComponent = {
+    type: 'body' | 'header' | 'button';
+    sub_type?: 'url' | 'quick_reply';
+    index?: string;
+    parameters: Array<{ type: string; [key: string]: unknown }>;
+};
+
+async function withFoundersMagicLinkButton(
+    to: string,
+    existingComponents: unknown
+): Promise<{ conversationId: string; components: TemplateComponent[] }> {
+    const { id: conversationId, waPhoneNumber } = await getOrCreateConversationByPhone(to);
+    const token = await generateMagicLink(waPhoneNumber, conversationId);
+
+    const base = Array.isArray(existingComponents)
+        ? (existingComponents as TemplateComponent[]).filter(
+              (c) => !(c?.type === 'button' && (c?.index ?? '0') === '0')
+          )
+        : [];
+
+    const components: TemplateComponent[] = [
+        ...base,
+        { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: token }] },
+    ];
+
+    return { conversationId, components };
+}
+
+async function withQuestionnaireBloodTestButtons(
+    to: string,
+    existingComponents: unknown
+): Promise<{ conversationId: string; components: TemplateComponent[] }> {
+    const { id: conversationId, waPhoneNumber } = await getOrCreateConversationByPhone(to);
+    const token = await generateMagicLink(waPhoneNumber, conversationId);
+
+    const base = Array.isArray(existingComponents)
+        ? (existingComponents as TemplateComponent[]).filter((c) => c?.type !== 'button')
+        : [];
+
+    return { conversationId, components: [...base, ...buildSmartCtaButtonComponents(token)] };
+}
+
+async function withScheduleBloodworkButtons(
+    to: string,
+    existingComponents: unknown
+): Promise<{ conversationId: string; components: TemplateComponent[] }> {
+    const { id: conversationId, waPhoneNumber } = await getOrCreateConversationByPhone(to);
+    const token = await generateMagicLink(waPhoneNumber, conversationId);
+
+    const base = Array.isArray(existingComponents)
+        ? (existingComponents as TemplateComponent[]).filter((c) => c?.type !== 'button')
+        : [];
+
+    return { conversationId, components: [...base, ...buildScheduleBloodworkButtonComponents(token)] };
+}
+
+async function withSingleScheduleButton(
+    to: string,
+    existingComponents: unknown
+): Promise<{ conversationId: string; components: TemplateComponent[] }> {
+    const { id: conversationId, waPhoneNumber } = await getOrCreateConversationByPhone(to);
+    const token = await generateMagicLink(waPhoneNumber, conversationId);
+
+    const base = Array.isArray(existingComponents)
+        ? (existingComponents as TemplateComponent[]).filter(
+              (c) => !(c?.type === 'button' && (c?.index ?? '0') === '0')
+          )
+        : [];
+
+    return { conversationId, components: [...base, ...buildScheduleBloodTestButtonComponent(token)] };
+}
+
+async function withStartQuestionnaireButton(
+    to: string,
+    existingComponents: unknown
+): Promise<{ conversationId: string; components: TemplateComponent[] }> {
+    const { id: conversationId, waPhoneNumber } = await getOrCreateConversationByPhone(to);
+    const token = await generateMagicLink(waPhoneNumber, conversationId);
+
+    const base = Array.isArray(existingComponents)
+        ? (existingComponents as TemplateComponent[]).filter(
+              (c) => !(c?.type === 'button' && (c?.index ?? '0') === '0')
+          )
+        : [];
+
+    return { conversationId, components: [...base, ...buildStartQuestionnaireButtonComponent(token)] };
+}
 
 function formatSendError(err: unknown): string {
     if (err == null) return 'unknown';
@@ -69,20 +198,52 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Recipient phone number is required' }, { status: 400 });
     }
 
-    type SendRow = { to: string; success: boolean; messageId?: string; error?: string };
+    type SendRow = { to: string; success: boolean; messageId?: string; error?: string; conversationId?: string };
     const results: SendRow[] = [];
 
+    const needsMagicLinkButton = FOUNDERS_MAGIC_LINK_BUTTON_TEMPLATE_NAMES.includes(templateName);
+    const needsSmartCtaButtons = templateName === QUESTIONNAIRE_BLOOD_TEST1_TEMPLATE_NAME;
+    const needsScheduleBloodworkButtons = templateName === SCHEDULE_BLOODWORK_TEMPLATE_NAME;
+    const needsSingleScheduleButton = SINGLE_SCHEDULE_BUTTON_TEMPLATE_NAMES.includes(templateName);
+    const needsStartQuestionnaireButton = templateName === START_QUESTIONNAIRE_BUTTON_TEMPLATE_NAME;
+
     for (const item of sendList) {
+        let components = Array.isArray(item.components) ? item.components : undefined;
+        let conversationId: string | undefined;
+
+        if (needsMagicLinkButton) {
+            const built = await withFoundersMagicLinkButton(item.to, item.components);
+            conversationId = built.conversationId;
+            components = built.components;
+        } else if (needsSmartCtaButtons) {
+            const built = await withQuestionnaireBloodTestButtons(item.to, item.components);
+            conversationId = built.conversationId;
+            components = built.components;
+        } else if (needsScheduleBloodworkButtons) {
+            const built = await withScheduleBloodworkButtons(item.to, item.components);
+            conversationId = built.conversationId;
+            components = built.components;
+        } else if (needsSingleScheduleButton) {
+            const built = await withSingleScheduleButton(item.to, item.components);
+            conversationId = built.conversationId;
+            components = built.components;
+        } else if (needsStartQuestionnaireButton) {
+            const built = await withStartQuestionnaireButton(item.to, item.components);
+            conversationId = built.conversationId;
+            components = built.components;
+        }
+
         const result = await sendWhatsAppTemplateMessage(item.to, {
             templateName,
             languageCode,
-            components: Array.isArray(item.components) ? item.components : undefined,
+            components,
         });
         results.push({
             to: item.to,
             success: result.success,
             messageId: result.messageId,
             error: result.success ? undefined : formatSendError(result.error),
+            conversationId,
         });
     }
 
@@ -92,10 +253,22 @@ export async function POST(req: NextRequest) {
     if (FOUNDERS_TEMPLATE_NAMES.includes(templateName) && ok.length > 0) {
         Promise.allSettled(
             ok.map(async (r) => {
-                const { id: conversationId } = await getOrCreateConversationByPhone(r.to);
+                const conversationId = r.conversationId ?? (await getOrCreateConversationByPhone(r.to)).id;
                 await recordAutomationEvent(conversationId, 'founders_template_sent');
             }),
         ).catch((err) => console.error('[send-template] failed to mark founders_template_sent:', err));
+    }
+
+    if (needsSmartCtaButtons && ok.length > 0) {
+        Promise.allSettled(
+            ok.map(async (r) => {
+                const conversationId = r.conversationId ?? (await getOrCreateConversationByPhone(r.to)).id;
+                // Avoid a duplicate 4h auto-nudge later if this was an ad-hoc admin broadcast.
+                if (!(await hasAutomationEventFired(conversationId, 'questionnaire_blood_test1_sent'))) {
+                    await recordAutomationEvent(conversationId, 'questionnaire_blood_test1_sent');
+                }
+            }),
+        ).catch((err) => console.error('[send-template] failed to mark questionnaire_blood_test1_sent:', err));
     }
 
     if (failed.length === results.length) {
