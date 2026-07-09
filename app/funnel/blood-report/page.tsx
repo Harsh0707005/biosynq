@@ -67,7 +67,11 @@ function FunnelBloodReportContent() {
 
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
-  const [address, setAddress] = useState('');
+  const [mainAddress, setMainAddress] = useState('');
+  const [pincode, setPincode] = useState('');
+  const [city, setCity] = useState('');
+  const [state, setState] = useState('');
+  const [pincodeLookupStatus, setPincodeLookupStatus] = useState<'idle' | 'loading' | 'error'>('idle');
   const [paymentDone, setPaymentDone] = useState(false);
   const [thyrocarePriceInr, setThyrocarePriceInr] = useState(DEFAULT_THYROCARE_BOOKING_PRICE_INR);
   const [promoCode, setPromoCode] = useState('');
@@ -201,6 +205,39 @@ function FunnelBloodReportContent() {
     };
   }, []);
 
+  // Auto-fill city/state from pincode — plain postal lookup, no maps integration.
+  useEffect(() => {
+    if (!/^\d{6}$/.test(pincode)) {
+      setPincodeLookupStatus('idle');
+      return;
+    }
+    let cancelled = false;
+    setPincodeLookupStatus('loading');
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/pincode/${pincode}`);
+        const data = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (res.ok) {
+          setCity(data.city ?? '');
+          setState(data.state ?? '');
+          setPincodeLookupStatus('idle');
+        } else {
+          setPincodeLookupStatus('error');
+        }
+      } catch {
+        if (!cancelled) setPincodeLookupStatus('error');
+      }
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [pincode]);
+
+  const addressComplete = Boolean(mainAddress.trim() && pincode.trim() && city.trim() && state.trim());
+  const fullAddress = `${mainAddress.trim()}, ${city.trim()}, ${state.trim()} - ${pincode.trim()}`;
+
   const handleUpload = async (file: File) => {
     setErrorMessage('');
     setLoading(true);
@@ -258,7 +295,7 @@ function FunnelBloodReportContent() {
     const resp = await fetch('/api/booking/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ date, time, address, paymentType }),
+      body: JSON.stringify({ date, time, address: fullAddress, paymentType }),
     });
     if (!resp.ok) {
       const data = await resp.json().catch(() => ({}));
@@ -282,8 +319,8 @@ function FunnelBloodReportContent() {
 
   const handlePostpaidBooking = async () => {
     setErrorMessage('');
-    if (!date || !time || !address.trim()) {
-      setErrorMessage('Please fill date, time and address.');
+    if (!date || !time || !addressComplete) {
+      setErrorMessage('Please fill date, time, and your full address (including pincode, city, state).');
       return;
     }
     setLoading(true);
@@ -315,8 +352,8 @@ function FunnelBloodReportContent() {
 
   const handleSchedule = async () => {
     setErrorMessage('');
-    if (!date || !time || !address.trim()) {
-      setErrorMessage('Please fill date, time and address.');
+    if (!date || !time || !addressComplete) {
+      setErrorMessage('Please fill date, time, and your full address (including pincode, city, state).');
       return;
     }
     setLoading(true);
@@ -730,20 +767,60 @@ function FunnelBloodReportContent() {
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-sm font-medium text-slate-700 mb-1">
-                    Address <span className="text-rose-500">*</span>
+                    Main address <span className="text-rose-500">*</span>
                   </label>
                   <textarea
                     rows={3}
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    placeholder="Full address with pincode"
+                    value={mainAddress}
+                    onChange={(e) => setMainAddress(e.target.value)}
+                    placeholder="House/flat no., street, landmark"
+                    className="w-full rounded-xl border border-slate-200 px-4 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-cyan-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Pincode <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    value={pincode}
+                    onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    inputMode="numeric"
+                    placeholder="e.g. 400001"
+                    className="w-full rounded-xl border border-slate-200 px-4 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-cyan-400"
+                  />
+                  {pincodeLookupStatus === 'loading' && (
+                    <p className="text-xs text-slate-400 mt-1">Looking up city/state…</p>
+                  )}
+                  {pincodeLookupStatus === 'error' && (
+                    <p className="text-xs text-amber-600 mt-1">Couldn&apos;t find this pincode — enter city/state manually.</p>
+                  )}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    City <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    placeholder="City"
+                    className="w-full rounded-xl border border-slate-200 px-4 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-cyan-400"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    State <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    value={state}
+                    onChange={(e) => setState(e.target.value)}
+                    placeholder="State"
                     className="w-full rounded-xl border border-slate-200 px-4 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-cyan-400"
                   />
                 </div>
                 <div className="sm:col-span-2 flex flex-col sm:flex-row gap-3 justify-center pt-2">
                   <button
                     onClick={handleSchedule}
-                    disabled={loading || !date || !time || !address.trim()}
+                    disabled={loading || !date || !time || !addressComplete}
                     className="flex-1 sm:flex-none sm:w-auto px-8 py-3 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition disabled:opacity-40 disabled:cursor-not-allowed"
                     style={{ background: FOREST }}
                   >
@@ -752,7 +829,7 @@ function FunnelBloodReportContent() {
                   <button
                     type="button"
                     onClick={handlePostpaidBooking}
-                    disabled={loading || !date || !time || !address.trim()}
+                    disabled={loading || !date || !time || !addressComplete}
                     className="flex-1 sm:flex-none sm:w-auto px-8 py-3 rounded-xl font-bold border-2 transition disabled:opacity-40 disabled:cursor-not-allowed"
                     style={{ borderColor: FOREST, color: FOREST, background: 'white' }}
                   >
