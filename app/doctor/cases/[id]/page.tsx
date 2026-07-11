@@ -25,6 +25,7 @@ interface CaseDetail {
     reportType: string;
     createdAt: string;
     updatedAt: string;
+    adminApprovedAt: string | null;
 
     ipdSections: unknown[];
     ipdMetadata: unknown;
@@ -1167,8 +1168,8 @@ export default function DoctorCasePage({ params }: { params: Promise<{ id: strin
         );
     }
 
-    const mins = minutesSince(caseData.createdAt);
-    const slaBreached = mins >= 4 * 60;
+    const mins = minutesSince(caseData.adminApprovedAt ?? caseData.createdAt);
+    const slaBreached = mins >= 5 * 60;
     // Single source of truth — stale doctorApproved flags in JSON must not block re-approval
     const isApproved = caseData.state === 'DOCTOR_APPROVED';
     const isEscalatedPending =

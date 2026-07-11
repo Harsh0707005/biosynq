@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getAuthenticatedDoctor } from '@/lib/auth/doctorSession';
-import { isIpdVisibleToDoctor } from '@/lib/ipd/adminApproval';
+import { getAdminApproval, isIpdVisibleToDoctor } from '@/lib/ipd/adminApproval';
 
 export async function GET() {
     const doctor = await getAuthenticatedDoctor();
@@ -70,6 +70,7 @@ export async function GET() {
             reportType: ipd.reportType,
             createdAt: ipd.createdAt,
             updatedAt: ipd.updatedAt,
+            adminApprovedAt: getAdminApproval(ipd.clinicalEvaluation).adminApprovedAt,
             // Only non-pricing layers exposed
             questionnaire: ipd.questionnaire,
             secondaryQuestionnaire: ipd.secondaryQuestionnaire,

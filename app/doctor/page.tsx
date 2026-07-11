@@ -15,15 +15,17 @@ interface Case {
     reportType: string;
     createdAt: string;
     updatedAt: string;
+    adminApprovedAt: string | null;
 }
 
 function minutesSince(dateStr: string) {
     return Math.floor((Date.now() - new Date(dateStr).getTime()) / 60000);
 }
 
-function SlaBar({ createdAt }: { createdAt: string }) {
-    const mins = minutesSince(createdAt);
-    const SLA_MINS = 4 * 60;
+const SLA_MINS = 5 * 60;
+
+function SlaBar({ since }: { since: string }) {
+    const mins = minutesSince(since);
     const pct = Math.min((mins / SLA_MINS) * 100, 100);
     const breached = mins >= SLA_MINS;
     const warning = mins >= SLA_MINS - 30;
@@ -94,7 +96,8 @@ export default function DoctorQueuePage() {
                         </h2>
                     </div>
                     {pending.map((c) => {
-                        const breached = minutesSince(c.createdAt) >= 4 * 60;
+                        const slaSince = c.adminApprovedAt ?? c.createdAt;
+                        const breached = minutesSince(slaSince) >= SLA_MINS;
                         return (
                             <Link
                                 key={c.id}
@@ -123,7 +126,7 @@ export default function DoctorQueuePage() {
                                                 </span>
                                             )}
                                         </div>
-                                        <SlaBar createdAt={c.createdAt} />
+                                        <SlaBar since={slaSince} />
                                     </div>
                                     <ChevronRight size={15} className="text-slate-300 group-hover:text-teal-400 transition-colors shrink-0" />
                                 </div>
