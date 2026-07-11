@@ -29,7 +29,6 @@ import {
 } from '@/lib/blood-report/bloodReportContext';
 import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
 import { enrichStack } from '@/lib/stack-generation/enrichStackSkuServer';
-import { sendUserReportGenerated } from '@/lib/whatsapp/journey/phase3Messages';
 
 export interface PipelineResult {
     success: boolean;
@@ -416,8 +415,6 @@ export async function runAutoGeneratePipeline(userId: string, signal?: AbortSign
         });
 
         console.log(tag, 'Pipeline COMPLETE.', ipdResult.sections.length, 'sections. IPD:', ipdRecord.id);
-
-        await sendUserReportGenerated(userId);
 
         return {
             success: true,

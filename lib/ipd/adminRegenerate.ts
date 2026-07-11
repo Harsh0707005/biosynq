@@ -21,7 +21,6 @@ import {
     prepareBloodReportForIpdGeneration,
 } from '@/lib/blood-report/bloodReportContext';
 import { parseBloodReportToLabs } from '@/lib/blood-report/parseBloodReportToLabs';
-import { sendUserReportGenerated } from '@/lib/whatsapp/journey/phase3Messages';
 
 type NutrientRec = { name: string; priority: string; reason: string; dosage?: string };
 
@@ -485,8 +484,6 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
             })) as Prisma.InputJsonValue,
         },
     });
-
-    await sendUserReportGenerated(ipd.userId);
 
     return {
         success: true,
