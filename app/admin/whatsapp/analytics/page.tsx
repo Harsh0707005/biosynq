@@ -15,6 +15,7 @@ import {
     X,
     ExternalLink,
     FileDown,
+    Download,
 } from 'lucide-react';
 import type {
     AnalyticsData,
@@ -132,6 +133,26 @@ function SegmentPanel({
         return () => window.removeEventListener('keydown', handler);
     }, [onClose]);
 
+    const handleExportCsv = () => {
+        const headers = ['Name', 'Phone', 'State', 'Question', 'Created At', 'Last Inbound'];
+        const rows = convs.map((c) => [
+            c.userName ?? '',
+            c.waPhoneNumber,
+            stateLabel(c.state),
+            c.onboardingCursor > 0 ? `Q${c.onboardingCursor}` : '',
+            new Date(c.createdAt).toLocaleString('en-IN'),
+            c.lastInboundAt ? new Date(c.lastInboundAt).toLocaleString('en-IN') : '',
+        ]);
+        const csv = [headers, ...rows].map((r) => r.map((c) => `"${c}"`).join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${segment.key}-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
+
     return (
         <>
             <div
@@ -152,6 +173,14 @@ function SegmentPanel({
                         )}
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
+                        <button
+                            onClick={handleExportCsv}
+                            disabled={loading || convs.length === 0}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-teal-600 hover:bg-teal-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                            title="Export CSV"
+                        >
+                            <Download size={14} />
+                        </button>
                         <a
                             href="/admin/whatsapp/chat"
                             target="_blank"
