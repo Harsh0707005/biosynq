@@ -14,12 +14,17 @@ import { prisma } from '@/lib/prisma/db';
 // Meta template ID: 2236267890478062
 const DOCTOR_NEW_CASE_TEMPLATE_NAME = 'ipd_doctor_notification';
 
+// Approved on Meta under 'en' (not 'en_US', the account default) — set explicitly to avoid
+// depending on the runtime en_US→en retry, which can get cut off in fire-and-forget contexts.
+const DOCTOR_NEW_CASE_TEMPLATE_LANGUAGE = 'en';
+
 export async function sendDoctorNewCaseNotification(
     doctorPhone: string,
     ipdId: string,
 ): Promise<void> {
     await sendWhatsAppTemplateMessage(doctorPhone, {
         templateName: DOCTOR_NEW_CASE_TEMPLATE_NAME,
+        languageCode: DOCTOR_NEW_CASE_TEMPLATE_LANGUAGE,
         components: [
             {
                 type: 'button',

@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
@@ -71,12 +71,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             },
         });
 
-        // Notify all active doctors — fire-and-forget, never block the admin response.
-        setImmediate(() => {
+        // Notify all active doctors — runs after the response is sent, but Next keeps the
+        // function alive until it resolves (unlike setImmediate, which can get frozen mid-flight
+        // on serverless once the response is returned).
+        after(() =>
             notifyAllDoctorsNewCase(id).catch((err) =>
                 console.error('[approve] doctor WA notification failed:', err),
-            );
-        });
+            ),
+        );
 
         return NextResponse.json({
             success: true,
@@ -111,8 +113,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             },
         });
 
-        // Auto-generate user report + notify user — fire-and-forget
-        setImmediate(() => {
+        // Auto-generate user report + notify user — runs after the response is sent (see note above).
+        after(() => {
             generateAndStoreUserReport(ipd.userId).catch((err) =>
                 console.error('[release_to_user] user report generation failed:', err),
             );
