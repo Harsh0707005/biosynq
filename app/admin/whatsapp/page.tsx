@@ -3,12 +3,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     AlertCircle,
+    Bold,
     Check,
     CheckCheck,
     ChevronLeft,
+    Code,
     Eye,
     FileDown,
     FileSpreadsheet,
+    Italic,
     Loader2,
     MessageCircle,
     MoreVertical,
@@ -18,6 +21,7 @@ import {
     Search,
     Send,
     Smartphone,
+    Strikethrough,
     Trash2,
     Upload,
     UserPlus,
@@ -120,6 +124,30 @@ function getChatMessagePreview(message: {
     if (message.mediaUrl) return 'Media message';
     if (message.messageType === 'interactive') return 'Interactive message';
     return `[${message.messageType || 'message'}]`;
+}
+
+/**
+ * Renders WhatsApp's own markdown-style formatting (*bold*, _italic_, ~strike~, ```mono```)
+ * the way the recipient's WhatsApp client will — so the admin composer/preview matches reality.
+ */
+function renderWhatsAppFormattedText(text: string): React.ReactNode[] {
+    const tokenPattern = /```([^`]+)```|\*([^*\n]+)\*|_([^_\n]+)_|~([^~\n]+)~/g;
+    const nodes: React.ReactNode[] = [];
+    let lastIndex = 0;
+    let match: RegExpExecArray | null;
+    let key = 0;
+
+    while ((match = tokenPattern.exec(text)) !== null) {
+        if (match.index > lastIndex) nodes.push(text.slice(lastIndex, match.index));
+        const [, mono, bold, italic, strike] = match;
+        if (mono !== undefined) nodes.push(<code key={key++} className="px-1 py-0.5 rounded bg-black/10 font-mono text-[0.9em]">{mono}</code>);
+        else if (bold !== undefined) nodes.push(<strong key={key++}>{bold}</strong>);
+        else if (italic !== undefined) nodes.push(<em key={key++}>{italic}</em>);
+        else if (strike !== undefined) nodes.push(<del key={key++}>{strike}</del>);
+        lastIndex = tokenPattern.lastIndex;
+    }
+    if (lastIndex < text.length) nodes.push(text.slice(lastIndex));
+    return nodes;
 }
 
 function formatDeliveryFailureTitle(errorText?: string | null): string {
@@ -708,6 +736,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
     const [chatDraft, setChatDraft] = useState('');
     const [chatSending, setChatSending] = useState(false);
     const [chatSendError, setChatSendError] = useState<string | null>(null);
+    const chatDraftRef = useRef<HTMLTextAreaElement>(null);
     const [automationPausedForActiveChat, setAutomationPausedForActiveChat] = useState(false);
     const [openChatMenu, setOpenChatMenu] = useState<{ id: string; placement: 'above' | 'below' } | null>(null);
     const [showAddChatModal, setShowAddChatModal] = useState(false);
@@ -956,6 +985,30 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
             exportChatPdf(chatHeader.name, chatHeader.phone, chatMessages);
         } finally {
             setChatExporting(false);
+        }
+    }
+
+    /** Wraps the current textarea selection (or inserts at the cursor) with WhatsApp markdown markers. */
+    function applyChatDraftFormatting(marker: string) {
+        const el = chatDraftRef.current;
+        if (!el) return;
+        const { selectionStart, selectionEnd, value } = el;
+        const selected = value.slice(selectionStart, selectionEnd);
+        const next = `${value.slice(0, selectionStart)}${marker}${selected}${marker}${value.slice(selectionEnd)}`;
+        setChatDraft(next);
+        requestAnimationFrame(() => {
+            el.focus();
+            const cursor = selected
+                ? selectionEnd + marker.length * 2
+                : selectionStart + marker.length;
+            el.setSelectionRange(cursor, cursor);
+        });
+    }
+
+    function handleChatDraftKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            e.currentTarget.form?.requestSubmit();
         }
     }
 
@@ -3167,7 +3220,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                                                 : 'bg-white text-slate-800 border border-slate-200'
                                                         }`}
                                                     >
-                                                        <p>{getChatMessagePreview(message)}</p>
+                                                        <p className="whitespace-pre-wrap break-words">{renderWhatsAppFormattedText(getChatMessagePreview(message))}</p>
                                                         {(message.templateName || message.mediaUrl) && (
                                                             <p
                                                                 className={`text-[10px] mt-1 ${outbound ? 'text-teal-100' : 'text-slate-500'}`}
@@ -3194,17 +3247,56 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                     <div ref={messagesEndRef} />
                                 </div>
                                 <form onSubmit={handleSendChatMessage} className="px-4 py-3 border-t border-slate-100 bg-white">
-                                    <div className="flex gap-2">
-                                        <input
+                                    <div className="flex items-center gap-1 mb-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => applyChatDraftFormatting('*')}
+                                            title="Bold"
+                                            className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                                        >
+                                            <Bold size={14} />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => applyChatDraftFormatting('_')}
+                                            title="Italic"
+                                            className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                                        >
+                                            <Italic size={14} />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => applyChatDraftFormatting('~')}
+                                            title="Strikethrough"
+                                            className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                                        >
+                                            <Strikethrough size={14} />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => applyChatDraftFormatting('```')}
+                                            title="Monospace"
+                                            className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                                        >
+                                            <Code size={14} />
+                                        </button>
+                                        <span className="text-[10px] text-slate-300 ml-1">Shift+Enter for a new line</span>
+                                    </div>
+                                    <div className="flex gap-2 items-end">
+                                        <textarea
+                                            ref={chatDraftRef}
                                             value={chatDraft}
                                             onChange={(e) => setChatDraft(e.target.value)}
+                                            onKeyDown={handleChatDraftKeyDown}
                                             placeholder="Type a message..."
-                                            className="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                            rows={1}
+                                            maxLength={1024}
+                                            className="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400 resize-y min-h-[38px] max-h-40"
                                         />
                                         <button
                                             type="submit"
                                             disabled={chatSending || !chatDraft.trim()}
-                                            className="px-4 py-2 rounded-lg bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 disabled:opacity-50 transition-all duration-150"
+                                            className="px-4 py-2 rounded-lg bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 disabled:opacity-50 transition-all duration-150 shrink-0"
                                         >
                                             {chatSending ? 'Sending…' : 'Send'}
                                         </button>
