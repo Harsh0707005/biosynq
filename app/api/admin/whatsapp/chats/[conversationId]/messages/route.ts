@@ -32,6 +32,7 @@ export async function GET(
                   mediaUrl: string | null;
                   status: string;
                   errorText: string | null;
+                  rawPayload: unknown;
                   createdAt: Date;
               }>;
               context?: unknown;
@@ -58,6 +59,7 @@ export async function GET(
                         mediaUrl: true,
                         status: true,
                         errorText: true,
+                        rawPayload: true,
                         createdAt: true,
                     },
                 },
@@ -93,6 +95,7 @@ export async function GET(
                     mediaUrl: null,
                     status: 'SENT',
                     errorText: null,
+                    rawPayload: null,
                     createdAt: entry.at ? new Date(entry.at) : new Date(0),
                 })),
             };

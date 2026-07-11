@@ -12,6 +12,7 @@ import {
     FileDown,
     FileSpreadsheet,
     Italic,
+    LayoutTemplate,
     Loader2,
     MessageCircle,
     MoreVertical,
@@ -96,6 +97,7 @@ interface ChatMessage {
     mediaUrl?: string | null;
     status: string;
     errorText?: string | null;
+    rawPayload?: unknown;
     createdAt: string;
 }
 
@@ -124,6 +126,40 @@ function getChatMessagePreview(message: {
     if (message.mediaUrl) return 'Media message';
     if (message.messageType === 'interactive') return 'Interactive message';
     return `[${message.messageType || 'message'}]`;
+}
+
+/**
+ * Reconstructs the actual body text a template message rendered to, by taking the template's
+ * body pattern (fetched from Meta, with {{n}}/{{name}} placeholders) and substituting the
+ * parameters that were actually sent (stored on rawPayload at send time). Falls back to null
+ * when the template definition or its params aren't available — caller shows a generic label then.
+ */
+function renderTemplateBodyContent(
+    message: { templateName?: string | null; templateLanguage?: string | null; rawPayload?: unknown },
+    templates: WhatsAppTemplate[],
+): string | null {
+    if (!message.templateName) return null;
+    const byNameAndLang = templates.find(
+        (t) => t.name === message.templateName && t.language === message.templateLanguage,
+    );
+    const template = byNameAndLang ?? templates.find((t) => t.name === message.templateName);
+    const bodyText = template?.components?.find((c) => c.type === 'BODY')?.text;
+    if (!bodyText) return null;
+
+    const payload = message.rawPayload as
+        | { template?: { components?: Array<{ type: string; parameters?: Array<{ type: string; text?: string; parameter_name?: string }> }> } }
+        | null
+        | undefined;
+    const bodyParams = payload?.template?.components?.find((c) => c.type === 'body')?.parameters ?? [];
+
+    let rendered = bodyText;
+    bodyParams.forEach((p, idx) => {
+        if (p.type !== 'text' || p.text === undefined) return;
+        rendered = p.parameter_name
+            ? rendered.replaceAll(`{{${p.parameter_name}}}`, p.text)
+            : rendered.replaceAll(`{{${idx + 1}}}`, p.text);
+    });
+    return rendered;
 }
 
 /**
@@ -3220,13 +3256,36 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                                                 : 'bg-white text-slate-800 border border-slate-200'
                                                         }`}
                                                     >
-                                                        <p className="whitespace-pre-wrap break-words">{renderWhatsAppFormattedText(getChatMessagePreview(message))}</p>
-                                                        {(message.templateName || message.mediaUrl) && (
+                                                        {message.templateName && (
+                                                            <div className="flex items-center gap-1.5 mb-1 flex-wrap">
+                                                                <span
+                                                                    className={`inline-flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-full shrink-0 ${
+                                                                        outbound
+                                                                            ? 'bg-white/20 text-white'
+                                                                            : 'bg-teal-50 text-teal-700 border border-teal-100'
+                                                                    }`}
+                                                                >
+                                                                    <LayoutTemplate size={9} />
+                                                                    Template
+                                                                </span>
+                                                                <span
+                                                                    className={`text-[10px] font-mono truncate ${outbound ? 'text-teal-100' : 'text-slate-400'}`}
+                                                                    title={message.templateName}
+                                                                >
+                                                                    {message.templateName}
+                                                                </span>
+                                                            </div>
+                                                        )}
+                                                        <p className="whitespace-pre-wrap break-words">
+                                                            {renderWhatsAppFormattedText(
+                                                                renderTemplateBodyContent(message, templates) ?? getChatMessagePreview(message),
+                                                            )}
+                                                        </p>
+                                                        {message.mediaUrl && (
                                                             <p
                                                                 className={`text-[10px] mt-1 ${outbound ? 'text-teal-100' : 'text-slate-500'}`}
                                                             >
-                                                                {message.templateName ? `Template: ${message.templateName}` : ''}
-                                                                {message.mediaUrl ? `${message.templateName ? ' · ' : ''}Media` : ''}
+                                                                Media
                                                             </p>
                                                         )}
                                                         <p
