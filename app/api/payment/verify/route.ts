@@ -6,17 +6,11 @@ import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
 import { finalizePaidOrderExtras } from '@/lib/payment/persistPaidOrder';
 import { sendPhase3PaymentConfirmed } from '@/lib/whatsapp/journey/phase3Messages';
 
-/** Generate UV-ORD-YYYYMMDD-XXXXX — sequential per calendar day */
+/** Generate UV-ORD1113-XXXX — sequential across all orders, starting at 0200 */
 async function generateUvOrderId(): Promise<string> {
-    const now = new Date();
-    const dateStr = now.toISOString().slice(0, 10).replace(/-/g, ''); // YYYYMMDD
-    const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const dayEnd   = new Date(dayStart.getTime() + 86_400_000);
-    const count = await prisma.order.count({
-        where: { uvOrderId: { not: null }, createdAt: { gte: dayStart, lt: dayEnd } },
-    });
-    const seq = String(count + 1).padStart(5, '0');
-    return `UV-ORD-${dateStr}-${seq}`;
+    const count = await prisma.order.count({ where: { uvOrderId: { not: null } } });
+    const seq = String(200 + count).padStart(4, '0');
+    return `UV-ORD1113-${seq}`;
 }
 
 export async function POST(req: NextRequest) {
