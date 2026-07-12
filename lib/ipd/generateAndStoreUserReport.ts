@@ -8,6 +8,7 @@ import { prisma } from '@/lib/prisma/db';
 import { generateUserReport } from '@/lib/ipd/generateUserReport';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMasterLoader';
 import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
+import { enhanceDoctorNoteForReport } from '@/lib/ipd/enhanceDoctorNote';
 
 const RELEASED_STATES = ['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED'];
 
@@ -108,7 +109,9 @@ export async function generateAndStoreUserReport(userId: string, options?: { ski
     // An empty override (report draft saved before the doctor's approval note existed)
     // must not mask the real approval note — fall back to it, same as the doctor's
     // report-editing UI does (see buildDoctorReportDraft).
-    const doctorNote: string = doctorReportOverrides.doctorNote || (clinicalEval.doctorNote as string | undefined) || '';
+    const rawDoctorNote: string = doctorReportOverrides.doctorNote || (clinicalEval.doctorNote as string | undefined) || '';
+    // Light copy-edit pass — same meaning/clinical detail, just reads more professionally.
+    const doctorNote = await enhanceDoctorNoteForReport(rawDoctorNote);
 
     const report = await generateUserReport({
         patientId: userId,
