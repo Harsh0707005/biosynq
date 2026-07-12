@@ -39,7 +39,6 @@ export async function GET(
         customerName: ctx.user.name,
         phoneNumber: ctx.user.phoneNumber,
         city: city || null,
-        kitId,
         uvOrderId: ctx.order.uvOrderId,
         planMonth: ctx.planMonth,
         orderDate: ctx.order.createdAt,

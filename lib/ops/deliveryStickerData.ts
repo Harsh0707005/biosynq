@@ -2,7 +2,6 @@ export interface DeliveryStickerData {
     customerName: string;
     phoneNumber: string;
     city: string | null;
-    kitId: string;
     uvOrderId: string;
     planMonthLabel: string;
     orderDateLabel: string;
@@ -21,7 +20,6 @@ export function buildDeliveryStickerData(input: {
     customerName: string;
     phoneNumber: string;
     city: string | null;
-    kitId: string;
     uvOrderId: string;
     planMonth: string;
     orderDate: Date;
@@ -30,7 +28,6 @@ export function buildDeliveryStickerData(input: {
         customerName: input.customerName,
         phoneNumber: input.phoneNumber,
         city: input.city,
-        kitId: input.kitId,
         uvOrderId: input.uvOrderId,
         planMonthLabel: input.planMonth,
         orderDateLabel: formatOrderDateLabel(input.orderDate),

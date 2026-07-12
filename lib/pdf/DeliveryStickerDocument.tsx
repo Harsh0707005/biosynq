@@ -130,7 +130,6 @@ export function DeliveryStickerDocument({ data }: { data: DeliveryStickerData })
 
                     <View style={styles.fieldRow}>
                         <Field label="Mobile" value={data.phoneNumber} />
-                        <Field label="Kit ID" value={data.kitId} />
                     </View>
 
                     <View style={styles.fieldRow}>
