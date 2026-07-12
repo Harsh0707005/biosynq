@@ -81,8 +81,9 @@ export default function PlanReviewModal({
     const [formName, setFormName] = useState(userName ?? '');
     const [formPhone, setFormPhone] = useState(phoneNumber ?? '');
     const [formAddress, setFormAddress] = useState(addressPrefill ?? '');
+    const [agreedToTerms, setAgreedToTerms] = useState(false);
     const checkoutDetailsComplete = Boolean(
-        formEmail.trim() && formName.trim() && formPhone.trim() && formAddress.trim(),
+        formEmail.trim() && formName.trim() && formPhone.trim() && formAddress.trim() && agreedToTerms,
     );
 
     const fetchPrice = useCallback(async (codes: string[], promoCodeArg: string) => {
@@ -559,6 +560,18 @@ export default function PlanReviewModal({
                                     </p>
                                 )}
                             </div>
+
+                            <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                                <input
+                                    type="checkbox"
+                                    checked={agreedToTerms}
+                                    onChange={(e) => setAgreedToTerms(e.target.checked)}
+                                    className="mt-0.5 w-4 h-4 shrink-0 accent-black cursor-pointer"
+                                />
+                                <span className="text-xs text-[#555] leading-snug">
+                                    I agree to the payment terms and conditions.
+                                </span>
+                            </label>
                         </div>
                       )}
                     </div>
