@@ -67,7 +67,9 @@ export async function GET(req: NextRequest) {
             };
             ipdMap.set(ipd.userId, {
                 mandatory: (stack.mandatory as any[]).map(enrich),
-                optional: Array.isArray(stack.optional) ? (stack.optional as any[]).map(enrich) : [],
+                // No paid checkout snapshot means we don't know which optional add-ons
+                // the user actually selected and paid for, so show none.
+                optional: [],
             });
         }
     }
