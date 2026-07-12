@@ -12,7 +12,7 @@ import {
 const styles = StyleSheet.create({
     page: {
         paddingTop: 7,
-        paddingBottom: 5,
+        paddingBottom: 7,
         paddingHorizontal: 7,
         fontFamily: 'Helvetica',
         fontSize: 4.5,
@@ -61,30 +61,34 @@ const styles = StyleSheet.create({
         borderWidth: 0.5,
         borderColor: OUTER_RULE,
         borderRadius: 2,
-        paddingVertical: 5,
+        paddingVertical: 6,
         paddingHorizontal: 4,
-        marginBottom: 5,
     },
     customerName: {
         fontSize: 9,
         fontWeight: 'bold',
-        marginBottom: 2.5,
+        marginBottom: 5,
     },
-    phoneRow: {
+    divider: {
+        borderTopWidth: 0.5,
+        borderTopColor: OUTER_RULE,
+        marginVertical: 4,
+    },
+    fieldRow: {
         flexDirection: 'row',
-        alignItems: 'baseline',
-        marginBottom: 2.5,
+        marginBottom: 5,
+    },
+    fieldCell: {
+        flex: 1,
     },
     fieldLabel: {
         fontSize: 3.5,
         color: OUTER_MUTED,
-        marginRight: 2,
+        textTransform: 'uppercase',
+        letterSpacing: 0.3,
+        marginBottom: 1.5,
     },
-    phoneValue: {
-        fontSize: 6,
-        fontWeight: 'bold',
-    },
-    addressValue: {
+    fieldValue: {
         fontSize: 6,
         fontWeight: 'bold',
         lineHeight: 1.3,
@@ -95,28 +99,16 @@ const styles = StyleSheet.create({
         marginTop: 1,
         fontStyle: 'italic',
     },
-    footerTable: {
-        marginTop: 'auto',
-        borderTopWidth: 0.5,
-        borderTopColor: OUTER_RULE,
-        paddingTop: 3,
-    },
-    footerRow: {
-        flexDirection: 'row',
-    },
-    footerCell: {
-        flex: 1,
-        marginRight: 3,
-    },
-    footerLabel: {
-        fontSize: 3.5,
-        fontWeight: 'bold',
-        marginBottom: 1,
-    },
-    footerValue: {
-        fontSize: 4,
-    },
 });
+
+function Field({ label, value }: { label: string; value: React.ReactNode }) {
+    return (
+        <View style={styles.fieldCell}>
+            <Text style={styles.fieldLabel}>{label}</Text>
+            <Text style={styles.fieldValue}>{value}</Text>
+        </View>
+    );
+}
 
 export function DeliveryStickerDocument({ data }: { data: DeliveryStickerData }) {
     return (
@@ -135,39 +127,33 @@ export function DeliveryStickerDocument({ data }: { data: DeliveryStickerData })
                 <Text style={styles.sectionTitle}>Ship To</Text>
                 <View style={styles.shipToBlock}>
                     <Text style={styles.customerName}>{data.customerName}</Text>
-                    <View style={styles.phoneRow}>
-                        <Text style={styles.fieldLabel}>Mobile:</Text>
-                        <Text style={styles.phoneValue}>{data.phoneNumber}</Text>
+
+                    <View style={styles.fieldRow}>
+                        <Field label="Mobile" value={data.phoneNumber} />
+                        <Field label="Kit ID" value={data.kitId} />
                     </View>
-                    <Text style={styles.fieldLabel}>Address:</Text>
-                    <Text style={styles.addressValue}>{data.city ?? 'Not on file — contact customer before dispatch'}</Text>
+
+                    <View style={styles.fieldRow}>
+                        <Field
+                            label="Address"
+                            value={data.city ?? 'Not on file — contact customer before dispatch'}
+                        />
+                    </View>
                     {!data.city && (
-                        <Text style={styles.addressNote}>
+                        <Text style={[styles.addressNote, { marginTop: -3, marginBottom: 5 }]}>
                             No address on record. Confirm with customer via phone before shipping.
                         </Text>
                     )}
-                </View>
 
-                <View style={styles.footerTable}>
-                    <View style={styles.footerRow}>
-                        <View style={styles.footerCell}>
-                            <Text style={styles.footerLabel}>Kit ID</Text>
-                            <Text style={styles.footerValue}>{data.kitId}</Text>
-                        </View>
-                        <View style={styles.footerCell}>
-                            <Text style={styles.footerLabel}>Order ID</Text>
-                            <Text style={styles.footerValue}>{data.uvOrderId}</Text>
-                        </View>
+                    <View style={styles.divider} />
+
+                    <View style={styles.fieldRow}>
+                        <Field label="Order ID" value={data.uvOrderId} />
+                        <Field label="Order Date" value={data.orderDateLabel} />
                     </View>
-                    <View style={[styles.footerRow, { marginTop: 3 }]}>
-                        <View style={styles.footerCell}>
-                            <Text style={styles.footerLabel}>Plan Month</Text>
-                            <Text style={styles.footerValue}>{data.planMonthLabel}</Text>
-                        </View>
-                        <View style={styles.footerCell}>
-                            <Text style={styles.footerLabel}>Order Date</Text>
-                            <Text style={styles.footerValue}>{data.orderDateLabel}</Text>
-                        </View>
+
+                    <View style={[styles.fieldRow, { marginBottom: 0 }]}>
+                        <Field label="Plan Month" value={data.planMonthLabel} />
                     </View>
                 </View>
             </Page>
