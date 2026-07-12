@@ -49,6 +49,7 @@ interface OpsOrder {
     updatedAt: string;
     user: { id: string; name: string; phoneNumber: string; uvPatientId?: string | null };
     uvPatientId?: string | null;
+    city?: string | null;
     hasPaidStack?: boolean;
     stickerAssets?: { combined?: StickerAssetState };
     ipdStack: { mandatory: StackItem[]; optional: StackItem[]; kitDays?: number; fromPaidSnapshot?: boolean } | null;
@@ -555,6 +556,19 @@ function OrderDetail({
                                     <span className="text-slate-700 font-medium text-right truncate max-w-[55%]">{v}</span>
                                 </div>
                             ))}
+                        </div>
+                    </div>
+
+                    <div>
+                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Address</p>
+                        <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
+                            {order.city ? (
+                                <p className="text-xs text-slate-700 font-medium">{order.city}</p>
+                            ) : (
+                                <p className="text-xs text-slate-400 italic">
+                                    No address on file — only city is captured at onboarding, and this user hasn&apos;t provided one.
+                                </p>
+                            )}
                         </div>
                     </div>
                 </div>

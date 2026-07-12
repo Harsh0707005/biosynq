@@ -52,6 +52,19 @@ export async function GET(req: NextRequest) {
 
     // Batch-load approved IPDs for all users in this page
     const userIds = [...new Set(orders.map((o) => o.userId))];
+
+    // City captured during onboarding/questionnaire — the closest thing we have to an address.
+    const questionnaireResponses = await prisma.questionnaireResponse.findMany({
+        where: { userId: { in: userIds } },
+        select: { userId: true, responses: true },
+    });
+    const cityMap = new Map<string, string | null>();
+    for (const qr of questionnaireResponses) {
+        const responses = (qr.responses ?? {}) as Record<string, unknown>;
+        const city = typeof responses.city === 'string' ? responses.city.trim() : '';
+        cityMap.set(qr.userId, city || null);
+    }
+
     const ipds = await prisma.iPD.findMany({
         where: { userId: { in: userIds }, state: { in: ['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW'] } },
         orderBy: { version: 'desc' },
@@ -130,6 +143,7 @@ export async function GET(req: NextRequest) {
             updatedAt: o.updatedAt,
             user: o.user,
             uvPatientId: o.user.uvPatientId,
+            city: cityMap.get(o.userId) ?? null,
             hasPaidStack: Boolean(parsePaidStackSnapshot(o.paidStackSnapshot)),
             stickerAssets: parseOrderStickerAssets(o.stickerAssets),
             ipdStack: enrichStackFromSnapshot(o),
