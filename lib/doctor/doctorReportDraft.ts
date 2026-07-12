@@ -242,6 +242,8 @@ export function buildDoctorReportDraft(data: DoctorReportSourceData): DoctorRepo
             trigger: sv((row as Record<string, unknown>)?.trigger, ''),
             rationale: sv((row as Record<string, unknown>)?.rationale, ''),
         })) : base.customBoosterRows,
-        doctorNote: saved.doctorNote ?? base.doctorNote,
+        // Empty-string override (draft saved before an approval note existed) must not
+        // permanently mask a real approval note — fall back to it like the nullish case.
+        doctorNote: saved.doctorNote || base.doctorNote,
     };
 }

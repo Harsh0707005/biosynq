@@ -105,7 +105,10 @@ export async function generateAndStoreUserReport(userId: string, options?: { ski
     const reportDate = formatDate(approvalBlock.approval_date || new Date().toISOString());
 
     const doctorReportOverrides = (clinicalEval.doctorReportOverrides ?? {}) as Record<string, any>;
-    const doctorNote: string = doctorReportOverrides.doctorNote ?? '';
+    // An empty override (report draft saved before the doctor's approval note existed)
+    // must not mask the real approval note — fall back to it, same as the doctor's
+    // report-editing UI does (see buildDoctorReportDraft).
+    const doctorNote: string = doctorReportOverrides.doctorNote || (clinicalEval.doctorNote as string | undefined) || '';
 
     const report = await generateUserReport({
         patientId: userId,
