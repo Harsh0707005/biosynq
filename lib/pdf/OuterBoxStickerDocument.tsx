@@ -119,6 +119,10 @@ const styles = StyleSheet.create({
         fontWeight: 'bold',
         marginBottom: 4,
     },
+    footerValue: {
+        fontSize: 4,
+        marginBottom: 1,
+    },
     footerLine: {
         borderBottomWidth: 0.5,
         borderBottomColor: OUTER_INK,
@@ -173,10 +177,12 @@ export function OuterBoxStickerDocument({ data }: { data: OuterBoxStickerData })
                         </View>
                         <View style={styles.footerCell}>
                             <Text style={styles.footerLabel}>MRP (Incl. taxes)</Text>
+                            <Text style={styles.footerValue}>{data.mrpLabel}</Text>
                             <View style={styles.footerLine} />
                         </View>
                         <View style={styles.footerCell}>
                             <Text style={styles.footerLabel}>Mfg. Date</Text>
+                            <Text style={styles.footerValue}>{data.mfgDateLabel}</Text>
                             <View style={styles.footerLine} />
                         </View>
                     </View>

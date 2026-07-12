@@ -22,11 +22,14 @@ export async function GET(
 
     const order = await prisma.order.findUnique({
         where: { id },
-        select: { userId: true },
+        select: { userId: true, amount: true, originalAmount: true, discountAmount: true },
     });
     if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
 
     const kitId = await ensureUvPatientId(order.userId);
+
+    // MRP = what the user would have paid without any discount/promo code applied.
+    const mrp = order.originalAmount ?? order.amount + (order.discountAmount ?? 0);
 
     const data = buildOuterBoxStickerData({
         customerName: ctx.user.name,
@@ -35,6 +38,8 @@ export async function GET(
         orderDate: ctx.order.createdAt,
         mandatory: ctx.stack.mandatory,
         optional: ctx.stack.optional,
+        mrp,
+        mfgDate: new Date(),
     });
 
     if (!data) {

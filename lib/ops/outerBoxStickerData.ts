@@ -15,6 +15,8 @@ export interface OuterBoxStickerData {
     ingredients: OuterBoxIngredientRow[];
     additives: string;
     allergenAdvisory: string;
+    mrpLabel: string;
+    mfgDateLabel: string;
 }
 
 const DEFAULT_ADDITIVES =
@@ -107,6 +109,22 @@ function formatPlanMonthLabel(planMonth: string, orderDate: Date): string {
     return `${planMonth} · ${calendar}`;
 }
 
+function formatMfgDateLabel(d: Date): string {
+    return d.toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    });
+}
+
+function formatMrpLabel(mrp: number): string {
+    return new Intl.NumberFormat('en-IN', {
+        style: 'currency',
+        currency: 'INR',
+        maximumFractionDigits: 0,
+    }).format(mrp);
+}
+
 export function buildOuterBoxStickerData(input: {
     customerName: string;
     planMonth: string;
@@ -114,6 +132,8 @@ export function buildOuterBoxStickerData(input: {
     orderDate: Date;
     mandatory: OpsStackItem[];
     optional: OpsStackItem[];
+    mrp: number;
+    mfgDate: Date;
 }): OuterBoxStickerData | null {
     const pickLines = stackItemsToPickLines(input.mandatory, input.optional);
     if (pickLines.length === 0) return null;
@@ -138,5 +158,7 @@ export function buildOuterBoxStickerData(input: {
         ingredients,
         additives: DEFAULT_ADDITIVES,
         allergenAdvisory: buildAllergenAdvisory(resolved),
+        mrpLabel: formatMrpLabel(input.mrp),
+        mfgDateLabel: formatMfgDateLabel(input.mfgDate),
     };
 }

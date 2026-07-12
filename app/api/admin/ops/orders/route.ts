@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma/db';
 import { getAdminSession } from '@/lib/auth/adminSession';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
@@ -22,7 +23,10 @@ export async function GET(req: NextRequest) {
         : undefined;
 
     // Only paid orders that have been assigned a UV order ID belong in ops.
-    const paidFilter = { status: { notIn: ['pending', 'failed'] }, uvOrderId: { not: null } } as const;
+    const paidFilter: Prisma.OrderWhereInput = {
+        status: { notIn: ['pending', 'failed'] },
+        uvOrderId: { not: null },
+    };
 
     const orders = await prisma.order.findMany({
         where: {
