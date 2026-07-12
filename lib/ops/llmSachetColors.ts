@@ -81,39 +81,20 @@ export async function resolveSachetColorsViaLlm(
     if (uniqueCodes.length === 0) return {};
 
     const apiKey = process.env.OPENAI_API_KEY?.trim();
-    if (!apiKey || !isS3Configured()) {
-        console.log(
-            `[llmSachetColors] FALLBACK (local file) — ${!apiKey ? 'OPENAI_API_KEY missing' : 'S3 not configured'}. SKUs: ${uniqueCodes.join(', ')}`,
-        );
-        return fallbackColors(uniqueCodes);
-    }
+    if (!apiKey || !isS3Configured()) return fallbackColors(uniqueCodes);
 
     try {
         const s3Key = await getLatestSkuMasterS3Key();
-        if (!s3Key) {
-            console.log(
-                `[llmSachetColors] FALLBACK (local file) — no SKU_MASTER_LIST file with an s3Key found in OpenAIFile table. SKUs: ${uniqueCodes.join(', ')}`,
-            );
-            return fallbackColors(uniqueCodes);
-        }
-        console.log(`[llmSachetColors] Using latest SKU master from S3: ${s3Key}`);
+        if (!s3Key) return fallbackColors(uniqueCodes);
 
         const rows = await workbookRowsFromS3(s3Key);
-        if (rows.length === 0) {
-            console.log(
-                `[llmSachetColors] FALLBACK (local file) — parsed 0 rows from S3 workbook ${s3Key}. SKUs: ${uniqueCodes.join(', ')}`,
-            );
-            return fallbackColors(uniqueCodes);
-        }
+        if (rows.length === 0) return fallbackColors(uniqueCodes);
 
         const skuCodeKey = findSkuCodeKey(rows);
         const relevantRows = skuCodeKey
             ? rows.filter((r) => uniqueCodes.includes((r[skuCodeKey] || '').trim().toUpperCase()))
             : rows;
         const rowsForPrompt = relevantRows.length > 0 ? relevantRows : rows;
-        console.log(
-            `[llmSachetColors] Parsed ${rows.length} rows from S3 workbook, sending ${rowsForPrompt.length} row(s) to LLM for SKUs: ${uniqueCodes.join(', ')}`,
-        );
 
         const model = process.env.OPENAI_OPS_MODEL?.trim() || 'gpt-4o-mini';
         const userText = `Here is the SKU master spreadsheet, converted to JSON (one object per row):
@@ -136,40 +117,20 @@ Rules:
             jsonObject: true,
         });
 
-        if (!raw) {
-            console.log(
-                `[llmSachetColors] FALLBACK (local file) — OpenAI call returned no output. SKUs: ${uniqueCodes.join(', ')}`,
-            );
-            return fallbackColors(uniqueCodes);
-        }
+        if (!raw) return fallbackColors(uniqueCodes);
 
         const parsed = JSON.parse(raw) as { colors?: Record<string, string> };
         const llmColors = parsed.colors ?? {};
 
         const fallback = fallbackColors(uniqueCodes);
         const out: Record<string, string> = {};
-        const usedLlm: string[] = [];
-        const usedFallback: string[] = [];
         for (const code of uniqueCodes) {
             const color = llmColors[code];
-            if (typeof color === 'string' && color.trim()) {
-                out[code] = color.trim();
-                usedLlm.push(`${code}=${out[code]}`);
-            } else {
-                out[code] = fallback[code];
-                usedFallback.push(`${code}=${out[code]}`);
-            }
+            out[code] = typeof color === 'string' && color.trim() ? color.trim() : fallback[code];
         }
-        console.log(
-            `[llmSachetColors] LLM (${model}) resolved ${usedLlm.length}/${uniqueCodes.length} colors: ${usedLlm.join(', ') || 'none'}` +
-                (usedFallback.length ? ` | FALLBACK for ${usedFallback.length}: ${usedFallback.join(', ')}` : ''),
-        );
         return out;
     } catch (err) {
-        console.error(
-            `[llmSachetColors] FALLBACK (local file) — error during LLM color resolution for SKUs: ${uniqueCodes.join(', ')}`,
-            err,
-        );
+        console.error('[llmSachetColors] Falling back to local SKU master colors:', err);
         return fallbackColors(uniqueCodes);
     }
 }
