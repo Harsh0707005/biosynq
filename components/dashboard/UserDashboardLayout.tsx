@@ -1387,19 +1387,6 @@ export default function UserDashboardLayout({
                                         </div>
                                     </div>
                                 </div>
-                            ) : kitPaid ? (
-                                <div>
-                                    <SecLabel>Kit payment</SecLabel>
-                                    <div
-                                        className="rounded-xl p-4 border mt-1"
-                                        style={{ background: GREY, borderColor: '#DDD' }}
-                                    >
-                                        <div className="text-sm font-semibold text-[#111111]">Payment received</div>
-                                        <p className="text-xs text-ink-mid mt-1">
-                                            Your kit order is active. You&apos;ll get updates on WhatsApp.
-                                        </p>
-                                    </div>
-                                </div>
                             ) : null}
                         </div>
 
