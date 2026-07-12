@@ -34,6 +34,8 @@ interface Props {
     };
     userName: string;
     phoneNumber: string;
+    email?: string | null;
+    addressPrefill?: string | null;
     foundersDiscount?: boolean;
     onClose: () => void;
     onPaymentSuccess: () => void;
@@ -57,6 +59,8 @@ export default function PlanReviewModal({
     ipdStack,
     userName,
     phoneNumber,
+    email,
+    addressPrefill,
     foundersDiscount,
     onClose,
     onPaymentSuccess,
@@ -71,6 +75,15 @@ export default function PlanReviewModal({
     const [promoCode, setPromoCode] = useState('');
     const [availablePromos, setAvailablePromos] = useState<{ code: string; type: 'PERCENT' | 'FIXED'; value: number }[]>([]);
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const [step, setStep] = useState<'review' | 'checkout-details'>('review');
+    const [formEmail, setFormEmail] = useState(email ?? '');
+    const [formName, setFormName] = useState(userName ?? '');
+    const [formPhone, setFormPhone] = useState(phoneNumber ?? '');
+    const [formAddress, setFormAddress] = useState(addressPrefill ?? '');
+    const checkoutDetailsComplete = Boolean(
+        formEmail.trim() && formName.trim() && formPhone.trim() && formAddress.trim(),
+    );
 
     const fetchPrice = useCallback(async (codes: string[], promoCodeArg: string) => {
         setLoadingPrice(true);
@@ -128,7 +141,7 @@ export default function PlanReviewModal({
     };
 
     const handlePay = async () => {
-        if (!priceData || paying || loadingPrice) return;
+        if (!priceData || paying || loadingPrice || !checkoutDetailsComplete) return;
         setPayError('');
         setPaying(true);
 
@@ -141,6 +154,10 @@ export default function PlanReviewModal({
                     currency: 'INR',
                     selectedOptionalSkuCodes: [...selected],
                     promoCode,
+                    email: formEmail.trim(),
+                    shippingName: formName.trim(),
+                    shippingPhone: formPhone.trim(),
+                    shippingAddress: formAddress.trim(),
                 }),
             });
             const orderData = await res.json();
@@ -179,7 +196,7 @@ export default function PlanReviewModal({
                     }
                 },
                 modal: { ondismiss: () => setPaying(false) },
-                prefill: { name: userName || '', contact: phoneNumber || '' },
+                prefill: { name: formName.trim() || '', contact: formPhone.trim() || '', email: formEmail.trim() || '' },
                 theme: { color: BLACK },
             });
             rzp.open();
@@ -227,10 +244,12 @@ export default function PlanReviewModal({
                                 </span>
                             </div>
                             <h2 className="font-dash-serif text-xl text-[#111111] leading-tight">
-                                Your 30-Day Kit
+                                {step === 'review' ? 'Your 30-Day Kit' : 'Checkout details'}
                             </h2>
                             <p className="text-xs text-[#8a8a84] mt-0.5 leading-snug">
-                                Personalized supplement plan · review before paying
+                                {step === 'review'
+                                    ? 'Personalized supplement plan · review before paying'
+                                    : 'Confirm where and how we should reach you'}
                             </p>
                         </div>
                         <button
@@ -245,7 +264,8 @@ export default function PlanReviewModal({
 
                     {/* ── Scrollable body ── */}
                     <div className="overflow-y-auto flex-1 px-5 py-4 space-y-5">
-
+                      {step === 'review' && (
+                        <>
                         {/* Core supplements */}
                         <div>
                             <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-[#8a8a84] mb-2.5">
@@ -472,6 +492,75 @@ export default function PlanReviewModal({
                         </div>
 
                         <div className="h-2" />
+                        </>
+                      )}
+
+                      {step === 'checkout-details' && (
+                        <div className="space-y-4">
+                            <p className="text-xs text-[#8a8a84] leading-relaxed">
+                                We need these to process your payment and ship your kit. All fields are editable.
+                            </p>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-[#111111] mb-1.5">Email ID</label>
+                                <input
+                                    type="email"
+                                    value={formEmail}
+                                    onChange={(e) => setFormEmail(e.target.value)}
+                                    placeholder="you@example.com"
+                                    className="w-full rounded-lg border px-3 py-2.5 text-sm outline-none transition-colors"
+                                    style={{ borderColor: RULE }}
+                                    onFocus={(e) => { e.target.style.borderColor = BLACK; }}
+                                    onBlur={(e) => { e.target.style.borderColor = RULE; }}
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-[#111111] mb-1.5">Phone number</label>
+                                <input
+                                    value={formPhone}
+                                    onChange={(e) => setFormPhone(e.target.value)}
+                                    placeholder="10-digit mobile number"
+                                    className="w-full rounded-lg border px-3 py-2.5 text-sm outline-none transition-colors"
+                                    style={{ borderColor: RULE }}
+                                    onFocus={(e) => { e.target.style.borderColor = BLACK; }}
+                                    onBlur={(e) => { e.target.style.borderColor = RULE; }}
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-[#111111] mb-1.5">Name</label>
+                                <input
+                                    value={formName}
+                                    onChange={(e) => setFormName(e.target.value)}
+                                    placeholder="Full name"
+                                    className="w-full rounded-lg border px-3 py-2.5 text-sm outline-none transition-colors"
+                                    style={{ borderColor: RULE }}
+                                    onFocus={(e) => { e.target.style.borderColor = BLACK; }}
+                                    onBlur={(e) => { e.target.style.borderColor = RULE; }}
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-[#111111] mb-1.5">Delivery address</label>
+                                <textarea
+                                    value={formAddress}
+                                    onChange={(e) => setFormAddress(e.target.value)}
+                                    placeholder="Flat/house no., street, area, city, state, pincode"
+                                    rows={3}
+                                    className="w-full rounded-lg border px-3 py-2.5 text-sm outline-none transition-colors resize-none"
+                                    style={{ borderColor: RULE }}
+                                    onFocus={(e) => { e.target.style.borderColor = BLACK; }}
+                                    onBlur={(e) => { e.target.style.borderColor = RULE; }}
+                                />
+                                {addressPrefill && (
+                                    <p className="text-[10px] text-[#8a8a84] mt-1">
+                                        Auto-filled from your blood test booking — edit if this isn&apos;t where the kit should go.
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+                      )}
                     </div>
 
                     {/* ── Sticky footer ── */}
@@ -479,6 +568,7 @@ export default function PlanReviewModal({
                         {payError && (
                             <p className="text-xs text-red-600 mb-2 text-center">{payError}</p>
                         )}
+                        {step === 'review' ? (
                         <div className="flex items-center gap-4">
                             {/* Price display */}
                             <div className="flex-1 min-w-0">
@@ -506,23 +596,43 @@ export default function PlanReviewModal({
                                 )}
                             </div>
 
-                            {/* Pay CTA */}
+                            {/* Continue to checkout details */}
                             <button
                                 type="button"
-                                disabled={paying || loadingPrice || displayPrice == null}
-                                onClick={handlePay}
+                                disabled={loadingPrice || displayPrice == null}
+                                onClick={() => setStep('checkout-details')}
                                 className="shrink-0 rounded-xl py-3.5 px-6 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
                                 style={{ background: BLACK }}
                             >
-                                {paying
-                                    ? 'Processing…'
-                                    : loadingPrice
-                                      ? 'Loading…'
-                                      : displayPrice != null
-                                        ? `Pay ${fmt(displayPrice)}`
-                                        : 'Pay'}
+                                {loadingPrice
+                                    ? 'Loading…'
+                                    : displayPrice != null
+                                      ? `Pay ${fmt(displayPrice)}`
+                                      : 'Pay'}
                             </button>
                         </div>
+                        ) : (
+                        <div className="flex items-center gap-3">
+                            <button
+                                type="button"
+                                disabled={paying}
+                                onClick={() => setStep('review')}
+                                className="shrink-0 rounded-xl py-3.5 px-4 text-sm font-semibold text-[#111111] border transition hover:bg-[#F4F4F4] disabled:opacity-40 disabled:cursor-not-allowed"
+                                style={{ borderColor: RULE }}
+                            >
+                                Back
+                            </button>
+                            <button
+                                type="button"
+                                disabled={paying || !checkoutDetailsComplete}
+                                onClick={handlePay}
+                                className="flex-1 rounded-xl py-3.5 px-6 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
+                                style={{ background: BLACK }}
+                            >
+                                {paying ? 'Processing…' : displayPrice != null ? `Continue to payment · ${fmt(displayPrice)}` : 'Continue to payment'}
+                            </button>
+                        </div>
+                        )}
                     </div>
                 </div>
             </div>

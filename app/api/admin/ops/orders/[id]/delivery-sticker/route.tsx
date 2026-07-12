@@ -21,7 +21,7 @@ export async function GET(
 
     const order = await prisma.order.findUnique({
         where: { id },
-        select: { userId: true },
+        select: { userId: true, shippingName: true, shippingPhone: true, shippingAddress: true },
     });
     if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
 
@@ -38,12 +38,12 @@ export async function GET(
     const onboardingCity = typeof responses.city === 'string' ? responses.city.trim() : '';
 
     const data = buildDeliveryStickerData({
-        customerName: ctx.user.name,
-        phoneNumber: ctx.user.phoneNumber,
-        addressLine: thyrocareAddress?.mainAddress ?? null,
-        city: thyrocareAddress?.city ?? (onboardingCity || null),
-        state: thyrocareAddress?.state ?? null,
-        pincode: thyrocareAddress?.pincode ?? null,
+        customerName: order.shippingName || ctx.user.name,
+        phoneNumber: order.shippingPhone || ctx.user.phoneNumber,
+        addressLine: order.shippingAddress ?? thyrocareAddress?.mainAddress ?? null,
+        city: order.shippingAddress ? null : thyrocareAddress?.city ?? (onboardingCity || null),
+        state: order.shippingAddress ? null : thyrocareAddress?.state ?? null,
+        pincode: order.shippingAddress ? null : thyrocareAddress?.pincode ?? null,
         uvOrderId: ctx.order.uvOrderId,
         planMonth: ctx.planMonth,
         orderDate: ctx.order.createdAt,

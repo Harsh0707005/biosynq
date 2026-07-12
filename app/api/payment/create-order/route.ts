@@ -31,10 +31,25 @@ export async function POST(req: NextRequest) {
         await ensureSkuMasterLoaded();
         const skuMaster = getSkuMaster();
 
-        const { amount, currency = 'INR', selectedOptionalSkuCodes, promoCode } = await req.json();
+        const { amount, currency = 'INR', selectedOptionalSkuCodes, promoCode, email, shippingName, shippingPhone, shippingAddress } = await req.json();
         const requested = Number(amount);
         if (!Number.isFinite(requested) || requested <= 0) {
             return NextResponse.json({ error: 'Invalid amount' }, { status: 400 });
+        }
+
+        // Checkout details (email/shipping) are required by the Review & Pay UI before it
+        // ever calls this endpoint, but stay optional here since the simpler kit-payment
+        // button (no IPD stack yet) also creates orders through this same route without them.
+        const trimmedEmail = typeof email === 'string' ? email.trim() : '';
+        const trimmedShippingName = typeof shippingName === 'string' ? shippingName.trim() : '';
+        const trimmedShippingPhone = typeof shippingPhone === 'string' ? shippingPhone.trim() : '';
+        const trimmedShippingAddress = typeof shippingAddress === 'string' ? shippingAddress.trim() : '';
+
+        if (trimmedEmail) {
+            await prisma.user.update({
+                where: { id: session.userId },
+                data: { email: trimmedEmail },
+            });
         }
 
         let authorizedAmount = requested;
@@ -130,6 +145,12 @@ export async function POST(req: NextRequest) {
             ? (paidStackSnapshot as unknown as Prisma.InputJsonValue)
             : undefined;
 
+        const shippingFields = {
+            shippingName: trimmedShippingName || undefined,
+            shippingPhone: trimmedShippingPhone || undefined,
+            shippingAddress: trimmedShippingAddress || undefined,
+        };
+
         const creds = getRazorpayCredentials();
 
         if (!creds) {
@@ -148,6 +169,7 @@ export async function POST(req: NextRequest) {
                     promoCodeId: appliedPromo?.promoCodeId,
                     promoCode: appliedPromo?.code,
                     paidStackSnapshot: snapshotJson,
+                    ...shippingFields,
                 },
             });
             return NextResponse.json({
@@ -190,6 +212,7 @@ export async function POST(req: NextRequest) {
                 promoCodeId: appliedPromo?.promoCodeId,
                 promoCode: appliedPromo?.code,
                 paidStackSnapshot: snapshotJson,
+                ...shippingFields,
             },
         });
 

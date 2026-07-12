@@ -13,6 +13,7 @@ import { computeKitCheckoutTotals } from '@/lib/pricing/kitCheckoutPricing';
 import { resolveStoredFileUrl } from '@/lib/storage/resolveFileUrl';
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 import { parsePaidStackSnapshot } from '@/lib/ops/paidStackSnapshot';
+import { getLatestThyrocareAddress } from '@/lib/ops/thyrocareAddress';
 
 export async function GET(req: NextRequest) {
     try {
@@ -308,6 +309,15 @@ export async function GET(req: NextRequest) {
             }
         }
 
+        // 4d. Prefill address for the checkout step — from the user's latest Thyrocare
+        // home-collection booking, if any.
+        const thyrocareAddress = await getLatestThyrocareAddress(session.userId);
+        const checkoutAddressPrefill = thyrocareAddress?.mainAddress
+            ? [thyrocareAddress.mainAddress, [thyrocareAddress.city, thyrocareAddress.state].filter(Boolean).join(', '), thyrocareAddress.pincode]
+                  .filter(Boolean)
+                  .join(', ')
+            : thyrocareAddress?.fullAddress ?? null;
+
         // 5. Get Quiz Responses for Health Profile
         const quizResponsesMap: Record<string, any> = {};
         user.quizResponses.forEach((r: any) => {
@@ -442,6 +452,8 @@ export async function GET(req: NextRequest) {
             hasUserReport,
             ipdStack,
             paidKitStack,
+            email: user.email,
+            checkoutAddressPrefill,
             mandatoryBasePrice,
             optionalAddonsTotal,
             foundersDiscount: latestApprovedIpd?.foundersDiscount ?? false,

@@ -15,6 +15,8 @@ model User {
   phoneNumber            String                  @unique
   firebaseUid            String?                 @unique
   name                   String
+  /// Collected at checkout (Review & Pay step) — not required for auth, editable.
+  email                  String?
   age                    Int?
   gender                 String?
   whatsappNumber         String?
@@ -119,6 +121,12 @@ model Order {
 
   /// Snapshot of mandatory + paid optional SKUs at checkout
   paidStackSnapshot Json?
+
+  // Delivery details collected at checkout (Review & Pay step) — editable per order,
+  // auto-filled from the user's name/phone and their latest Thyrocare booking address.
+  shippingName    String?
+  shippingPhone   String?
+  shippingAddress String? @db.Text
 
   /// Sachet sticker PDFs: { front?: StickerAsset, back?: StickerAsset }
   stickerAssets Json?

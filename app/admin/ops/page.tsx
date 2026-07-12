@@ -49,6 +49,9 @@ interface OpsOrder {
     updatedAt: string;
     user: { id: string; name: string; phoneNumber: string; uvPatientId?: string | null };
     uvPatientId?: string | null;
+    shippingName?: string | null;
+    shippingPhone?: string | null;
+    shippingAddress?: string | null;
     city?: string | null;
     thyrocareAddress?: {
         mainAddress: string | null;
@@ -571,7 +574,17 @@ function OrderDetail({
                     <div>
                         <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Address</p>
                         <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-                            {order.thyrocareAddress?.mainAddress ? (
+                            {order.shippingAddress ? (
+                                <div className="space-y-1">
+                                    <p className="text-[10px] text-slate-400 uppercase tracking-wide">Delivery address (given at checkout)</p>
+                                    <p className="text-xs text-slate-700 font-medium">{order.shippingAddress}</p>
+                                    {(order.shippingName || order.shippingPhone) && (
+                                        <p className="text-[10px] text-slate-400 mt-1">
+                                            {[order.shippingName, order.shippingPhone].filter(Boolean).join(' · ')}
+                                        </p>
+                                    )}
+                                </div>
+                            ) : order.thyrocareAddress?.mainAddress ? (
                                 <div className="space-y-2">
                                     <div>
                                         <p className="text-[10px] text-slate-400 uppercase tracking-wide">Main address</p>

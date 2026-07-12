@@ -92,6 +92,9 @@ export interface UserDashboardData {
         tier: string | null;
         currency: string;
     };
+    email?: string | null;
+    /** Address prefill for checkout — from the user's latest Thyrocare booking, if any. */
+    checkoutAddressPrefill?: string | null;
 }
 
 type TabId = 'home' | 'kit' | 'health' | 'account';
@@ -1697,6 +1700,8 @@ export default function UserDashboardLayout({
                     ipdStack={data.ipdStack}
                     userName={data.userName}
                     phoneNumber={data.phoneNumber ?? ''}
+                    email={data.email}
+                    addressPrefill={data.checkoutAddressPrefill}
                     foundersDiscount={data.foundersDiscount}
                     onClose={() => setShowPlanModal(false)}
                     onPaymentSuccess={() => {
