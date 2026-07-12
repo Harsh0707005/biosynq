@@ -171,6 +171,7 @@ type DocType =
     | 'pick-sheet'
     | 'supplement-summary'
     | 'outer-box-sticker'
+    | 'delivery-sticker'
     | 'packing-sheet-excel'
     | 'picking-sheet-excel';
 
@@ -178,6 +179,7 @@ const DOC_META: Record<DocType, { label: string; description: string; ext: 'pdf'
     'pick-sheet':           { label: 'Pick sheet',           description: 'Ingredient-level pick list for warehouse.',                  ext: 'pdf',  prefix: 'UVERAA_Pick_Sheet' },
     'supplement-summary':   { label: 'Supplement summary',   description: 'Full per-SKU schedule with timing and duration.',            ext: 'pdf',  prefix: 'UVERAA_Supplement_Summary' },
     'outer-box-sticker':    { label: 'Outer box sticker',    description: '75×100 mm label for the shipping box.',                      ext: 'pdf',  prefix: 'UVERAA_OuterBox_Sticker' },
+    'delivery-sticker':     { label: 'Delivery sticker',     description: '75×100 mm shipping label with customer & delivery details.', ext: 'pdf',  prefix: 'UVERAA_Delivery_Sticker' },
     'packing-sheet-excel':  { label: 'Packing sheet',        description: 'Excel packing checklist for warehouse.',                     ext: 'xlsx', prefix: 'UVERAA_Packing_Sheet' },
     'picking-sheet-excel':  { label: 'Picking sheet',        description: 'Excel picking sheet grouped by SKU.',                        ext: 'xlsx', prefix: 'UVERAA_Picking_Sheet' },
 };
@@ -589,6 +591,11 @@ function OrderDetail({
                                 <DocRow
                                     orderId={order.id}
                                     type="outer-box-sticker"
+                                    suffix={order.uvPatientId ?? order.user.uvPatientId ?? order.id}
+                                />
+                                <DocRow
+                                    orderId={order.id}
+                                    type="delivery-sticker"
                                     suffix={order.uvPatientId ?? order.user.uvPatientId ?? order.id}
                                 />
                                 <DocRow
