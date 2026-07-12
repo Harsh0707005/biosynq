@@ -78,7 +78,6 @@ const STATUS_GROUPS = [
     { label: 'Packing & QC',    statuses: ['PACKING', 'QC_PASSED', 'INVOICED'] },
     { label: 'Shipping',        statuses: ['READY_FOR_PICKUP', 'SHIPPED'] },
     { label: 'Delivered',       statuses: ['DELIVERED', 'ACTIVE'] },
-    { label: 'Issues',          statuses: ['pending', 'failed'] },
 ];
 
 const ALL_OPS_STATUSES = [

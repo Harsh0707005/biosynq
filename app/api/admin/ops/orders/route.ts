@@ -21,8 +21,12 @@ export async function GET(req: NextRequest) {
         ? statusFilter.split(',').map((s) => s.trim()).filter(Boolean)
         : undefined;
 
+    // Only paid orders that have been assigned a UV order ID belong in ops.
+    const paidFilter = { status: { notIn: ['pending', 'failed'] }, uvOrderId: { not: null } } as const;
+
     const orders = await prisma.order.findMany({
         where: {
+            ...paidFilter,
             ...(statusList ? { status: { in: statusList } } : {}),
             ...(search
                 ? {
@@ -70,6 +74,7 @@ export async function GET(req: NextRequest) {
 
     const totalCount = await prisma.order.count({
         where: {
+            ...paidFilter,
             ...(statusList ? { status: { in: statusList } } : {}),
             ...(search
                 ? {
