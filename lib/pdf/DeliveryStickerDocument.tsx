@@ -135,10 +135,16 @@ export function DeliveryStickerDocument({ data }: { data: DeliveryStickerData })
                     <View style={styles.fieldRow}>
                         <Field
                             label="Address"
-                            value={data.city ?? 'Not on file — contact customer before dispatch'}
+                            value={
+                                data.addressLine
+                                    ? [data.addressLine, [data.city, data.state].filter(Boolean).join(', '), data.pincode]
+                                          .filter(Boolean)
+                                          .join(', ')
+                                    : data.city ?? 'Not on file — contact customer before dispatch'
+                            }
                         />
                     </View>
-                    {!data.city && (
+                    {!data.addressLine && !data.city && (
                         <Text style={[styles.addressNote, { marginTop: -3, marginBottom: 5 }]}>
                             No address on record. Confirm with customer via phone before shipping.
                         </Text>

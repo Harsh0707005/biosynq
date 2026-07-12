@@ -384,6 +384,13 @@ model BloodReport {
   requestedDate     String?
   requestedTime     String?
 
+  // Discrete address parts — only populated by the website booking form (structured
+  // inputs); WhatsApp bookings only fill collectionAddress (free-text/LLM-normalized).
+  collectionMainAddress String? @db.Text
+  collectionCity        String?
+  collectionState       String?
+  collectionPincode     String?
+
   // Free-text notes — used for WhatsApp booking details (address, requested date/time)
   notes String? @db.Text
 

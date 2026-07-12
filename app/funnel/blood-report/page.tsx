@@ -299,7 +299,16 @@ function FunnelBloodReportContent() {
     const resp = await fetch('/api/booking/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ date, time, address: fullAddress, paymentType }),
+      body: JSON.stringify({
+        date,
+        time,
+        address: fullAddress,
+        mainAddress: mainAddress.trim(),
+        city: city.trim(),
+        state: state.trim(),
+        pincode: pincode.trim(),
+        paymentType,
+      }),
     });
     if (!resp.ok) {
       const data = await resp.json().catch(() => ({}));

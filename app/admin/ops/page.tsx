@@ -50,6 +50,13 @@ interface OpsOrder {
     user: { id: string; name: string; phoneNumber: string; uvPatientId?: string | null };
     uvPatientId?: string | null;
     city?: string | null;
+    thyrocareAddress?: {
+        mainAddress: string | null;
+        city: string | null;
+        state: string | null;
+        pincode: string | null;
+        fullAddress: string | null;
+    } | null;
     hasPaidStack?: boolean;
     stickerAssets?: { combined?: StickerAssetState };
     ipdStack: { mandatory: StackItem[]; optional: StackItem[]; kitDays?: number; fromPaidSnapshot?: boolean } | null;
@@ -564,7 +571,36 @@ function OrderDetail({
                     <div>
                         <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Address</p>
                         <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
-                            {order.city ? (
+                            {order.thyrocareAddress?.mainAddress ? (
+                                <div className="space-y-2">
+                                    <div>
+                                        <p className="text-[10px] text-slate-400 uppercase tracking-wide">Main address</p>
+                                        <p className="text-xs text-slate-700 font-medium">{order.thyrocareAddress.mainAddress}</p>
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-2">
+                                        <div>
+                                            <p className="text-[10px] text-slate-400 uppercase tracking-wide">City</p>
+                                            <p className="text-xs text-slate-700 font-medium">{order.thyrocareAddress.city || '—'}</p>
+                                        </div>
+                                        <div>
+                                            <p className="text-[10px] text-slate-400 uppercase tracking-wide">State</p>
+                                            <p className="text-xs text-slate-700 font-medium">{order.thyrocareAddress.state || '—'}</p>
+                                        </div>
+                                        <div>
+                                            <p className="text-[10px] text-slate-400 uppercase tracking-wide">Pincode</p>
+                                            <p className="text-xs text-slate-700 font-medium">{order.thyrocareAddress.pincode || '—'}</p>
+                                        </div>
+                                    </div>
+                                    <p className="text-[10px] text-slate-400 italic">
+                                        From Thyrocare home-collection booking — may not match kit delivery address.
+                                    </p>
+                                </div>
+                            ) : order.thyrocareAddress?.fullAddress ? (
+                                <div className="space-y-1">
+                                    <p className="text-[10px] text-slate-400 uppercase tracking-wide">From blood test booking</p>
+                                    <p className="text-xs text-slate-700 font-medium">{order.thyrocareAddress.fullAddress}</p>
+                                </div>
+                            ) : order.city ? (
                                 <p className="text-xs text-slate-700 font-medium">{order.city}</p>
                             ) : (
                                 <p className="text-xs text-slate-400 italic">

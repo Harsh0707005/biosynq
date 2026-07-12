@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
         }
 
         const body = await req.json();
-        const { date, time, address, paymentType } = body;
+        const { date, time, address, mainAddress, city, state, pincode, paymentType } = body;
 
         if (!date || !time || !address) {
             return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
@@ -78,6 +78,10 @@ export async function POST(req: NextRequest) {
                 notes,
                 paymentType: resolvedPaymentType,
                 collectionAddress: String(address).trim(),
+                collectionMainAddress: typeof mainAddress === 'string' && mainAddress.trim() ? mainAddress.trim() : null,
+                collectionCity: typeof city === 'string' && city.trim() ? city.trim() : null,
+                collectionState: typeof state === 'string' && state.trim() ? state.trim() : null,
+                collectionPincode: typeof pincode === 'string' && pincode.trim() ? pincode.trim() : null,
                 requestedDate: date,
                 requestedTime: time,
             }

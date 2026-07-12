@@ -5,6 +5,7 @@ import { getAdminSession } from '@/lib/auth/adminSession';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { parsePaidStackSnapshot } from '@/lib/ops/paidStackSnapshot';
 import { parseOrderStickerAssets } from '@/lib/ops/stickerAssets';
+import { getLatestThyrocareAddresses } from '@/lib/ops/thyrocareAddress';
 
 export async function GET(req: NextRequest) {
     const admin = await getAdminSession();
@@ -64,6 +65,9 @@ export async function GET(req: NextRequest) {
         const city = typeof responses.city === 'string' ? responses.city.trim() : '';
         cityMap.set(qr.userId, city || null);
     }
+
+    // Fuller structured address from a Thyrocare home-collection booking, if the user made one.
+    const thyrocareAddressMap = await getLatestThyrocareAddresses(userIds);
 
     const ipds = await prisma.iPD.findMany({
         where: { userId: { in: userIds }, state: { in: ['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW'] } },
@@ -144,6 +148,7 @@ export async function GET(req: NextRequest) {
             user: o.user,
             uvPatientId: o.user.uvPatientId,
             city: cityMap.get(o.userId) ?? null,
+            thyrocareAddress: thyrocareAddressMap.get(o.userId) ?? null,
             hasPaidStack: Boolean(parsePaidStackSnapshot(o.paidStackSnapshot)),
             stickerAssets: parseOrderStickerAssets(o.stickerAssets),
             ipdStack: enrichStackFromSnapshot(o),

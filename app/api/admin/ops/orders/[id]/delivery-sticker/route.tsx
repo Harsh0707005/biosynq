@@ -4,6 +4,7 @@ import { getAdminSession } from '@/lib/auth/adminSession';
 import { getOrderOpsContext } from '@/lib/ops/getOrderOpsContext';
 import { buildDeliveryStickerData } from '@/lib/ops/deliveryStickerData';
 import { ensureUvPatientId } from '@/lib/patient/allocateUvPatientId';
+import { getLatestThyrocareAddress } from '@/lib/ops/thyrocareAddress';
 import { DeliveryStickerDocument } from '@/lib/pdf/DeliveryStickerDocument';
 import { prisma } from '@/lib/prisma/db';
 
@@ -24,21 +25,25 @@ export async function GET(
     });
     if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
 
-    const [kitId, questionnaire] = await Promise.all([
+    const [kitId, questionnaire, thyrocareAddress] = await Promise.all([
         ensureUvPatientId(order.userId),
         prisma.questionnaireResponse.findUnique({
             where: { userId: order.userId },
             select: { responses: true },
         }),
+        getLatestThyrocareAddress(order.userId),
     ]);
 
     const responses = (questionnaire?.responses ?? {}) as Record<string, unknown>;
-    const city = typeof responses.city === 'string' ? responses.city.trim() : '';
+    const onboardingCity = typeof responses.city === 'string' ? responses.city.trim() : '';
 
     const data = buildDeliveryStickerData({
         customerName: ctx.user.name,
         phoneNumber: ctx.user.phoneNumber,
-        city: city || null,
+        addressLine: thyrocareAddress?.mainAddress ?? null,
+        city: thyrocareAddress?.city ?? (onboardingCity || null),
+        state: thyrocareAddress?.state ?? null,
+        pincode: thyrocareAddress?.pincode ?? null,
         uvOrderId: ctx.order.uvOrderId,
         planMonth: ctx.planMonth,
         orderDate: ctx.order.createdAt,
