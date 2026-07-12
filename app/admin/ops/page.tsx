@@ -569,11 +569,6 @@ function OrderDetail({
                             <div className="flex flex-col gap-2">
                                 <DocRow
                                     orderId={order.id}
-                                    type="pick-sheet"
-                                    suffix={order.uvOrderId ?? order.id}
-                                />
-                                <DocRow
-                                    orderId={order.id}
                                     type="supplement-summary"
                                     suffix={order.uvOrderId ?? order.id}
                                 />
