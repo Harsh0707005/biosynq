@@ -1396,7 +1396,7 @@ export default function UserDashboardLayout({
                                     >
                                         <div className="text-sm font-semibold text-[#111111]">Payment received</div>
                                         <p className="text-xs text-ink-mid mt-1">
-                                            Your kit order is active. Track dispatch under Kit &amp; orders.
+                                            Your kit order is active. You&apos;ll get updates on WhatsApp.
                                         </p>
                                     </div>
                                 </div>
@@ -1404,39 +1404,6 @@ export default function UserDashboardLayout({
                         </div>
 
                         <div className="space-y-6">
-                            <div>
-                                <SecLabel>Kit & orders</SecLabel>
-                                <div className="space-y-2 mt-1">
-                                    {orders.length === 0 ? (
-                                        <p className="text-sm text-[#8a8a84]">No orders yet.</p>
-                                    ) : (
-                                        orders.slice(0, 5).map((order: any) => (
-                                            <div
-                                                key={order.id}
-                                                className="flex justify-between items-center rounded-xl border px-4 py-3 bg-white"
-                                                style={{ borderColor: RULE }}
-                                            >
-                                                <div className="min-w-0">
-                                                    <div className="text-sm font-semibold text-ink">Kit</div>
-                                                    <div className="text-[11px] text-[#8a8a84]">
-                                                        {new Date(order.updatedAt ?? order.createdAt).toLocaleDateString()}
-                                                    </div>
-                                                </div>
-                                                <span
-                                                    className="text-[10px] font-bold px-2.5 py-1 rounded-full shrink-0"
-                                                    style={{
-                                                        background: order.status === 'delivered' ? GREY : ORANGE_LIGHT,
-                                                        color: order.status === 'delivered' ? BLACK : ORANGE,
-                                                    }}
-                                                >
-                                                    {order.status}
-                                                </span>
-                                            </div>
-                                        ))
-                                    )}
-                                </div>
-                            </div>
-
                             <div>
                                 <SecLabel>Reports</SecLabel>
                                 <div className="space-y-2 mt-1">
