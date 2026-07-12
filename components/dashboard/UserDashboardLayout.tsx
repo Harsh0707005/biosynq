@@ -64,6 +64,25 @@ export interface UserDashboardData {
     mandatoryBasePrice?: number | null;
     optionalAddonsTotal?: number | null;
     foundersDiscount?: boolean;
+    /** Supplements actually selected & paid for at checkout — not the full doctor-recommended list. */
+    paidKitStack?: {
+        mandatory: Array<{
+            skuCode: string;
+            name: string;
+            category?: string;
+            dosagePerDay?: string;
+            durationWeeks?: number;
+            subText?: string | null;
+        }>;
+        optional: Array<{
+            skuCode: string;
+            name: string;
+            category?: string;
+            dosagePerDay?: string;
+            durationWeeks?: number;
+            subText?: string | null;
+        }>;
+    } | null;
     quizResponses: Record<string, any>;
     secondaryResponses: Record<string, any>;
     orders: any[];
@@ -945,6 +964,72 @@ export default function UserDashboardLayout({
                                 </div>
                             </div>
                         </div>
+
+                        {data.paidKitStack && (data.paidKitStack.mandatory.length > 0 || data.paidKitStack.optional.length > 0) && (
+                            <div>
+                                <SecLabel>Your kit</SecLabel>
+                                <SecTitle>Supplements you chose &amp; paid for</SecTitle>
+                                <div className="mt-3 space-y-2">
+                                    {data.paidKitStack.mandatory.map((item, idx) => (
+                                        <div
+                                            key={`m-${item.skuCode || idx}`}
+                                            className="flex gap-3 items-start rounded-xl border p-4 bg-white"
+                                            style={{ borderColor: RULE }}
+                                        >
+                                            <div
+                                                className="w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0"
+                                                style={{ background: GREY }}
+                                            >
+                                                💊
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    <div className="text-sm font-semibold text-ink">{item.name}</div>
+                                                    {item.dosagePerDay && (
+                                                        <span className="text-[11px] font-medium" style={{ color: ORANGE }}>
+                                                            {item.dosagePerDay}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                {item.subText && (
+                                                    <p className="text-[11px] text-ink-mid mt-1 leading-relaxed">{item.subText}</p>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ))}
+                                    {data.paidKitStack.optional.map((item, idx) => (
+                                        <div
+                                            key={`o-${item.skuCode || idx}`}
+                                            className="flex gap-3 items-start rounded-xl border p-4 bg-white"
+                                            style={{ borderColor: RULE }}
+                                        >
+                                            <div
+                                                className="w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0"
+                                                style={{ background: ORANGE_LIGHT }}
+                                            >
+                                                ➕
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    <div className="text-sm font-semibold text-ink">{item.name}</div>
+                                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0" style={{ background: ORANGE_LIGHT, color: ORANGE }}>
+                                                        Add-on
+                                                    </span>
+                                                    {item.dosagePerDay && (
+                                                        <span className="text-[11px] font-medium" style={{ color: ORANGE }}>
+                                                            {item.dosagePerDay}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                {item.subText && (
+                                                    <p className="text-[11px] text-ink-mid mt-1 leading-relaxed">{item.subText}</p>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
 
                         {false && <div>
                             <SecLabel>Today&apos;s stack</SecLabel>

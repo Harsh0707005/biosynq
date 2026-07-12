@@ -12,6 +12,7 @@ import { stackToDynamicItems } from '@/lib/pricing/resolveStackPricing';
 import { computeKitCheckoutTotals } from '@/lib/pricing/kitCheckoutPricing';
 import { resolveStoredFileUrl } from '@/lib/storage/resolveFileUrl';
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
+import { parsePaidStackSnapshot } from '@/lib/ops/paidStackSnapshot';
 
 export async function GET(req: NextRequest) {
     try {
@@ -276,6 +277,37 @@ export async function GET(req: NextRequest) {
             }
         }
 
+        // 4c. Paid kit stack — what the user actually selected & paid for (from checkout
+        // snapshot), not the full doctor-recommended list shown pre-payment.
+        let paidKitStack: { mandatory: any[]; optional: any[] } | null = null;
+        const PAID_ORDER_STATUSES = [
+            'NEW', 'IN_PROCESSING', 'PRINTED', 'PACKING', 'QC_PASSED',
+            'INVOICED', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED', 'ACTIVE',
+            'completed', 'processing', 'dispatched', 'delivered',
+        ];
+        const latestPaidOrder = user.orders.find(
+            (o: any) => o.uvOrderId != null && PAID_ORDER_STATUSES.includes(o.status),
+        );
+        if (latestPaidOrder) {
+            const snapshot = parsePaidStackSnapshot(latestPaidOrder.paidStackSnapshot);
+            const { getSkuMaster } = await import('@/lib/pricing/skuMasterLoader');
+            const skuMaster = getSkuMaster();
+            const enrichItem = (item: any) => {
+                const sku = skuMaster[item.skuCode as string];
+                return { ...item, subText: sku?.subText ?? null };
+            };
+            if (snapshot) {
+                paidKitStack = {
+                    mandatory: snapshot.mandatory.map(enrichItem),
+                    optional: snapshot.optional.map(enrichItem),
+                };
+            } else if (ipdStack) {
+                // No checkout snapshot on this (older) order — show core only, since we
+                // don't know which optional add-ons, if any, were actually paid for.
+                paidKitStack = { mandatory: ipdStack.mandatory, optional: [] };
+            }
+        }
+
         // 5. Get Quiz Responses for Health Profile
         const quizResponsesMap: Record<string, any> = {};
         user.quizResponses.forEach((r: any) => {
@@ -409,6 +441,7 @@ export async function GET(req: NextRequest) {
             report: reportData,
             hasUserReport,
             ipdStack,
+            paidKitStack,
             mandatoryBasePrice,
             optionalAddonsTotal,
             foundersDiscount: latestApprovedIpd?.foundersDiscount ?? false,
