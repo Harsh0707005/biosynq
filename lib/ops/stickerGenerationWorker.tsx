@@ -91,7 +91,7 @@ async function _processStickerGeneration(orderId: string): Promise<void> {
             customerName: order.user.name,
             dayMessages,
         });
-        const backData = await buildSachetBackData(snapshot, patientId);
+        const backData = buildSachetBackData(snapshot, patientId);
 
         if (backData.days[0]?.slots.length === 0) {
             await markStickerFailed(orderId, 'No supplements in paid stack for sticker back.');

@@ -5,8 +5,7 @@ import {
     type TimingSlotId,
 } from '@/lib/ops/skuOpsMeta';
 import { timingSlotsForStickerBack } from '@/lib/ops/stickerSlotLabels';
-import { stickerFormLabel } from '@/lib/ops/stickerSkuDisplay';
-import { resolveSachetColorsViaLlm } from '@/lib/ops/llmSachetColors';
+import { stickerColorLabel, stickerFormLabel } from '@/lib/ops/stickerSkuDisplay';
 import type { PaidStackSnapshot } from '@/lib/ops/paidStackSnapshot';
 import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import type { SkuEntry } from '@/lib/pricing/skuMasterTypes';
@@ -52,15 +51,13 @@ function firstName(fullName: string): string {
     return part || 'there';
 }
 
-async function linesToBackSlots(
+function linesToBackSlots(
     mandatory: OpsStackItem[],
     optional: OpsStackItem[],
-): Promise<SachetBackSlot[]> {
+): SachetBackSlot[] {
     const master = getSkuMaster();
     const pickLines = stackItemsToPickLines(mandatory, optional);
     const slotDefs = timingSlotsForStickerBack();
-
-    const colorMap = await resolveSachetColorsViaLlm(pickLines.map((l) => l.skuCode));
 
     return slotDefs
         .map(({ id, label }) => {
@@ -72,7 +69,7 @@ async function linesToBackSlots(
                 return {
                     name: line.supplement,
                     formLabel: skuEntry ? stickerFormLabel(skuEntry) : line.form,
-                    colorLabel: colorMap[line.skuCode] ?? 'White',
+                    colorLabel: skuEntry ? stickerColorLabel(skuEntry) : 'White',
                     subText: skuEntry?.subText || undefined,
                 };
             });
@@ -82,11 +79,11 @@ async function linesToBackSlots(
         .filter((s): s is SachetBackSlot => s != null);
 }
 
-export async function buildSachetBackData(
+export function buildSachetBackData(
     snapshot: PaidStackSnapshot,
     patientId: string,
-): Promise<SachetBackData> {
-    const slots = await linesToBackSlots(snapshot.mandatory, snapshot.optional);
+): SachetBackData {
+    const slots = linesToBackSlots(snapshot.mandatory, snapshot.optional);
     const days: SachetBackDay[] = [];
     for (let d = 1; d <= snapshot.kitDays; d++) {
         days.push({ dayNumber: d, slots });
