@@ -8,9 +8,10 @@ interface QuestionCardProps {
     question: QuizQuestion;
     value: any;
     onChange: (value: any) => void;
+    error?: boolean;
 }
 
-export default function QuestionCard({ question, value, onChange }: QuestionCardProps) {
+export default function QuestionCard({ question, value, onChange, error }: QuestionCardProps) {
     const TAG_INPUT_QUESTION_IDS = ['medicationDetails', 'allergyDetails'];
     const isTagInputQuestion = question.type === 'text' && TAG_INPUT_QUESTION_IDS.includes(question.id);
     const [tagDraft, setTagDraft] = useState('');
@@ -336,11 +337,30 @@ export default function QuestionCard({ question, value, onChange }: QuestionCard
     };
 
     return (
-        <div>
+        <div
+            id={`question-${question.id}`}
+            style={{
+                scrollMarginTop: '120px',
+                ...(error
+                    ? {
+                        border: '1.5px solid #DC2626',
+                        borderRadius: '8px',
+                        background: '#FEF2F2',
+                        padding: '16px',
+                        margin: '-16px',
+                    }
+                    : {}),
+            }}
+        >
             <h3 className="text-base font-semibold mb-4" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>
                 {question.question}
                 {!question.optional && <span className="ml-1" style={{ color: '#FF4800' }}>*</span>}
             </h3>
+            {error && (
+                <p className="text-xs font-medium mb-3 -mt-2" style={{ color: '#DC2626', fontFamily: 'DM Sans, sans-serif' }}>
+                    Please answer this question to continue
+                </p>
+            )}
 
             {/* Question-level Micro Prompt */}
             {question.microPrompt && (

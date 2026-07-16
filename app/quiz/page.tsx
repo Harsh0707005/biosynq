@@ -65,6 +65,7 @@ export function QuizPageClient() {
     const [restoringFromServer, setRestoringFromServer] = useState(false);
     const [quizScreens, setQuizScreens] = useState<QuizScreen[]>(QUIZ_SCREENS);
     const [nudgePercent, setNudgePercent] = useState<number | null>(null);
+    const [invalidQuestionIds, setInvalidQuestionIds] = useState<Set<string>>(new Set());
     const prevMilestoneRef = useRef<number | null>(null);
     const dismissNudge = useCallback(() => setNudgePercent(null), []);
 
@@ -256,8 +257,8 @@ export function QuizPageClient() {
         return question;
     });
 
-    // Check if all visible questions are answered
-    const allAnswered = visibleQuestions.every(q => {
+    // Per-question validity check (also used to highlight & scroll to unanswered questions)
+    const isQuestionAnswered = (q: QuizScreen['questions'][number]): boolean => {
         if (q.optional) {
             return true;
         }
@@ -309,7 +310,24 @@ export function QuizPageClient() {
         }
 
         return answer !== undefined && answer !== null && answer !== '';
-    });
+    };
+
+    // Validates the current screen; if anything is unanswered, marks it invalid
+    // and scrolls to the first offending question instead of blocking silently.
+    const validateCurrentScreen = (): boolean => {
+        const unanswered = visibleQuestions.filter(q => !isQuestionAnswered(q));
+
+        if (unanswered.length === 0) {
+            setInvalidQuestionIds(new Set());
+            return true;
+        }
+
+        setInvalidQuestionIds(new Set(unanswered.map(q => q.id)));
+        document
+            .getElementById(`question-${unanswered[0].id}`)
+            ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return false;
+    };
 
     const handleAnswer = (questionId: string, answer: any) => {
         const updatedResponses: Record<string, any> = {
@@ -327,6 +345,14 @@ export function QuizPageClient() {
         setResponses(updatedResponses);
 
         localStorage.setItem('quiz_responses', JSON.stringify(updatedResponses));
+
+        if (invalidQuestionIds.has(questionId)) {
+            setInvalidQuestionIds(prev => {
+                const next = new Set(prev);
+                next.delete(questionId);
+                return next;
+            });
+        }
 
         if (user) {
         saveResponse(questionId, answer);
@@ -373,6 +399,8 @@ export function QuizPageClient() {
     };
 
     const handleNext = () => {
+        if (!validateCurrentScreen()) return;
+
         if (safeScreenIndex < effectiveScreens.length - 1) {
             const nextIndex = safeScreenIndex + 1;
             // Move immediately for snappy UX; persist checkpoint in background.
@@ -386,12 +414,15 @@ export function QuizPageClient() {
 
     const handlePrevious = () => {
         if (safeScreenIndex > 0) {
+            setInvalidQuestionIds(new Set());
             setCurrentScreenIndex(prev => prev - 1);
             window.scrollTo(0, 0);
         }
     };
 
     const handleSubmit = async () => {
+        if (!validateCurrentScreen()) return;
+
         setLoading(true);
         try {
             localStorage.setItem('quiz_responses', JSON.stringify(responses));
@@ -448,6 +479,7 @@ export function QuizPageClient() {
     const jumpToMasterGroup = (groupIndex: number) => {
         const idx = effectiveScreens.findIndex((s) => getQuizMasterGroupIndex(s.id) === groupIndex);
         if (idx < 0) return;
+        setInvalidQuestionIds(new Set());
         setCurrentScreenIndex(idx);
         window.scrollTo(0, 0);
         persistCurrentScreenCheckpoint(idx).catch((error) => {
@@ -504,6 +536,7 @@ export function QuizPageClient() {
                                 question={question}
                                 value={responses[question.id]}
                                 onChange={(value) => handleAnswer(question.id, value)}
+                                error={invalidQuestionIds.has(question.id)}
                             />
                         ))}
                     </div>
@@ -548,15 +581,15 @@ export function QuizPageClient() {
 
                         {!isLastScreen ? (
                             <div className="flex flex-col items-end gap-1.5">
-                                {!allAnswered && (
-                                    <p className="text-[11px] font-medium text-right" style={{ color: '#FF4800', fontFamily: 'DM Sans, sans-serif' }}>
-                                        Please answer all questions to continue
+                                {invalidQuestionIds.size > 0 && (
+                                    <p className="text-[11px] font-medium text-right" style={{ color: '#DC2626', fontFamily: 'DM Sans, sans-serif' }}>
+                                        Please answer the highlighted question{invalidQuestionIds.size > 1 ? 's' : ''}
                                     </p>
                                 )}
                                 <button
                                     type="button"
                                     onClick={handleNext}
-                                    disabled={!allAnswered || restoringFromServer}
+                                    disabled={restoringFromServer}
                                     className="flex items-center gap-1.5 px-6 py-2.5 text-white text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition"
                                     style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
                                 >
@@ -566,15 +599,15 @@ export function QuizPageClient() {
                             </div>
                         ) : (
                             <div className="flex flex-col items-end gap-1.5">
-                                {!allAnswered && (
-                                    <p className="text-[11px] font-medium text-right" style={{ color: '#FF4800', fontFamily: 'DM Sans, sans-serif' }}>
-                                        Please answer all questions to complete
+                                {invalidQuestionIds.size > 0 && (
+                                    <p className="text-[11px] font-medium text-right" style={{ color: '#DC2626', fontFamily: 'DM Sans, sans-serif' }}>
+                                        Please answer the highlighted question{invalidQuestionIds.size > 1 ? 's' : ''}
                                     </p>
                                 )}
                                 <button
                                     type="button"
                                     onClick={handleSubmit}
-                                    disabled={!allAnswered || loading}
+                                    disabled={loading}
                                     className="px-6 py-2.5 text-white text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition"
                                     style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
                                 >
