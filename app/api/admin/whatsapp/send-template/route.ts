@@ -39,11 +39,11 @@ const QUESTIONNAIRE_BLOOD_TEST1_TEMPLATE_NAME = 'questionnaire_blood_test1';
 // only ever sent ad-hoc from this admin UI.
 const SCHEDULE_BLOODWORK_TEMPLATE_NAME = 'schedule_bloodwork';
 
-// sequence_message2_bloodwork2 ("Schedule Blood Test" / "Know Test") and
-// sequence_message3_pending_bloodwork ("Book the Blood Work" / "Want to Know More") each
-// ship one dynamic URL button at index 0, with their sibling button staying a static
-// QUICK_REPLY. Normally sent by sendT3 / sendRC (the automated triggers), but ad-hoc admin
-// sends need the same override.
+// sequence_message2_bloodwork2 ("Know Test" / "Schedule Blood Test") and
+// sequence_message3_pending_bloodwork ("Want to Know More" / "Book the Blood Work") each
+// ship one dynamic URL button at index 1, with their sibling QUICK_REPLY button at index 0
+// needing no component. Normally sent by sendT3 / sendRC (the automated triggers), but
+// ad-hoc admin sends need the same override.
 const SINGLE_SCHEDULE_BUTTON_TEMPLATE_NAMES = ['sequence_message2_bloodwork2', 'sequence_message3_pending_bloodwork'];
 
 // sequence_message3_pending_questionnaire ships one dynamic URL button (index 0 "Get me
@@ -117,7 +117,7 @@ async function withSingleScheduleButton(
 
     const base = Array.isArray(existingComponents)
         ? (existingComponents as TemplateComponent[]).filter(
-              (c) => !(c?.type === 'button' && (c?.index ?? '0') === '0')
+              (c) => !(c?.type === 'button' && (c?.index ?? '0') === '1')
           )
         : [];
 
