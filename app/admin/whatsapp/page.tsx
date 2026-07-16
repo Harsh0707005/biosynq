@@ -1471,10 +1471,19 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
         return () => clearTimeout(timer);
     }, [recipientDraft, fetchUserSearch]);
 
-    // For founders_video / founders_image templates the first {{1}} is the recipient's name.
-    // Auto-populate it when there is exactly one known-user chip; otherwise leave
-    // the input open for the admin to fill in manually (e.g. when sending to a raw phone number).
-    const FOUNDERS_TEMPLATE_IDS = ['3367253516782794', '1337005531941360'];
+    // For these templates the first {{1}} is the recipient's name (founders_video,
+    // founders_image, and the sequence_message* journey templates — T3/RA/RB/RC in
+    // lib/whatsapp/journey/phase1Messages.ts). Auto-populate it when there is exactly one
+    // known-user chip; otherwise leave the input open for the admin to fill in manually
+    // (e.g. when sending to a raw phone number).
+    const FOUNDERS_TEMPLATE_IDS = [
+        '3367253516782794', // founders_video
+        '1337005531941360', // founders_image
+        '1410351721113016', // sequence_message2_bloodwork2 (T3)
+        '1553044469748280', // sequence_message3_noreply (RA)
+        '980076828121783', // sequence_message3_pending_questionnaire (RB)
+        '2258920491543835', // sequence_message3_pending_bloodwork (RC)
+    ];
     // founders_image's "Start Questionnaire" button and questionnaire_blood_test1's two
     // buttons carry server-generated one-time magic links (see
     // app/api/admin/whatsapp/send-template/route.ts) — hide their raw button-URL-variable
@@ -1696,6 +1705,26 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
             }
             return { to: phone, components: sharedComponents.length ? sharedComponents : undefined };
         });
+
+        // Meta rejects the whole send if a BODY/HEADER text param is blank (button-URL params
+        // are excluded — those are legitimately empty here when server-generated, e.g. magic
+        // links for AUTO_LINK_BUTTON_TEMPLATE_IDS, and get filled in on the backend).
+        const recipientsMissingValues = perRecipient.filter((r) =>
+            (r.components ?? []).some(
+                (c) =>
+                    (c.type === 'body' || c.type === 'header') &&
+                    c.parameters.some((p) => p.type === 'text' && !(p as TemplateParamText).text?.trim())
+            )
+        );
+        if (recipientsMissingValues.length > 0) {
+            setSendError(
+                `Fill in all template input fields before sending — missing for ${recipientsMissingValues
+                    .slice(0, 3)
+                    .map((r) => r.to)
+                    .join(', ')}${recipientsMissingValues.length > 3 ? ` and ${recipientsMissingValues.length - 3} more` : ''}.`
+            );
+            return;
+        }
 
         setSendLoading(true);
         try {
