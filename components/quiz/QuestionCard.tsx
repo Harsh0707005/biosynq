@@ -346,8 +346,8 @@ export default function QuestionCard({ question, value, onChange, error }: Quest
                         border: '1.5px solid #DC2626',
                         borderRadius: '8px',
                         background: '#FEF2F2',
-                        padding: '16px',
-                        margin: '-16px',
+                        padding: '12px',
+                        margin: '-12px',
                     }
                     : {}),
             }}
