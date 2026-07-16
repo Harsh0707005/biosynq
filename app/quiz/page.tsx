@@ -428,7 +428,7 @@ export function QuizPageClient() {
                 localStorage.removeItem('quiz_completed');
                 await saveResponse(QUIZ_PROGRESS_QUESTION_ID, { screenIndex: safeScreenIndex, completed: true });
 
-                router.push('/funnel/deficiencies');
+                router.push('/funnel/analysis-report');
                 return;
             }
 

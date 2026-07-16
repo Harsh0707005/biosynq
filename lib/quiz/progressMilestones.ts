@@ -8,7 +8,9 @@ export function getQuizProgressMilestone(progressPercent: number): number {
 }
 
 export function quizMilestonePath(milestone: number): string {
-    if (milestone < 10) return '/quiz';
+    if (milestone < 10) return '/quiz/profile';
+    if (milestone === 50) return '/quiz/body-symptoms';
+    if (milestone === 80) return '/quiz/lifestyle-health';
     return `/quiz/assessment-${milestone}`;
 }
 

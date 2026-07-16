@@ -51,14 +51,16 @@ const TIME_OPTIONS: SelectOption[] = [
   { value: '11:00 AM - 12:00 PM', label: '11:00 AM - 12:00 PM' },
 ];
 
-function FunnelBloodReportContent() {
+function FunnelBloodReportContent({ forcedInitialMode }: { forcedInitialMode?: Mode } = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, loading: authLoading } = useAuth();
   // WhatsApp CTA buttons (schedule_bloodwork, etc.) deep-link straight into a tab,
-  // skipping the choose-a-path screen.
+  // skipping the choose-a-path screen. Semantic-slug routes (/upload, /blood-work-booking)
+  // force the mode directly instead of relying on the query param.
   const requestedTab = searchParams.get('tab');
-  const initialMode: Mode = requestedTab === 'upload' || requestedTab === 'schedule' ? requestedTab : 'choose';
+  const initialMode: Mode =
+    forcedInitialMode ?? (requestedTab === 'upload' || requestedTab === 'schedule' ? requestedTab : 'choose');
   const [mode, setMode] = useState<Mode>(initialMode);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -96,7 +98,7 @@ function FunnelBloodReportContent() {
       ? '/dashboard?tab=account'
       : openedFrom === 'dashboard'
         ? '/dashboard'
-        : '/funnel/deficiencies';
+        : '/funnel/analysis-report';
   const backLabel =
     openedFrom?.startsWith('dashboard') ? 'Back to dashboard' : 'Back to body score report';
 
@@ -154,6 +156,17 @@ function FunnelBloodReportContent() {
     if (authLoading) return;
     if (!user) router.push('/');
   }, [user, router, authLoading]);
+
+  // Semantic thank-you URL for Meta ads tracking — paid vs pay-at-collection are distinct.
+  useEffect(() => {
+    if (mode !== 'success') return;
+    const path = paymentDone
+      ? '/funnel/blood-work-confirmed-thank-you'
+      : '/funnel/blood-work-scheduled-thank-you';
+    if (window.location.pathname !== path) {
+      window.history.replaceState(null, '', path);
+    }
+  }, [mode, paymentDone]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -543,7 +556,10 @@ function FunnelBloodReportContent() {
             <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
               <button
                 type="button"
-                onClick={() => setMode('upload')}
+                onClick={() => {
+                  setMode('upload');
+                  router.replace('/funnel/blood-report/upload');
+                }}
                 className="group relative bg-white p-7 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 border-slate-200 text-left"
                 style={{ borderColor: DASHBOARD_RULE }}
               >
@@ -570,7 +586,10 @@ function FunnelBloodReportContent() {
 
               <button
                 type="button"
-                onClick={() => setMode('schedule')}
+                onClick={() => {
+                  setMode('schedule');
+                  router.replace('/funnel/blood-work-booking');
+                }}
                 className="group bg-white p-7 rounded-2xl shadow-md hover:shadow-xl transition-all border-2 border-slate-200 text-left"
                 style={{ borderColor: DASHBOARD_RULE }}
               >
@@ -595,7 +614,10 @@ function FunnelBloodReportContent() {
               <div className="flex items-center justify-between mb-4 relative z-10">
                 <button
                   type="button"
-                  onClick={() => setMode('choose')}
+                  onClick={() => {
+                    setMode('choose');
+                    router.replace('/funnel/blood-report');
+                  }}
                   className="text-sm font-medium text-slate-600 hover:text-slate-900"
                 >
                   ← Back
@@ -634,7 +656,10 @@ function FunnelBloodReportContent() {
               <div className="flex items-center justify-between mb-4 relative z-10">
                 <button
                   type="button"
-                  onClick={() => setMode('choose')}
+                  onClick={() => {
+                    setMode('choose');
+                    router.replace('/funnel/blood-report');
+                  }}
                   className="text-sm font-medium text-slate-600 hover:text-slate-900"
                 >
                   ← Back
@@ -891,20 +916,25 @@ function FunnelBloodReportContent() {
   );
 }
 
-export default function FunnelBloodReportPage() {
+const FUNNEL_BLOOD_REPORT_FALLBACK = (
+  <div className="min-h-screen flex flex-col" style={{ background: DASHBOARD_PAPER }}>
+    <Header currentPage="dashboard" showLogin={false} />
+    <div className="flex-1 flex items-center justify-center pt-24">
+      <div className="w-10 h-10 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+    </div>
+  </div>
+);
+
+/** Shared by /funnel/blood-report, /funnel/blood-report/upload, and /funnel/blood-work-booking. */
+export function FunnelBloodReportPageForMode({ forcedInitialMode }: { forcedInitialMode?: Mode }) {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex flex-col" style={{ background: DASHBOARD_PAPER }}>
-          <Header currentPage="dashboard" showLogin={false} />
-          <div className="flex-1 flex items-center justify-center pt-24">
-            <div className="w-10 h-10 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
-          </div>
-        </div>
-      }
-    >
-      <FunnelBloodReportContent />
+    <Suspense fallback={FUNNEL_BLOOD_REPORT_FALLBACK}>
+      <FunnelBloodReportContent forcedInitialMode={forcedInitialMode} />
     </Suspense>
   );
+}
+
+export default function FunnelBloodReportPage() {
+  return <FunnelBloodReportPageForMode />;
 }
 

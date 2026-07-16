@@ -1,6 +1,6 @@
 /**
  * Build display label → domain score for the funnel deficiency report,
- * matching app/funnel/deficiencies/page.tsx (data.scores.* keys).
+ * matching app/funnel/analysis-report/page.tsx (data.scores.* keys).
  */
 export function domainScoresFromBodyScoresJson(data: unknown): Record<string, number> {
     const o =

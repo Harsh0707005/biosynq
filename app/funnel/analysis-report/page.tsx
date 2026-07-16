@@ -44,7 +44,7 @@ async function fetchDetailedPack(): Promise<{ overall?: string; byName: Record<s
     return { overall: data.overallSummaryDetailed, byName };
 }
 
-export default function FunnelDeficienciesPage() {
+export default function FunnelAnalysisReportPage() {
     const router = useRouter();
     const { user, loading: authLoading } = useAuth();
 
