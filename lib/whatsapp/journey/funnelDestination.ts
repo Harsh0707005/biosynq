@@ -79,13 +79,13 @@ export function buildScheduleBloodworkButtonComponents(token: string): UrlButton
 }
 
 /**
- * Builds the single dynamic URL-button component for sequence_message2_bloodwork2 (index 0
- * "Schedule Blood Test") — its sibling "Know Test" button stays a static QUICK_REPLY and
- * needs no component. Reuses the smart_schedule waterfall so a user who hasn't finished the
+ * Builds the single dynamic URL-button component for sequence_message2_bloodwork2 (index 1
+ * "Schedule Blood Test") — index 0 "Know Test" stays a static QUICK_REPLY and needs no
+ * component. Reuses the smart_schedule waterfall so a user who hasn't finished the
  * questionnaire yet gets sent there first instead of straight to the blood-test page.
  */
 export function buildScheduleBloodTestButtonComponent(token: string): UrlButtonComponent[] {
-    return [{ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: `${token}?to=smart_schedule` }] }];
+    return [{ type: 'button', sub_type: 'url', index: '1', parameters: [{ type: 'text', text: `${token}?to=smart_schedule` }] }];
 }
 
 /**
