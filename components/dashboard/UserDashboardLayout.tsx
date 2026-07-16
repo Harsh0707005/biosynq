@@ -270,11 +270,6 @@ export default function UserDashboardLayout({
         }
         return 'home';
     });
-    const [consultationSubmitting, setConsultationSubmitting] = useState(false);
-    const [consultBookPhase, setConsultBookPhase] = useState<null | 'submitting' | 'success' | 'info' | 'error'>(
-        null,
-    );
-    const [consultBookMessage, setConsultBookMessage] = useState('');
     const [streak, setStreak] = useState(0);
     const [calendarDays, setCalendarDays] = useState<Array<{ day: number; taken: boolean; missed: boolean }>>([]);
     const [loadingCalendar, setLoadingCalendar] = useState(true);
@@ -1611,74 +1606,18 @@ export default function UserDashboardLayout({
                 style={{ borderColor: RULE }}
             >
                 <div className="max-w-6xl mx-auto flex gap-2">
-                    {/* Book Consultation — 50%/25% when Review & Pay is shown, full width otherwise */}
+                    {/* Chat on WhatsApp — 50%/25% when Review & Pay is shown, full width otherwise */}
                     <div className={showKitPayment ? 'w-1/2 sm:w-1/4 shrink-0' : 'w-full'}>
-                        {data.consultation.canBook ? (
-                            <button
-                                type="button"
-                                disabled={consultationSubmitting}
-                                onClick={async () => {
-                                    setConsultBookMessage('');
-                                    setConsultBookPhase('submitting');
-                                    setConsultationSubmitting(true);
-                                    try {
-                                        const res = await fetch('/api/consultation/book', {
-                                            method: 'POST',
-                                            headers: { 'Content-Type': 'application/json' },
-                                            body: JSON.stringify({}),
-                                        });
-                                        const json = await res.json().catch(() => ({}));
-                                        if (res.status === 409) {
-                                            await onConsultationBooked?.();
-                                            setConsultBookMessage(
-                                                typeof json.message === 'string'
-                                                    ? json.message
-                                                    : 'You already have a consultation in progress.',
-                                            );
-                                            setConsultBookPhase('info');
-                                            window.setTimeout(() => {
-                                                setConsultBookPhase(null);
-                                                setConsultBookMessage('');
-                                            }, 2200);
-                                            return;
-                                        }
-                                        if (!res.ok) {
-                                            setConsultBookMessage(
-                                                typeof json.error === 'string'
-                                                    ? json.error
-                                                    : 'Could not book consultation.',
-                                            );
-                                            setConsultBookPhase('error');
-                                            return;
-                                        }
-                                        await onConsultationBooked?.();
-                                        setConsultBookPhase('success');
-                                        window.setTimeout(() => setConsultBookPhase(null), 2000);
-                                    } catch {
-                                        setConsultBookMessage('Could not book consultation.');
-                                        setConsultBookPhase('error');
-                                    } finally {
-                                        setConsultationSubmitting(false);
-                                    }
-                                }}
-                                className="flex w-full h-full items-center justify-center gap-2 rounded-xl border-2 py-3 text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-90"
-                                style={{ borderColor: ORANGE, color: ORANGE }}
-                            >
-                                {consultationSubmitting ? 'Submitting…' : (
-                                    <>
-                                        <span className="hidden sm:inline">Book Consultation</span>
-                                        <span className="sm:hidden">Book</span>
-                                    </>
-                                )}
-                            </button>
-                        ) : (
-                            <div
-                                className="h-full rounded-xl border px-3 py-3 flex items-center justify-center text-center"
-                                style={{ borderColor: RULE, background: ORANGE_LIGHT }}
-                            >
-                                <p className="text-xs font-semibold text-ink leading-tight">{data.consultation.pendingMessage}</p>
-                            </div>
-                        )}
+                        <a
+                            href="https://wa.me/919536199000"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex w-full h-full items-center justify-center gap-2 rounded-xl border-2 py-3 text-sm font-semibold transition-colors hover:opacity-90"
+                            style={{ borderColor: ORANGE, color: ORANGE }}
+                        >
+                            <span className="hidden sm:inline">Chat on WhatsApp</span>
+                            <span className="sm:hidden">WhatsApp</span>
+                        </a>
                     </div>
 
                     {/* Review & Pay — remaining 75%, only while kit payment is outstanding */}
@@ -1748,81 +1687,6 @@ export default function UserDashboardLayout({
                 </div>
             )}
 
-            {consultBookPhase && (
-                <div
-                    className="modal-overlay fixed inset-0 z-[110] flex items-center justify-center bg-[rgba(26,26,24,0.48)] backdrop-blur-[3px] p-4"
-                    role="dialog"
-                    aria-modal="true"
-                    aria-labelledby="consult-book-title"
-                >
-                    <div
-                        className="modal-card w-full max-w-sm rounded-2xl border bg-white p-6 shadow-2xl"
-                        style={{ borderColor: RULE }}
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        {consultBookPhase === 'submitting' && (
-                            <>
-                                <div className="mx-auto mb-4 h-10 w-10 rounded-full border-2 border-t-transparent animate-spin" style={{ borderColor: `${BLACK} transparent ${BLACK} ${BLACK}` }} />
-                                <p id="consult-book-title" className="text-center font-dash-serif text-lg text-[#111111]">
-                                    Sending your request…
-                                </p>
-                                <p className="mt-2 text-center text-sm text-ink-mid">This only takes a moment.</p>
-                            </>
-                        )}
-                        {consultBookPhase === 'success' && (
-                            <>
-                                <div
-                                    className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full text-xl text-white"
-                                    style={{ background: BLACK }}
-                                    aria-hidden
-                                >
-                                    ✓
-                                </div>
-                                <p id="consult-book-title" className="text-center font-dash-serif text-lg text-[#111111]">
-                                    Request received
-                                </p>
-                                <p className="mt-2 text-center text-sm text-ink-mid">
-                                    We&apos;ll be in touch soon about your consultation.
-                                </p>
-                            </>
-                        )}
-                        {consultBookPhase === 'info' && (
-                            <>
-                                <div
-                                    className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full text-xl font-bold"
-                                    style={{ background: ORANGE_LIGHT, color: ORANGE }}
-                                    aria-hidden
-                                >
-                                    i
-                                </div>
-                                <p id="consult-book-title" className="text-center font-dash-serif text-lg text-[#111111]">
-                                    Already on our list
-                                </p>
-                                <p className="mt-2 text-center text-sm text-ink-mid">{consultBookMessage}</p>
-                            </>
-                        )}
-                        {consultBookPhase === 'error' && (
-                            <>
-                                <p id="consult-book-title" className="text-center font-dash-serif text-lg text-[#111111]">
-                                    Something went wrong
-                                </p>
-                                <p className="mt-2 text-center text-sm text-ink-mid">{consultBookMessage}</p>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setConsultBookPhase(null);
-                                        setConsultBookMessage('');
-                                    }}
-                                    className="mt-5 w-full rounded-xl py-3 text-sm font-semibold text-white hover:opacity-90 transition"
-                                    style={{ background: BLACK }}
-                                >
-                                    Close
-                                </button>
-                            </>
-                        )}
-                    </div>
-                </div>
-            )}
         </div>
     );
 }
