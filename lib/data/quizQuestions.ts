@@ -714,31 +714,6 @@ export const QUIZ_SCREENS: QuizScreen[] = [
         ],
         microPrompt: 'This helps us build a safe plan that works with your current medication.',
     },
-
-    // Screen 17: Supplement Preferences — feeds CLS
-    {
-        id: 'preferences',
-        title: 'Your Supplement Preferences',
-        questions: [
-            {
-                id: 'tabletTolerance',
-                question: 'How comfortable are you with taking supplement tablets or capsules daily?',
-                type: 'single',
-                options: [
-                    "I'm fine with whatever — more is fine if it works",
-                    'I prefer 4–6 tablets — manageable',
-                    'I want minimal — 1 to 3 tablets max',
-                ],
-            },
-            {
-                id: 'preferredTiming',
-                question: 'When do you prefer to take supplements?',
-                type: 'single',
-                options: ['Morning', 'Evening', 'Split — morning and evening', 'No preference'],
-            },
-        ],
-        microPrompt: 'Your preferences shape a routine you will actually stick to.',
-    },
 ];
 
 /** Top progress bar: 6 master parts (UVERAA Master Questionnaire v2). Order is fixed. */
@@ -766,7 +741,6 @@ const SCREEN_ID_TO_MASTER_GROUP_INDEX: Record<string, number> = {
     habits: 4,
     medical: 5,
     medications: 5,
-    preferences: 5,
 };
 
 /** Which master group (0–5) the current screen belongs to — drives the 6-step top progress. */
