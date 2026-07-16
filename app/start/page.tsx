@@ -2,16 +2,13 @@
 
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ConfirmationResult, RecaptchaVerifier } from 'firebase/auth';
 import Header from '@/components/Header';
-import OTPInput from '@/components/OTPInput';
 import { useAuth } from '@/contexts/AuthContext';
-import { initializeRecaptcha, sendOTP, verifyOTP } from '@/lib/firebase/auth';
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 import { GOAL_SELECTION_OPTIONS } from '@/lib/data/goalSelectionOptions';
 import { Check, ChevronRight } from 'lucide-react';
 
-type StepStage = 'details' | 'otp' | 'explainer' | 'next';
+type StepStage = 'details' | 'explainer' | 'next';
 
 function normalizeIndianMobileToE164(mobileDigits: string): string | null {
   const digitsOnly = mobileDigits.replace(/\D/g, '');
@@ -40,11 +37,6 @@ function StartPageContent() {
   }>({ primary_goals: [], secondary_goals: [] });
   const [mobile, setMobile] = useState('');
 
-  const [confirmationResult, setConfirmationResult] =
-    useState<ConfirmationResult | null>(null);
-  const [recaptchaVerifier, setRecaptchaVerifier] =
-    useState<RecaptchaVerifier | null>(null);
-
   const whatsappLink = useMemo(() => {
     const phone = '919536199000';
     const text = encodeURIComponent('hi');
@@ -58,20 +50,6 @@ function StartPageContent() {
     if (user.age) setAge(String(user.age));
     if (user.gender) setGender(user.gender);
   }, [user, fromWhatsapp]);
-
-  // reCAPTCHA init — not needed for WhatsApp users (already authenticated)
-  useEffect(() => {
-    if (user) return;
-    if (fromWhatsapp) return;
-    if (recaptchaVerifier) return;
-
-    try {
-      const verifier = initializeRecaptcha('recaptcha-container');
-      setRecaptchaVerifier(verifier);
-    } catch (error) {
-      console.error('Failed to initialize reCAPTCHA', error);
-    }
-  }, [user, fromWhatsapp, recaptchaVerifier]);
 
   // Redirect existing authenticated users — skip when coming from WhatsApp
   useEffect(() => {
@@ -156,13 +134,8 @@ function StartPageContent() {
     }
   };
 
-  const handleSendOtp = async () => {
+  const handleSubmitDetails = async () => {
     setErrorMessage('');
-
-    if (!recaptchaVerifier) {
-      setErrorMessage('Unable to initialize login. Please refresh and try again.');
-      return;
-    }
 
     const phoneNumber = normalizeIndianMobileToE164(mobile);
     if (!phoneNumber) {
@@ -170,13 +143,41 @@ function StartPageContent() {
       return;
     }
 
+    const parsedAge = Number.parseInt(age.trim(), 10);
+
     setLoading(true);
     try {
-      const result = await sendOTP(phoneNumber, recaptchaVerifier);
-      setConfirmationResult(result);
-      setStage('otp');
+      const response = await fetch('/api/auth/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phoneNumber,
+          name: name.trim(),
+          age: Number.isFinite(parsedAge) ? parsedAge : null,
+          gender: gender.trim(),
+          city: city.trim(),
+          primaryGoal:
+            goals.primary_goals.length > 0 ? goals.primary_goals[0] : '',
+          goals: {
+            primary_goals: goals.primary_goals,
+            secondary_goals: goals.secondary_goals,
+          },
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data?.error || 'Something went wrong. Please try again.');
+      }
+
+      if (data?.user) {
+        login(data.user);
+      }
+
+      persistPrefillResponses();
+      setStage('explainer');
     } catch (error: any) {
-      setErrorMessage(error?.message || 'Failed to send OTP. Please try again.');
+      setErrorMessage(error?.message || 'Something went wrong. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -239,66 +240,6 @@ function StartPageContent() {
     };
 
     localStorage.setItem('quiz_responses', JSON.stringify(prefill));
-  };
-
-  const handleVerifyOtp = async (otp: string) => {
-    setErrorMessage('');
-
-    if (!confirmationResult) {
-      setErrorMessage('Please request a new OTP.');
-      setStage('details');
-      return;
-    }
-
-    const phoneNumber = normalizeIndianMobileToE164(mobile);
-    if (!phoneNumber) {
-      setErrorMessage('Please enter a valid 10-digit mobile number.');
-      setStage('details');
-      return;
-    }
-
-    const parsedAge = Number.parseInt(age.trim(), 10);
-
-    setLoading(true);
-    try {
-      const userCredential = await verifyOTP(confirmationResult, otp);
-      const firebaseUser = userCredential.user;
-
-      const response = await fetch('/api/auth/verify-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          firebaseUid: firebaseUser.uid,
-          phoneNumber,
-          name: name.trim(),
-          age: Number.isFinite(parsedAge) ? parsedAge : null,
-          gender: gender.trim(),
-          city: city.trim(),
-          primaryGoal:
-            goals.primary_goals.length > 0 ? goals.primary_goals[0] : '',
-          goals: {
-            primary_goals: goals.primary_goals,
-            secondary_goals: goals.secondary_goals,
-          },
-        }),
-      });
-
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data?.error || 'Failed to verify OTP.');
-      }
-
-      if (data?.user) {
-        login(data.user);
-      }
-
-      persistPrefillResponses();
-      setStage('explainer');
-    } catch (error: any) {
-      setErrorMessage(error?.message || 'Invalid OTP. Please try again.');
-    } finally {
-      setLoading(false);
-    }
   };
 
   const handleContinueHere = () => {
@@ -447,7 +388,7 @@ function StartPageContent() {
           Start the questionnaire
         </h1>
         <p className="mb-8 text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>
-          Share a few details and verify your number to continue.
+          Share a few details to continue.
         </p>
 
         {errorMessage ? (
@@ -624,46 +565,17 @@ function StartPageContent() {
                 </div>
               </div>
 
-              {!fromWhatsapp && (
-                <div className="sm:col-span-2">
-                  <div id="recaptcha-container" />
-                </div>
-              )}
-
               <div className="sm:col-span-2 flex justify-end pt-2">
                 <button
-                  onClick={fromWhatsapp ? handleWhatsappSubmit : handleSendOtp}
+                  onClick={fromWhatsapp ? handleWhatsappSubmit : handleSubmitDetails}
                   disabled={!canSubmitDetails || loading}
                   className="px-8 py-3 text-white text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition"
                   style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
                 >
-                  {loading ? (fromWhatsapp ? 'Saving…' : 'Sending OTP…') : 'Next →'}
+                  {loading ? 'Saving…' : 'Next →'}
                 </button>
               </div>
             </div>
-          </div>
-        ) : null}
-
-        {stage === 'otp' ? (
-          <div className="flex flex-col items-center gap-5">
-            <p className="text-center text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>
-              Enter the 6-digit OTP sent to <span className="font-semibold" style={{ color: '#111111' }}>{mobile}</span>.
-            </p>
-            <div className="w-full max-w-md flex justify-center">
-              <OTPInput
-                length={6}
-                disabled={loading}
-                onComplete={(otp) => handleVerifyOtp(otp)}
-              />
-            </div>
-            <button
-              onClick={() => setStage('details')}
-              disabled={loading}
-              className="px-6 py-2.5 text-sm font-medium disabled:opacity-40 transition"
-              style={{ border: '2px solid #CCC', borderRadius: '6px', color: '#666', background: '#fff', fontFamily: 'DM Sans, sans-serif' }}
-            >
-              ← Change details
-            </button>
           </div>
         ) : null}
 

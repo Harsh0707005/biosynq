@@ -16,9 +16,9 @@ export async function POST(request: NextRequest) {
             goals,
         } = await request.json();
 
-        if (!firebaseUid || !phoneNumber) {
+        if (!phoneNumber) {
             return NextResponse.json(
-                { error: 'Firebase UID and phone number are required' },
+                { error: 'Phone number is required' },
                 { status: 400 }
             );
         }
