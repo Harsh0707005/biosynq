@@ -41,7 +41,7 @@ export async function sendT1(conversationId: string, waPhoneNumber: string, name
     // Only pass body params for variable fields.
     await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: TEMPLATES.T1.name,
-        components: [{ type: 'body', parameters: [{ type: 'text', text: name }] }],
+        components: [{ type: 'body', parameters: [{ type: 'text', text: name || 'there' }] }],
     });
     await recordAutomationEvent(conversationId, 't1_sent');
 }
@@ -79,7 +79,7 @@ export async function sendT3(conversationId: string, waPhoneNumber: string, name
     await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: TEMPLATES.T3.name,
         components: [
-            { type: 'body', parameters: [{ type: 'text', text: name }] },
+            { type: 'body', parameters: [{ type: 'text', text: name || 'there' }] },
             ...buildScheduleBloodTestButtonComponent(token),
         ],
     });
@@ -90,7 +90,7 @@ export async function sendRA(conversationId: string, waPhoneNumber: string, name
     // Header (image) is static in the approved template — only pass body params.
     await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: TEMPLATES.RA.name,
-        components: [{ type: 'body', parameters: [{ type: 'text', text: name }] }],
+        components: [{ type: 'body', parameters: [{ type: 'text', text: name || 'there' }] }],
     });
     await recordAutomationEvent(conversationId, 'ra_sent');
 }
@@ -104,7 +104,7 @@ export async function sendRB(conversationId: string, waPhoneNumber: string, name
     await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: TEMPLATES.RB.name,
         components: [
-            { type: 'body', parameters: [{ type: 'text', text: name }] },
+            { type: 'body', parameters: [{ type: 'text', text: name || 'there' }] },
             ...buildStartQuestionnaireButtonComponent(token),
         ],
     });
@@ -118,7 +118,7 @@ export async function sendRC(conversationId: string, waPhoneNumber: string, name
     await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: TEMPLATES.RC.name,
         components: [
-            { type: 'body', parameters: [{ type: 'text', text: name }] },
+            { type: 'body', parameters: [{ type: 'text', text: name || 'there' }] },
             ...buildScheduleBloodTestButtonComponent(token),
         ],
     });
