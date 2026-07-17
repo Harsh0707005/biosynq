@@ -77,7 +77,7 @@ export default function ReportPage() {
 
                     <div className="flex flex-col gap-3 md:gap-4 mt-6 md:mt-8">
                         <button
-                            onClick={() => router.push('/funnel/analysis-report')}
+                            onClick={() => router.push('/quiz/complete/funnel-analysis-report-generated')}
                             className="w-full py-3 md:py-4 bg-gradient-to-r from-teal-500 to-cyan-500 text-white rounded-full font-bold text-base md:text-lg shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-1"
                         >
                             View Your Report →

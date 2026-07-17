@@ -1181,13 +1181,13 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                 </div>
             )}
 
-            {/* ── Tab: Preliminary report (same UI as /funnel/analysis-report) ── */}
+            {/* ── Tab: Preliminary report (same UI as /quiz/complete/funnel-analysis-report-generated) ── */}
             {activeTab === 'preliminary' && (
                 <div className="rounded-xl border border-slate-200 overflow-hidden max-h-[min(88vh,calc(100vh-160px))] overflow-y-auto">
                     <FunnelDeficiencyReportView
                         previewBanner={(
                             <div className="px-3 py-2.5 text-xs text-slate-600 bg-slate-100 border-b border-slate-200 text-center">
-                                Admin preview — identical layout to customer funnel <code className="text-slate-700 bg-white px-1 rounded border border-slate-200">/funnel/analysis-report</code> (stored IPD clinical data + preliminary pack)
+                                Admin preview — identical layout to customer funnel <code className="text-slate-700 bg-white px-1 rounded border border-slate-200">/quiz/complete/funnel-analysis-report-generated</code> (stored IPD clinical data + preliminary pack)
                             </div>
                         )}
                         userName={ipd.userName}

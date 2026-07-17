@@ -105,7 +105,7 @@ export default function Funnel48hPage() {
               <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
                 <button
                   type="button"
-                  onClick={() => router.push('/funnel/analysis-report')}
+                  onClick={() => router.push('/quiz/complete/funnel-analysis-report-generated')}
                   className="w-full sm:w-auto px-8 py-3 rounded-xl font-bold border-2 border-forest text-forest bg-white hover:bg-forest-pale transition shadow-sm"
                 >
                   View body score &amp; deficiency report
@@ -133,7 +133,7 @@ export default function Funnel48hPage() {
 
               <div className="mt-6 flex justify-center">
                 <button
-                  onClick={() => router.push('/funnel/analysis-report')}
+                  onClick={() => router.push('/quiz/complete/funnel-analysis-report-generated')}
                   className="px-10 py-3 bg-forest text-white rounded-xl font-bold shadow-sm hover:opacity-95 transition"
                 >
                   View Your Report

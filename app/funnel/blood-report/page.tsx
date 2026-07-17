@@ -98,7 +98,7 @@ function FunnelBloodReportContent({ forcedInitialMode }: { forcedInitialMode?: M
       ? '/dashboard?tab=account'
       : openedFrom === 'dashboard'
         ? '/dashboard'
-        : '/funnel/analysis-report';
+        : '/quiz/complete/funnel-analysis-report-generated';
   const backLabel =
     openedFrom?.startsWith('dashboard') ? 'Back to dashboard' : 'Back to body score report';
 

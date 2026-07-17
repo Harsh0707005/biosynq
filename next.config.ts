@@ -15,12 +15,17 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/report/deficiencies",
-        destination: "/funnel/analysis-report",
+        destination: "/quiz/complete/funnel-analysis-report-generated",
         permanent: true,
       },
       {
         source: "/funnel/deficiencies",
-        destination: "/funnel/analysis-report",
+        destination: "/quiz/complete/funnel-analysis-report-generated",
+        permanent: true,
+      },
+      {
+        source: "/funnel/analysis-report",
+        destination: "/quiz/complete/funnel-analysis-report-generated",
         permanent: true,
       },
     ];

@@ -459,7 +459,7 @@ export function QuizPageClient() {
                 localStorage.removeItem('quiz_completed');
                 await saveResponse(QUIZ_PROGRESS_QUESTION_ID, { screenIndex: safeScreenIndex, completed: true });
 
-                router.push('/funnel/analysis-report');
+                router.push('/quiz/complete/funnel-analysis-report-generated');
                 return;
             }
 
