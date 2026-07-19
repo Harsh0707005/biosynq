@@ -22,12 +22,9 @@ export interface OuterBoxStickerData {
 const DEFAULT_ADDITIVES =
     'Starch, Dicalcium Phosphate, Polyvinylpyrrolidone K30 (INS 1201), Silicon Dioxide, Purified Talc, Magnesium Stearate (INS 470iii), Magnesium Hydroxide (INS 528), Lactose, HPMC, Gelatin, Glycerin, Mixed Tocopherols, Purified Water, Sodium Benzoate (INS 211), Sodium Metabisulphite (INS 223), Nisin (INS 234)';
 
-/** Parenthetical form label on the outer box sticker (matches print mockup). */
+/** Parenthetical form label on the outer box sticker — exact Excel Type column. */
 export function outerBoxFormLabel(sku: SkuEntry): string {
-    const form = skuPickForm(sku);
-    if (form === 'Softgel') return 'Softgel Capsule';
-    if (form === 'Sachet' || form === 'Powder') return 'Powder Sachet';
-    return form;
+    return (sku.pillType || '').trim();
 }
 
 function ingredientDeclaration(sku: SkuEntry): string {
