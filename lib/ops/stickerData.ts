@@ -69,7 +69,7 @@ function linesToBackSlots(
                 return {
                     name: line.supplement,
                     formLabel: skuEntry ? stickerFormLabel(skuEntry) : line.form,
-                    colorLabel: skuEntry ? stickerColorLabel(skuEntry) : 'White',
+                    colorLabel: skuEntry ? stickerColorLabel(skuEntry) : '',
                     subText: skuEntry?.subText || undefined,
                 };
             });
