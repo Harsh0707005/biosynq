@@ -1,5 +1,16 @@
 // Re-export the sendEmail function for convenience
 export { sendEmail } from './resend';
+export {
+  renderBrandedEmail,
+  EMAIL_BRAND,
+  appBaseUrl,
+} from './brandedLayout';
+export {
+  sendOrderLifecycleEmail,
+  notifyUserOrderStatusEmail,
+  isForwardOrderTransition,
+  ORDER_EMAIL_STATUSES,
+} from './orderLifecycleEmails';
 
 // Example usage for sending emails from within your application:
 //

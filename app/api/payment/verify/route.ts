@@ -5,12 +5,38 @@ import crypto from 'crypto';
 import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
 import { finalizePaidOrderExtras } from '@/lib/payment/persistPaidOrder';
 import { sendPhase3PaymentConfirmed } from '@/lib/whatsapp/journey/phase3Messages';
+import { notifyUserOrderStatusEmail } from '@/lib/email/orderLifecycleEmails';
 
 /** Generate UV-ORD1113-XXXX — sequential across all orders, starting at 0200 */
 async function generateUvOrderId(): Promise<string> {
     const count = await prisma.order.count({ where: { uvOrderId: { not: null } } });
     const seq = String(200 + count).padStart(4, '0');
     return `UV-ORD1113-${seq}`;
+}
+
+function queuePaymentConfirmedEmails(userId: string, order: {
+    id: string;
+    uvOrderId: string | null;
+    amount: number;
+    currency: string;
+    shippingAddress: string | null;
+}) {
+    setImmediate(() => {
+        sendPhase3PaymentConfirmed(userId).catch(err =>
+            console.error('[payment/verify] phase3 payment_confirmed hook error:', err)
+        );
+        notifyUserOrderStatusEmail({
+            userId,
+            status: 'NEW',
+            orderId: order.id,
+            uvOrderId: order.uvOrderId,
+            amount: order.amount,
+            currency: order.currency,
+            shippingAddress: order.shippingAddress,
+        }).catch(err =>
+            console.error('[payment/verify] order lifecycle email error:', err)
+        );
+    });
 }
 
 export async function POST(req: NextRequest) {
@@ -24,6 +50,13 @@ export async function POST(req: NextRequest) {
 
         if (isMock) {
             const uvOrderId = await generateUvOrderId();
+            let paidOrder: {
+                id: string;
+                uvOrderId: string | null;
+                amount: number;
+                currency: string;
+                shippingAddress: string | null;
+            } | null = null;
             try {
                 const updated = await prisma.order.update({
                     where: { orderId: orderId },
@@ -34,9 +67,10 @@ export async function POST(req: NextRequest) {
                     },
                 });
                 await finalizePaidOrderExtras(session.userId, updated.id);
+                paidOrder = updated;
             } catch {
                 try {
-                    await prisma.order.create({
+                    const created = await prisma.order.create({
                         data: {
                             userId: session.userId,
                             orderId: orderId,
@@ -48,15 +82,20 @@ export async function POST(req: NextRequest) {
                             paymentId: paymentId || 'mock_payment_id',
                         },
                     });
+                    paidOrder = created;
                 } catch (createError) {
                     console.error('Bypass DB create failed (ignoring for dev mode):', createError);
                 }
             }
-            setImmediate(() => {
-                sendPhase3PaymentConfirmed(session.userId).catch(err =>
-                    console.error('[payment/verify] phase3 payment_confirmed hook error:', err)
-                );
-            });
+            if (paidOrder) {
+                queuePaymentConfirmedEmails(session.userId, paidOrder);
+            } else {
+                setImmediate(() => {
+                    sendPhase3PaymentConfirmed(session.userId).catch(err =>
+                        console.error('[payment/verify] phase3 payment_confirmed hook error:', err)
+                    );
+                });
+            }
             return NextResponse.json({ success: true });
         }
 
@@ -86,11 +125,7 @@ export async function POST(req: NextRequest) {
             });
             await finalizePaidOrderExtras(session.userId, updated.id);
 
-            setImmediate(() => {
-                sendPhase3PaymentConfirmed(session.userId).catch(err =>
-                    console.error('[payment/verify] phase3 payment_confirmed hook error:', err)
-                );
-            });
+            queuePaymentConfirmedEmails(session.userId, updated);
 
             return NextResponse.json({ success: true });
         } else {

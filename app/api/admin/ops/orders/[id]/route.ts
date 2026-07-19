@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getAdminSession } from '@/lib/auth/adminSession';
+import { notifyUserOrderStatusEmail, isForwardOrderTransition } from '@/lib/email/orderLifecycleEmails';
 
 // Valid forward transitions per the ops lifecycle
 const TRANSITIONS: Record<string, string[]> = {
@@ -64,7 +65,26 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (opsNotes     !== undefined) data.opsNotes      = opsNotes;
     if (qcChecks     !== undefined) data.qcChecks      = qcChecks;
 
+    const statusChanged = Boolean(status && status !== order.status);
     const updated = await prisma.order.update({ where: { id }, data });
+
+    // Email the customer on forward ops stage changes (when they have an email).
+    if (statusChanged && status && isForwardOrderTransition(order.status, status)) {
+        setImmediate(() => {
+            notifyUserOrderStatusEmail({
+                userId: updated.userId,
+                status: updated.status,
+                orderId: updated.id,
+                uvOrderId: updated.uvOrderId,
+                amount: updated.amount,
+                currency: updated.currency,
+                trackingNumber: updated.trackingNumber,
+                shippingAddress: updated.shippingAddress,
+            }).catch((err) =>
+                console.error('[ops/orders] order lifecycle email error:', err),
+            );
+        });
+    }
 
     return NextResponse.json({ success: true, order: updated });
 }
