@@ -23,9 +23,9 @@ type FrequencyCode =
     | 'TWICE_DAILY'
     | 'SPECIFIC';
 
-type ExtSlot = TimingSlotId | 'INTRA_WORKOUT';
+type ExtSlot = TimingSlotId;
 
-const INTRA_WORKOUT_SKUS = new Set(['UV-ELECTRO-AMINO', 'UV-ELECTRO-SACHET']);
+const DURING_WORKOUT_SKUS = new Set(['UV-ELECTRO-AMINO', 'UV-ELECTRO-SACHET']);
 
 const FREQ_CODE_LABEL: Record<FrequencyCode, string> = {
     DAILY: 'DAILY',
@@ -50,31 +50,30 @@ const FREQ_SHORT: Record<FrequencyCode, string> = {
 const PACKING_SLOT_ORDER: ExtSlot[] = [
     'EMPTY_STOMACH',
     'WITH_BREAKFAST',
-    'WITH_LUNCH',
+    'DURING_WORKOUT',
+    'POST_WORKOUT',
     'WITH_DINNER',
     'BEDTIME',
-    'POST_WORKOUT',
-    'INTRA_WORKOUT',
 ];
 
 const SLOT_LABEL_PACK: Record<ExtSlot, string> = {
     EMPTY_STOMACH: 'EMPTY STOMACH',
     WITH_BREAKFAST: 'AFTER BREAKFAST',
-    WITH_LUNCH: 'AFTER LUNCH',
+    DURING_WORKOUT: 'DURING WORKOUT',
+    POST_WORKOUT: 'AFTER WORKOUT',
     WITH_DINNER: 'AFTER DINNER',
     BEDTIME: 'BEFORE BEDTIME',
-    POST_WORKOUT: 'POST WORKOUT',
-    INTRA_WORKOUT: 'INTRA WORKOUT',
+    WITH_LUNCH: 'AFTER BREAKFAST',
 };
 
 const SLOT_LABEL_PICK: Record<ExtSlot, string> = {
     EMPTY_STOMACH: 'Empty Stomach',
     WITH_BREAKFAST: 'After Breakfast',
-    WITH_LUNCH: 'After Lunch',
+    DURING_WORKOUT: 'During Workout',
+    POST_WORKOUT: 'After Workout',
     WITH_DINNER: 'After Dinner',
-    BEDTIME: 'Bedtime',
-    POST_WORKOUT: 'Post Workout',
-    INTRA_WORKOUT: 'Intra Workout',
+    BEDTIME: 'Before Bedtime',
+    WITH_LUNCH: 'After Breakfast',
 };
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -90,7 +89,8 @@ function formAbbr(form: string): string {
 }
 
 function getExtSlot(skuCode: string, baseSlot: TimingSlotId): ExtSlot {
-    if (INTRA_WORKOUT_SKUS.has(skuCode)) return 'INTRA_WORKOUT';
+    if (DURING_WORKOUT_SKUS.has(skuCode)) return 'DURING_WORKOUT';
+    if (baseSlot === 'WITH_LUNCH') return 'WITH_BREAKFAST';
     return baseSlot;
 }
 

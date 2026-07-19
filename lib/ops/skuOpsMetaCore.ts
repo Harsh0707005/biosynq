@@ -8,19 +8,31 @@ import {
 export type TimingSlotId =
     | 'EMPTY_STOMACH'
     | 'WITH_BREAKFAST'
-    | 'WITH_LUNCH'
+    | 'DURING_WORKOUT'
+    | 'POST_WORKOUT'
     | 'WITH_DINNER'
     | 'BEDTIME'
-    | 'POST_WORKOUT';
+    /** @deprecated kept for older stacks / pick sheets — maps to After Breakfast */
+    | 'WITH_LUNCH';
 
 export const TIMING_SLOT_ORDER: { id: TimingSlotId; label: string }[] = [
     { id: 'EMPTY_STOMACH', label: 'EMPTY STOMACH' },
-    { id: 'WITH_BREAKFAST', label: 'WITH BREAKFAST' },
-    { id: 'WITH_LUNCH', label: 'WITH LUNCH' },
-    { id: 'WITH_DINNER', label: 'WITH DINNER' },
-    { id: 'BEDTIME', label: 'BEDTIME' },
-    { id: 'POST_WORKOUT', label: 'POST WORKOUT' },
+    { id: 'WITH_BREAKFAST', label: 'AFTER BREAKFAST' },
+    { id: 'DURING_WORKOUT', label: 'DURING WORKOUT' },
+    { id: 'POST_WORKOUT', label: 'AFTER WORKOUT' },
+    { id: 'WITH_DINNER', label: 'AFTER DINNER' },
+    { id: 'BEDTIME', label: 'BEFORE BEDTIME' },
 ];
+
+/** Closed timing enum shared with stack/IPD LLM prompts. */
+export const TIMING_FREQUENCY_ENUM = [
+    'Empty Stomach',
+    'After Breakfast',
+    'During Workout',
+    'After Workout',
+    'After Dinner',
+    'Before Bedtime',
+] as const;
 
 /** Default sachet slot per SKU code (clinical ops convention). */
 const DEFAULT_SKU_TIMING: Partial<Record<string, TimingSlotId>> = {
@@ -96,15 +108,45 @@ export function skuPickForm(sku: SkuEntry): string {
 }
 
 function inferTimingFromText(text: string): TimingSlotId | null {
-    const t = text.toLowerCase();
+    const t = text.toLowerCase().trim();
+    if (!t) return null;
+
+    // Exact closed-enum matches first
+    if (t === 'empty stomach') return 'EMPTY_STOMACH';
+    if (t === 'after breakfast') return 'WITH_BREAKFAST';
+    if (t === 'during workout') return 'DURING_WORKOUT';
+    if (t === 'after workout') return 'POST_WORKOUT';
+    if (t === 'after dinner') return 'WITH_DINNER';
+    if (t === 'before bedtime') return 'BEDTIME';
+
     if (t.includes('empty stomach') || t.includes('fasting') || t.includes('before food')) {
         return 'EMPTY_STOMACH';
     }
-    if (t.includes('breakfast') || t.includes('morning meal')) return 'WITH_BREAKFAST';
-    if (t.includes('lunch') || t.includes('midday') || t.includes('afternoon meal')) return 'WITH_LUNCH';
-    if (t.includes('dinner') || t.includes('evening meal') || t.includes('with food')) return 'WITH_DINNER';
-    if (t.includes('bedtime') || t.includes('before bed') || t.includes('night')) return 'BEDTIME';
-    if (t.includes('workout') || t.includes('post exercise') || t.includes('training')) {
+    if (t.includes('during workout') || t.includes('intra workout') || t.includes('intra-workout')) {
+        return 'DURING_WORKOUT';
+    }
+    if (
+        t.includes('after workout') ||
+        t.includes('post workout') ||
+        t.includes('post-workout') ||
+        t.includes('post exercise')
+    ) {
+        return 'POST_WORKOUT';
+    }
+    if (t.includes('before bedtime') || t.includes('bedtime') || t.includes('before bed') || t.includes('night')) {
+        return 'BEDTIME';
+    }
+    if (t.includes('after dinner') || t.includes('dinner') || t.includes('evening meal')) {
+        return 'WITH_DINNER';
+    }
+    if (t.includes('after breakfast') || t.includes('breakfast') || t.includes('morning meal') || t.includes('with food')) {
+        return 'WITH_BREAKFAST';
+    }
+    // Legacy lunch → After Breakfast
+    if (t.includes('lunch') || t.includes('midday') || t.includes('afternoon meal')) {
+        return 'WITH_BREAKFAST';
+    }
+    if (t.includes('workout') || t.includes('training')) {
         return 'POST_WORKOUT';
     }
     return null;
