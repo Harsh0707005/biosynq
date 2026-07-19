@@ -5,8 +5,6 @@
  */
 
 import {
-  monthlyCOGS,
-  monthlyCompetitionMRP,
   findSkuByName,
 } from './skuMasterCore';
 import type { SkuEntry } from './skuMasterTypes';
@@ -50,21 +48,6 @@ export const BUILT_IN_FALLBACK: PricingConfig = {
 export const RESET_DEPOSIT = BUILT_IN_FALLBACK.RESET_DEPOSIT;
 export const RESET_DISCOUNT = BUILT_IN_FALLBACK.RESET_DISCOUNT;
 
-function resolveStackItem(
-  item: DynamicStackItem,
-  registry: Record<string, SkuEntry>,
-): { sku: SkuEntry; cogs: number; mrp: number } | null {
-  const sku =
-    registry[item.skuCode] ??
-    findSkuByName(item.name ?? item.skuCode, registry);
-  if (!sku) return null;
-  return {
-    sku,
-    cogs: monthlyCOGS(sku.skuCode, registry),
-    mrp: monthlyCompetitionMRP(sku.skuCode, registry),
-  };
-}
-
 function roundToNearest10(value: number): number {
   return Math.round(value / 10) * 10;
 }
@@ -93,24 +76,26 @@ export function calculateDynamicPricing(
   config?: PricingConfig,
 ): DynamicPricingResult {
   const cfg = config ?? BUILT_IN_FALLBACK;
-  const comparisonItems: Array<{ item: string; separatePrice: number }> = [];
   const warnings: string[] = [];
-  let totalCOGS = 0;
-  let totalCBV = 0;
 
+  // Build SKU lines first so Step 1 COGS === Σ Uveraa Amount (and CBV === Σ CBV Amount)
+  // using the same dosage × protocol-days path as the IPD pricing table.
+  const skuPricingLines = buildSkuPricingLines(stack, null, registry);
   for (const item of stack) {
-    const resolved = resolveStackItem(item, registry);
-    if (!resolved) {
+    const sku =
+      registry[item.skuCode] ??
+      findSkuByName(item.name ?? item.skuCode, registry);
+    if (!sku) {
       warnings.push(`Unknown SKU: ${item.skuCode || item.name}`);
-      continue;
     }
-    comparisonItems.push({
-      item: resolved.sku.displayName,
-      separatePrice: Math.round(resolved.mrp),
-    });
-    totalCOGS += resolved.cogs;
-    totalCBV += resolved.mrp;
   }
+
+  const totalCOGS = skuPricingLines.reduce((s, l) => s + l.uveraaAmount, 0);
+  const totalCBV = skuPricingLines.reduce((s, l) => s + l.cbvAmount, 0);
+  const comparisonItems = skuPricingLines.map((l) => ({
+    item: l.skuName,
+    separatePrice: Math.round(l.cbvAmount),
+  }));
 
   const oc = totalCOGS + cfg.PACKAGING_COST + cfg.SHIPPING_COST;
   const minPrice = calcMinPrice(oc, cfg);
@@ -142,7 +127,6 @@ export function calculateDynamicPricing(
   }
 
   finalPrice = roundToNearest10(finalPrice);
-  const skuPricingLines = buildSkuPricingLines(stack, finalPrice, registry);
   const grossMargin = calcGrossMargin(finalPrice, oc, cfg);
   const totalSeparatePrice = comparisonItems.reduce((s, c) => s + c.separatePrice, 0);
   const savingsPercent =

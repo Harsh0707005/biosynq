@@ -99,6 +99,12 @@ export function pricedStackItemsFromStack(
           : Number(o.durationWeeks) > 0
             ? Number(o.durationWeeks)
             : undefined,
+      durationDays:
+        typeof o.durationDays === 'number'
+          ? o.durationDays
+          : Number(o.durationDays) > 0
+            ? Number(o.durationDays)
+            : undefined,
       tier,
     };
   };
@@ -185,7 +191,9 @@ export function buildSkuPricingLines(
 
     const qtyInput: StackQtyInput = {
       dosagePerDay: item.dosagePerDay,
+      dosage: item.dosage,
       durationWeeks: item.durationWeeks,
+      durationDays: item.durationDays,
     };
     const { qty, qtyUnit, dailyUnits, protocolDays } = kitQuantityMeta(qtyInput, sku);
     const cogsMonthly = periodCOGSWithDailyUnits(
