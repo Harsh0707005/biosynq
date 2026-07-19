@@ -450,6 +450,14 @@ export default function UserDashboardLayout({
         ];
         const kitOrders = orders.filter((o: any) => o.uvOrderId != null);
         const paymentDone = kitOrders.some((o: any) => PAID_STATUSES.includes(o.status));
+        // Past NEW — ops has started preparing the kit
+        const processingDone = kitOrders.some((o: any) =>
+            [
+                'IN_PROCESSING', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED', 'ACTIVE',
+                'PRINTED', 'PACKING', 'QC_PASSED', 'INVOICED',
+                'processing', 'dispatched', 'delivered',
+            ].includes(o.status),
+        );
         const dispatched = kitOrders.some((o: any) =>
             ['dispatched', 'SHIPPED', 'DELIVERED', 'ACTIVE'].includes(o.status)
         );
@@ -463,6 +471,7 @@ export default function UserDashboardLayout({
             { key: 'lab', label: 'Lab Report', done: labDone },
             { key: 'plan', label: 'Plan Confirmed', done: planConfirmed },
             { key: 'pay', label: 'Payment', done: paymentDone },
+            { key: 'proc', label: 'Processing', done: processingDone },
             { key: 'disp', label: 'Dispatched', done: dispatched },
             { key: 'del', label: 'Delivered', done: delivered },
             { key: 'act', label: 'Plan Active', done: planActive },
