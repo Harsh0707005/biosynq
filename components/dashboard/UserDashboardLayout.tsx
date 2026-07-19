@@ -208,6 +208,50 @@ function UserReportEmbed({ html, skipSections }: { html: string; skipSections?: 
             });
         }
 
+        // Doctor's Note: move clinically-reviewed pill beside the heading,
+        // drop the signature spacer line, and make the note more prominent.
+        shadow.querySelectorAll('.sec, .sec-sm').forEach((sec) => {
+            const title = sec.querySelector('.sec-title');
+            if (!title || !/doctor'?s\s+note/i.test(title.textContent || '')) return;
+
+            const box = sec.querySelector(':scope > div:not(.sec-head):not(.sec-rule)') as HTMLElement | null;
+            if (!box) return;
+
+            const children = Array.from(box.children) as HTMLElement[];
+            const pill = children.find((el) =>
+                /clinically\s+reviewed/i.test(el.textContent || ''),
+            );
+            const spacer = children.find((el) => {
+                const style = el.getAttribute('style') || '';
+                return /border-bottom/i.test(style) && /height\s*:\s*\d/i.test(style) && !(el.textContent || '').trim();
+            });
+            const note = children.find((el) => {
+                const text = (el.textContent || '').trim();
+                return text.startsWith('"') || /font-style\s*:\s*italic/i.test(el.getAttribute('style') || '');
+            });
+
+            if (pill && !title.parentElement?.contains(pill)) {
+                const row = document.createElement('div');
+                row.setAttribute(
+                    'style',
+                    'display:flex;align-items:center;flex-wrap:wrap;gap:12px 16px;',
+                );
+                title.replaceWith(row);
+                row.appendChild(title);
+                pill.style.marginBottom = '0';
+                row.appendChild(pill);
+            }
+            spacer?.remove();
+            if (note) {
+                note.style.fontSize = '17px';
+                note.style.fontWeight = '600';
+                note.style.fontStyle = 'normal';
+                note.style.color = 'var(--ink, #1a1a1a)';
+                note.style.lineHeight = '1.65';
+                note.style.marginTop = '20px';
+            }
+        });
+
         // Mobile accordions
         if (window.innerWidth <= 768) {
             shadow.querySelectorAll<HTMLElement>('.supp-row').forEach(row => {

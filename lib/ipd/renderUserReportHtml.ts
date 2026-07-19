@@ -817,14 +817,18 @@ ${CSS}
 
 <!-- DOCTOR SIGNATURE -->
 <div class="sec-sm fadein" style="--delay:0.2s">
-  <div class="sec-head"><div class="sec-num">05</div><div class="sec-title">Doctor's Note</div></div>
+  <div class="sec-head">
+    <div class="sec-num">05</div>
+    <div style="display:flex;align-items:center;flex-wrap:wrap;gap:12px 16px;">
+      <div class="sec-title">Doctor's Note</div>
+      <div style="display:inline-block;background:var(--forest-xl);border:1px solid rgba(26,74,58,0.2);border-radius:100px;padding:7px 18px;font-family:'Syne',sans-serif;font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--forest);">✓ Clinically Reviewed &amp; Approved</div>
+    </div>
+  </div>
   <div class="sec-rule"></div>
   <div style="background:var(--white);border:1px solid rgba(26,74,58,0.12);border-radius:var(--r);padding:36px 40px;text-align:center;">
-    <div style="display:inline-block;background:var(--forest-xl);border:1px solid rgba(26,74,58,0.2);border-radius:100px;padding:7px 18px;font-family:'Syne',sans-serif;font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:var(--forest);margin-bottom:20px;">✓ Clinically Reviewed &amp; Approved</div>
-    <div style="height:56px;border-bottom:1px solid rgba(26,74,58,0.15);margin-bottom:10px;"></div>
     <div style="font-family:'Playfair Display',serif;font-size:17px;color:var(--forest);">${h(doctorName)}</div>
     <div style="font-family:'Syne',sans-serif;font-size:11px;color:var(--ink-xs);margin-top:4px;">Approved ${h(approvalDate)} · Uveraa Clinical Partner</div>
-    ${doctorNote ? `<div style="font-family:'Lora',serif;font-style:italic;font-size:14px;color:var(--ink-s);margin-top:18px;line-height:1.7;">"${h(doctorNote)}"</div>` : ''}
+    ${doctorNote ? `<div style="font-family:'Lora',serif;font-size:17px;font-weight:600;font-style:normal;color:var(--ink);margin-top:20px;line-height:1.65;">"${h(doctorNote)}"</div>` : ''}
   </div>
 </div>
 
