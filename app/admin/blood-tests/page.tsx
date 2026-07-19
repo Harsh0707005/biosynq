@@ -10,6 +10,7 @@ interface BloodTestReport {
     userId: string;
     userName: string;
     userPhone: string;
+    userAge?: number | null;
     reportType: 'uploaded' | 'thyrocare';
     status: string;
     notes: string | null;
@@ -470,6 +471,9 @@ export default function AdminBloodTestsPage() {
                                                 <div>
                                                     <p className="font-medium text-slate-800 text-sm">{r.userName}</p>
                                                     <p className="text-slate-400 text-xs">{r.userPhone}</p>
+                                                    {r.userAge != null && (
+                                                        <p className="text-slate-400 text-xs">{r.userAge}y</p>
+                                                    )}
                                                 </div>
                                             </div>
                                         </td>

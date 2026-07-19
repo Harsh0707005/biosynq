@@ -47,7 +47,7 @@ export async function GET(req: NextRequest) {
             orderBy: { createdAt: 'desc' },
             include: {
                 user: {
-                    select: { id: true, name: true, phoneNumber: true },
+                    select: { id: true, name: true, phoneNumber: true, age: true },
                 },
             },
         }),
@@ -66,6 +66,7 @@ export async function GET(req: NextRequest) {
                 userId: r.userId,
                 userName: r.user.name,
                 userPhone: r.user.phoneNumber,
+                userAge: r.user.age,
                 reportType: r.reportType,
                 status: r.status,
                 notes: r.notes ?? null,
