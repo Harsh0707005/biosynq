@@ -6,20 +6,20 @@ import { notifyUserOrderStatusEmail, isForwardOrderTransition } from '@/lib/emai
 // Valid forward transitions per the ops lifecycle
 const TRANSITIONS: Record<string, string[]> = {
     NEW:              ['IN_PROCESSING'],
-    IN_PROCESSING:    ['PRINTED', 'NEW'],           // can step back to NEW
-    PRINTED:          ['PACKING', 'IN_PROCESSING'],
-    PACKING:          ['QC_PASSED', 'PRINTED'],
-    QC_PASSED:        ['INVOICED', 'PACKING'],       // INVOICED = phase 4, manual for now
-    INVOICED:         ['READY_FOR_PICKUP', 'QC_PASSED'],
-    READY_FOR_PICKUP: ['SHIPPED', 'INVOICED'],
+    IN_PROCESSING:    ['READY_FOR_PICKUP', 'NEW'],
+    READY_FOR_PICKUP: ['SHIPPED', 'IN_PROCESSING'],
     SHIPPED:          ['DELIVERED', 'READY_FOR_PICKUP'],
-    DELIVERED:        ['ACTIVE', 'SHIPPED'],
-    ACTIVE:           [],
-    // Legacy statuses — allow advancing to NEW
+    DELIVERED:        ['SHIPPED'],
+    // Legacy / removed statuses — allow advancing into the current flow
+    PRINTED:          ['READY_FOR_PICKUP', 'IN_PROCESSING'],
+    PACKING:          ['READY_FOR_PICKUP', 'IN_PROCESSING'],
+    QC_PASSED:        ['READY_FOR_PICKUP', 'IN_PROCESSING'],
+    INVOICED:         ['READY_FOR_PICKUP', 'IN_PROCESSING'],
+    ACTIVE:           ['DELIVERED'],
     completed:        ['NEW', 'IN_PROCESSING'],
     processing:       ['NEW', 'IN_PROCESSING'],
     dispatched:       ['SHIPPED', 'DELIVERED'],
-    delivered:        ['ACTIVE'],
+    delivered:        ['DELIVERED'],
     pending:          ['NEW'],
     failed:           [],
 };
@@ -30,7 +30,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     const { id } = await params;
     const body = await req.json();
-    const { status, trackingNumber, opsNotes, qcChecks, day1ConfirmedBy, force } = body;
+    const { status, trackingNumber, opsNotes, qcChecks, force } = body;
 
     const order = await prisma.order.findUnique({ where: { id } });
     if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
@@ -56,10 +56,6 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         // Auto-set timestamps on specific transitions
         if (status === 'SHIPPED' && !order.dispatchedAt) data.dispatchedAt = new Date();
         if (status === 'DELIVERED' && !order.deliveryDate) data.deliveryDate = new Date();
-        if (status === 'ACTIVE') {
-            data.day1ConfirmedAt = new Date();
-            data.day1ConfirmedBy = day1ConfirmedBy ?? 'ops';
-        }
     }
     if (trackingNumber !== undefined) data.trackingNumber = trackingNumber;
     if (opsNotes     !== undefined) data.opsNotes      = opsNotes;

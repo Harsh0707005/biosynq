@@ -5,13 +5,14 @@ import { parsePaidStackSnapshot } from '@/lib/ops/paidStackSnapshot';
 const PAID_STATUSES = [
     'NEW',
     'IN_PROCESSING',
+    'READY_FOR_PICKUP',
+    'SHIPPED',
+    'DELIVERED',
+    // Legacy / removed intermediate statuses (still count as paid)
     'PRINTED',
     'PACKING',
     'QC_PASSED',
     'INVOICED',
-    'READY_FOR_PICKUP',
-    'SHIPPED',
-    'DELIVERED',
     'ACTIVE',
     'completed',
     'processing',

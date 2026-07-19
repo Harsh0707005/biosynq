@@ -18,14 +18,9 @@ const FROM = 'Team Uveraa <info@uveraa.com>';
 export const ORDER_EMAIL_STATUSES = [
   'NEW',
   'IN_PROCESSING',
-  'PRINTED',
-  'PACKING',
-  'QC_PASSED',
-  'INVOICED',
   'READY_FOR_PICKUP',
   'SHIPPED',
   'DELIVERED',
-  'ACTIVE',
 ] as const;
 
 export type OrderEmailStatus = (typeof ORDER_EMAIL_STATUSES)[number];
@@ -126,46 +121,6 @@ function stageCopy(ctx: OrderEmailContext): StageCopy | null {
           'We’re reviewing your personalized stack and getting everything ready for packing.',
         ],
       };
-    case 'PRINTED':
-      return {
-        subject: `Your kit labels are ready${orderRef}`,
-        eyebrow: 'Labels printed',
-        headline: 'Labels printed for your sachets',
-        intro: `Hi ${name} — your order labels are printed and packing is next.`,
-        paragraphs: [
-          'Each daily sachet is labeled for your personalized plan so timing stays clear once your kit arrives.',
-        ],
-      };
-    case 'PACKING':
-      return {
-        subject: `We’re packing your kit${orderRef}`,
-        eyebrow: 'Packing',
-        headline: 'Your kit is being packed',
-        intro: `Hi ${name} — your 30 daily sachets are being packed with care.`,
-        paragraphs: [
-          'Quality checks come next, then we’ll get your kit ready for dispatch.',
-        ],
-      };
-    case 'QC_PASSED':
-      return {
-        subject: `Quality check passed${orderRef}`,
-        eyebrow: 'QC passed',
-        headline: 'Your kit passed quality checks',
-        intro: `Hi ${name} — we’ve verified your kit contents and packaging.`,
-        paragraphs: [
-          'Your order is moving to the final dispatch steps.',
-        ],
-      };
-    case 'INVOICED':
-      return {
-        subject: `Your kit is cleared for dispatch${orderRef}`,
-        eyebrow: 'Invoiced',
-        headline: 'Order cleared for dispatch',
-        intro: `Hi ${name} — paperwork is done and your kit is cleared for shipping.`,
-        paragraphs: [
-          'We’ll notify you as soon as it’s handed to our delivery partner.',
-        ],
-      };
     case 'READY_FOR_PICKUP':
       return {
         subject: `Your kit is ready for pickup${orderRef}`,
@@ -204,18 +159,6 @@ function stageCopy(ctx: OrderEmailContext): StageCopy | null {
           'Follow the timing on your sachet labels for best absorption.',
         ],
         ctaLabel: 'Start Day 1 in your dashboard',
-      };
-    case 'ACTIVE':
-      return {
-        subject: `Day 1 confirmed — your cycle is active${orderRef}`,
-        eyebrow: 'Cycle active',
-        headline: 'Your 30-day cycle is active',
-        intro: `Hi ${name} — Day 1 is confirmed. Your personalized plan is underway.`,
-        paragraphs: [
-          'Use My Kit in your dashboard to track daily sachets and log how you feel.',
-          'We’re with you through the full cycle.',
-        ],
-        ctaLabel: 'Open My Kit',
       };
     default:
       return null;

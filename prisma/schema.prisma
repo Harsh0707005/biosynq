@@ -95,9 +95,9 @@ model Order {
 
   // Ops lifecycle status
   // Payment states:  pending | failed
-  // Ops states:      NEW | IN_PROCESSING | PRINTED | PACKING | QC_PASSED
-  //                  INVOICED | READY_FOR_PICKUP | SHIPPED | DELIVERED | ACTIVE
-  // Legacy (kept for compat): completed | processing | dispatched
+  // Ops states:      NEW | IN_PROCESSING | READY_FOR_PICKUP | SHIPPED | DELIVERED
+  // Legacy (kept for compat): PRINTED | PACKING | QC_PASSED | INVOICED | ACTIVE
+  //                           completed | processing | dispatched | delivered
   status String
 
   paymentGateway String // 'razorpay'

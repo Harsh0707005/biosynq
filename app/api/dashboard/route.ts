@@ -282,8 +282,8 @@ export async function GET(req: NextRequest) {
         // snapshot), not the full doctor-recommended list shown pre-payment.
         let paidKitStack: { mandatory: any[]; optional: any[] } | null = null;
         const PAID_ORDER_STATUSES = [
-            'NEW', 'IN_PROCESSING', 'PRINTED', 'PACKING', 'QC_PASSED',
-            'INVOICED', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED', 'ACTIVE',
+            'NEW', 'IN_PROCESSING', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED',
+            'PRINTED', 'PACKING', 'QC_PASSED', 'INVOICED', 'ACTIVE',
             'completed', 'processing', 'dispatched', 'delivered',
         ];
         const latestPaidOrder = user.orders.find(

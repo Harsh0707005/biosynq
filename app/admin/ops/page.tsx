@@ -73,27 +73,28 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; 
     completed:        { label: 'Paid (legacy)',     color: 'text-blue-600',   bg: 'bg-blue-50',     icon: CheckCircle2 },
     NEW:              { label: 'New',               color: 'text-blue-700',   bg: 'bg-blue-50',     icon: BadgeCheck },
     IN_PROCESSING:    { label: 'Processing',        color: 'text-indigo-700', bg: 'bg-indigo-50',   icon: Loader2 },
-    PRINTED:          { label: 'Printed',           color: 'text-purple-700', bg: 'bg-purple-50',   icon: ClipboardCheck },
-    PACKING:          { label: 'Packing',           color: 'text-orange-700', bg: 'bg-orange-50',   icon: Box },
-    QC_PASSED:        { label: 'QC Passed',         color: 'text-lime-700',   bg: 'bg-lime-50',     icon: CheckCircle2 },
-    INVOICED:         { label: 'Invoiced',          color: 'text-teal-700',   bg: 'bg-teal-50',     icon: ClipboardCheck },
     READY_FOR_PICKUP: { label: 'Ready for Pickup',  color: 'text-cyan-700',   bg: 'bg-cyan-50',     icon: MapPin },
     SHIPPED:          { label: 'Shipped',           color: 'text-sky-700',    bg: 'bg-sky-50',      icon: Truck },
     DELIVERED:        { label: 'Delivered',         color: 'text-green-700',  bg: 'bg-green-50',    icon: CheckCircle2 },
-    ACTIVE:           { label: 'Active',            color: 'text-emerald-700',bg: 'bg-emerald-50',  icon: Activity },
+    // Legacy / removed — still display if an old order has them
+    PRINTED:          { label: 'Printed (legacy)',  color: 'text-purple-700', bg: 'bg-purple-50',   icon: ClipboardCheck },
+    PACKING:          { label: 'Packing (legacy)',  color: 'text-orange-700', bg: 'bg-orange-50',   icon: Box },
+    QC_PASSED:        { label: 'QC Passed (legacy)', color: 'text-lime-700',  bg: 'bg-lime-50',     icon: CheckCircle2 },
+    INVOICED:         { label: 'Invoiced (legacy)', color: 'text-teal-700',   bg: 'bg-teal-50',     icon: ClipboardCheck },
+    ACTIVE:           { label: 'Active (legacy)',   color: 'text-emerald-700',bg: 'bg-emerald-50',  icon: Activity },
 };
 
 const STATUS_GROUPS = [
-    { label: 'All',         statuses: [] },
-    { label: 'New & Processing', statuses: ['NEW', 'IN_PROCESSING', 'PRINTED', 'completed'] },
-    { label: 'Packing & QC',    statuses: ['PACKING', 'QC_PASSED', 'INVOICED'] },
-    { label: 'Shipping',        statuses: ['READY_FOR_PICKUP', 'SHIPPED'] },
-    { label: 'Delivered',       statuses: ['DELIVERED', 'ACTIVE'] },
+    { label: 'All',              statuses: [] as string[] },
+    { label: 'New',              statuses: ['NEW'] },
+    { label: 'Processing',       statuses: ['IN_PROCESSING'] },
+    { label: 'Ready for Pickup', statuses: ['READY_FOR_PICKUP'] },
+    { label: 'Shipped',          statuses: ['SHIPPED'] },
+    { label: 'Delivered',         statuses: ['DELIVERED'] },
 ];
 
 const ALL_OPS_STATUSES = [
-    'NEW', 'IN_PROCESSING', 'PRINTED', 'PACKING', 'QC_PASSED',
-    'INVOICED', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED', 'ACTIVE',
+    'NEW', 'IN_PROCESSING', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED',
 ];
 
 function fmt(n: number) {

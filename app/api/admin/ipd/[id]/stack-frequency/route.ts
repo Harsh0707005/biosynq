@@ -18,11 +18,12 @@ interface FrequencyUpdate {
 const ACTIVE_OPS_STATUSES = [
     'NEW',
     'IN_PROCESSING',
+    'READY_FOR_PICKUP',
+    // Legacy intermediates still editable until shipped
     'PRINTED',
     'PACKING',
     'QC_PASSED',
     'INVOICED',
-    'READY_FOR_PICKUP',
     'completed',
     'processing',
 ];

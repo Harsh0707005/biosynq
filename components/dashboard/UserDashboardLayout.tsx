@@ -444,9 +444,9 @@ export default function UserDashboardLayout({
             );
         const planConfirmed = !!report;
         const PAID_STATUSES = [
-            'completed', 'processing', 'dispatched',
-            'NEW', 'IN_PROCESSING', 'PRINTED', 'PACKING', 'QC_PASSED',
-            'INVOICED', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED', 'ACTIVE',
+            'completed', 'processing', 'dispatched', 'delivered',
+            'NEW', 'IN_PROCESSING', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED',
+            'PRINTED', 'PACKING', 'QC_PASSED', 'INVOICED', 'ACTIVE',
         ];
         const kitOrders = orders.filter((o: any) => o.uvOrderId != null);
         const paymentDone = kitOrders.some((o: any) => PAID_STATUSES.includes(o.status));
@@ -480,8 +480,8 @@ export default function UserDashboardLayout({
                 o.uvOrderId != null &&
                 [
                     'completed', 'processing', 'dispatched', 'delivered',
-                    'NEW', 'IN_PROCESSING', 'PRINTED', 'PACKING', 'QC_PASSED',
-                    'INVOICED', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED', 'ACTIVE',
+                    'NEW', 'IN_PROCESSING', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED',
+                    'PRINTED', 'PACKING', 'QC_PASSED', 'INVOICED', 'ACTIVE',
                 ].includes(o.status),
             ),
         [orders],
