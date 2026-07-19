@@ -29,7 +29,9 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Message too long (max 1024 chars)' }, { status: 400 });
     }
 
-    const result = await sendWhatsAppTextMessage(phone, message.trim());
+    const result = await sendWhatsAppTextMessage(phone, message.trim(), false, {
+        bypassAutomationPause: true,
+    });
 
     if (!result.success) {
         return NextResponse.json({ error: 'Failed to send WhatsApp message', detail: result.error }, { status: 500 });

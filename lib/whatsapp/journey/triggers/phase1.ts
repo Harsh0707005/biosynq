@@ -8,6 +8,7 @@ import {
 import { createInboxItem } from '@/lib/whatsapp/journey/inbox';
 import { sendT1, sendT2, sendRA, sendRB, sendRC } from '@/lib/whatsapp/journey/phase1Messages';
 import { resolveConversationName } from '@/lib/whatsapp/journey/resolveName';
+import { isAutomationPausedForConversation } from '@/lib/whatsapp/adminPresence';
 
 const HOURS = 60 * 60 * 1000;
 const log = (tag: string, data?: Record<string, unknown>) =>
@@ -41,6 +42,11 @@ export async function runPhase1Triggers(): Promise<{ processed: number }> {
 }
 
 async function runForConversation(conversationId: string, waPhoneNumber: string, userId: string | null): Promise<void> {
+    if (await isAutomationPausedForConversation(conversationId)) {
+        log('automation_paused', { conversationId });
+        return;
+    }
+
     const name = await resolveConversationName(conversationId, waPhoneNumber);
 
     // T1 — first contact. Every Phase-1 conversation should have exactly one.

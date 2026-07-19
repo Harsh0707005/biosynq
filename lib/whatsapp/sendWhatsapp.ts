@@ -1,5 +1,6 @@
 import { logAppError } from '@/lib/logging/appErrorLog';
 import { logOutboundWhatsAppMessage } from '@/lib/whatsapp/messages';
+import { isAutomationPausedForPhone } from '@/lib/whatsapp/adminPresence';
 
 type WhatsAppPayload =
     | {
@@ -124,10 +125,16 @@ type WhatsAppPayload =
           };
       };
 
+export type WhatsAppSendOptions = {
+    /** Manual/admin sends must set this so they still go while the chat is open. */
+    bypassAutomationPause?: boolean;
+};
+
 type WhatsAppSendResult = {
     success: boolean;
     messageId?: string;
     error?: unknown;
+    skippedDueToAutomationPause?: boolean;
 };
 
 const DEFAULT_LANGUAGE_CODE = 'en_US';
@@ -162,7 +169,19 @@ const TEMPLATE_LANGUAGE_FALLBACKS: Record<string, string> = {
 const sendWhatsAppPayload = async (
     payload: WhatsAppPayload,
     isLanguageFallbackRetry = false,
+    sendOptions?: WhatsAppSendOptions,
 ): Promise<WhatsAppSendResult> => {
+    if (!sendOptions?.bypassAutomationPause) {
+        const paused = await isAutomationPausedForPhone(payload.to);
+        if (paused) {
+            console.log('[WhatsApp] Skipped automated send — admin has this chat open', {
+                to: payload.to,
+                type: payload.type,
+            });
+            return { success: false, skippedDueToAutomationPause: true };
+        }
+    }
+
     const outboundMeta =
         payload.type === 'text'
             ? {
@@ -249,6 +268,7 @@ const sendWhatsAppPayload = async (
                     return sendWhatsAppPayload(
                         { ...payload, template: { ...payload.template, language: { code: fallbackLang } } },
                         true,
+                        sendOptions,
                     );
                 }
             }
@@ -291,7 +311,8 @@ const sendWhatsAppPayload = async (
 export const sendWhatsAppMessage = async (
     to: string,
     templateName: string,
-    variables: string[] = []
+    variables: string[] = [],
+    sendOptions?: WhatsAppSendOptions,
 ): Promise<WhatsAppSendResult> => {
     const formattedPhone = normalizePhoneNumber(to);
     const templateComponents =
@@ -319,7 +340,7 @@ export const sendWhatsAppMessage = async (
         },
     };
 
-    return sendWhatsAppPayload(payload);
+    return sendWhatsAppPayload(payload, false, sendOptions);
 };
 
 export const sendWhatsAppTemplateMessage = async (
@@ -338,6 +359,7 @@ export const sendWhatsAppTemplateMessage = async (
                 | { type: 'document'; document: { link: string } }
             >;
         }>;
+        bypassAutomationPause?: boolean;
     }
 ): Promise<WhatsAppSendResult> => {
     const lang = options.languageCode || DEFAULT_LANGUAGE_CODE;
@@ -355,13 +377,16 @@ export const sendWhatsAppTemplateMessage = async (
         },
     };
 
-    return sendWhatsAppPayload(payload);
+    return sendWhatsAppPayload(payload, false, {
+        bypassAutomationPause: options.bypassAutomationPause,
+    });
 };
 
 export const sendWhatsAppTextMessage = async (
     to: string,
     message: string,
-    previewUrl = false
+    previewUrl = false,
+    sendOptions?: WhatsAppSendOptions,
 ): Promise<WhatsAppSendResult> => {
     const payload: WhatsAppPayload = {
         messaging_product: 'whatsapp',
@@ -374,13 +399,14 @@ export const sendWhatsAppTextMessage = async (
         },
     };
 
-    return sendWhatsAppPayload(payload);
+    return sendWhatsAppPayload(payload, false, sendOptions);
 };
 
 export const sendWhatsAppImageMessage = async (
     to: string,
     imageUrl: string,
-    caption?: string
+    caption?: string,
+    sendOptions?: WhatsAppSendOptions,
 ): Promise<WhatsAppSendResult> => {
     const payload: WhatsAppPayload = {
         messaging_product: 'whatsapp',
@@ -393,14 +419,15 @@ export const sendWhatsAppImageMessage = async (
         },
     };
 
-    return sendWhatsAppPayload(payload);
+    return sendWhatsAppPayload(payload, false, sendOptions);
 };
 
 export const sendWhatsAppReplyButtons = async (
     to: string,
     bodyText: string,
     buttons: Array<{ id: string; title: string }>,
-    footerText?: string
+    footerText?: string,
+    sendOptions?: WhatsAppSendOptions,
 ): Promise<WhatsAppSendResult> => {
     const trimmedButtons = buttons.slice(0, 3).map((button) => ({
         type: 'reply' as const,
@@ -425,7 +452,7 @@ export const sendWhatsAppReplyButtons = async (
         },
     };
 
-    return sendWhatsAppPayload(payload);
+    return sendWhatsAppPayload(payload, false, sendOptions);
 };
 
 export const sendWhatsAppListMessage = async (
@@ -439,6 +466,7 @@ export const sendWhatsAppListMessage = async (
             title?: string;
             rows: Array<{ id: string; title: string; description?: string }>;
         }>;
+        bypassAutomationPause?: boolean;
     }
 ): Promise<WhatsAppSendResult> => {
     const payload: WhatsAppPayload = {
@@ -472,7 +500,9 @@ export const sendWhatsAppListMessage = async (
         },
     };
 
-    return sendWhatsAppPayload(payload);
+    return sendWhatsAppPayload(payload, false, {
+        bypassAutomationPause: options.bypassAutomationPause,
+    });
 };
 
 export const sendWhatsAppCatalogMessage = async (
@@ -486,6 +516,7 @@ export const sendWhatsAppCatalogMessage = async (
             title: string;
             productRetailerIds: string[];
         }>;
+        bypassAutomationPause?: boolean;
     }
 ): Promise<WhatsAppSendResult> => {
     if (!options.catalogId.trim()) {
@@ -524,7 +555,9 @@ export const sendWhatsAppCatalogMessage = async (
         },
     };
 
-    return sendWhatsAppPayload(payload);
+    return sendWhatsAppPayload(payload, false, {
+        bypassAutomationPause: options.bypassAutomationPause,
+    });
 };
 
 export const sendWhatsAppCtaUrlMessage = async (
@@ -535,6 +568,7 @@ export const sendWhatsAppCtaUrlMessage = async (
         ctaUrl: string;
         imageUrl?: string;
         footerText?: string;
+        bypassAutomationPause?: boolean;
     }
 ): Promise<WhatsAppSendResult> => {
     const payload: WhatsAppPayload = {
@@ -554,5 +588,7 @@ export const sendWhatsAppCtaUrlMessage = async (
         },
     };
 
-    return sendWhatsAppPayload(payload);
+    return sendWhatsAppPayload(payload, false, {
+        bypassAutomationPause: options.bypassAutomationPause,
+    });
 };

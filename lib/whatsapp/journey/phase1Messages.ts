@@ -39,10 +39,11 @@ const QUESTIONNAIRE_BLOOD_TEST1_TEMPLATE_NAME = 'questionnaire_blood_test1';
 export async function sendT1(conversationId: string, waPhoneNumber: string, name: string) {
     // Header (video) is static in the approved template — Meta uses it automatically.
     // Only pass body params for variable fields.
-    await sendWhatsAppTemplateMessage(waPhoneNumber, {
+    const result = await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: TEMPLATES.T1.name,
         components: [{ type: 'body', parameters: [{ type: 'text', text: name || 'there' }] }],
     });
+    if (!result.success) return;
     await recordAutomationEvent(conversationId, 't1_sent');
 }
 
@@ -63,12 +64,13 @@ export async function sendT2(conversationId: string, waPhoneNumber: string, _nam
     const token = await generateMagicLink(waPhoneNumber, conversationId);
     console.log(`[whatsapp:t2_magic_link] conversationId=${conversationId} token=${token}`);
 
-    await sendWhatsAppCtaUrlMessage(waPhoneNumber, {
+    const result = await sendWhatsAppCtaUrlMessage(waPhoneNumber, {
         imageUrl: TEMPLATES.T2.mediaUrl,
         bodyText: T2_BODY,
         ctaText: 'Start Questionnaire',
         ctaUrl: `${(process.env.NEXTAUTH_URL ?? 'https://uveraa.com').replace(/\/$/, '')}/api/auth/whatsapp-link/${token}`,
     });
+    if (!result.success) return;
     await recordAutomationEvent(conversationId, 't2_sent');
 }
 
@@ -76,22 +78,24 @@ export async function sendT3(conversationId: string, waPhoneNumber: string, name
     // "Schedule Blood Test" is a dynamic URL button (magic link, smart_schedule waterfall);
     // "Know Test" stays a static QUICK_REPLY — no component needed for it.
     const token = await generateMagicLink(waPhoneNumber, conversationId);
-    await sendWhatsAppTemplateMessage(waPhoneNumber, {
+    const result = await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: TEMPLATES.T3.name,
         components: [
             { type: 'body', parameters: [{ type: 'text', text: name || 'there' }] },
             ...buildScheduleBloodTestButtonComponent(token),
         ],
     });
+    if (!result.success) return;
     await recordAutomationEvent(conversationId, 't3_sent');
 }
 
 export async function sendRA(conversationId: string, waPhoneNumber: string, name: string) {
     // Header (image) is static in the approved template — only pass body params.
-    await sendWhatsAppTemplateMessage(waPhoneNumber, {
+    const result = await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: TEMPLATES.RA.name,
         components: [{ type: 'body', parameters: [{ type: 'text', text: name || 'there' }] }],
     });
+    if (!result.success) return;
     await recordAutomationEvent(conversationId, 'ra_sent');
 }
 
@@ -101,13 +105,14 @@ export async function sendRB(conversationId: string, waPhoneNumber: string, name
     // blood-test / dashboard / funnel page. Header (image) is static in the approved
     // template — only pass body + button params.
     const token = await generateMagicLink(waPhoneNumber, conversationId);
-    await sendWhatsAppTemplateMessage(waPhoneNumber, {
+    const result = await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: TEMPLATES.RB.name,
         components: [
             { type: 'body', parameters: [{ type: 'text', text: name || 'there' }] },
             ...buildStartQuestionnaireButtonComponent(token),
         ],
     });
+    if (!result.success) return;
     await recordAutomationEvent(conversationId, 'rb_sent');
 }
 
@@ -115,13 +120,14 @@ export async function sendRC(conversationId: string, waPhoneNumber: string, name
     // "Book the Blood Work" is a dynamic URL button (magic link, smart_schedule waterfall);
     // "Want to Know More" stays a static QUICK_REPLY — no component needed for it.
     const token = await generateMagicLink(waPhoneNumber, conversationId);
-    await sendWhatsAppTemplateMessage(waPhoneNumber, {
+    const result = await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: TEMPLATES.RC.name,
         components: [
             { type: 'body', parameters: [{ type: 'text', text: name || 'there' }] },
             ...buildScheduleBloodTestButtonComponent(token),
         ],
     });
+    if (!result.success) return;
     await recordAutomationEvent(conversationId, 'rc_sent');
 }
 
@@ -135,10 +141,11 @@ export async function sendRC(conversationId: string, waPhoneNumber: string, name
  */
 export async function sendQuestionnaireBloodTest1Nudge(conversationId: string, waPhoneNumber: string) {
     const token = await generateMagicLink(waPhoneNumber, conversationId);
-    await sendWhatsAppTemplateMessage(waPhoneNumber, {
+    const result = await sendWhatsAppTemplateMessage(waPhoneNumber, {
         templateName: QUESTIONNAIRE_BLOOD_TEST1_TEMPLATE_NAME,
         components: buildSmartCtaButtonComponents(token),
     });
+    if (!result.success) return;
     await recordAutomationEvent(conversationId, 'questionnaire_blood_test1_sent');
 }
 

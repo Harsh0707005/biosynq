@@ -4,6 +4,7 @@ import { sendWhatsAppTemplateMessage } from '@/lib/whatsapp/sendWhatsapp';
 import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
 import { generateMagicLink } from '@/lib/whatsapp/journey/magicLink';
 import { logAppError } from '@/lib/logging/appErrorLog';
+import { isAutomationPausedForConversation } from '@/lib/whatsapp/adminPresence';
 
 // Meta template ID: 1745194189975504
 const USER_REPORT_GENERATED_TEMPLATE_NAME = 'user_report_generated';
@@ -38,10 +39,14 @@ export async function sendUserReportGenerated(userId: string) {
     try {
         const ctx = await resolveConv(userId);
         if (!ctx) { log('no_conv', { userId }); return; }
+        if (await isAutomationPausedForConversation(ctx.conversationId)) {
+            log('automation_paused', { userId, conversationId: ctx.conversationId });
+            return;
+        }
 
         const token = await generateMagicLink(ctx.waPhoneNumber, ctx.conversationId);
 
-        await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
+        const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
             templateName: USER_REPORT_GENERATED_TEMPLATE_NAME,
             components: [
                 { type: 'body', parameters: [{ type: 'text', text: ctx.name }] },
@@ -53,6 +58,7 @@ export async function sendUserReportGenerated(userId: string) {
                 },
             ],
         });
+        if (!result.success) return;
         await recordAutomationEvent(ctx.conversationId, 'user_report_generated');
         log('sent', { event: 'user_report_generated', userId });
     } catch (err) {
@@ -76,11 +82,15 @@ export async function sendPaymentReminder(userId: string) {
     try {
         const ctx = await resolveConv(userId);
         if (!ctx) { log('no_conv', { userId }); return; }
+        if (await isAutomationPausedForConversation(ctx.conversationId)) {
+            log('automation_paused', { userId, conversationId: ctx.conversationId });
+            return;
+        }
         if (await hasAutomationEventFired(ctx.conversationId, 'payment_template_sent')) return;
 
         const token = await generateMagicLink(ctx.waPhoneNumber, ctx.conversationId);
 
-        await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
+        const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
             templateName: PAYMENT_TEMPLATE_NAME,
             components: [
                 { type: 'body', parameters: [{ type: 'text', text: ctx.name }] },
@@ -92,6 +102,7 @@ export async function sendPaymentReminder(userId: string) {
                 },
             ],
         });
+        if (!result.success) return;
         await recordAutomationEvent(ctx.conversationId, 'payment_template_sent');
         log('sent', { event: 'payment_template', userId });
     } catch (err) {
@@ -104,11 +115,15 @@ export async function sendPaymentFollowUpReminder(userId: string) {
     try {
         const ctx = await resolveConv(userId);
         if (!ctx) { log('no_conv', { userId }); return; }
+        if (await isAutomationPausedForConversation(ctx.conversationId)) {
+            log('automation_paused', { userId, conversationId: ctx.conversationId });
+            return;
+        }
         if (await hasAutomationEventFired(ctx.conversationId, 'payment_template_follow_up_sent')) return;
 
         const token = await generateMagicLink(ctx.waPhoneNumber, ctx.conversationId);
 
-        await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
+        const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
             templateName: PAYMENT_TEMPLATE_FOLLOW_UP_NAME,
             components: [
                 { type: 'body', parameters: [{ type: 'text', text: ctx.name }] },
@@ -120,6 +135,7 @@ export async function sendPaymentFollowUpReminder(userId: string) {
                 },
             ],
         });
+        if (!result.success) return;
         await recordAutomationEvent(ctx.conversationId, 'payment_template_follow_up_sent');
         log('sent', { event: 'payment_template_follow_up', userId });
     } catch (err) {

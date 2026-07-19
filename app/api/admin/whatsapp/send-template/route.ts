@@ -240,6 +240,7 @@ export async function POST(req: NextRequest) {
             templateName,
             languageCode,
             components,
+            bypassAutomationPause: true,
         });
         results.push({
             to: item.to,

@@ -17,9 +17,14 @@ export async function POST(
     }
 
     const body = await req.json().catch(() => ({}));
-    const ttlMs = Number(body?.ttlMs) > 0 ? Number(body.ttlMs) : 20000;
-    markAdminChatActive(conversationId, ttlMs);
-    return NextResponse.json({ success: true });
+    const ttlMs = Number(body?.ttlMs) > 0 ? Number(body.ttlMs) : 45000;
+
+    try {
+        await markAdminChatActive(conversationId, ttlMs);
+        return NextResponse.json({ success: true, pausedUntilMs: ttlMs });
+    } catch {
+        return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
+    }
 }
 
 export async function DELETE(
@@ -36,6 +41,6 @@ export async function DELETE(
         return NextResponse.json({ error: 'Conversation id is required' }, { status: 400 });
     }
 
-    markAdminChatInactive(conversationId);
+    await markAdminChatInactive(conversationId);
     return NextResponse.json({ success: true });
 }

@@ -34,7 +34,9 @@ export async function POST(
         return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
     }
 
-    const result = await sendWhatsAppTextMessage(conversation.waPhoneNumber, message);
+    const result = await sendWhatsAppTextMessage(conversation.waPhoneNumber, message, false, {
+        bypassAutomationPause: true,
+    });
     if (!result.success) {
         return NextResponse.json(
             { error: 'Failed to send message', detail: result.error },

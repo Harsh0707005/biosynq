@@ -954,7 +954,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                 await fetch(`/api/admin/whatsapp/chats/${activeChatId}/presence`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ttlMs: 20000 }),
+                    body: JSON.stringify({ ttlMs: 45000 }),
                 });
                 if (!stopped) setAutomationPausedForActiveChat(true);
             } catch {
@@ -963,7 +963,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
         };
 
         heartbeat();
-        const interval = setInterval(heartbeat, 12000);
+        const interval = setInterval(heartbeat, 15000);
 
         return () => {
             stopped = true;

@@ -10,6 +10,7 @@ import {
 } from '@/lib/whatsapp/journey/phase3Messages';
 import { hasAutomationEventFired } from '@/lib/whatsapp/journey/automationEvents';
 import { logAppError } from '@/lib/logging/appErrorLog';
+import { isAutomationPausedForConversation } from '@/lib/whatsapp/adminPresence';
 
 const log = (tag: string, data?: Record<string, unknown>) =>
     console.log(`[whatsapp:phase3:tick:${tag}]`, JSON.stringify(data ?? {}));
@@ -84,6 +85,11 @@ export async function runPhase3Tick(): Promise<{ processed: number; actions: str
         const hasPaid = paidUserIds.has(userId);
 
         try {
+            if (await isAutomationPausedForConversation(conv.id)) {
+                log('automation_paused', { conversationId: conv.id });
+                continue;
+            }
+
             const planReadyAt = eventMap.get(`${conv.id}:phase3_plan_ready_sent`);
             const resultsReceivedAt = eventMap.get(`${conv.id}:phase2_results_received`);
             const releasedAt = eventMap.get(`${conv.id}:ipd_released_to_user`);

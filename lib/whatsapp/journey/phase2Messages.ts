@@ -3,6 +3,7 @@ import { buildPhoneCandidates } from '@/lib/whatsapp/phone';
 import { sendWhatsAppTemplateMessage } from '@/lib/whatsapp/sendWhatsapp';
 import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
 import { logAppError } from '@/lib/logging/appErrorLog';
+import { isAutomationPausedForConversation } from '@/lib/whatsapp/adminPresence';
 
 // Meta template ID: 1232231005578031
 const BLOOD_WORK_UPLOADED_TEMPLATE_NAME = 'blood_work_uploaded';
@@ -46,9 +47,13 @@ export async function sendPhase2BookingConfirmation(userId: string, appointmentD
     try {
         const ctx = await resolveConv(userId);
         if (!ctx) { log('no_conv', { userId }); return; }
+        if (await isAutomationPausedForConversation(ctx.conversationId)) {
+            log('automation_paused', { userId, conversationId: ctx.conversationId });
+            return;
+        }
         if (await hasAutomationEventFired(ctx.conversationId, 'phase2_booking_confirmed')) return;
 
-        await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
+        const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
             templateName: BLOOD_WORK_SCHEDULED_TEMPLATE_NAME,
             components: [
                 {
@@ -61,6 +66,7 @@ export async function sendPhase2BookingConfirmation(userId: string, appointmentD
                 },
             ],
         });
+        if (!result.success) return;
         await recordAutomationEvent(ctx.conversationId, 'phase2_booking_confirmed');
         log('sent', { event: 'booking_confirmed', userId });
     } catch (err) {
@@ -108,12 +114,17 @@ export async function sendBloodWorkUploaded(userId: string) {
     try {
         const ctx = await resolveConv(userId);
         if (!ctx) { log('no_conv', { userId }); return; }
+        if (await isAutomationPausedForConversation(ctx.conversationId)) {
+            log('automation_paused', { userId, conversationId: ctx.conversationId });
+            return;
+        }
         if (await hasAutomationEventFired(ctx.conversationId, 'blood_work_uploaded')) return;
 
-        await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
+        const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
             templateName: BLOOD_WORK_UPLOADED_TEMPLATE_NAME,
             components: [{ type: 'body', parameters: [{ type: 'text', text: ctx.name }] }],
         });
+        if (!result.success) return;
         await recordAutomationEvent(ctx.conversationId, 'blood_work_uploaded');
         log('sent', { event: 'blood_work_uploaded', userId });
     } catch (err) {

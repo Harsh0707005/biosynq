@@ -202,6 +202,8 @@ model WhatsAppConversation {
   /// Deterministic journey phase (UVERAA_AUTOMATED_JOURNEY_SPEC): 1 lead, 2 questionnaire, 3 blood work/plan, 4 payment/delivery, 5 first 30 days
   phase                 Int       @default(1)
   phaseEnteredAt        DateTime  @default(now())
+  /// While set in the future, programmed/automated WhatsApp sends are suppressed (admin has chat open).
+  automationPausedUntil DateTime?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
@@ -213,6 +215,7 @@ model WhatsAppConversation {
   @@index([state])
   @@index([userId])
   @@index([phase])
+  @@index([automationPausedUntil])
 }
 
 model WhatsAppMagicLink {

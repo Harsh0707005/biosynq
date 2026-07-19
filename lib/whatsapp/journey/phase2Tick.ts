@@ -6,6 +6,7 @@ import {
 } from '@/lib/whatsapp/journey/phase2Messages';
 import { hasAutomationEventFired } from '@/lib/whatsapp/journey/automationEvents';
 import { logAppError } from '@/lib/logging/appErrorLog';
+import { isAutomationPausedForConversation } from '@/lib/whatsapp/adminPresence';
 
 const log = (tag: string, data?: Record<string, unknown>) =>
     console.log(`[whatsapp:phase2:tick:${tag}]`, JSON.stringify(data ?? {}));
@@ -58,6 +59,10 @@ export async function runPhase2Tick(): Promise<{ processed: number; actions: str
         const userId = report.userId;
         const conv = phase2Convs.find(c => c.userId === userId);
         if (!conv) continue;
+        if (await isAutomationPausedForConversation(conv.id)) {
+            log('automation_paused', { conversationId: conv.id });
+            continue;
+        }
 
         try {
             // Biotin advisory — fire 23-25h before appointment (within a 2h window).

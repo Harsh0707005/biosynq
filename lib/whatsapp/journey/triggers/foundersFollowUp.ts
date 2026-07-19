@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma/db';
 import { hasAutomationEventFired, lastAutomationEventAt } from '@/lib/whatsapp/journey/automationEvents';
 import { sendQuestionnaireBloodTest1Nudge } from '@/lib/whatsapp/journey/phase1Messages';
 import { logAppError } from '@/lib/logging/appErrorLog';
+import { isAutomationPausedForConversation } from '@/lib/whatsapp/adminPresence';
 
 const log = (tag: string, data?: Record<string, unknown>) =>
     console.log(`[whatsapp:tick:founders_followup:${tag}]`, JSON.stringify(data ?? {}));
@@ -41,6 +42,11 @@ export async function runFoundersFollowUpTrigger(): Promise<{ processed: number;
 
     for (const conv of conversations) {
         try {
+            if (await isAutomationPausedForConversation(conv.id)) {
+                log('automation_paused', { conversationId: conv.id });
+                continue;
+            }
+
             const sentAt = firstSentAt.get(conv.id)!;
             if (hoursSince(sentAt) < 4) continue;
             if (await hasAutomationEventFired(conv.id, 'questionnaire_blood_test1_sent')) continue;

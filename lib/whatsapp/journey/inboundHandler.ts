@@ -9,6 +9,7 @@ import { sendT2, sendFaqReplyText } from '@/lib/whatsapp/journey/phase1Messages'
 import { resolveConversationName } from '@/lib/whatsapp/journey/resolveName';
 import { normalizeBookingField } from '@/lib/whatsapp/journey/bookingNormalizer';
 import { generateMagicLink } from '@/lib/whatsapp/journey/magicLink';
+import { isAutomationPausedForConversation } from '@/lib/whatsapp/adminPresence';
 
 export interface IncomingWhatsappMessage {
     from: string;
@@ -266,6 +267,12 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
     });
 
     log('phase', { conversationId, phase: conversation.phase });
+
+    // Admin has this chat open — suppress programmed/bot replies; manual admin sends still work.
+    if (await isAutomationPausedForConversation(conversationId)) {
+        log('automation_paused', { conversationId, reason: 'admin_chat_open' });
+        return;
+    }
 
     // Button taps — handled before free-text scanning.
     if (incoming.interactiveReplyId || incoming.interactiveReplyTitle) {
