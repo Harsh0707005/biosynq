@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Script from 'next/script';
-import { PackagePlus } from 'lucide-react';
+import { ChevronDown, PackagePlus } from 'lucide-react';
 import { formatStackDuration } from '@/lib/stack-generation/stackDuration';
 
 interface StackItem {
@@ -74,6 +74,7 @@ export default function PlanReviewModal({
     const [payError, setPayError] = useState('');
     const [promoCode, setPromoCode] = useState('');
     const [availablePromos, setAvailablePromos] = useState<{ code: string; type: 'PERCENT' | 'FIXED'; value: number }[]>([]);
+    const [priceBreakdownOpen, setPriceBreakdownOpen] = useState(false);
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const [step, setStep] = useState<'review' | 'checkout-details'>('review');
@@ -210,6 +211,8 @@ export default function PlanReviewModal({
     const optionalCount = ipdStack.optional.length;
     const selectedCount = selected.size;
     const displayPrice = priceData?.payablePrice ?? null;
+    const promoDiscount = priceData?.discountAmount ?? 0;
+    const foundersAmount = priceData?.foundersDiscountAmount ?? 0;
 
     return (
         <>
@@ -582,47 +585,115 @@ export default function PlanReviewModal({
                             <p className="text-xs text-red-600 mb-2 text-center">{payError}</p>
                         )}
                         {step === 'review' ? (
-                        <div className="flex items-center gap-4">
-                            {/* Price display */}
-                            <div className="flex-1 min-w-0">
-                                <div className="text-[10px] text-[#8a8a84] leading-tight mb-0.5">
-                                    {selectedCount > 0
-                                        ? `Core + ${selectedCount} add-on${selectedCount > 1 ? 's' : ''}`
-                                        : 'Core kit only'}
-                                </div>
+                        <div className="space-y-3">
+                            {/* Expandable price breakdown — collapsed by default */}
+                            {priceBreakdownOpen && priceData && (
                                 <div
-                                    className="font-dash-serif text-2xl leading-none transition-opacity"
-                                    style={{ color: BLACK, opacity: loadingPrice ? 0.35 : 1 }}
+                                    className="rounded-xl border px-3.5 py-3 space-y-2"
+                                    style={{ borderColor: RULE, background: GREY }}
+                                    id="price-breakdown"
                                 >
-                                    {displayPrice != null ? fmt(displayPrice) : '—'}
-                                </div>
-                                {priceData && priceData.totalSeparatePrice > (priceData.totalPrice ?? 0) && (
-                                    <div className="text-[10px] text-[#8a8a84] mt-0.5">
-                                        vs{' '}
-                                        {new Intl.NumberFormat('en-IN', {
-                                            style: 'currency',
-                                            currency: 'INR',
-                                            maximumFractionDigits: 0,
-                                        }).format(priceData.totalSeparatePrice)}{' '}
-                                        retail · {priceData.savingsPercent}% off
+                                    <div className="flex items-center justify-between gap-3 text-xs">
+                                        <span className="text-[#555]">Total MRP</span>
+                                        <span className="font-semibold text-[#111111] tabular-nums">
+                                            {fmt(priceData.totalPrice)}
+                                        </span>
                                     </div>
-                                )}
-                            </div>
+                                    {promoDiscount > 0 && (
+                                        <div className="flex items-center justify-between gap-3 text-xs">
+                                            <span className="text-[#555]">
+                                                Promo
+                                                {priceData.appliedPromoCode
+                                                    ? ` · ${priceData.appliedPromoCode}`
+                                                    : ''}
+                                            </span>
+                                            <span
+                                                className="font-semibold tabular-nums"
+                                                style={{ color: '#1B5E3F' }}
+                                            >
+                                                −{fmt(promoDiscount)}
+                                            </span>
+                                        </div>
+                                    )}
+                                    {foundersAmount > 0 && (
+                                        <div className="flex items-center justify-between gap-3 text-xs">
+                                            <span className="text-[#555]">Founders Benefit</span>
+                                            <span
+                                                className="font-semibold tabular-nums"
+                                                style={{ color: ORANGE }}
+                                            >
+                                                −{fmt(foundersAmount)}
+                                            </span>
+                                        </div>
+                                    )}
+                                    <div
+                                        className="flex items-center justify-between gap-3 text-xs pt-2 border-t"
+                                        style={{ borderColor: RULE }}
+                                    >
+                                        <span className="font-semibold text-[#111111]">Payable</span>
+                                        <span className="font-bold text-[#111111] tabular-nums">
+                                            {fmt(priceData.payablePrice)}
+                                        </span>
+                                    </div>
+                                </div>
+                            )}
 
-                            {/* Continue to checkout details */}
-                            <button
-                                type="button"
-                                disabled={loadingPrice || displayPrice == null}
-                                onClick={() => setStep('checkout-details')}
-                                className="shrink-0 rounded-xl py-3.5 px-6 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
-                                style={{ background: BLACK }}
-                            >
-                                {loadingPrice
-                                    ? 'Loading…'
-                                    : displayPrice != null
-                                      ? `Pay ${fmt(displayPrice)}`
-                                      : 'Pay'}
-                            </button>
+                            <div className="flex items-center gap-4">
+                                {/* Price display — tap to expand breakdown */}
+                                <button
+                                    type="button"
+                                    className="flex-1 min-w-0 text-left rounded-lg -mx-1 px-1 py-0.5 transition-colors hover:bg-[#FAFAFA] disabled:hover:bg-transparent"
+                                    onClick={() => setPriceBreakdownOpen((open) => !open)}
+                                    disabled={!priceData || loadingPrice}
+                                    aria-expanded={priceBreakdownOpen}
+                                    aria-controls="price-breakdown"
+                                >
+                                    <div className="flex items-center gap-1 text-[10px] text-[#8a8a84] leading-tight mb-0.5">
+                                        <span>
+                                            {selectedCount > 0
+                                                ? `Core + ${selectedCount} add-on${selectedCount > 1 ? 's' : ''}`
+                                                : 'Core kit only'}
+                                        </span>
+                                        <ChevronDown
+                                            className="w-3 h-3 shrink-0 transition-transform duration-200"
+                                            style={{
+                                                transform: priceBreakdownOpen ? 'rotate(180deg)' : undefined,
+                                                opacity: priceData && !loadingPrice ? 1 : 0.35,
+                                            }}
+                                            aria-hidden
+                                        />
+                                    </div>
+                                    <div
+                                        className="font-dash-serif text-2xl leading-none transition-opacity"
+                                        style={{ color: BLACK, opacity: loadingPrice ? 0.35 : 1 }}
+                                    >
+                                        {displayPrice != null ? fmt(displayPrice) : '—'}
+                                    </div>
+                                    {!priceBreakdownOpen &&
+                                        priceData &&
+                                        priceData.totalSeparatePrice > (priceData.totalPrice ?? 0) && (
+                                            <div className="text-[10px] text-[#8a8a84] mt-0.5">
+                                                vs {fmt(priceData.totalSeparatePrice)} retail ·{' '}
+                                                {priceData.savingsPercent}% off
+                                            </div>
+                                        )}
+                                </button>
+
+                                {/* Continue to checkout details */}
+                                <button
+                                    type="button"
+                                    disabled={loadingPrice || displayPrice == null}
+                                    onClick={() => setStep('checkout-details')}
+                                    className="shrink-0 rounded-xl py-3.5 px-6 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
+                                    style={{ background: BLACK }}
+                                >
+                                    {loadingPrice
+                                        ? 'Loading…'
+                                        : displayPrice != null
+                                          ? `Pay ${fmt(displayPrice)}`
+                                          : 'Pay'}
+                                </button>
+                            </div>
                         </div>
                         ) : (
                         <div className="flex items-center gap-3">
