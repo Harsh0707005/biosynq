@@ -28,6 +28,10 @@ import GenerationFilesTable, {
     parseGenerationFileRefs,
 } from '@/components/admin/GenerationFilesTable';
 import type { IpdGenerationFileRefs } from '@/lib/ipd/generationFileRefs';
+import {
+    journeyStatusColor,
+    journeyStatusLabel,
+} from '@/lib/journey/userJourneyStatus';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -59,6 +63,8 @@ interface IPDRow {
     userGender?: string;
     version: number;
     state: string;
+    journeyStatus?: string;
+    journeyStatusLabel?: string;
     reportType: string;
     createdAt: string;
     updatedAt: string;
@@ -95,35 +101,6 @@ interface IPDRow {
     }>;
 }
 
-
-// ─── Constants ────────────────────────────────────────────────────────────────
-
-const STATE_COLORS: Record<string, string> = {
-    DATA_CAPTURED: 'bg-slate-100 text-slate-600 border-slate-200',
-    STACK_GENERATED: 'bg-blue-50 text-blue-700 border-blue-200',
-    DOCTOR_APPROVED: 'bg-amber-50 text-amber-700 border-amber-200',
-    ADMIN_APPROVED: 'bg-teal-50 text-teal-700 border-teal-200',
-    ESCALATION_PENDING: 'bg-red-50 text-red-700 border-red-200',
-    ACTIVE_CYCLE: 'bg-teal-100 text-teal-700 border-teal-200',
-    REVIEW_WINDOW: 'bg-amber-50 text-amber-700 border-amber-200',
-    IPD_GENERATED: 'bg-violet-50 text-violet-700 border-violet-200',
-    PAUSED: 'bg-slate-100 text-slate-500 border-slate-200',
-    TERMINATED: 'bg-red-50 text-red-600 border-red-200',
-};
-
-const STATE_OPTIONS = [
-    { value: '', label: 'All states' },
-    { value: 'DATA_CAPTURED', label: 'Data Captured' },
-    { value: 'STACK_GENERATED', label: 'Stack Generated' },
-    { value: 'IPD_GENERATED', label: 'IPD Generated' },
-    { value: 'DOCTOR_APPROVED', label: 'Doctor Approved' },
-    { value: 'ADMIN_APPROVED', label: 'Admin Approved' },
-    { value: 'ESCALATION_PENDING', label: 'Escalation Pending' },
-    { value: 'ACTIVE_CYCLE', label: 'Active Cycle' },
-    { value: 'REVIEW_WINDOW', label: 'Review Window' },
-    { value: 'PAUSED', label: 'Paused' },
-    { value: 'TERMINATED', label: 'Terminated' },
-];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -899,8 +876,8 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                         {ipd.userAge && <span className="text-sm text-slate-400">{ipd.userAge}y</span>}
                         {ipd.userGender && <span className="text-sm text-slate-400 capitalize">{ipd.userGender}</span>}
                         <span className="text-xs bg-slate-100 text-slate-500 border border-slate-200 px-2 py-0.5 rounded-md">v{ipd.version}</span>
-                        <span className={`text-xs px-2 py-0.5 rounded-md border font-medium ${STATE_COLORS[ipd.state] ?? 'bg-slate-50 text-slate-500 border-slate-100'}`}>
-                            {ipd.state.replace(/_/g, ' ')}
+                        <span className={`text-xs px-2 py-0.5 rounded-md border font-medium ${journeyStatusColor(ipd.journeyStatus || '')}`}>
+                            {ipd.journeyStatusLabel || journeyStatusLabel(ipd.journeyStatus || '') || ipd.state.replace(/_/g, ' ')}
                         </span>
                         <span className="text-xs bg-blue-50 text-blue-600 border border-blue-100 px-2 py-0.5 rounded-md capitalize">{ipd.reportType}</span>
                         {overallScore != null && <span className="text-xs bg-teal-50 text-teal-700 border border-teal-100 px-2 py-0.5 rounded-md font-mono">{overallScore}/100</span>}
@@ -1345,7 +1322,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                                         >
                                             <div className="flex items-center gap-3 flex-wrap">
                                             <span className={`text-xs font-mono font-semibold w-6 shrink-0 ${isCurrentInPanel ? 'text-teal-700' : 'text-slate-400'}`}>v{v.version}</span>
-                                            <span className={`text-xs px-1.5 py-0.5 rounded border font-medium ${STATE_COLORS[v.state] ?? 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                                            <span className="text-xs px-1.5 py-0.5 rounded border font-medium bg-slate-100 text-slate-600 border-slate-200">
                                                 {v.state.replace(/_/g, ' ')}
                                             </span>
                                             <span className="text-xs text-slate-400 capitalize">{v.reportType}</span>

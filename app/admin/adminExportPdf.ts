@@ -240,6 +240,8 @@ export interface UserExport {
     hasCompletedOnboarding: boolean;
     hasCompletedQuiz: boolean;
     createdAt: string;
+    journeyStatus?: string;
+    journeyStatusLabel?: string;
     latestOrder: { status: string; amount: number } | null;
     latestBloodReport: { status: string; reportType: string } | null;
     latestIPD: { state: string } | null;
@@ -250,7 +252,7 @@ export function exportUsersPdf(users: UserExport[]): void {
     sectionBadge(ctx, `All Users (${users.length})`);
     tbl(
         ctx,
-        [['Name', 'Phone', 'Age', 'Gender', 'Onboarded', 'Quiz', 'Order Status', 'Blood Test', 'IPD State', 'Joined']],
+        [['Name', 'Phone', 'Age', 'Gender', 'Onboarded', 'Quiz', 'Order Status', 'Blood Test', 'Journey', 'Joined']],
         users.map((u) => [
             u.name,
             u.phoneNumber,
@@ -260,10 +262,10 @@ export function exportUsersPdf(users: UserExport[]): void {
             u.hasCompletedQuiz ? 'Yes' : 'No',
             u.latestOrder ? `${cap(u.latestOrder.status)} ₹${u.latestOrder.amount.toLocaleString('en-IN')}` : '—',
             u.latestBloodReport ? cap(u.latestBloodReport.status) : '—',
-            u.latestIPD ? cap(u.latestIPD.state) : '—',
+            u.journeyStatusLabel || (u.journeyStatus ? cap(u.journeyStatus) : '—'),
             fmt(u.createdAt),
         ]),
-        [24, 22, 8, 12, 16, 8, 22, 18, 20, 18],
+        [24, 22, 8, 12, 16, 8, 22, 18, 22, 18],
     );
     const fileName = `users-${new Date().toISOString().slice(0, 10)}.pdf`;
     addFooters(ctx, fileName);
@@ -353,6 +355,8 @@ export interface IPDExport {
     userPhone: string;
     version: number;
     state: string;
+    journeyStatus?: string;
+    journeyStatusLabel?: string;
     reportType: string;
     adminApproved?: boolean;
     createdAt: string;
@@ -363,12 +367,12 @@ export function exportIPDsPdf(ipds: IPDExport[]): void {
     sectionBadge(ctx, `All IPDs (${ipds.length})`);
     tbl(
         ctx,
-        [['User', 'Phone', 'Version', 'State', 'Report Type', 'Admin Approved', 'Created']],
+        [['User', 'Phone', 'Version', 'Status', 'Report Type', 'Admin Approved', 'Created']],
         ipds.map((r) => [
             r.userName,
             r.userPhone,
             String(r.version),
-            cap(r.state),
+            r.journeyStatusLabel || (r.journeyStatus ? cap(r.journeyStatus) : cap(r.state)),
             cap(r.reportType),
             r.adminApproved ? 'Yes' : 'No',
             fmt(r.createdAt),

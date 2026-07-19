@@ -3,6 +3,13 @@ import { prisma } from '@/lib/prisma/db';
 import { deleteWaitlistPhoneSideEffectsTx } from '@/lib/waitlist/deleteWaitlistPhoneSideEffects';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
+import { getAdminApproval } from '@/lib/ipd/adminApproval';
+import {
+    deriveJourneyStatus,
+    journeyStatusLabel,
+    type JourneyStatus,
+    JOURNEY_STATUSES,
+} from '@/lib/journey/userJourneyStatus';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -13,6 +20,17 @@ function isAdminAuthed(token: string | undefined): boolean {
         .update(ADMIN_PASSWORD + (process.env.NEXTAUTH_SECRET || 'uveraa-secret'))
         .digest('hex');
     return token === expected;
+}
+
+function maxDate(...vals: Array<Date | string | null | undefined>): Date | null {
+    let best: number | null = null;
+    for (const v of vals) {
+        if (!v) continue;
+        const t = new Date(v).getTime();
+        if (!Number.isFinite(t)) continue;
+        if (best == null || t > best) best = t;
+    }
+    return best != null ? new Date(best) : null;
 }
 
 export async function GET(req: NextRequest) {
@@ -26,10 +44,12 @@ export async function GET(req: NextRequest) {
     const { searchParams } = req.nextUrl;
     const page = parseInt(searchParams.get('page') || '1', 10);
     const limit = parseInt(searchParams.get('limit') || '20', 10);
-    const search = searchParams.get('search') || '';
-    const ipdState = searchParams.get('ipdState') || '';
+    // Prefer journeyStatus; keep ipdState as legacy alias
+    const journeyStatusParam =
+        searchParams.get('journeyStatus') || searchParams.get('ipdState') || '';
     const bloodStatus = searchParams.get('bloodStatus') || '';
     const orderStatus = searchParams.get('orderStatus') || '';
+    const search = searchParams.get('search') || '';
 
     const skip = (page - 1) * limit;
 
@@ -41,39 +61,61 @@ export async function GET(req: NextRequest) {
               ],
           }
         : {};
-    if (ipdState) where.ipds = { some: { state: ipdState } };
     if (bloodStatus) where.bloodReports = { some: { status: bloodStatus } };
     if (orderStatus) where.orders = { some: { status: orderStatus } };
 
-    const [users, total] = await Promise.all([
-        prisma.user.findMany({
-            where,
-            skip,
-            take: limit,
-            orderBy: { createdAt: 'desc' },
-            include: {
-                orders: {
-                    orderBy: { createdAt: 'desc' },
-                    take: 1,
-                    select: { id: true, status: true, amount: true, createdAt: true },
-                },
-                bloodReports: {
-                    orderBy: { createdAt: 'desc' },
-                    take: 1,
-                    select: { id: true, status: true, reportType: true, createdAt: true },
-                },
-                ipds: {
-                    orderBy: { version: 'desc' },
-                    take: 1,
-                    select: { id: true, state: true, version: true },
+    const users = await prisma.user.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        include: {
+            orders: {
+                orderBy: { createdAt: 'desc' },
+                take: 20,
+                select: { id: true, status: true, amount: true, createdAt: true, uvOrderId: true },
+            },
+            bloodReports: {
+                orderBy: { createdAt: 'desc' },
+                take: 1,
+                select: { id: true, status: true, reportType: true, createdAt: true },
+            },
+            ipds: {
+                orderBy: { version: 'desc' },
+                take: 1,
+                select: {
+                    id: true,
+                    state: true,
+                    version: true,
+                    clinicalEvaluation: true,
+                    updatedAt: true,
                 },
             },
-        }),
-        prisma.user.count({ where }),
-    ]);
+        },
+    });
 
-    return NextResponse.json({
-        users: users.map((u) => ({
+    const mapped = users.map((u) => {
+        const latestIPD = u.ipds[0] || null;
+        const latestBlood = u.bloodReports[0] || null;
+        const kitOrders = u.orders.filter((o) => o.uvOrderId != null || !['pending', 'failed', 'created'].includes(o.status));
+        const adminApproved = latestIPD
+            ? getAdminApproval(latestIPD.clinicalEvaluation).adminApproved
+            : false;
+        const lastActivityAt = maxDate(
+            u.updatedAt,
+            latestIPD?.updatedAt,
+            latestBlood?.createdAt,
+            ...u.orders.map((o) => o.createdAt),
+        );
+        const journeyStatus = deriveJourneyStatus({
+            hasCompletedQuiz: u.hasCompletedQuiz,
+            bloodStatus: latestBlood?.status ?? null,
+            ipdState: latestIPD?.state ?? null,
+            adminApprovedForDoctors: adminApproved,
+            orders: kitOrders.map((o) => ({ status: o.status, createdAt: o.createdAt })),
+            day1StartDate: u.day1StartDate,
+            lastActivityAt,
+        });
+
+        return {
             id: u.id,
             name: u.name,
             phoneNumber: u.phoneNumber,
@@ -82,10 +124,36 @@ export async function GET(req: NextRequest) {
             hasCompletedOnboarding: u.hasCompletedOnboarding,
             hasCompletedQuiz: u.hasCompletedQuiz,
             createdAt: u.createdAt,
-            latestOrder: u.orders[0] || null,
-            latestBloodReport: u.bloodReports[0] || null,
-            latestIPD: u.ipds[0] || null,
-        })),
+            journeyStatus,
+            journeyStatusLabel: journeyStatusLabel(journeyStatus),
+            latestOrder: u.orders[0]
+                ? {
+                      id: u.orders[0].id,
+                      status: u.orders[0].status,
+                      amount: u.orders[0].amount,
+                      createdAt: u.orders[0].createdAt,
+                  }
+                : null,
+            latestBloodReport: latestBlood,
+            latestIPD: latestIPD
+                ? { id: latestIPD.id, state: latestIPD.state, version: latestIPD.version }
+                : null,
+        };
+    });
+
+    const isJourneyFilter =
+        journeyStatusParam &&
+        (JOURNEY_STATUSES as readonly string[]).includes(journeyStatusParam);
+
+    const filtered = isJourneyFilter
+        ? mapped.filter((u) => u.journeyStatus === (journeyStatusParam as JourneyStatus))
+        : mapped;
+
+    const total = filtered.length;
+    const pageUsers = filtered.slice(skip, skip + limit);
+
+    return NextResponse.json({
+        users: pageUsers,
         pagination: {
             total,
             page,

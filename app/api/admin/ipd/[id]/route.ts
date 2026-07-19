@@ -6,6 +6,10 @@ import { resolveStoredFileUrls } from '@/lib/storage/resolveFileUrl';
 import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { fetchGenerationFileRefsMap } from '@/lib/ipd/generationFileRefsDb';
+import {
+    deriveJourneyStatus,
+    journeyStatusLabel,
+} from '@/lib/journey/userJourneyStatus';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 
@@ -18,6 +22,17 @@ function isAdminAuthed(token: string | undefined): boolean {
         .update(ADMIN_PASSWORD + (process.env.NEXTAUTH_SECRET || 'uveraa-secret'))
         .digest('hex');
     return token === expected;
+}
+
+function maxDate(...vals: Array<Date | string | null | undefined>): Date | null {
+    let best: number | null = null;
+    for (const v of vals) {
+        if (!v) continue;
+        const t = new Date(v).getTime();
+        if (!Number.isFinite(t)) continue;
+        if (best == null || t > best) best = t;
+    }
+    return best != null ? new Date(best) : null;
 }
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -36,7 +51,15 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
                     age: true,
                     gender: true,
                     phoneNumber: true,
+                    hasCompletedQuiz: true,
+                    day1StartDate: true,
+                    updatedAt: true,
                     questionnaireResponse: { select: { responses: true } },
+                    orders: {
+                        orderBy: { createdAt: 'desc' },
+                        take: 20,
+                        select: { status: true, createdAt: true, uvOrderId: true },
+                    },
                 },
             },
         },
@@ -46,6 +69,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
     await ensureSkuMasterLoaded();
 
+    const adminApproval = getAdminApproval(ipd.clinicalEvaluation);
     const ce = ipd.clinicalEvaluation as Record<string, unknown> | null;
     const stack = ce?.stack as { mandatory?: unknown[]; optional?: unknown[] } | undefined;
     const resolvedPricing = await resolveStackPricingFromExcel(
@@ -129,6 +153,27 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         };
     });
 
+    const latestBlood = bloodReports[0] ?? null;
+    const kitOrders = ipd.user.orders.filter(
+        (o) => o.uvOrderId != null || !['pending', 'failed', 'created'].includes(o.status),
+    );
+    const lastActivityAt = maxDate(
+        ipd.user.updatedAt,
+        ipd.updatedAt,
+        latestBlood?.updatedAt,
+        latestBlood?.createdAt,
+        ...ipd.user.orders.map((o) => o.createdAt),
+    );
+    const journeyStatus = deriveJourneyStatus({
+        hasCompletedQuiz: ipd.user.hasCompletedQuiz,
+        bloodStatus: latestBlood?.status ?? null,
+        ipdState: ipd.state,
+        adminApprovedForDoctors: adminApproval.adminApproved,
+        orders: kitOrders.map((o) => ({ status: o.status, createdAt: o.createdAt })),
+        day1StartDate: ipd.user.day1StartDate,
+        lastActivityAt,
+    });
+
     return NextResponse.json({
         id: ipd.id,
         userId: ipd.userId,
@@ -138,6 +183,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         userPhone: ipd.user.phoneNumber,
         version: ipd.version,
         state: ipd.state,
+        journeyStatus,
+        journeyStatusLabel: journeyStatusLabel(journeyStatus),
         reportType: ipd.reportType,
         createdAt: ipd.createdAt,
         updatedAt: ipd.updatedAt,
@@ -146,7 +193,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         labs: ipd.labs,
         bodyScores: ipd.bodyScores,
         clinicalEvaluation: ipd.clinicalEvaluation,
-        ...getAdminApproval(ipd.clinicalEvaluation),
+        ...adminApproval,
         nutrientPlan: ipd.nutrientPlan,
         pricing: resolvedPricing ?? ipd.pricing,
         rulebookVersions: ipd.rulebookVersions,

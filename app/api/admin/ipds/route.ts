@@ -3,6 +3,12 @@ import { prisma } from '@/lib/prisma/db';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 import { getAdminApproval } from '@/lib/ipd/adminApproval';
+import {
+    deriveJourneyStatus,
+    journeyStatusLabel,
+    JOURNEY_STATUSES,
+    type JourneyStatus,
+} from '@/lib/journey/userJourneyStatus';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -15,6 +21,17 @@ function isAdminAuthed(token: string | undefined): boolean {
     return token === expected;
 }
 
+function maxDate(...vals: Array<Date | string | null | undefined>): Date | null {
+    let best: number | null = null;
+    for (const v of vals) {
+        if (!v) continue;
+        const t = new Date(v).getTime();
+        if (!Number.isFinite(t)) continue;
+        if (best == null || t > best) best = t;
+    }
+    return best != null ? new Date(best) : null;
+}
+
 export async function GET(req: NextRequest) {
     const cookieStore = await cookies();
     const token = cookieStore.get(COOKIE_NAME)?.value;
@@ -25,7 +42,7 @@ export async function GET(req: NextRequest) {
     const { searchParams } = req.nextUrl;
     const page = parseInt(searchParams.get('page') || '1', 10);
     const limit = parseInt(searchParams.get('limit') || '20', 10);
-    const stateFilter = searchParams.get('state') || '';
+    const stateFilter = searchParams.get('state') || searchParams.get('journeyStatus') || '';
     const search = searchParams.get('search') || '';
 
     const userWhere = search
@@ -74,7 +91,26 @@ export async function GET(req: NextRequest) {
             where: latestIpdWhere,
             orderBy: { createdAt: 'desc' },
             include: {
-                user: { select: { id: true, name: true, phoneNumber: true } },
+                user: {
+                    select: {
+                        id: true,
+                        name: true,
+                        phoneNumber: true,
+                        hasCompletedQuiz: true,
+                        day1StartDate: true,
+                        updatedAt: true,
+                        bloodReports: {
+                            orderBy: { createdAt: 'desc' },
+                            take: 1,
+                            select: { status: true, createdAt: true },
+                        },
+                        orders: {
+                            orderBy: { createdAt: 'desc' },
+                            take: 20,
+                            select: { status: true, createdAt: true, uvOrderId: true },
+                        },
+                    },
+                },
             },
         }),
         prisma.iPDGenerationJob.findMany({
@@ -83,7 +119,38 @@ export async function GET(req: NextRequest) {
         }),
     ]);
 
-    const filteredIpds = stateFilter ? latestIpds.filter(ipd => ipd.state === stateFilter) : latestIpds;
+    const enriched = latestIpds.map((ipd) => {
+        const adminApproval = getAdminApproval(ipd.clinicalEvaluation);
+        const latestBlood = ipd.user.bloodReports[0] ?? null;
+        const kitOrders = ipd.user.orders.filter(
+            (o) => o.uvOrderId != null || !['pending', 'failed', 'created'].includes(o.status),
+        );
+        const lastActivityAt = maxDate(
+            ipd.user.updatedAt,
+            ipd.updatedAt,
+            latestBlood?.createdAt,
+            ...ipd.user.orders.map((o) => o.createdAt),
+        );
+        const journeyStatus = deriveJourneyStatus({
+            hasCompletedQuiz: ipd.user.hasCompletedQuiz,
+            bloodStatus: latestBlood?.status ?? null,
+            ipdState: ipd.state,
+            adminApprovedForDoctors: adminApproval.adminApproved,
+            orders: kitOrders.map((o) => ({ status: o.status, createdAt: o.createdAt })),
+            day1StartDate: ipd.user.day1StartDate,
+            lastActivityAt,
+        });
+        return { ipd, adminApproval, journeyStatus };
+    });
+
+    const isJourneyFilter = stateFilter && (JOURNEY_STATUSES as readonly string[]).includes(stateFilter);
+    const filteredIpds = isJourneyFilter
+        ? enriched.filter((row) => row.journeyStatus === (stateFilter as JourneyStatus))
+        : stateFilter
+          ? // Legacy raw IPD.state filter (if someone still passes DATA_CAPTURED etc.)
+            enriched.filter((row) => row.ipd.state === stateFilter)
+          : enriched;
+
     const total = filteredIpds.length;
     const pagedIpds = filteredIpds.slice(skip, skip + limit);
 
@@ -91,11 +158,10 @@ export async function GET(req: NextRequest) {
     const activeJobsByIpdId = new Map(activeJobs.filter(j => j.ipdId).map(j => [j.ipdId!, j]));
 
     return NextResponse.json({
-        ipds: pagedIpds.map((ipd) => {
+        ipds: pagedIpds.map(({ ipd, adminApproval, journeyStatus }) => {
             const jobByIpd = activeJobsByIpdId.get(ipd.id);
             const jobByUser = activeJobsByUserId.get(ipd.userId);
             const job = jobByIpd ?? jobByUser ?? null;
-            const adminApproval = getAdminApproval(ipd.clinicalEvaluation);
             return {
                 id: ipd.id,
                 userId: ipd.userId,
@@ -103,6 +169,8 @@ export async function GET(req: NextRequest) {
                 userPhone: ipd.user.phoneNumber,
                 version: ipd.version,
                 state: ipd.state,
+                journeyStatus,
+                journeyStatusLabel: journeyStatusLabel(journeyStatus),
                 reportType: ipd.reportType,
                 createdAt: ipd.createdAt,
                 updatedAt: ipd.updatedAt,

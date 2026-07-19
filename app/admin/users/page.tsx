@@ -4,6 +4,11 @@ import { useEffect, useState, useCallback } from 'react';
 import { Search, ChevronLeft, ChevronRight, UserCheck, UserX, Activity, MessageCircle, Trash2, FileDown, LogIn } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
+import {
+    JOURNEY_STATUS_OPTIONS,
+    journeyStatusColor,
+    journeyStatusLabel,
+} from '@/lib/journey/userJourneyStatus';
 
 interface User {
     id: string;
@@ -14,6 +19,8 @@ interface User {
     hasCompletedOnboarding: boolean;
     hasCompletedQuiz: boolean;
     createdAt: string;
+    journeyStatus?: string;
+    journeyStatusLabel?: string;
     latestOrder: { id: string; status: string; amount: number; createdAt: string } | null;
     latestBloodReport: { id: string; status: string; reportType: string } | null;
     latestIPD: { id: string; state: string; version: number } | null;
@@ -33,6 +40,11 @@ const ORDER_STATUS_COLORS: Record<string, string> = {
     dispatched: 'bg-teal-100 text-teal-700',
     delivered: 'bg-emerald-100 text-emerald-700',
     failed: 'bg-red-100 text-red-700',
+    NEW: 'bg-slate-100 text-slate-700',
+    IN_PROCESSING: 'bg-blue-100 text-blue-700',
+    READY_FOR_PICKUP: 'bg-indigo-100 text-indigo-700',
+    SHIPPED: 'bg-teal-100 text-teal-700',
+    DELIVERED: 'bg-emerald-100 text-emerald-700',
 };
 
 const BLOOD_STATUS_COLORS: Record<string, string> = {
@@ -42,33 +54,8 @@ const BLOOD_STATUS_COLORS: Record<string, string> = {
     processing: 'bg-indigo-100 text-indigo-700',
     completed: 'bg-green-100 text-green-700',
     analyzed: 'bg-emerald-100 text-emerald-700',
+    uploaded: 'bg-violet-100 text-violet-700',
 };
-
-const IPD_STATE_COLORS: Record<string, string> = {
-    DATA_CAPTURED: 'bg-slate-100 text-slate-600',
-    STACK_GENERATED: 'bg-blue-100 text-blue-700',
-    DOCTOR_APPROVED: 'bg-amber-100 text-amber-700',
-    ADMIN_APPROVED: 'bg-teal-100 text-teal-700',
-    ESCALATION_PENDING: 'bg-red-100 text-red-700',
-    ACTIVE_CYCLE: 'bg-teal-100 text-teal-700',
-    REVIEW_WINDOW: 'bg-yellow-100 text-yellow-700',
-    PAUSED: 'bg-slate-100 text-slate-500',
-    TERMINATED: 'bg-red-100 text-red-600',
-};
-
-const IPD_STATE_OPTIONS = [
-    { value: '', label: 'All IPD states' },
-    { value: 'DATA_CAPTURED', label: 'Data Captured' },
-    { value: 'STACK_GENERATED', label: 'Stack Generated' },
-    { value: 'IPD_GENERATED', label: 'IPD Generated' },
-    { value: 'DOCTOR_APPROVED', label: 'Doctor Approved' },
-    { value: 'ADMIN_APPROVED', label: 'Admin Approved' },
-    { value: 'ESCALATION_PENDING', label: 'Escalation Pending' },
-    { value: 'ACTIVE_CYCLE', label: 'Active Cycle' },
-    { value: 'REVIEW_WINDOW', label: 'Review Window' },
-    { value: 'PAUSED', label: 'Paused' },
-    { value: 'TERMINATED', label: 'Terminated' },
-];
 
 const BLOOD_STATUS_OPTIONS = [
     { value: '', label: 'All blood statuses' },
@@ -82,18 +69,19 @@ const BLOOD_STATUS_OPTIONS = [
 
 const ORDER_STATUS_OPTIONS = [
     { value: '', label: 'All order statuses' },
+    { value: 'NEW', label: 'New' },
+    { value: 'IN_PROCESSING', label: 'Processing' },
+    { value: 'READY_FOR_PICKUP', label: 'Ready for pickup' },
+    { value: 'SHIPPED', label: 'Shipped' },
+    { value: 'DELIVERED', label: 'Delivered' },
     { value: 'pending', label: 'Pending' },
-    { value: 'processing', label: 'Processing' },
-    { value: 'completed', label: 'Completed' },
-    { value: 'dispatched', label: 'Dispatched' },
-    { value: 'delivered', label: 'Delivered' },
     { value: 'failed', label: 'Failed' },
 ];
 
 function Badge({ label, colorClass }: { label: string; colorClass: string }) {
     return (
         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${colorClass}`}>
-            {label.replace(/_/g, ' ')}
+            {label}
         </span>
     );
 }
@@ -104,7 +92,7 @@ export default function AdminUsersPage() {
     const [page, setPage] = useState(1);
     const [search, setSearch] = useState('');
     const [searchInput, setSearchInput] = useState('');
-    const [ipdStateFilter, setIpdStateFilter] = useState('');
+    const [journeyStatusFilter, setJourneyStatusFilter] = useState('');
     const [bloodStatusFilter, setBloodStatusFilter] = useState('');
     const [orderStatusFilter, setOrderStatusFilter] = useState('');
     const [loading, setLoading] = useState(true);
@@ -119,7 +107,7 @@ export default function AdminUsersPage() {
         setLoading(true);
         const params = new URLSearchParams({ page: String(page), limit: '20' });
         if (search) params.set('search', search);
-        if (ipdStateFilter) params.set('ipdState', ipdStateFilter);
+        if (journeyStatusFilter) params.set('journeyStatus', journeyStatusFilter);
         if (bloodStatusFilter) params.set('bloodStatus', bloodStatusFilter);
         if (orderStatusFilter) params.set('orderStatus', orderStatusFilter);
         const res = await fetch(`/api/admin/users?${params}`);
@@ -127,7 +115,7 @@ export default function AdminUsersPage() {
         setUsers(data.users || []);
         setPagination(data.pagination || null);
         setLoading(false);
-    }, [page, search, ipdStateFilter, bloodStatusFilter, orderStatusFilter]);
+    }, [page, search, journeyStatusFilter, bloodStatusFilter, orderStatusFilter]);
 
     useEffect(() => { fetchUsers(); }, [fetchUsers]);
 
@@ -143,7 +131,7 @@ export default function AdminUsersPage() {
         try {
             const params = new URLSearchParams({ page: '1', limit: '10000' });
             if (search) params.set('search', search);
-            if (ipdStateFilter) params.set('ipdState', ipdStateFilter);
+            if (journeyStatusFilter) params.set('journeyStatus', journeyStatusFilter);
             if (bloodStatusFilter) params.set('bloodStatus', bloodStatusFilter);
             if (orderStatusFilter) params.set('orderStatus', orderStatusFilter);
             const res = await fetch(`/api/admin/users?${params}`);
@@ -252,7 +240,7 @@ export default function AdminUsersPage() {
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
-                    <Dropdown value={ipdStateFilter} onChange={v => { setIpdStateFilter(v); setPage(1); }} options={IPD_STATE_OPTIONS} className="w-44" />
+                    <Dropdown value={journeyStatusFilter} onChange={v => { setJourneyStatusFilter(v); setPage(1); }} options={JOURNEY_STATUS_OPTIONS} className="w-48" />
                     <Dropdown value={bloodStatusFilter} onChange={v => { setBloodStatusFilter(v); setPage(1); }} options={BLOOD_STATUS_OPTIONS} className="w-44" />
                     <Dropdown value={orderStatusFilter} onChange={v => { setOrderStatusFilter(v); setPage(1); }} options={ORDER_STATUS_OPTIONS} className="w-44" />
                     <button
@@ -303,7 +291,7 @@ export default function AdminUsersPage() {
                                 <th className="text-left px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
                                 <th className="text-left px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Latest Order</th>
                                 <th className="text-left px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Blood Test</th>
-                                <th className="text-left px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">IPD</th>
+                                <th className="text-left px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Journey</th>
                                 <th className="text-left px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Joined</th>
                                 <th className="px-4 py-3.5" />
                             </tr>
@@ -359,7 +347,7 @@ export default function AdminUsersPage() {
                                         <td className="px-4 py-4">
                                             {user.latestOrder ? (
                                                 <Badge
-                                                    label={user.latestOrder.status}
+                                                    label={user.latestOrder.status.replace(/_/g, ' ')}
                                                     colorClass={ORDER_STATUS_COLORS[user.latestOrder.status] || 'bg-slate-100 text-slate-600'}
                                                 />
                                             ) : (
@@ -369,7 +357,7 @@ export default function AdminUsersPage() {
                                         <td className="px-4 py-4">
                                             {user.latestBloodReport ? (
                                                 <Badge
-                                                    label={user.latestBloodReport.status}
+                                                    label={user.latestBloodReport.status.replace(/_/g, ' ')}
                                                     colorClass={BLOOD_STATUS_COLORS[user.latestBloodReport.status] || 'bg-slate-100 text-slate-600'}
                                                 />
                                             ) : (
@@ -377,10 +365,10 @@ export default function AdminUsersPage() {
                                             )}
                                         </td>
                                         <td className="px-4 py-4">
-                                            {user.latestIPD ? (
+                                            {user.journeyStatus ? (
                                                 <Badge
-                                                    label={user.latestIPD.state}
-                                                    colorClass={IPD_STATE_COLORS[user.latestIPD.state] || 'bg-slate-100 text-slate-600'}
+                                                    label={user.journeyStatusLabel || journeyStatusLabel(user.journeyStatus)}
+                                                    colorClass={journeyStatusColor(user.journeyStatus)}
                                                 />
                                             ) : (
                                                 <span className="text-slate-300 text-xs">—</span>

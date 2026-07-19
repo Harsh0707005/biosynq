@@ -8,6 +8,11 @@ import {
 } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
+import {
+    JOURNEY_STATUS_OPTIONS,
+    journeyStatusColor,
+    journeyStatusLabel,
+} from '@/lib/journey/userJourneyStatus';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -27,6 +32,8 @@ interface IPDRow {
     userPhone: string;
     version: number;
     state: string;
+    journeyStatus?: string;
+    journeyStatusLabel?: string;
     reportType: string;
     createdAt: string;
     adminApproved?: boolean;
@@ -39,34 +46,7 @@ interface IPDRow {
 
 interface Pagination { total: number; page: number; limit: number; pages: number; }
 
-// ─── Constants ────────────────────────────────────────────────────────────────
-
-const STATE_COLORS: Record<string, string> = {
-    DATA_CAPTURED: 'bg-slate-100 text-slate-600 border-slate-200',
-    STACK_GENERATED: 'bg-blue-50 text-blue-700 border-blue-200',
-    DOCTOR_APPROVED: 'bg-amber-50 text-amber-700 border-amber-200',
-    ADMIN_APPROVED: 'bg-teal-50 text-teal-700 border-teal-200',
-    ESCALATION_PENDING: 'bg-red-50 text-red-700 border-red-200',
-    ACTIVE_CYCLE: 'bg-teal-100 text-teal-700 border-teal-200',
-    REVIEW_WINDOW: 'bg-amber-50 text-amber-700 border-amber-200',
-    IPD_GENERATED: 'bg-violet-50 text-violet-700 border-violet-200',
-    PAUSED: 'bg-slate-100 text-slate-500 border-slate-200',
-    TERMINATED: 'bg-red-50 text-red-600 border-red-200',
-};
-
-const STATE_OPTIONS = [
-    { value: '', label: 'All states' },
-    { value: 'DATA_CAPTURED', label: 'Data Captured' },
-    { value: 'STACK_GENERATED', label: 'Stack Generated' },
-    { value: 'IPD_GENERATED', label: 'IPD Generated' },
-    { value: 'DOCTOR_APPROVED', label: 'Doctor Approved' },
-    { value: 'ADMIN_APPROVED', label: 'Admin Approved' },
-    { value: 'ESCALATION_PENDING', label: 'Escalation Pending' },
-    { value: 'ACTIVE_CYCLE', label: 'Active Cycle' },
-    { value: 'REVIEW_WINDOW', label: 'Review Window' },
-    { value: 'PAUSED', label: 'Paused' },
-    { value: 'TERMINATED', label: 'Terminated' },
-];
+// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function asObj(v: unknown): Record<string, unknown> | null {
     if (v && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>;
@@ -208,7 +188,7 @@ export default function AdminIPDsPage() {
                             <button type="button" onClick={() => { setSearch(''); setSearchInput(''); setPage(1); }} className="px-3 py-2 text-sm text-slate-500 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors">Clear</button>
                         )}
                     </form>
-                    <Dropdown value={stateFilter} onChange={v => { setStateFilter(v); setPage(1); }} options={STATE_OPTIONS} className="w-48" />
+                    <Dropdown value={stateFilter} onChange={v => { setStateFilter(v); setPage(1); }} options={JOURNEY_STATUS_OPTIONS} className="w-52" />
                     <button onClick={fetchIPDs} className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors">
                         <RefreshCw size={14} />
                     </button>
@@ -228,7 +208,7 @@ export default function AdminIPDsPage() {
                     <table className="w-full text-sm">
                         <thead>
                             <tr className="border-b border-slate-100 bg-slate-50/60">
-                                {['User', 'Ver.', 'State', 'Doctor access', 'Data Present', 'Created', 'Actions'].map(h => (
+                                {['User', 'Ver.', 'Status', 'Doctor access', 'Data Present', 'Created', 'Actions'].map(h => (
                                     <th key={h} className="text-left px-5 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">{h}</th>
                                 ))}
                             </tr>
@@ -277,8 +257,8 @@ export default function AdminIPDsPage() {
                                         <td className="px-4 py-3.5 text-xs text-slate-500">v{ipd.version}</td>
                                         <td className="px-4 py-3.5">
                                             <div className="flex items-center gap-1.5 flex-wrap">
-                                                <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium border ${STATE_COLORS[ipd.state] ?? 'bg-slate-100 text-slate-600 border-slate-200'}`}>
-                                                    {ipd.state.replace(/_/g, ' ')}
+                                                <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium border ${journeyStatusColor(ipd.journeyStatus || '')}`}>
+                                                    {ipd.journeyStatusLabel || journeyStatusLabel(ipd.journeyStatus || '') || ipd.state.replace(/_/g, ' ')}
                                                 </span>
                                                 {rowGenerating && (
                                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border bg-amber-50 text-amber-700 border-amber-200">
