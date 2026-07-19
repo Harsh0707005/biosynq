@@ -932,12 +932,16 @@ export default function UserDashboardLayout({
                                                         targetDate.getDate() + currentCycle * 30 + (day.day - 1)
                                                     );
                                                     const isToday = day.day === currentCycleDay;
+                                                    const dateLabel = targetDate.toLocaleDateString('en-IN', {
+                                                        day: 'numeric',
+                                                        month: 'short',
+                                                    });
                                                     return (
                                                         <button
                                                             type="button"
                                                             key={day.day}
                                                             onClick={() => toggleCalendarDay(day.day)}
-                                                            className="aspect-square flex flex-col items-center justify-center rounded-lg text-[10px] md:text-xs font-semibold border-2 transition-all"
+                                                            className="aspect-square flex flex-col items-center justify-center gap-0.5 rounded-lg text-[10px] md:text-xs font-semibold border-2 transition-all px-0.5"
                                                             style={
                                                                 day.taken
                                                                     ? { background: BLACK, color: '#FFFFFF', borderColor: BLACK }
@@ -947,9 +951,17 @@ export default function UserDashboardLayout({
                                                                         ? { background: ORANGE_LIGHT, color: ORANGE, borderColor: ORANGE }
                                                                         : { background: '#FFFFFF', color: '#6b7280', borderColor: RULE }
                                                             }
-                                                            title={targetDate.toLocaleDateString()}
+                                                            title={targetDate.toLocaleDateString('en-IN', {
+                                                                weekday: 'short',
+                                                                day: 'numeric',
+                                                                month: 'short',
+                                                                year: 'numeric',
+                                                            })}
                                                         >
-                                                            <span className="font-bold">{day.day}</span>
+                                                            <span className="font-bold leading-none">{day.day}</span>
+                                                            <span className="text-[7px] md:text-[8px] font-medium leading-none opacity-75 truncate max-w-full">
+                                                                {dateLabel}
+                                                            </span>
                                                         </button>
                                                     );
                                                 })}
