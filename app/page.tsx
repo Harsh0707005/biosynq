@@ -232,6 +232,45 @@ function TestimonialCard({
 }
 
 
+/* Compact trust badges — mobile only, reuses the "Built on Rigorous Standards" icons */
+function TrustBadges({ variant, className = '' }: { variant: 'onOrange' | 'onCream'; className?: string }) {
+  const onOrange = variant === 'onOrange';
+  return (
+    <div className={`md:hidden flex flex-nowrap items-stretch justify-center gap-2 ${className}`}>
+      {TRUST_BADGES.map((b) => (
+        <div
+          key={b.label}
+          className="flex flex-col items-center justify-start text-center gap-1.5 px-2 py-2.5 rounded-xl flex-1 min-w-0"
+          style={
+            onOrange
+              ? { background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.28)' }
+              : { background: '#FFFFFF', border: `1px solid ${C.border}` }
+          }
+        >
+          <Image
+            src={b.iconSrc}
+            alt={b.label}
+            width={22}
+            height={22}
+            unoptimized
+            style={{
+              filter: onOrange
+                ? 'brightness(0) invert(1)'
+                : 'brightness(0) saturate(100%) invert(39%) sepia(80%) saturate(900%) hue-rotate(346deg) brightness(98%)',
+            }}
+          />
+          <span
+            className="text-[10px] font-semibold leading-tight"
+            style={{ color: onOrange ? '#FFFFFF' : '#111111' }}
+          >
+            {b.label}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function FaqRow({ item }: { item: FaqItem }) {
   const [open, setOpen] = useState(false);
   return (
@@ -399,6 +438,11 @@ const STANDARDS = [
   { iconSrc: '/std-third.svg',  label: 'Third Party Tested', desc: 'All supplements independently tested for potency and purity.' },
   { iconSrc: '/std-doctor.svg', label: 'Doctor Reviewed',    desc: 'Every protocol clinically validated by medical professionals.' },
 ];
+
+/* Subset of STANDARDS surfaced as trust badges on mobile */
+const TRUST_BADGES = STANDARDS.filter((s) =>
+  ['GMP Certified', 'Science-Based', 'FSSAI Approved'].includes(s.label)
+);
 
 const COMPARISON_ROWS = [
   { feature: 'Personalization',        us: 'Built for YOUR biology',          col2: 'Generic dosage',         col3: 'Professional but static',      col4: 'Depends on expert knowledge' },
@@ -716,6 +760,9 @@ export default function Home() {
                 and how it works <ChevronRight size={14} />
               </Link>
             </div>
+
+            {/* Trust badges — mobile only */}
+            <TrustBadges variant="onOrange" className="mt-8" />
           </div>
         </div>
       </section>
@@ -728,6 +775,9 @@ export default function Home() {
           <p className="text-base md:text-lg max-w-2xl mx-auto leading-relaxed" style={{ color: C.muted }}>
             We solve real problems all at once — because your body is one integrated system. With a scientific, informed approach backed by blood work and clinical expertise.
           </p>
+
+          {/* Trust badges — mobile only */}
+          <TrustBadges variant="onCream" className="mt-6" />
         </div>
 
         {/* Full-width marquee — no container constraint */}
