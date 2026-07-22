@@ -47,6 +47,14 @@ const C = {
 /* ─── Types ──────────────────────────────────────────────────────── */
 type FaqItem = { q: string; a: string };
 
+/* Hero background slideshow (pre-optimised webp — see public/opt) */
+const HERO_IMAGES = [
+  '/opt/hero-packets.webp',
+  '/opt/hero-bg-1.webp',
+  '/opt/hero-bg-2.webp',
+  '/opt/hero-bg-3.webp',
+];
+
 /* ─── Small reusable components ─────────────────────────────────── */
 function NavLink({ href, children, onClick }: { href: string; children: React.ReactNode; onClick?: () => void }) {
   return (
@@ -164,7 +172,13 @@ function HowItWorksCard({
   return (
     <div className="relative rounded-2xl overflow-hidden min-h-[200px] md:min-h-[220px]">
       {/* Background image */}
-      <Image src={bgSvg} alt={title} fill unoptimized className={overlaySvg ? 'object-cover' : 'object-cover md:object-contain'} />
+      <Image
+        src={bgSvg}
+        alt={title}
+        fill
+        sizes="(max-width: 768px) 100vw, 50vw"
+        className={overlaySvg ? 'object-cover' : 'object-cover md:object-contain'}
+      />
 
       {/* Mobile scrim — text sits over the photo on narrow screens */}
       {!overlaySvg && (
@@ -220,7 +234,7 @@ function TestimonialCard({
       {/* Author */}
       <div className="flex items-center gap-3">
         <div className="w-10 h-10 rounded-full overflow-hidden flex-shrink-0">
-          <Image src={avatar} alt={name} width={40} height={40} unoptimized className="object-cover w-full h-full" />
+          <Image src={avatar} alt={name} width={40} height={40} className="object-cover w-full h-full" />
         </div>
         <div>
           <p className="text-sm font-bold" style={{ color: '#111' }}>{name}</p>
@@ -383,11 +397,11 @@ const FAIL_CARDS = [
 ];
 
 const HOW_IT_WORKS = [
-  { num: '01', title: 'Understand You',    desc: "Blood work + lifestyle assessment reveals your complete picture. We see what most doctors miss: your biology + your daily reality.", bgSvg: '/how-1.svg' },
-  { num: '02', title: 'Build Your Stack',  desc: "30 pre-measured sachets. One per day. Everything your body needs, nothing it doesn't. No bottles. No guessing.", bgSvg: '/how-2.svg' },
-  { num: '03', title: 'Doctors Review',    desc: "Clinically validated protocols ensuring safety and efficacy. Every formula is reviewed by medical professionals.", bgSvg: '/how-3.svg' },
-  { num: '04', title: 'Track & Support',   desc: "Monthly check-ins, expert guidance, progress tracking on your dashboard. You're never alone in this.", bgSvg: '/how-4.svg' },
-  { num: '05', title: 'Improve With Data', desc: "Day 30 body score + Day 60 refinement. Your plan evolves every month based on what actually works for you.", bgSvg: '/how-5.svg' },
+  { num: '01', title: 'Understand You',    desc: "Blood work + lifestyle assessment reveals your complete picture. We see what most doctors miss: your biology + your daily reality.", bgSvg: '/opt/how-1.webp' },
+  { num: '02', title: 'Build Your Stack',  desc: "30 pre-measured sachets. One per day. Everything your body needs, nothing it doesn't. No bottles. No guessing.", bgSvg: '/opt/how-2.webp' },
+  { num: '03', title: 'Doctors Review',    desc: "Clinically validated protocols ensuring safety and efficacy. Every formula is reviewed by medical professionals.", bgSvg: '/opt/how-3.webp' },
+  { num: '04', title: 'Track & Support',   desc: "Monthly check-ins, expert guidance, progress tracking on your dashboard. You're never alone in this.", bgSvg: '/opt/how-4.webp' },
+  { num: '05', title: 'Improve With Data', desc: "Day 30 body score + Day 60 refinement. Your plan evolves every month based on what actually works for you.", bgSvg: '/opt/how-5.webp' },
 ];
 
 const EVERYTHING_YOU_GET = [
@@ -405,28 +419,28 @@ const TESTIMONIALS = [
     location: 'Delhi | Software Engineer',
     text: '"My energy stabilized in week 2. I wasn\'t expecting that. By Day 30, my sleep improved too. This isn\'t just supplements — it\'s actually personalized."',
     stars: 5,
-    avatar: '/avatar-rahul.svg',
+    avatar: '/opt/avatar-rahul.webp',
   },
   {
     name: 'Nisha S., 28',
     location: 'Mumbai | Nutritionist',
     text: '"First time I\'ve seen my actual deficiencies in writing with clinical backing. Makes sense now. The sachet format made me actually consistent for once."',
     stars: 5,
-    avatar: '/avatar-nisha.svg',
+    avatar: '/opt/avatar-nisha.webp',
   },
   {
     name: 'Dr. Priya K.',
     location: 'Bangalore | General Physician',
     text: '"My doctor was impressed. She said this is the first time her patient showed up with actual data and measurable improvements. The refinement every month matters."',
     stars: 5,
-    avatar: '/avatar-priya.svg',
+    avatar: '/opt/avatar-priya.webp',
   },
   {
     name: 'Vikram J., 35',
     location: 'Bangalore | Fitness Coach',
     text: '"I actually take these. The sachet format is genius. No bottles, no confusion. Just take and move on. My PCOS cycle has been regular."',
     stars: 5,
-    avatar: '/avatar-vikram.svg',
+    avatar: '/opt/avatar-vikram.webp',
   },
 ];
 
@@ -471,22 +485,26 @@ export default function Home() {
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [loginRedirectPath, setLoginRedirectPath] = useState<string | undefined>(undefined);
   const [heroSlide, setHeroSlide] = useState(0);
-
-  const HERO_IMAGES = [
-    '/hero-packets.svg',
-    '/hero-bg-1.png',
-    '/hero-bg-2.png',
-    '/hero-bg-3.png',
-  ];
+  const [heroReady, setHeroReady] = useState(false);
 
   useEffect(() => { setMounted(true); }, []);
 
+  /* Mount the remaining slides (and start rotating) only once the browser is
+     idle, so the first frame owns the network during initial paint */
   useEffect(() => {
+    const start = () => setHeroReady(true);
+    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
+    const id = w.requestIdleCallback ? w.requestIdleCallback(start) : window.setTimeout(start, 600);
+    return () => { if (!w.requestIdleCallback) clearTimeout(id); };
+  }, []);
+
+  useEffect(() => {
+    if (!heroReady) return;
     const id = setInterval(() => {
       setHeroSlide((prev) => (prev + 1) % HERO_IMAGES.length);
     }, 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [heroReady]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 40);
@@ -717,22 +735,26 @@ export default function Home() {
         className="pt-16 min-h-[78vh] md:min-h-screen flex items-center relative overflow-hidden"
         style={{ background: C.orange }}
       >
-        {/* Full-bleed background slideshow */}
+        {/* Full-bleed background slideshow — only the first frame is fetched
+            eagerly; the rest mount once the page is interactive so they don't
+            compete with LCP */}
         {HERO_IMAGES.map((src, i) => (
-          <Image
-            key={src}
-            src={src}
-            alt=""
-            fill
-            priority={i === 0}
-            unoptimized
-            className="object-cover object-right"
-            sizes="100vw"
-            style={{
-              opacity: heroSlide === i ? 1 : 0,
-              transition: 'opacity 0.6s ease-in-out',
-            }}
-          />
+          (i === 0 || heroReady) && (
+            <Image
+              key={src}
+              src={src}
+              alt=""
+              fill
+              priority={i === 0}
+              loading={i === 0 ? 'eager' : 'lazy'}
+              className="object-cover object-right"
+              sizes="100vw"
+              style={{
+                opacity: heroSlide === i ? 1 : 0,
+                transition: 'opacity 0.6s ease-in-out',
+              }}
+            />
+          )
         ))}
         {/* Left-side fade so text stays legible (desktop) */}
         <div className="hidden md:block absolute inset-0" style={{ background: 'linear-gradient(to right, rgba(249,99,50,0.92) 0%, rgba(249,99,50,0.80) 45%, rgba(249,99,50,0.10) 75%, transparent 100%)' }} />
