@@ -411,6 +411,7 @@ export default function Home() {
   const router = useRouter();
   const [ctaLabel, setCtaLabel] = useState('Build your personalized Supplement kit');
   const scrollRef = useRef<HTMLDivElement>(null);
+  const failScrollRef = useRef<HTMLDivElement>(null);
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
   const [mounted, setMounted] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -431,7 +432,7 @@ export default function Home() {
   useEffect(() => {
     const id = setInterval(() => {
       setHeroSlide((prev) => (prev + 1) % HERO_IMAGES.length);
-    }, 2000);
+    }, 1000);
     return () => clearInterval(id);
   }, []);
 
@@ -521,6 +522,33 @@ export default function Home() {
     return () => cancelAnimationFrame(frame);
   }, []);
 
+  /* auto-scroll "why routines fail" carousel (mobile) — pauses while the user swipes */
+  useEffect(() => {
+    const el = failScrollRef.current;
+    if (!el) return;
+    let frame: number;
+    let pausedUntil = 0;
+    const pause = () => { pausedUntil = Date.now() + 2500; };
+    const tick = () => {
+      if (Date.now() >= pausedUntil) {
+        el.scrollLeft += 0.4;
+        // list is duplicated — wrap back once the first copy has passed
+        if (el.scrollLeft >= el.scrollWidth / 2) el.scrollLeft -= el.scrollWidth / 2;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    el.addEventListener('touchstart', pause, { passive: true });
+    el.addEventListener('touchmove', pause, { passive: true });
+    el.addEventListener('wheel', pause, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      el.removeEventListener('touchstart', pause);
+      el.removeEventListener('touchmove', pause);
+      el.removeEventListener('wheel', pause);
+    };
+  }, []);
+
   return (
     <div
       className={mounted ? 'animate-page-in' : 'opacity-0'}
@@ -578,7 +606,7 @@ export default function Home() {
             )}
             <button
               onClick={handleCta}
-              className="text-sm font-semibold px-5 py-2 rounded-full text-white transition-colors"
+              className="hidden md:block text-sm font-semibold px-5 py-2 rounded-full text-white transition-colors"
               style={{ background: C.orange }}
             >
               Get Started
@@ -616,13 +644,20 @@ export default function Home() {
             ) : (
               <NavLink href="/dashboard" onClick={() => setMobileMenuOpen(false)}>Dashboard</NavLink>
             )}
+            <button
+              onClick={() => { setMobileMenuOpen(false); handleCta(); }}
+              className="text-sm font-semibold px-5 py-2.5 rounded-full text-white transition-colors"
+              style={{ background: C.orange }}
+            >
+              Get Started
+            </button>
           </div>
         )}
       </nav>
 
       {/* ── HERO ─────────────────────────────────────────────────────── */}
       <section
-        className="pt-16 min-h-screen flex items-center relative overflow-hidden"
+        className="pt-16 min-h-[78vh] md:min-h-screen flex items-center relative overflow-hidden"
         style={{ background: C.orange }}
       >
         {/* Full-bleed background slideshow */}
@@ -638,14 +673,14 @@ export default function Home() {
             sizes="100vw"
             style={{
               opacity: heroSlide === i ? 1 : 0,
-              transition: 'opacity 1s ease-in-out',
+              transition: 'opacity 0.6s ease-in-out',
             }}
           />
         ))}
         {/* Left-side fade so text stays legible */}
         <div className="absolute inset-0" style={{ background: 'linear-gradient(to right, rgba(249,99,50,0.92) 0%, rgba(249,99,50,0.80) 45%, rgba(249,99,50,0.10) 75%, transparent 100%)' }} />
 
-        <div className="container mx-auto px-6 md:px-12 py-16 md:py-28 relative z-10">
+        <div className="container mx-auto px-6 md:px-12 py-10 md:py-28 relative z-10">
           {/* Left — text: no left margin on mobile, ml-[5%] on md+ */}
           <div className="max-w-lg text-white md:ml-[5%]">
             <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-black leading-tight mb-6">
@@ -671,9 +706,9 @@ export default function Home() {
       </section>
 
       {/* ── YOUR ENTIRE BODY COVERED ─────────────────────────────────── */}
-      <section data-reveal  id="focus" className="reveal-hidden py-20" style={{ background: '#FAF7F2' }}>
+      <section data-reveal  id="focus" className="reveal-hidden py-12 md:py-20" style={{ background: '#FAF7F2' }}>
         {/* Heading — constrained */}
-        <div className="text-center mb-14 px-6 md:px-12">
+        <div className="text-center mb-8 md:mb-14 px-6 md:px-12">
           <h2 className="text-3xl md:text-5xl font-bold mb-5" style={{ color: C.dark }}>Your entire body — covered</h2>
           <p className="text-base md:text-lg max-w-2xl mx-auto leading-relaxed" style={{ color: C.muted }}>
             We solve real problems all at once — because your body is one integrated system. With a scientific, informed approach backed by blood work and clinical expertise.
@@ -698,9 +733,9 @@ export default function Home() {
       </section>
 
       {/* ── SYMPTOMS ─────────────────────────────────────────────────── */}
-      <section data-reveal  className="reveal-hidden py-20 px-6 md:px-12" style={{ background: 'rgb(251, 241, 226)' }}>
+      <section data-reveal  className="reveal-hidden py-12 md:py-20 px-6 md:px-12" style={{ background: 'rgb(251, 241, 226)' }}>
         <div className="container mx-auto max-w-6xl">
-          <div className="text-center mb-14">
+          <div className="text-center mb-8 md:mb-14">
             <h2 className="text-3xl md:text-5xl font-black mb-4" style={{ color: C.dark }}>
               The symptoms you blame on life<br />are deficiencies in disguise
             </h2>
@@ -732,14 +767,28 @@ export default function Home() {
       </section>
 
       {/* ── WHY ROUTINES FAIL ────────────────────────────────────────── */}
-      <section data-reveal  className="reveal-hidden py-20 px-6 md:px-[10%]" style={{ background: '#FDFAF6' }}>
+      <section data-reveal  className="reveal-hidden py-12 md:py-20 px-6 md:px-[10%]" style={{ background: '#FDFAF6' }}>
         <div className="container mx-auto">
-          <div className="text-center mb-12">
+          <div className="text-center mb-8 md:mb-12">
             <h2 className="text-3xl md:text-4xl lg:text-5xl font-black mb-4" style={{ color: '#111111' }}>Why Most Supplement Routines Fail</h2>
             <p className="text-base md:text-lg" style={{ color: '#6B6B6B' }}>It&apos;s not you. It&apos;s the system.</p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-14">
+          {/* Mobile — auto-scrolling horizontal carousel (also swipeable) */}
+          <div
+            ref={failScrollRef}
+            className="sm:hidden flex gap-4 overflow-x-auto no-scrollbar mb-10 -mx-6 px-6"
+            style={{ scrollbarWidth: 'none' }}
+          >
+            {[...FAIL_CARDS, ...FAIL_CARDS].map((c, i) => (
+              <div key={`${c.title}-${i}`} className="shrink-0 w-[78vw]">
+                <FailCard {...c} />
+              </div>
+            ))}
+          </div>
+
+          {/* Tablet / desktop — grid */}
+          <div className="hidden sm:grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-14">
             {FAIL_CARDS.map((c) => (
               <FailCard key={c.title} {...c} />
             ))}
@@ -749,17 +798,24 @@ export default function Home() {
             <p className="text-xl md:text-2xl lg:text-3xl font-black mb-3" style={{ color: '#111111' }}>
               The system works because we evolve with your body.
             </p>
-            <p className="text-base" style={{ color: '#6B6B6B' }}>
+            <p className="text-base mb-8" style={{ color: '#6B6B6B' }}>
               Every month, new data updates your plan. Not a one-time fix. A living system.
             </p>
+            <button
+              onClick={handleCta}
+              className="px-7 py-3.5 rounded-full font-bold text-base md:text-lg text-white transition-colors"
+              style={{ background: C.orange }}
+            >
+              Build Your Supplement Package
+            </button>
           </div>
         </div>
       </section>
 
       {/* ── HOW IT ACTUALLY WORKS ────────────────────────────────────── */}
-      <section data-reveal  id="how-it-works" className="reveal-hidden py-20 px-6 md:px-[10%]" style={{ background: '#FDFAF6' }}>
+      <section data-reveal  id="how-it-works" className="reveal-hidden py-12 md:py-20 px-6 md:px-[10%]" style={{ background: '#FDFAF6' }}>
         <div className="container mx-auto">
-          <div className="text-center mb-12">
+          <div className="text-center mb-8 md:mb-12">
             <h2 className="text-3xl md:text-4xl lg:text-5xl font-black" style={{ color: '#111111' }}>How It Actually Works</h2>
           </div>
 
@@ -781,7 +837,7 @@ export default function Home() {
       </section>
 
       {/* ── EVERYTHING YOU GET + CLEAR PRICING ───────────────────────── */}
-      <section data-reveal  className="reveal-hidden py-20 px-6 md:px-[10%]" style={{ background: '#FDFAF6' }}>
+      <section data-reveal  className="reveal-hidden py-12 md:py-20 px-6 md:px-[10%]" style={{ background: '#FDFAF6' }}>
         <div className="container mx-auto">
 
           {/* Everything You Get */}
@@ -823,13 +879,13 @@ export default function Home() {
           </div>
 
           {/* Bottom trust row */}
-          <div className="flex flex-col sm:flex-row justify-center items-center gap-8">
+          <div className="flex flex-row flex-wrap justify-center items-center gap-x-5 gap-y-3 sm:gap-8">
             {['No hidden fees', 'No upsells', 'Cancel anytime'].map((label) => (
-              <div key={label} className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: 'rgb(237, 246, 240)' }}>
-                  <Image src="/icon-tick.svg" alt="✓" width={16} height={16} unoptimized />
+              <div key={label} className="flex items-center gap-2 sm:gap-3">
+                <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: 'rgb(237, 246, 240)' }}>
+                  <Image src="/icon-tick.svg" alt="✓" width={16} height={16} unoptimized className="w-3 h-3 sm:w-4 sm:h-4" />
                 </div>
-                <p className="text-base" style={{ color: '#111111' }}>{label}</p>
+                <p className="text-xs sm:text-base whitespace-nowrap" style={{ color: '#111111' }}>{label}</p>
               </div>
             ))}
           </div>
@@ -838,8 +894,8 @@ export default function Home() {
       </section>
 
       {/* ── TESTIMONIALS ─────────────────────────────────────────────── */}
-      <section data-reveal  id="testimonials" className="reveal-hidden py-20" style={{ background: 'rgb(251, 241, 226)' }}>
-        <div className="text-center mb-12 px-6 md:px-12">
+      <section data-reveal  id="testimonials" className="reveal-hidden py-12 md:py-20" style={{ background: 'rgb(251, 241, 226)' }}>
+        <div className="text-center mb-8 md:mb-12 px-6 md:px-12">
           <h2 className="text-3xl md:text-4xl lg:text-5xl font-black mb-3" style={{ color: '#111111' }}>People Like You Are Improving</h2>
           <p className="text-base" style={{ color: '#888' }}>Real results from real people</p>
         </div>
@@ -855,9 +911,9 @@ export default function Home() {
       </section>
 
       {/* ── BUILT ON RIGOROUS STANDARDS ──────────────────────────────── */}
-      <section data-reveal  className="reveal-hidden py-20 px-6 md:px-[10%]" style={{ background: '#FFFFFF' }}>
+      <section data-reveal  className="reveal-hidden py-12 md:py-20 px-6 md:px-[10%]" style={{ background: '#FFFFFF' }}>
         <div className="container mx-auto">
-          <div className="text-center mb-14">
+          <div className="text-center mb-8 md:mb-14">
             <h2 className="text-3xl md:text-4xl lg:text-5xl font-black mb-4" style={{ color: '#111111' }}>Built on Rigorous Standards</h2>
             <p className="text-base" style={{ color: '#888' }}>Science-backed. Clinically approved. Tested for safety.</p>
           </div>
@@ -875,9 +931,9 @@ export default function Home() {
       </section>
 
       {/* ── WHY THE DIFFERENCE MATTERS ───────────────────────────────── */}
-      <section data-reveal  className="reveal-hidden py-20 px-6 md:px-[10%]" style={{ background: 'rgb(251, 241, 226)' }}>
+      <section data-reveal  className="reveal-hidden py-12 md:py-20 px-6 md:px-[10%]" style={{ background: 'rgb(251, 241, 226)' }}>
         <div className="container mx-auto">
-          <div className="text-center mb-12">
+          <div className="text-center mb-8 md:mb-12">
             <h2 className="text-3xl md:text-4xl lg:text-5xl font-black mb-3" style={{ color: '#111111' }}>Why the difference matters</h2>
             <p className="text-base" style={{ color: '#888' }}>Uveraa vs. The Alternatives</p>
           </div>
@@ -911,9 +967,9 @@ export default function Home() {
       </section>
 
       {/* ── FAQ ──────────────────────────────────────────────────────── */}
-      <section data-reveal  id="faq" className="reveal-hidden py-20 px-6 md:px-12" style={{ background: '#FFFFFF' }}>
+      <section data-reveal  id="faq" className="reveal-hidden py-12 md:py-20 px-6 md:px-12" style={{ background: '#FFFFFF' }}>
         <div className="mx-auto w-full max-w-2xl">
-          <div className="text-center mb-12">
+          <div className="text-center mb-8 md:mb-12">
             <h2 className="text-3xl md:text-4xl font-bold">Frequently Asked Questions</h2>
           </div>
 

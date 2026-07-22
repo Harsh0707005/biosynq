@@ -88,6 +88,15 @@ html, body {
   -webkit-backface-visibility: hidden;
 }
 
+/* Hide horizontal scrollbar on swipeable carousels */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Hero Animations */
 @keyframes heroFloat {
   0%, 100% { transform: translateY(0); }
