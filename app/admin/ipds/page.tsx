@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import {
     ChevronLeft, ChevronRight, RefreshCw, ClipboardList,
-    MessageCircle, Loader2, Pill, FileDown,
+    MessageCircle, Loader2, Pill, FileDown, IndianRupee,
 } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
@@ -37,6 +37,8 @@ interface IPDRow {
     reportType: string;
     createdAt: string;
     adminApproved?: boolean;
+    hasPaidOrder?: boolean;
+    foundersDiscount?: boolean;
     clinicalEvaluation: unknown;
     labs: unknown;
     bodyScores: unknown;
@@ -72,6 +74,8 @@ export default function AdminIPDsPage() {
     const [exporting, setExporting] = useState(false);
     const [releasing, setReleasing] = useState<string | null>(null);
     const [releaseConfirm, setReleaseConfirm] = useState<{ ipdId: string; foundersDiscount: boolean } | null>(null);
+    const [markingPaid, setMarkingPaid] = useState<string | null>(null);
+    const [paidConfirm, setPaidConfirm] = useState<{ ipdId: string; userName: string; amount: string } | null>(null);
 
     const fetchIPDs = useCallback(async () => {
         setLoading(true);
@@ -129,6 +133,25 @@ export default function AdminIPDsPage() {
         }
     }
 
+    async function handleMarkPaid(ipdId: string, amount: string) {
+        if (markingPaid) return;
+        setPaidConfirm(null);
+        setMarkingPaid(ipdId);
+        try {
+            const trimmed = amount.trim();
+            const res = await fetch(`/api/admin/ipd/${ipdId}/mark-paid`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(trimmed ? { amount: Number(trimmed) } : {}),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) await fetchIPDs();
+            else alert(data.error || 'Failed to mark as paid');
+        } finally {
+            setMarkingPaid(null);
+        }
+    }
+
     return (
         <div className="space-y-5 max-w-7xl">
             {waModal && <WhatsAppModal userName={waModal.name} userPhone={waModal.phone} onClose={() => setWaModal(null)} />}
@@ -165,6 +188,46 @@ export default function AdminIPDsPage() {
                                 className="flex-1 py-2 text-sm font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-xl transition-colors"
                             >
                                 Confirm Release
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Mark as paid confirmation modal */}
+            {paidConfirm && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+                    <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm mx-4 p-6 space-y-5">
+                        <div>
+                            <h2 className="text-base font-semibold text-slate-900">Mark as paid</h2>
+                            <p className="text-sm text-slate-500 mt-1">
+                                Records an offline payment for <span className="font-medium text-slate-700">{paidConfirm.userName}</span> and creates a kit order in the Ops panel. No payment is collected from the user.
+                            </p>
+                        </div>
+                        <div className="space-y-1.5">
+                            <label className="text-xs font-medium text-slate-600">Amount (₹)</label>
+                            <input
+                                type="number"
+                                min={0}
+                                value={paidConfirm.amount}
+                                onChange={e => setPaidConfirm(c => c ? { ...c, amount: e.target.value } : c)}
+                                placeholder="Leave blank to use the kit price"
+                                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/10"
+                            />
+                            <p className="text-xs text-slate-400">Blank uses the user&apos;s personalised kit price. Founders Benefit (₹1,000 off) is applied automatically when it was granted at release.</p>
+                        </div>
+                        <div className="flex gap-2 pt-1">
+                            <button
+                                onClick={() => setPaidConfirm(null)}
+                                className="flex-1 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={() => handleMarkPaid(paidConfirm.ipdId, paidConfirm.amount)}
+                                className="flex-1 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors"
+                            >
+                                Confirm Paid
                             </button>
                         </div>
                     </div>
@@ -236,6 +299,8 @@ export default function AdminIPDsPage() {
                                 const bs = asObj(ipd.bodyScores);
                                 const overall = bs?.overallScore ?? bs?.bodyScore ?? bs?.overall;
                                 const rowGenerating = !!(ipd.generationJob && ['PENDING', 'PROCESSING'].includes(ipd.generationJob.status));
+                                const releasedToUser = ['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW'].includes(ipd.state);
+                                const canMarkPaid = releasedToUser && !ipd.hasPaidOrder;
                                 const doctorReleased =
                                     ipd.state === 'DOCTOR_APPROVED' ||
                                     ipd.adminApproved === true ||
@@ -313,6 +378,24 @@ export default function AdminIPDsPage() {
                                                             'Release to User'
                                                         )}
                                                     </button>
+                                                )}
+                                                {canMarkPaid && (
+                                                    <button
+                                                        onClick={() => setPaidConfirm({ ipdId: ipd.id, userName: ipd.userName, amount: '' })}
+                                                        disabled={markingPaid === ipd.id}
+                                                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-emerald-300 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 hover:border-emerald-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    >
+                                                        {markingPaid === ipd.id ? (
+                                                            <><Loader2 size={10} className="animate-spin" />Marking…</>
+                                                        ) : (
+                                                            <><IndianRupee size={10} />Mark as Paid</>
+                                                        )}
+                                                    </button>
+                                                )}
+                                                {releasedToUser && ipd.hasPaidOrder && (
+                                                    <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium border bg-emerald-50 text-emerald-700 border-emerald-200">
+                                                        Paid
+                                                    </span>
                                                 )}
                                                 <button
                                                     onClick={() => setWaModal({ name: ipd.userName, phone: ipd.userPhone })}

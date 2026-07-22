@@ -6,13 +6,7 @@ import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
 import { finalizePaidOrderExtras } from '@/lib/payment/persistPaidOrder';
 import { sendPhase3PaymentConfirmed } from '@/lib/whatsapp/journey/phase3Messages';
 import { notifyUserOrderStatusEmail } from '@/lib/email/orderLifecycleEmails';
-
-/** Generate UV-ORD1113-XXXX — sequential across all orders, starting at 0200 */
-async function generateUvOrderId(): Promise<string> {
-    const count = await prisma.order.count({ where: { uvOrderId: { not: null } } });
-    const seq = String(200 + count).padStart(4, '0');
-    return `UV-ORD1113-${seq}`;
-}
+import { generateUvOrderId } from '@/lib/payment/uvOrderId';
 
 function queuePaymentConfirmedEmails(userId: string, order: {
     id: string;

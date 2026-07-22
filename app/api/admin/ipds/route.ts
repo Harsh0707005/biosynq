@@ -140,7 +140,7 @@ export async function GET(req: NextRequest) {
             day1StartDate: ipd.user.day1StartDate,
             lastActivityAt,
         });
-        return { ipd, adminApproval, journeyStatus };
+        return { ipd, adminApproval, journeyStatus, hasPaidOrder: kitOrders.length > 0 };
     });
 
     const isJourneyFilter = stateFilter && (JOURNEY_STATUSES as readonly string[]).includes(stateFilter);
@@ -158,7 +158,7 @@ export async function GET(req: NextRequest) {
     const activeJobsByIpdId = new Map(activeJobs.filter(j => j.ipdId).map(j => [j.ipdId!, j]));
 
     return NextResponse.json({
-        ipds: pagedIpds.map(({ ipd, adminApproval, journeyStatus }) => {
+        ipds: pagedIpds.map(({ ipd, adminApproval, journeyStatus, hasPaidOrder }) => {
             const jobByIpd = activeJobsByIpdId.get(ipd.id);
             const jobByUser = activeJobsByUserId.get(ipd.userId);
             const job = jobByIpd ?? jobByUser ?? null;
@@ -171,6 +171,8 @@ export async function GET(req: NextRequest) {
                 state: ipd.state,
                 journeyStatus,
                 journeyStatusLabel: journeyStatusLabel(journeyStatus),
+                hasPaidOrder,
+                foundersDiscount: ipd.foundersDiscount,
                 reportType: ipd.reportType,
                 createdAt: ipd.createdAt,
                 updatedAt: ipd.updatedAt,
