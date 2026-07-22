@@ -62,7 +62,13 @@ interface OpsOrder {
     } | null;
     hasPaidStack?: boolean;
     stickerAssets?: { combined?: StickerAssetState };
-    ipdStack: { mandatory: StackItem[]; optional: StackItem[]; kitDays?: number; fromPaidSnapshot?: boolean } | null;
+    ipdStack: {
+        mandatory: StackItem[];
+        optional: StackItem[];
+        kitDays?: number;
+        fromPaidSnapshot?: boolean;
+        optionalUnconfirmed?: boolean;
+    } | null;
 }
 
 // ── Status config ─────────────────────────────────────────────────────────────
@@ -119,7 +125,18 @@ function StatusBadge({ status }: { status: string }) {
     );
 }
 
-function StackSection({ stack }: { stack: { mandatory: StackItem[]; optional: StackItem[] } }) {
+function StackSection({ stack }: {
+    stack: {
+        mandatory: StackItem[];
+        optional: StackItem[];
+        fromPaidSnapshot?: boolean;
+        optionalUnconfirmed?: boolean;
+    };
+}) {
+    // Add-ons are only known to be *paid for* when they come from the checkout snapshot.
+    // Without one we still list the IPD's optional items, but flag them so ops verifies
+    // against the payment before packing.
+    const unconfirmed = stack.optionalUnconfirmed === true;
     return (
         <div className="space-y-3">
             {stack.mandatory.length > 0 && (
@@ -143,14 +160,24 @@ function StackSection({ stack }: { stack: { mandatory: StackItem[]; optional: St
                     </div>
                 </div>
             )}
-            {stack.optional.length > 0 && (
+            {stack.optional.length > 0 ? (
                 <div>
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
                         Optional add-ons ({stack.optional.length})
+                        {unconfirmed && (
+                            <span className="ml-1.5 normal-case tracking-normal font-medium text-amber-600">
+                                · from IPD, selection not recorded — verify before packing
+                            </span>
+                        )}
                     </p>
                     <div className="space-y-1">
                         {stack.optional.map((item, i) => (
-                            <div key={i} className="flex gap-2 items-start text-xs rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">
+                            <div
+                                key={i}
+                                className={`flex gap-2 items-start text-xs rounded-lg px-3 py-2 border ${
+                                    unconfirmed ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-200'
+                                }`}
+                            >
                                 <span className="w-4 h-4 rounded border border-slate-300 bg-white flex items-center justify-center text-[9px] font-bold shrink-0 mt-0.5 text-slate-400">+</span>
                                 <div className="min-w-0">
                                     <span className="font-semibold text-slate-800">{item.name}</span>
@@ -162,6 +189,17 @@ function StackSection({ stack }: { stack: { mandatory: StackItem[]; optional: St
                             </div>
                         ))}
                     </div>
+                </div>
+            ) : (
+                <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                        Optional add-ons (0)
+                    </p>
+                    <p className="text-xs text-slate-400 italic">
+                        {stack.fromPaidSnapshot
+                            ? 'User selected no add-ons at checkout — core stack only.'
+                            : 'No optional add-ons in this IPD.'}
+                    </p>
                 </div>
             )}
         </div>

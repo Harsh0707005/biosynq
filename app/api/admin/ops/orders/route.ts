@@ -76,7 +76,10 @@ export async function GET(req: NextRequest) {
     });
 
     // userId → first (latest version) IPD stack
-    const ipdMap = new Map<string, { mandatory: any[]; optional: any[] }>();
+    const ipdMap = new Map<
+        string,
+        { mandatory: any[]; optional: any[]; fromPaidSnapshot: boolean; optionalUnconfirmed: boolean }
+    >();
     for (const ipd of ipds) {
         if (ipdMap.has(ipd.userId)) continue; // already have latest
         const ce = (ipd.clinicalEvaluation ?? {}) as Record<string, any>;
@@ -86,11 +89,15 @@ export async function GET(req: NextRequest) {
                 const sku = skuMaster[item.skuCode as string];
                 return { ...item, subText: sku?.subText ?? null };
             };
+            const optional = Array.isArray(stack.optional) ? (stack.optional as any[]) : [];
             ipdMap.set(ipd.userId, {
                 mandatory: (stack.mandatory as any[]).map(enrich),
-                // No paid checkout snapshot means we don't know which optional add-ons
-                // the user actually selected and paid for, so show none.
-                optional: [],
+                // No paid checkout snapshot, so we can't tell which add-ons the user actually
+                // paid for — show the IPD's optional list flagged as unconfirmed rather than
+                // hiding it, so ops can see the full recommendation and verify before packing.
+                optional: optional.map(enrich),
+                fromPaidSnapshot: false,
+                optionalUnconfirmed: optional.length > 0,
             });
         }
     }
@@ -123,6 +130,7 @@ export async function GET(req: NextRequest) {
             optional: paid.optional.map((i) => enrich(i as Record<string, unknown>)),
             kitDays: paid.kitDays,
             fromPaidSnapshot: true,
+            optionalUnconfirmed: false,
         };
     };
 
