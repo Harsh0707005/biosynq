@@ -96,7 +96,7 @@ function SymptomCard({
   const bg = orange ? '#F04D23' : '#222220';
   return (
     <div
-      className="p-7 flex flex-row h-full gap-5 cursor-pointer"
+      className="p-5 md:p-7 flex flex-row h-full gap-4 md:gap-5 cursor-pointer"
       style={{
         background: bg,
         borderTopLeftRadius: '24px',
@@ -111,7 +111,7 @@ function SymptomCard({
     >
       {/* Left — text content */}
       <div className="flex flex-col flex-1 min-w-0">
-        <p className="text-3xl md:text-4xl font-black leading-tight text-white mb-5">{title}</p>
+        <p className="text-2xl sm:text-3xl md:text-4xl font-black leading-tight text-white mb-4 md:mb-5">{title}</p>
         <p className="text-base font-bold mb-3 text-white">{badge}</p>
         <p className="text-base leading-relaxed text-white opacity-80">{desc}</p>
       </div>
@@ -137,7 +137,7 @@ function SymptomCard({
 
 function FailCard({ title, desc }: { title: string; desc: string }) {
   return (
-    <div className="p-8 rounded-3xl border" style={{ background: '#FDFAF6', borderColor: '#E0DADA' }}>
+    <div className="p-6 md:p-8 rounded-3xl border h-full" style={{ background: '#FDFAF6', borderColor: '#E0DADA' }}>
       <p className="font-bold text-xl mb-3" style={{ color: '#111111' }}>{title}</p>
       <p className="text-base leading-relaxed" style={{ color: '#6B6B6B' }}>{desc}</p>
     </div>
@@ -162,9 +162,14 @@ function HowItWorksCard({
   leftPad?: string;
 }) {
   return (
-    <div className="relative rounded-2xl overflow-hidden min-h-[220px]">
+    <div className="relative rounded-2xl overflow-hidden min-h-[200px] md:min-h-[220px]">
       {/* Background image */}
-      <Image src={bgSvg} alt={title} fill unoptimized className={overlaySvg ? 'object-cover' : 'object-contain'} />
+      <Image src={bgSvg} alt={title} fill unoptimized className={overlaySvg ? 'object-cover' : 'object-cover md:object-contain'} />
+
+      {/* Mobile scrim — text sits over the photo on narrow screens */}
+      {!overlaySvg && (
+        <div className="md:hidden absolute inset-0 z-[1]" style={{ background: 'linear-gradient(to right, rgba(20,20,20,0.25) 0%, rgba(20,20,20,0.62) 30%, rgba(20,20,20,0.68) 100%)' }} />
+      )}
 
       {/* Overlay for card 5 */}
       {overlaySvg && (
@@ -175,9 +180,12 @@ function HowItWorksCard({
         </>
       )}
 
-      {/* Text overlay — center right, clipped to card edges */}
-      <div className="absolute inset-0 flex flex-col justify-center z-10 overflow-hidden" style={{ paddingLeft: leftPad ?? '38%', paddingRight: narrowText ? '15%' : '5%' }}>
-        <p className="text-xl md:text-2xl font-black text-white mb-3 leading-tight">{title}</p>
+      {/* Text — flows on mobile so the card grows with it, overlaid on md+ */}
+      <div
+        className="relative md:absolute md:inset-0 flex flex-col justify-center z-10 overflow-hidden min-h-[200px] md:min-h-0 pl-[34%] pr-5 py-6 md:py-0 md:pl-[var(--pad-l)] md:pr-[var(--pad-r)]"
+        style={{ '--pad-l': leftPad ?? '38%', '--pad-r': narrowText ? '15%' : '5%' } as CSSProperties}
+      >
+        <p className="text-lg md:text-2xl font-black text-white mb-2 md:mb-3 leading-tight">{title}</p>
         <p className="text-sm md:text-base leading-relaxed" style={{ color: 'rgba(255,255,255,0.82)' }}>{desc}</p>
       </div>
     </div>
@@ -198,7 +206,7 @@ function TestimonialCard({
   avatar: string;
 }) {
   return (
-    <div className="rounded-2xl p-6 flex flex-col shrink-0" style={{ background: '#FFFFFF', border: '1.5px solid #FF4800', width: '420px', minHeight: '260px' }}>
+    <div className="rounded-2xl p-6 flex flex-col shrink-0" style={{ background: '#FFFFFF', border: '1.5px solid #FF4800', width: 'min(420px, 82vw)', minHeight: '260px' }}>
       {/* Stars */}
       <div className="flex gap-1 mb-4">
         {Array.from({ length: 5 }).map((_, i) => (
@@ -528,12 +536,17 @@ export default function Home() {
     if (!el) return;
     let frame: number;
     let pausedUntil = 0;
-    const pause = () => { pausedUntil = Date.now() + 2500; };
+    // browsers round scrollLeft, so track the position as a float ourselves
+    let pos = el.scrollLeft;
+    const pause = () => { pausedUntil = Date.now() + 2500; pos = el.scrollLeft; };
     const tick = () => {
-      if (Date.now() >= pausedUntil) {
-        el.scrollLeft += 0.4;
+      const half = el.scrollWidth / 2;
+      // half === 0 while the carousel is display:none (sm+ breakpoints)
+      if (half > 0 && Date.now() >= pausedUntil) {
+        pos += 0.4;
         // list is duplicated — wrap back once the first copy has passed
-        if (el.scrollLeft >= el.scrollWidth / 2) el.scrollLeft -= el.scrollWidth / 2;
+        if (pos >= half) pos -= half;
+        el.scrollLeft = pos;
       }
       frame = requestAnimationFrame(tick);
     };
@@ -573,8 +586,8 @@ export default function Home() {
         {/* Main nav row */}
         <div className="flex items-center justify-between px-6 md:px-12 h-16">
           <Link href="/" className="flex items-center gap-2">
-            <Image src="/uveraa-logo.png" alt="uveraa" width={56} height={56} className="object-contain" />
-            <span className="font-bold" style={{ color: C.dark, fontSize: '2.88rem', lineHeight: '56px', marginTop: '-8.4px' }}>uveraa</span>
+            <Image src="/uveraa-logo.png" alt="uveraa" width={56} height={56} className="object-contain w-10 h-10 md:w-14 md:h-14" />
+            <span className="font-bold" style={{ color: C.dark, fontSize: 'clamp(2rem, 8vw, 2.88rem)', lineHeight: '1', marginTop: '-4px' }}>uveraa</span>
           </Link>
 
           {/* Desktop links */}
@@ -677,8 +690,10 @@ export default function Home() {
             }}
           />
         ))}
-        {/* Left-side fade so text stays legible */}
-        <div className="absolute inset-0" style={{ background: 'linear-gradient(to right, rgba(249,99,50,0.92) 0%, rgba(249,99,50,0.80) 45%, rgba(249,99,50,0.10) 75%, transparent 100%)' }} />
+        {/* Left-side fade so text stays legible (desktop) */}
+        <div className="hidden md:block absolute inset-0" style={{ background: 'linear-gradient(to right, rgba(249,99,50,0.92) 0%, rgba(249,99,50,0.80) 45%, rgba(249,99,50,0.10) 75%, transparent 100%)' }} />
+        {/* Mobile: heavier wash — text sits on top of the image, not beside it */}
+        <div className="md:hidden absolute inset-0" style={{ background: 'linear-gradient(to bottom, rgba(249,99,50,0.86) 0%, rgba(249,99,50,0.80) 55%, rgba(249,99,50,0.92) 100%)' }} />
 
         <div className="container mx-auto px-6 md:px-12 py-10 md:py-28 relative z-10">
           {/* Left — text: no left margin on mobile, ml-[5%] on md+ */}
@@ -777,11 +792,11 @@ export default function Home() {
           {/* Mobile — auto-scrolling horizontal carousel (also swipeable) */}
           <div
             ref={failScrollRef}
-            className="sm:hidden flex gap-4 overflow-x-auto no-scrollbar mb-10 -mx-6 px-6"
+            className="sm:hidden flex items-stretch gap-4 overflow-x-auto no-scrollbar mb-10 -mx-6 px-6"
             style={{ scrollbarWidth: 'none' }}
           >
             {[...FAIL_CARDS, ...FAIL_CARDS].map((c, i) => (
-              <div key={`${c.title}-${i}`} className="shrink-0 w-[78vw]">
+              <div key={`${c.title}-${i}`} className="shrink-0 w-[78vw] flex">
                 <FailCard {...c} />
               </div>
             ))}
@@ -860,32 +875,32 @@ export default function Home() {
           {/* Pricing cards: stacked on mobile, side-by-side on md+ */}
           <div className="flex flex-col md:flex-row justify-between items-stretch gap-6 mb-10">
             {/* Card 1 — 30-Day Kit */}
-            <div className="rounded-2xl p-8 border-2 w-full md:w-[35vw]" style={{ background: '#FFFFFF', borderColor: C.orange }}>
+            <div className="rounded-2xl p-6 md:p-8 border-2 w-full md:w-[35vw]" style={{ background: '#FFFFFF', borderColor: C.orange }}>
               <p className="text-sm mb-2" style={{ color: C.muted }}>Most popular</p>
               <p className="text-xl font-bold mb-4" style={{ color: '#111111' }}>30-Day Personalized Kit</p>
-              <p className="text-4xl font-black mb-2" style={{ color: C.orange }}>₹1,500 — ₹3,500</p>
+              <p className="text-3xl md:text-4xl font-black mb-2" style={{ color: C.orange }}>₹1,500 — ₹3,500</p>
               <p className="text-sm mb-4" style={{ color: C.muted }}>₹3,500 / month · based on your needs</p>
               <p className="text-sm leading-relaxed" style={{ color: '#444' }}>Personalized based on your specific deficiencies and health goals. Evolves with you each month.</p>
             </div>
 
             {/* Card 2 — Blood Work */}
-            <div className="rounded-2xl p-8 border-2 w-full md:w-[35vw]" style={{ background: '#FFFFFF', borderColor: C.orange }}>
+            <div className="rounded-2xl p-6 md:p-8 border-2 w-full md:w-[35vw]" style={{ background: '#FFFFFF', borderColor: C.orange }}>
               <p className="text-sm mb-2" style={{ color: C.muted }}>Optional add-on</p>
               <p className="text-xl font-bold mb-4" style={{ color: '#111111' }}>Blood Work</p>
-              <p className="text-4xl font-black mb-2" style={{ color: C.orange }}>₹999</p>
+              <p className="text-3xl md:text-4xl font-black mb-2" style={{ color: C.orange }}>₹999</p>
               <p className="text-sm mb-4" style={{ color: C.muted }}>— ₹1,499 · via Thyrocare partnership</p>
               <p className="text-sm leading-relaxed" style={{ color: '#444' }}>Complete diagnostic profile. Reveals your actual biological state — deficiencies that symptoms alone won&apos;t show.</p>
             </div>
           </div>
 
           {/* Bottom trust row */}
-          <div className="flex flex-row flex-wrap justify-center items-center gap-x-5 gap-y-3 sm:gap-8">
+          <div className="flex flex-row flex-nowrap justify-center items-center gap-x-2 sm:gap-8">
             {['No hidden fees', 'No upsells', 'Cancel anytime'].map((label) => (
-              <div key={label} className="flex items-center gap-2 sm:gap-3">
-                <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: 'rgb(237, 246, 240)' }}>
-                  <Image src="/icon-tick.svg" alt="✓" width={16} height={16} unoptimized className="w-3 h-3 sm:w-4 sm:h-4" />
+              <div key={label} className="flex items-center gap-1 sm:gap-3">
+                <div className="w-4 h-4 sm:w-8 sm:h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: 'rgb(237, 246, 240)' }}>
+                  <Image src="/icon-tick.svg" alt="✓" width={16} height={16} unoptimized className="w-2 h-2 sm:w-4 sm:h-4" />
                 </div>
-                <p className="text-xs sm:text-base whitespace-nowrap" style={{ color: '#111111' }}>{label}</p>
+                <p className="text-[10px] sm:text-base whitespace-nowrap" style={{ color: '#111111' }}>{label}</p>
               </div>
             ))}
           </div>
@@ -985,7 +1000,7 @@ export default function Home() {
 
       {/* ── BOTTOM CTA ───────────────────────────────────────────────── */}
       <section data-reveal
-        className="reveal-hidden relative overflow-hidden py-20 px-6 md:px-24"
+        className="reveal-hidden relative overflow-hidden py-14 md:py-20 px-6 md:px-24"
         style={{ background: 'rgb(36, 36, 36)' }}
       >
         {/* Union circles — hidden on mobile, visible on md+ */}
@@ -1022,7 +1037,7 @@ export default function Home() {
       </section>
 
       {/* ── FOOTER ───────────────────────────────────────────────────── */}
-      <footer className="px-6 md:px-16 py-16" style={{ background: 'rgb(18, 18, 18)' }}>
+      <footer className="px-6 md:px-16 py-12 md:py-16" style={{ background: 'rgb(18, 18, 18)' }}>
         <div className="container mx-auto max-w-6xl">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-10 mb-12">
 
