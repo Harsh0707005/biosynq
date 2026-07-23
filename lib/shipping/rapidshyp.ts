@@ -1,0 +1,258 @@
+/**
+ * RapidShyp courier booking client.
+ * Docs: https://docs.rapidshyp.com/docs/api-overview/
+ *
+ * Uses the B2C Wrapper API, which does order-create + serviceability + courier
+ * assignment + AWB + label/manifest generation in a single call.
+ *
+ * Building the request body is split from sending it so the ops UI can show a
+ * confirmation preview of exactly what will be sent before an admin books it.
+ */
+
+const RAPIDSHYP_WRAPPER_URL = 'https://api.rapidshyp.com/rapidshyp/apis/v1/wrapper';
+const RAPIDSHYP_CREATE_PICKUP_LOCATION_URL = 'https://api.rapidshyp.com/rapidshyp/apis/v1/create/pickup_location';
+
+// TODO(ops): confirm the real kit box weight/dimensions and replace these placeholders.
+// Wrong values here won't block booking but may get the shipment mis-rated by the courier.
+export const DEFAULT_PACKAGE = {
+  packageWeight: 500, // gm
+  packageLength: 20, // cm
+  packageBreadth: 15, // cm
+  packageHeight: 10, // cm
+};
+
+export class RapidShypConfigError extends Error {}
+export class RapidShypBookingError extends Error {}
+
+export interface RapidShypOrderItem {
+  itemName: string;
+  sku?: string;
+  units: number;
+  tax: number;
+}
+
+export interface RapidShypBookingInput {
+  /** Our order ID to hand to RapidShyp as their `orderId` (seller order ID). */
+  sellerOrderId: string;
+  orderDate: string; // YYYY-MM-DD
+  totalOrderValue: number;
+  /** RapidShyp's `pickup_location_name` — registered once via createRapidShypPickupLocation, stored in Admin → Settings. */
+  pickupAddressName: string;
+  shippingName: string;
+  shippingPhone: string;
+  shippingPincode: string;
+  shippingAddressLine1: string;
+  shippingAddressLine2?: string;
+  shippingEmail?: string;
+  items: RapidShypOrderItem[];
+}
+
+/** The exact JSON body sent to the RapidShyp wrapper API. */
+export type RapidShypRequestBody = Record<string, unknown>;
+
+export interface RapidShypShipment {
+  shipmentId: string;
+  awbGenerated: boolean;
+  awb: string | null;
+  courierName: string | null;
+  parentCourierName: string | null;
+  labelURL: string | null;
+  manifestURL: string | null;
+  paymentMethod: string | null;
+  collectableAmount: number | null;
+}
+
+export interface RapidShypSendResult {
+  httpStatus: number;
+  /** Raw parsed JSON response body, exactly as RapidShyp returned it — kept for the log. */
+  raw: Record<string, unknown>;
+  success: boolean;
+}
+
+function splitName(fullName: string): { firstName: string; lastName: string } {
+  const trimmed = fullName.trim().replace(/\s+/g, ' ');
+  const idx = trimmed.indexOf(' ');
+  if (idx === -1) return { firstName: trimmed || 'Customer', lastName: '' };
+  return { firstName: trimmed.slice(0, idx), lastName: trimmed.slice(idx + 1) };
+}
+
+/** Strips a +91/91/0 country/trunk prefix and returns a bare 10-digit Indian mobile number. */
+export function normalizeIndianPhone(raw: string): string | null {
+  const digits = raw.replace(/\D/g, '');
+  const last10 = digits.slice(-10);
+  if (last10.length === 10 && /^[6-9]/.test(last10)) return last10;
+  return null;
+}
+
+/** Best-effort 6-digit pincode extraction from a free-text address. */
+export function extractPincode(text: string | null | undefined): string | null {
+  if (!text) return null;
+  const match = text.match(/\b\d{6}\b/);
+  return match ? match[0] : null;
+}
+
+/**
+ * Builds the exact JSON body that will be POSTed to RapidShyp. Pure — does not call the
+ * network. Throws RapidShypConfigError/RapidShypBookingError if the input can't produce
+ * a valid request (used both to render the ops confirmation preview and before sending).
+ */
+export function buildRapidShypRequestBody(input: RapidShypBookingInput): RapidShypRequestBody {
+  if (!input.pickupAddressName) {
+    throw new RapidShypConfigError(
+      'No pickup location configured. Add one in Admin → Settings → Pickup Location.',
+    );
+  }
+
+  const { firstName, lastName } = splitName(input.shippingName);
+  const phone = normalizeIndianPhone(input.shippingPhone);
+  if (!phone) {
+    throw new RapidShypBookingError(`Shipping phone "${input.shippingPhone}" is not a valid 10-digit Indian mobile number.`);
+  }
+
+  return {
+    orderId: input.sellerOrderId,
+    orderDate: input.orderDate,
+    storeName: 'DEFAULT',
+    billingIsShipping: true,
+    paymentMethod: 'PREPAID',
+    totalOrderValue: input.totalOrderValue,
+    pickupAddressName: input.pickupAddressName,
+    shippingAddress: {
+      firstName,
+      lastName,
+      addressLine1: input.shippingAddressLine1.slice(0, 100),
+      addressLine2: input.shippingAddressLine2?.slice(0, 100),
+      pinCode: input.shippingPincode,
+      email: input.shippingEmail,
+      phone,
+    },
+    orderItems: input.items.map((item) => ({
+      itemName: item.itemName.slice(0, 200),
+      sku: item.sku,
+      units: item.units,
+      tax: item.tax,
+    })),
+    packageDetails: DEFAULT_PACKAGE,
+  };
+}
+
+/**
+ * POSTs an already-built request body to the RapidShyp wrapper API. Does not throw on an
+ * API-level failure (bad address, not serviceable, etc.) — callers get `success: false`
+ * plus the raw response so it can be logged. Throws only on config/network problems.
+ */
+export async function sendRapidShypRequest(body: RapidShypRequestBody): Promise<RapidShypSendResult> {
+  const apiKey = process.env.RAPIDSHYP_API_KEY;
+  if (!apiKey) {
+    throw new RapidShypConfigError('RAPIDSHYP_API_KEY is not set.');
+  }
+
+  const res = await fetch(RAPIDSHYP_WRAPPER_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'rapidshyp-token': apiKey,
+    },
+    body: JSON.stringify(body),
+  });
+
+  const raw = await res.json().catch(() => ({}));
+  const success = res.ok && raw.status === 'SUCCESS';
+
+  return { httpStatus: res.status, raw, success };
+}
+
+/** Extracts the normalized shipment summary out of a successful wrapper API response. */
+export function parseShipmentFromResponse(raw: Record<string, unknown>): RapidShypShipment | null {
+  const rawShipment = Array.isArray(raw.shipment) ? (raw.shipment[0] as Record<string, unknown>) : null;
+  if (!rawShipment) return null;
+  return {
+    shipmentId: (rawShipment.shipmentId as string) ?? null,
+    awbGenerated: Boolean(rawShipment.awbGenerated),
+    awb: (rawShipment.awb as string) ?? null,
+    courierName: (rawShipment.courierName as string) ?? null,
+    parentCourierName: (rawShipment.parentCourierName as string) ?? null,
+    labelURL: (rawShipment.labelURL as string) ?? null,
+    manifestURL: (rawShipment.manifestURL as string) ?? null,
+    paymentMethod: (rawShipment.paymentMethod as string) ?? null,
+    collectableAmount: (rawShipment.collectableAmount as number) ?? null,
+  };
+}
+
+/** Human-readable failure reason out of a non-success wrapper API response. */
+export function errorMessageFromResponse(result: RapidShypSendResult): string {
+  return (
+    (result.raw.remarks as string) ||
+    (result.raw.message as string) ||
+    `RapidShyp booking failed (HTTP ${result.httpStatus})`
+  );
+}
+
+export interface RapidShypPickupLocationInput {
+  /** Unique label RapidShyp will identify this location by (address_name). */
+  addressName: string;
+  contactName: string;
+  contactPhone: string;
+  email?: string;
+  addressLine1: string;
+  addressLine2?: string;
+  pincode: string;
+  gstin?: string;
+}
+
+/**
+ * Registers a pickup address with RapidShyp (Create Pickup Location API). On success,
+ * the response's `pickup_location_name` is what gets sent as `pickupAddressName` on every
+ * booking going forward — so this must be called (and succeed) before bookings can work.
+ */
+export async function createRapidShypPickupLocation(
+  input: RapidShypPickupLocationInput,
+): Promise<RapidShypSendResult> {
+  const apiKey = process.env.RAPIDSHYP_API_KEY;
+  if (!apiKey) {
+    throw new RapidShypConfigError('RAPIDSHYP_API_KEY is not set.');
+  }
+
+  const phone = normalizeIndianPhone(input.contactPhone);
+  if (!phone) {
+    throw new RapidShypBookingError(`Contact phone "${input.contactPhone}" is not a valid 10-digit Indian mobile number.`);
+  }
+  if (!/^\d{6}$/.test(input.pincode)) {
+    throw new RapidShypBookingError(`Pincode "${input.pincode}" is not a valid 6-digit pincode.`);
+  }
+
+  const body = {
+    address_name: input.addressName,
+    contact_name: input.contactName,
+    contact_number: phone,
+    email: input.email || undefined,
+    address_line: input.addressLine1.slice(0, 100),
+    address_line2: input.addressLine2?.slice(0, 100),
+    pincode: input.pincode,
+    gstin: input.gstin || undefined,
+    use_alt_rto_address: false,
+  };
+
+  const res = await fetch(RAPIDSHYP_CREATE_PICKUP_LOCATION_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'rapidshyp-token': apiKey,
+    },
+    body: JSON.stringify(body),
+  });
+
+  const raw = await res.json().catch(() => ({}));
+  const success = res.ok && String(raw.status).toLowerCase() === 'success';
+
+  return { httpStatus: res.status, raw, success };
+}
+
+/** Human-readable failure reason out of a non-success Create Pickup Location response. */
+export function pickupLocationErrorFromResponse(result: RapidShypSendResult): string {
+  return (
+    (result.raw.remark as string) ||
+    (result.raw.message as string) ||
+    `RapidShyp rejected the pickup location (HTTP ${result.httpStatus})`
+  );
+}

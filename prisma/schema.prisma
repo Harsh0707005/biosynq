@@ -127,20 +127,77 @@ model Order {
   shippingName    String?
   shippingPhone   String?
   shippingAddress String? @db.Text
+  /// 6-digit delivery pincode used for courier booking — auto-extracted from
+  /// shippingAddress / the Thyrocare collection address when possible, editable by ops
+  /// as an override when auto-detection fails.
+  shippingPincode String?
 
   /// Sachet sticker PDFs: { front?: StickerAsset, back?: StickerAsset }
   stickerAssets Json?
 
+  // RapidShyp courier booking — ops-triggered from the ops panel once an order is
+  // Ready for Pickup. These mirror the latest attempt; full history is in RapidShypBookingLog.
+  rapidshypOrderId      String? // RapidShyp's own order_id (distinct from uvOrderId)
+  /// { shipmentId, awb, courierName, parentCourierName, labelURL, manifestURL, paymentMethod, collectableAmount, bookedAt }
+  rapidshypShipment     Json?
+  rapidshypBookingError String? // last booking failure message, cleared on success
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  appliedPromoCode PromoCode? @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
+  user             User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appliedPromoCode PromoCode?          @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
+  rapidshypLogs    RapidShypBookingLog[]
 
   @@index([userId, status])
   @@index([uvOrderId])
   @@index([status])
   @@index([promoCodeId])
+}
+
+/// Audit log of every RapidShyp booking attempt (ops-confirmed), success or failure —
+/// kept even after Order.rapidshypShipment is overwritten by a later retry.
+model RapidShypBookingLog {
+  id           String   @id @default(cuid())
+  orderId      String
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  /// Exact payload sent to the RapidShyp wrapper API, null if we failed before building it
+  /// (e.g. missing pincode/config).
+  requestBody  Json?
+  /// Raw RapidShyp response body, null if the request never reached them.
+  responseBody Json?
+  httpStatus   Int?
+  success      Boolean
+  errorMessage String?
+  createdAt    DateTime @default(now())
+
+  @@index([orderId])
+  @@index([createdAt])
+}
+
+/// Singleton row — the pickup address used for every RapidShyp booking, entered by an
+/// admin in Admin → Settings. Registered with RapidShyp's Create Pickup Location API on
+/// save; `pickupLocationName` is the name RapidShyp gave it back and is what gets sent
+/// as `pickupAddressName` on every booking. Null until the first successful registration.
+model RapidShypPickupSettings {
+  id String @id @default("singleton")
+
+  addressName  String // label sent to RapidShyp as address_name (must be unique per attempt)
+  contactName  String
+  contactPhone String
+  email        String?
+  addressLine1 String
+  addressLine2 String?
+  pincode      String
+  gstin        String?
+
+  /// RapidShyp's `pickup_location_name` from a successful Create Pickup Location call —
+  /// this is what's sent as `pickupAddressName` on bookings. Null until registered.
+  pickupLocationName String?
+  registeredAt       DateTime?
+  lastError          String?
+
+  updatedAt DateTime @updatedAt
 }
 
 model PromoCode {

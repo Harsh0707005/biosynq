@@ -23,13 +23,15 @@ import {
     MessageCircle,
     HelpCircle,
     Image as ImageIcon,
-    SlidersHorizontal,
     Link2,
+    Truck,
+    Settings as SettingsIcon,
 } from 'lucide-react';
 
 const NAV = [
     { href: '/admin',             label: 'Overview',    icon: LayoutDashboard, exact: true },
     { href: '/admin/ops',         label: 'Ops',         icon: Package,         exact: false },
+    { href: '/admin/shipping-logs', label: 'Shipping Logs', icon: Truck,       exact: false },
     { href: '/admin/users',       label: 'Users',       icon: Users,           exact: false },
     { href: '/admin/blood-tests', label: 'Blood Tests', icon: TestTube,        exact: false },
     { href: '/admin/consultations',label:'Consultations',icon: PhoneCall,      exact: false },
@@ -41,8 +43,8 @@ const NAV = [
     { href: '/admin/doctors',     label: 'Doctors',     icon: Stethoscope,     exact: false },
     { href: '/admin/waitlist',    label: 'Waitlist',    icon: Clock,           exact: false },
     { href: '/admin/faqs',           label: 'FAQs',          icon: HelpCircle,          exact: false },
-    { href: '/admin/pricing-config', label: 'Pricing Config', icon: SlidersHorizontal,   exact: false },
     { href: '/admin/links',          label: 'Links',          icon: Link2,                exact: false },
+    { href: '/admin/settings',       label: 'Settings',       icon: SettingsIcon,         exact: false },
 ];
 
 const WHATSAPP_NAV = [

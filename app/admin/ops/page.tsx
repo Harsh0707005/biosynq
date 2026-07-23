@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import {
     Package, Search, ChevronDown, ChevronUp, RefreshCw,
     CheckCircle2, Truck, MapPin, ClipboardCheck, Activity,
-    AlertCircle, Clock, Box, BadgeCheck, Loader2, Download, FileDown,
+    AlertCircle, Clock, Box, BadgeCheck, Loader2, Download, FileDown, PackageCheck,
 } from 'lucide-react';
 
 // ── Types ────────────────────────────────────────────────────────────────────
@@ -52,6 +52,19 @@ interface OpsOrder {
     shippingName?: string | null;
     shippingPhone?: string | null;
     shippingAddress?: string | null;
+    shippingPincode?: string | null;
+    rapidshypShipment?: {
+        shipmentId: string;
+        awbGenerated: boolean;
+        awb: string | null;
+        courierName: string | null;
+        parentCourierName: string | null;
+        labelURL: string | null;
+        manifestURL: string | null;
+        paymentMethod: string | null;
+        collectableAmount: number | null;
+    } | null;
+    rapidshypBookingError?: string | null;
     city?: string | null;
     thyrocareAddress?: {
         mainAddress: string | null;
@@ -433,10 +446,12 @@ function OrderDetail({
     const [status, setStatus] = useState(order.status);
     const [tracking, setTracking] = useState(order.trackingNumber ?? '');
     const [notes, setNotes] = useState(order.opsNotes ?? '');
+    const [pincode, setPincode] = useState(order.shippingPincode ?? '');
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const [allowedNext, setAllowedNext] = useState<string[]>([]);
     const [stickerPoll, setStickerPoll] = useState(0);
+    const [bookingModalOpen, setBookingModalOpen] = useState(false);
 
     const refreshStickerStatus = useCallback(async () => {
         const res = await fetch(`/api/admin/ops/orders/${order.id}/stickers/status`);
@@ -480,6 +495,7 @@ function OrderDetail({
                     status: status !== order.status ? status : undefined,
                     trackingNumber: tracking || undefined,
                     opsNotes: notes || undefined,
+                    shippingPincode: pincode !== (order.shippingPincode ?? '') ? (pincode || null) : undefined,
                 }),
             });
             const data = await res.json();
@@ -491,6 +507,7 @@ function OrderDetail({
             setSaving(false);
         }
     };
+
 
     const quickAdvance = async (nextStatus: string) => {
         setSaving(true);
@@ -557,9 +574,22 @@ function OrderDetail({
                         <input
                             value={tracking}
                             onChange={(e) => setTracking(e.target.value)}
-                            placeholder="AWB / courier tracking no."
+                            placeholder="AWB / courier tracking no. (auto-filled by RapidShyp)"
                             className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:border-teal-400"
                         />
+                    </div>
+
+                    <div>
+                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Shipping Pincode</p>
+                        <input
+                            value={pincode}
+                            onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                            placeholder="6-digit delivery pincode"
+                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:border-teal-400"
+                        />
+                        <p className="text-[10px] text-slate-400 mt-1">
+                            Used to book the RapidShyp courier. Auto-detected from the address when possible — set it here if booking fails.
+                        </p>
                     </div>
 
                     <div>
@@ -661,6 +691,67 @@ function OrderDetail({
                             )}
                         </div>
                     </div>
+
+                    {['READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED'].includes(order.status) && (
+                        <div>
+                            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                                Shipment (RapidShyp)
+                            </p>
+                            <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 space-y-2">
+                                {order.rapidshypShipment ? (
+                                    <div className="space-y-1.5">
+                                        <div className="flex items-center gap-1.5 text-emerald-700">
+                                            <PackageCheck size={13} />
+                                            <span className="text-xs font-semibold">
+                                                {order.rapidshypShipment.courierName ?? 'Courier booked'}
+                                            </span>
+                                        </div>
+                                        {order.rapidshypShipment.awb && (
+                                            <p className="text-xs text-slate-700">
+                                                AWB: <span className="font-mono font-medium">{order.rapidshypShipment.awb}</span>
+                                            </p>
+                                        )}
+                                        <div className="flex flex-wrap gap-2 pt-1">
+                                            {order.rapidshypShipment.labelURL && (
+                                                <a
+                                                    href={order.rapidshypShipment.labelURL}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="text-[11px] font-semibold text-teal-700 hover:underline"
+                                                >
+                                                    Shipping label →
+                                                </a>
+                                            )}
+                                            {order.rapidshypShipment.manifestURL && (
+                                                <a
+                                                    href={order.rapidshypShipment.manifestURL}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="text-[11px] font-semibold text-teal-700 hover:underline"
+                                                >
+                                                    Manifest →
+                                                </a>
+                                            )}
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <p className="text-xs text-slate-400 italic">
+                                        Not booked yet — review and confirm the details before booking.
+                                    </p>
+                                )}
+                                {order.rapidshypBookingError && (
+                                    <p className="text-[11px] text-red-600">{order.rapidshypBookingError}</p>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => setBookingModalOpen(true)}
+                                    className="w-full px-2 py-1.5 rounded-md bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-semibold hover:bg-slate-100 transition"
+                                >
+                                    {order.rapidshypShipment ? 'Re-book with RapidShyp' : 'Book with RapidShyp'}
+                                </button>
+                            </div>
+                        </div>
+                    )}
                 </div>
 
                 {/* Column 3 — Supplement stack & warehouse PDFs */}
@@ -723,6 +814,168 @@ function OrderDetail({
                             <p className="text-xs text-slate-400 italic">No approved IPD stack found for this user.</p>
                         )}
                     </div>
+                </div>
+            </div>
+
+            {bookingModalOpen && (
+                <RapidShypBookingModal
+                    orderId={order.id}
+                    onClose={() => setBookingModalOpen(false)}
+                    onBooked={(updated) => {
+                        onUpdated({ ...order, ...updated });
+                        setBookingModalOpen(false);
+                    }}
+                />
+            )}
+        </div>
+    );
+}
+
+// ── RapidShyp booking confirmation modal ────────────────────────────────────────
+
+function RapidShypBookingModal({
+    orderId,
+    onClose,
+    onBooked,
+}: {
+    orderId: string;
+    onClose: () => void;
+    onBooked: (updated: Partial<OpsOrder>) => void;
+}) {
+    const [loading, setLoading] = useState(true);
+    const [requestBody, setRequestBody] = useState<Record<string, unknown> | null>(null);
+    const [previewError, setPreviewError] = useState('');
+    const [booking, setBooking] = useState(false);
+    const [bookError, setBookError] = useState('');
+
+    useEffect(() => {
+        let cancelled = false;
+        fetch(`/api/admin/ops/orders/${orderId}/rapidshyp/preview`)
+            .then(async (res) => {
+                const data = await res.json();
+                if (cancelled) return;
+                if (!res.ok) {
+                    setPreviewError(data.error ?? 'Could not build booking preview');
+                } else {
+                    setRequestBody(data.requestBody);
+                }
+            })
+            .catch(() => { if (!cancelled) setPreviewError('Could not build booking preview'); })
+            .finally(() => { if (!cancelled) setLoading(false); });
+        return () => { cancelled = true; };
+    }, [orderId]);
+
+    const confirm = async () => {
+        setBooking(true);
+        setBookError('');
+        try {
+            const res = await fetch(`/api/admin/ops/orders/${orderId}/rapidshyp`, { method: 'POST' });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error ?? 'Booking failed');
+            onBooked(data.order);
+        } catch (e) {
+            setBookError(e instanceof Error ? e.message : 'Booking failed');
+        } finally {
+            setBooking(false);
+        }
+    };
+
+    const addr = requestBody?.shippingAddress as Record<string, unknown> | undefined;
+    const pkg = requestBody?.packageDetails as Record<string, unknown> | undefined;
+    const items = (requestBody?.orderItems as Array<Record<string, unknown>> | undefined) ?? [];
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" onClick={onClose}>
+            <div
+                className="bg-white rounded-2xl shadow-xl max-w-lg w-full max-h-[85vh] overflow-y-auto"
+                onClick={(e) => e.stopPropagation()}
+            >
+                <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-slate-900">Confirm RapidShyp booking</h3>
+                    <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600 text-sm">✕</button>
+                </div>
+
+                <div className="px-5 py-4 space-y-4">
+                    {loading ? (
+                        <div className="flex items-center justify-center py-10">
+                            <Loader2 size={18} className="animate-spin text-teal-600" />
+                        </div>
+                    ) : previewError ? (
+                        <p className="text-sm text-red-600">{previewError}</p>
+                    ) : (
+                        <>
+                            <p className="text-xs text-slate-500">
+                                This is exactly what will be sent to RapidShyp. Review it, then confirm to book the courier and generate the AWB.
+                            </p>
+
+                            <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+                                {[
+                                    ['Order ID', requestBody?.orderId],
+                                    ['Order date', requestBody?.orderDate],
+                                    ['Payment method', requestBody?.paymentMethod],
+                                    ['Order value', requestBody?.totalOrderValue != null ? fmt(Number(requestBody.totalOrderValue)) : '—'],
+                                    ['Pickup location', requestBody?.pickupAddressName],
+                                ].map(([k, v]) => (
+                                    <div key={k as string} className="flex justify-between gap-3 px-3 py-2 text-xs">
+                                        <span className="text-slate-400 shrink-0">{String(k)}</span>
+                                        <span className="text-slate-700 font-medium text-right">{String(v ?? '—')}</span>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div>
+                                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Ship to</p>
+                                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700 space-y-0.5">
+                                    <p className="font-semibold">{[addr?.firstName, addr?.lastName].filter(Boolean).join(' ')}</p>
+                                    <p>{String(addr?.addressLine1 ?? '')}</p>
+                                    {addr?.addressLine2 ? <p>{String(addr.addressLine2)}</p> : null}
+                                    <p>Pincode: {String(addr?.pinCode ?? '—')}</p>
+                                    <p>Phone: {String(addr?.phone ?? '—')}</p>
+                                </div>
+                            </div>
+
+                            <div>
+                                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                                    Items ({items.length})
+                                </p>
+                                <div className="space-y-1">
+                                    {items.map((item, i) => (
+                                        <div key={i} className="flex justify-between text-xs rounded-lg bg-slate-50 border border-slate-200 px-3 py-1.5">
+                                            <span className="text-slate-700">{String(item.itemName)}</span>
+                                            <span className="text-slate-400">×{String(item.units)}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div>
+                                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Package</p>
+                                <p className="text-xs text-slate-700">
+                                    {String(pkg?.packageWeight ?? '—')} gm · {String(pkg?.packageLength ?? '—')}×{String(pkg?.packageBreadth ?? '—')}×{String(pkg?.packageHeight ?? '—')} cm
+                                </p>
+                            </div>
+
+                            {bookError && <p className="text-xs text-red-600">{bookError}</p>}
+                        </>
+                    )}
+                </div>
+
+                <div className="px-5 py-4 border-t border-slate-100 flex gap-2">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50 transition"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        disabled={loading || booking || !requestBody}
+                        onClick={confirm}
+                        className="flex-1 px-3 py-2 rounded-lg bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 disabled:opacity-50 transition"
+                    >
+                        {booking ? 'Booking…' : 'Confirm & Book'}
+                    </button>
                 </div>
             </div>
         </div>
