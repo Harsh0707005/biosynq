@@ -152,14 +152,18 @@ export default function RapidShypPickupLocationSection() {
           <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
             <div className="px-5 py-4 border-b border-slate-100 sm:border-b-0">
               <label className="text-sm font-medium text-slate-700 block mb-1">Location Label</label>
-              <p className="text-xs text-slate-400 mb-2">Unique name RapidShyp will identify this warehouse by.</p>
+              <p className="text-xs text-slate-400 mb-2">
+                Unique name RapidShyp will identify this warehouse by. Max 20 characters.
+              </p>
               <input
                 required
+                maxLength={20}
                 value={form.addressName}
-                onChange={(e) => setForm((p) => ({ ...p, addressName: e.target.value }))}
-                placeholder="Uveraa Main Warehouse"
+                onChange={(e) => setForm((p) => ({ ...p, addressName: e.target.value.slice(0, 20) }))}
+                placeholder="Uveraa Warehouse"
                 className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-transparent"
               />
+              <p className="text-[10px] text-slate-400 mt-1 text-right">{form.addressName.length}/20</p>
             </div>
             <div className="px-5 py-4 border-b border-slate-100 sm:border-b-0">
               <label className="text-sm font-medium text-slate-700 block mb-1">Contact Name</label>

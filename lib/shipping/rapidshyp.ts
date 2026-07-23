@@ -252,6 +252,11 @@ export async function createRapidShypPickupLocation(
   if (!/^\d{6}$/.test(input.pincode)) {
     throw new RapidShypBookingError(`Pincode "${input.pincode}" is not a valid 6-digit pincode.`);
   }
+  if (input.addressName.length > 20) {
+    throw new RapidShypBookingError(
+      `Location label "${input.addressName}" is ${input.addressName.length} characters — RapidShyp allows a maximum of 20.`,
+    );
+  }
 
   const body = {
     address_name: input.addressName,
@@ -262,6 +267,9 @@ export async function createRapidShypPickupLocation(
     address_line2: input.addressLine2?.slice(0, 100),
     pincode: input.pincode,
     gstin: input.gstin || undefined,
+    // Docs list this as non-mandatory, but RapidShyp's deserializer rejects the request
+    // outright ("missing field `dropship_location`") if it's omitted entirely.
+    dropship_location: false,
     use_alt_rto_address: false,
   };
 
