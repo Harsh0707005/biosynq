@@ -27,6 +27,13 @@ interface PriceData {
     foundersDiscountAmount: number;
 }
 
+interface AddressPrefill {
+    mainAddress: string | null;
+    city: string | null;
+    state: string | null;
+    pincode: string | null;
+}
+
 interface Props {
     ipdStack: {
         mandatory: StackItem[];
@@ -35,7 +42,7 @@ interface Props {
     userName: string;
     phoneNumber: string;
     email?: string | null;
-    addressPrefill?: string | null;
+    addressPrefill?: AddressPrefill | null;
     foundersDiscount?: boolean;
     onClose: () => void;
     onPaymentSuccess: () => void;
@@ -81,11 +88,52 @@ export default function PlanReviewModal({
     const [formEmail, setFormEmail] = useState(email ?? '');
     const [formName, setFormName] = useState(userName ?? '');
     const [formPhone, setFormPhone] = useState(phoneNumber ?? '');
-    const [formAddress, setFormAddress] = useState(addressPrefill ?? '');
+    const [formAddress, setFormAddress] = useState(addressPrefill?.mainAddress ?? '');
+    const [formPincode, setFormPincode] = useState(addressPrefill?.pincode ?? '');
+    const [formCity, setFormCity] = useState(addressPrefill?.city ?? '');
+    const [formState, setFormState] = useState(addressPrefill?.state ?? '');
+    const [pincodeLookupStatus, setPincodeLookupStatus] = useState<'idle' | 'loading' | 'error'>('idle');
     const [agreedToTerms, setAgreedToTerms] = useState(false);
     const checkoutDetailsComplete = Boolean(
-        formEmail.trim() && formName.trim() && formPhone.trim() && formAddress.trim() && agreedToTerms,
+        formEmail.trim() &&
+        formName.trim() &&
+        formPhone.trim() &&
+        formAddress.trim() &&
+        /^\d{6}$/.test(formPincode.trim()) &&
+        formCity.trim() &&
+        formState.trim() &&
+        agreedToTerms,
     );
+
+    // Auto-fill city/state from pincode — plain postal lookup, no maps integration.
+    useEffect(() => {
+        if (!/^\d{6}$/.test(formPincode)) {
+            setPincodeLookupStatus('idle');
+            return;
+        }
+        let cancelled = false;
+        setPincodeLookupStatus('loading');
+        const timer = setTimeout(async () => {
+            try {
+                const res = await fetch(`/api/pincode/${formPincode}`);
+                const data = await res.json().catch(() => ({}));
+                if (cancelled) return;
+                if (res.ok) {
+                    setFormCity(data.city ?? '');
+                    setFormState(data.state ?? '');
+                    setPincodeLookupStatus('idle');
+                } else {
+                    setPincodeLookupStatus('error');
+                }
+            } catch {
+                if (!cancelled) setPincodeLookupStatus('error');
+            }
+        }, 400);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [formPincode]);
 
     const fetchPrice = useCallback(async (codes: string[], promoCodeArg: string) => {
         setLoadingPrice(true);
@@ -160,6 +208,9 @@ export default function PlanReviewModal({
                     shippingName: formName.trim(),
                     shippingPhone: formPhone.trim(),
                     shippingAddress: formAddress.trim(),
+                    shippingCity: formCity.trim(),
+                    shippingState: formState.trim(),
+                    shippingPincode: formPincode.trim(),
                 }),
             });
             const orderData = await res.json();
@@ -550,18 +601,64 @@ export default function PlanReviewModal({
                                 <textarea
                                     value={formAddress}
                                     onChange={(e) => setFormAddress(e.target.value)}
-                                    placeholder="Flat/house no., street, area, city, state, pincode"
-                                    rows={3}
+                                    placeholder="Flat/house no., street, area, landmark"
+                                    rows={2}
                                     className="w-full rounded-lg border px-3 py-2.5 text-sm outline-none transition-colors resize-none"
                                     style={{ borderColor: RULE }}
                                     onFocus={(e) => { e.target.style.borderColor = BLACK; }}
                                     onBlur={(e) => { e.target.style.borderColor = RULE; }}
                                 />
-                                {addressPrefill && (
+                                {addressPrefill?.mainAddress && (
                                     <p className="text-[10px] text-[#8a8a84] mt-1">
                                         Auto-filled from your blood test booking — edit if this isn&apos;t where the kit should go.
                                     </p>
                                 )}
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-semibold text-[#111111] mb-1.5">Pincode</label>
+                                    <input
+                                        value={formPincode}
+                                        onChange={(e) => setFormPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                        inputMode="numeric"
+                                        placeholder="e.g. 400001"
+                                        className="w-full rounded-lg border px-3 py-2.5 text-sm outline-none transition-colors"
+                                        style={{ borderColor: RULE }}
+                                        onFocus={(e) => { e.target.style.borderColor = BLACK; }}
+                                        onBlur={(e) => { e.target.style.borderColor = RULE; }}
+                                    />
+                                    {pincodeLookupStatus === 'loading' && (
+                                        <p className="text-[10px] text-[#8a8a84] mt-1">Looking up city/state…</p>
+                                    )}
+                                    {pincodeLookupStatus === 'error' && (
+                                        <p className="text-[10px] text-amber-600 mt-1">Not found — enter city/state manually.</p>
+                                    )}
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-semibold text-[#111111] mb-1.5">City</label>
+                                    <input
+                                        value={formCity}
+                                        onChange={(e) => setFormCity(e.target.value)}
+                                        placeholder="City"
+                                        className="w-full rounded-lg border px-3 py-2.5 text-sm outline-none transition-colors"
+                                        style={{ borderColor: RULE }}
+                                        onFocus={(e) => { e.target.style.borderColor = BLACK; }}
+                                        onBlur={(e) => { e.target.style.borderColor = RULE; }}
+                                    />
+                                </div>
+                                <div className="col-span-2">
+                                    <label className="block text-xs font-semibold text-[#111111] mb-1.5">State</label>
+                                    <input
+                                        value={formState}
+                                        onChange={(e) => setFormState(e.target.value)}
+                                        placeholder="State"
+                                        className="w-full rounded-lg border px-3 py-2.5 text-sm outline-none transition-colors"
+                                        style={{ borderColor: RULE }}
+                                        onFocus={(e) => { e.target.style.borderColor = BLACK; }}
+                                        onBlur={(e) => { e.target.style.borderColor = RULE; }}
+                                    />
+                                </div>
                             </div>
 
                             <label className="flex items-start gap-2.5 cursor-pointer select-none">

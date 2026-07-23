@@ -309,14 +309,18 @@ export async function GET(req: NextRequest) {
             }
         }
 
-        // 4d. Prefill address for the checkout step — from the user's latest Thyrocare
-        // home-collection booking, if any.
+        // 4d. Prefill address for the checkout step — structured from the user's latest
+        // Thyrocare home-collection booking, if any (WhatsApp bookings only have a free-text
+        // fullAddress with no discrete parts, so city/state/pincode stay null in that case).
         const thyrocareAddress = await getLatestThyrocareAddress(session.userId);
-        const checkoutAddressPrefill = thyrocareAddress?.mainAddress
-            ? [thyrocareAddress.mainAddress, [thyrocareAddress.city, thyrocareAddress.state].filter(Boolean).join(', '), thyrocareAddress.pincode]
-                  .filter(Boolean)
-                  .join(', ')
-            : thyrocareAddress?.fullAddress ?? null;
+        const checkoutAddressPrefill = thyrocareAddress
+            ? {
+                  mainAddress: thyrocareAddress.mainAddress ?? thyrocareAddress.fullAddress,
+                  city: thyrocareAddress.city,
+                  state: thyrocareAddress.state,
+                  pincode: thyrocareAddress.pincode,
+              }
+            : null;
 
         // 5. Get Quiz Responses for Health Profile
         const quizResponsesMap: Record<string, any> = {};

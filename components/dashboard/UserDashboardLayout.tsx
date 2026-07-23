@@ -93,8 +93,13 @@ export interface UserDashboardData {
         currency: string;
     };
     email?: string | null;
-    /** Address prefill for checkout — from the user's latest Thyrocare booking, if any. */
-    checkoutAddressPrefill?: string | null;
+    /** Structured address prefill for checkout — from the user's latest Thyrocare booking, if any. */
+    checkoutAddressPrefill?: {
+        mainAddress: string | null;
+        city: string | null;
+        state: string | null;
+        pincode: string | null;
+    } | null;
 }
 
 type TabId = 'home' | 'kit' | 'health' | 'account';

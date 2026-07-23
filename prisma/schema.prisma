@@ -126,10 +126,13 @@ model Order {
   // auto-filled from the user's name/phone and their latest Thyrocare booking address.
   shippingName    String?
   shippingPhone   String?
+  /// House/flat no., street, area — free text. City/state/pincode are captured separately below.
   shippingAddress String? @db.Text
-  /// 6-digit delivery pincode used for courier booking — auto-extracted from
-  /// shippingAddress / the Thyrocare collection address when possible, editable by ops
-  /// as an override when auto-detection fails.
+  shippingCity    String?
+  shippingState   String?
+  /// 6-digit delivery pincode — captured directly at checkout going forward; for older
+  /// orders without it, auto-extracted from shippingAddress or the Thyrocare collection
+  /// address as a fallback. Editable by ops as an override.
   shippingPincode String?
 
   /// Sachet sticker PDFs: { front?: StickerAsset, back?: StickerAsset }

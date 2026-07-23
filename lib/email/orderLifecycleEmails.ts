@@ -275,7 +275,12 @@ export async function notifyUserOrderStatusEmail(input: {
       amount = amount ?? order.amount;
       currency = currency || order.currency;
       trackingNumber = trackingNumber ?? order.trackingNumber;
-      shippingAddress = shippingAddress ?? order.shippingAddress;
+      // Combine the structured parts for display — supersedes the plain shippingAddress
+      // callers pass in, since we've just fetched the fuller record ourselves.
+      shippingAddress =
+        [order.shippingAddress, order.shippingCity, order.shippingState, order.shippingPincode]
+          .filter(Boolean)
+          .join(', ') || shippingAddress;
     } else {
       const user = await prisma.user.findUnique({
         where: { id: input.userId },

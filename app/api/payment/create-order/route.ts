@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
         await ensureSkuMasterLoaded();
         const skuMaster = getSkuMaster();
 
-        const { amount, currency = 'INR', selectedOptionalSkuCodes, promoCode, email, shippingName, shippingPhone, shippingAddress } = await req.json();
+        const { amount, currency = 'INR', selectedOptionalSkuCodes, promoCode, email, shippingName, shippingPhone, shippingAddress, shippingCity, shippingState, shippingPincode } = await req.json();
         const requested = Number(amount);
         if (!Number.isFinite(requested) || requested <= 0) {
             return NextResponse.json({ error: 'Invalid amount' }, { status: 400 });
@@ -44,6 +44,9 @@ export async function POST(req: NextRequest) {
         const trimmedShippingName = typeof shippingName === 'string' ? shippingName.trim() : '';
         const trimmedShippingPhone = typeof shippingPhone === 'string' ? shippingPhone.trim() : '';
         const trimmedShippingAddress = typeof shippingAddress === 'string' ? shippingAddress.trim() : '';
+        const trimmedShippingCity = typeof shippingCity === 'string' ? shippingCity.trim() : '';
+        const trimmedShippingState = typeof shippingState === 'string' ? shippingState.trim() : '';
+        const trimmedShippingPincode = typeof shippingPincode === 'string' ? shippingPincode.trim() : '';
 
         if (trimmedEmail) {
             await prisma.user.update({
@@ -149,6 +152,9 @@ export async function POST(req: NextRequest) {
             shippingName: trimmedShippingName || undefined,
             shippingPhone: trimmedShippingPhone || undefined,
             shippingAddress: trimmedShippingAddress || undefined,
+            shippingCity: trimmedShippingCity || undefined,
+            shippingState: trimmedShippingState || undefined,
+            shippingPincode: trimmedShippingPincode || undefined,
         };
 
         const creds = getRazorpayCredentials();

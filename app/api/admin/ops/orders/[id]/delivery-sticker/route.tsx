@@ -21,7 +21,15 @@ export async function GET(
 
     const order = await prisma.order.findUnique({
         where: { id },
-        select: { userId: true, shippingName: true, shippingPhone: true, shippingAddress: true },
+        select: {
+            userId: true,
+            shippingName: true,
+            shippingPhone: true,
+            shippingAddress: true,
+            shippingCity: true,
+            shippingState: true,
+            shippingPincode: true,
+        },
     });
     if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
 
@@ -41,9 +49,9 @@ export async function GET(
         customerName: order.shippingName || ctx.user.name,
         phoneNumber: order.shippingPhone || ctx.user.phoneNumber,
         addressLine: order.shippingAddress ?? thyrocareAddress?.mainAddress ?? null,
-        city: order.shippingAddress ? null : thyrocareAddress?.city ?? (onboardingCity || null),
-        state: order.shippingAddress ? null : thyrocareAddress?.state ?? null,
-        pincode: order.shippingAddress ? null : thyrocareAddress?.pincode ?? null,
+        city: order.shippingCity ?? (order.shippingAddress ? null : thyrocareAddress?.city ?? (onboardingCity || null)),
+        state: order.shippingState ?? (order.shippingAddress ? null : thyrocareAddress?.state ?? null),
+        pincode: order.shippingPincode ?? (order.shippingAddress ? null : thyrocareAddress?.pincode ?? null),
         uvOrderId: ctx.order.uvOrderId,
         planMonth: ctx.planMonth,
         orderDate: ctx.order.createdAt,

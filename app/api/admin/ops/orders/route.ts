@@ -158,6 +158,8 @@ export async function GET(req: NextRequest) {
             shippingName: o.shippingName,
             shippingPhone: o.shippingPhone,
             shippingAddress: o.shippingAddress,
+            shippingCity: o.shippingCity,
+            shippingState: o.shippingState,
             shippingPincode: o.shippingPincode,
             rapidshypShipment: o.rapidshypShipment,
             rapidshypBookingError: o.rapidshypBookingError,

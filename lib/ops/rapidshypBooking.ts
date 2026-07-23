@@ -18,10 +18,11 @@ import {
 
 /**
  * Resolves the delivery pincode for an order, in priority order:
- * 1. An ops-confirmed override on the order itself.
- * 2. A 6-digit number found in the free-text checkout address.
+ * 1. order.shippingPincode — captured directly at checkout (or an ops override/correction).
+ * 2. A 6-digit number found in the free-text address — fallback for orders placed before
+ *    the checkout pincode field existed.
  * 3. The pincode captured on the user's latest Thyrocare home-collection booking
- *    (may not match the kit delivery address — best available fallback).
+ *    (may not match the kit delivery address — last-resort fallback).
  */
 async function resolveShippingPincode(order: {
   shippingPincode: string | null;
@@ -93,6 +94,7 @@ async function resolveBookingInput(
   }
 
   const stack = parsePaidStackSnapshot(order.paidStackSnapshot);
+  const addressLine2 = [order.shippingCity, order.shippingState].filter(Boolean).join(', ') || undefined;
 
   return {
     ok: true,
@@ -106,6 +108,7 @@ async function resolveBookingInput(
       shippingPhone: order.shippingPhone || order.user.phoneNumber,
       shippingPincode: pincode,
       shippingAddressLine1: addressLine1,
+      shippingAddressLine2: addressLine2,
       items: buildOrderItems(stack),
       packageDetails,
     },

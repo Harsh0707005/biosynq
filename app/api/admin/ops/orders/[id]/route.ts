@@ -30,7 +30,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     const { id } = await params;
     const body = await req.json();
-    const { status, trackingNumber, opsNotes, qcChecks, force, shippingPincode } = body;
+    const { status, trackingNumber, opsNotes, qcChecks, force, shippingAddress, shippingCity, shippingState, shippingPincode } = body;
 
     const order = await prisma.order.findUnique({ where: { id } });
     if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
@@ -60,6 +60,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (trackingNumber   !== undefined) data.trackingNumber   = trackingNumber;
     if (opsNotes         !== undefined) data.opsNotes         = opsNotes;
     if (qcChecks         !== undefined) data.qcChecks         = qcChecks;
+    if (shippingAddress  !== undefined) data.shippingAddress  = shippingAddress;
+    if (shippingCity     !== undefined) data.shippingCity     = shippingCity;
+    if (shippingState    !== undefined) data.shippingState    = shippingState;
     if (shippingPincode  !== undefined) data.shippingPincode  = shippingPincode;
 
     const statusChanged = Boolean(status && status !== order.status);

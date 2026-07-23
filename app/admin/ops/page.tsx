@@ -52,6 +52,8 @@ interface OpsOrder {
     shippingName?: string | null;
     shippingPhone?: string | null;
     shippingAddress?: string | null;
+    shippingCity?: string | null;
+    shippingState?: string | null;
     shippingPincode?: string | null;
     rapidshypShipment?: {
         shipmentId: string;
@@ -446,6 +448,9 @@ function OrderDetail({
     const [status, setStatus] = useState(order.status);
     const [tracking, setTracking] = useState(order.trackingNumber ?? '');
     const [notes, setNotes] = useState(order.opsNotes ?? '');
+    const [addressLine, setAddressLine] = useState(order.shippingAddress ?? '');
+    const [city, setCity] = useState(order.shippingCity ?? '');
+    const [state, setState] = useState(order.shippingState ?? '');
     const [pincode, setPincode] = useState(order.shippingPincode ?? '');
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
@@ -495,6 +500,9 @@ function OrderDetail({
                     status: status !== order.status ? status : undefined,
                     trackingNumber: tracking || undefined,
                     opsNotes: notes || undefined,
+                    shippingAddress: addressLine !== (order.shippingAddress ?? '') ? (addressLine || null) : undefined,
+                    shippingCity: city !== (order.shippingCity ?? '') ? (city || null) : undefined,
+                    shippingState: state !== (order.shippingState ?? '') ? (state || null) : undefined,
                     shippingPincode: pincode !== (order.shippingPincode ?? '') ? (pincode || null) : undefined,
                 }),
             });
@@ -580,15 +588,36 @@ function OrderDetail({
                     </div>
 
                     <div>
-                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Shipping Pincode</p>
-                        <input
-                            value={pincode}
-                            onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                            placeholder="6-digit delivery pincode"
-                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:border-teal-400"
+                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Delivery Address</p>
+                        <textarea
+                            value={addressLine}
+                            onChange={(e) => setAddressLine(e.target.value)}
+                            rows={2}
+                            placeholder="Flat/house no., street, area"
+                            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm resize-none focus:outline-none focus:border-teal-400 mb-2"
                         />
+                        <div className="grid grid-cols-3 gap-2">
+                            <input
+                                value={city}
+                                onChange={(e) => setCity(e.target.value)}
+                                placeholder="City"
+                                className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs focus:outline-none focus:border-teal-400"
+                            />
+                            <input
+                                value={state}
+                                onChange={(e) => setState(e.target.value)}
+                                placeholder="State"
+                                className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs focus:outline-none focus:border-teal-400"
+                            />
+                            <input
+                                value={pincode}
+                                onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                placeholder="Pincode"
+                                className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs focus:outline-none focus:border-teal-400"
+                            />
+                        </div>
                         <p className="text-[10px] text-slate-400 mt-1">
-                            Used to book the RapidShyp courier. Auto-detected from the address when possible — set it here if booking fails.
+                            Used to book the RapidShyp courier. Correct here if a booking fails or the customer flags a wrong address.
                         </p>
                     </div>
 
@@ -647,6 +676,9 @@ function OrderDetail({
                                 <div className="space-y-1">
                                     <p className="text-[10px] text-slate-400 uppercase tracking-wide">Delivery address (given at checkout)</p>
                                     <p className="text-xs text-slate-700 font-medium">{order.shippingAddress}</p>
+                                    <p className="text-xs text-slate-700">
+                                        {[order.shippingCity, order.shippingState, order.shippingPincode].filter(Boolean).join(', ') || '—'}
+                                    </p>
                                     {(order.shippingName || order.shippingPhone) && (
                                         <p className="text-[10px] text-slate-400 mt-1">
                                             {[order.shippingName, order.shippingPhone].filter(Boolean).join(' · ')}
