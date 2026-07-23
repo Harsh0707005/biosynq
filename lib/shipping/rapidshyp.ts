@@ -225,7 +225,8 @@ export interface RapidShypPickupLocationInput {
   addressName: string;
   contactName: string;
   contactPhone: string;
-  email?: string;
+  /** Docs call this non-mandatory, but RapidShyp's API rejects the request without it. */
+  email: string;
   addressLine1: string;
   addressLine2?: string;
   pincode: string;
@@ -252,6 +253,9 @@ export async function createRapidShypPickupLocation(
   if (!/^\d{6}$/.test(input.pincode)) {
     throw new RapidShypBookingError(`Pincode "${input.pincode}" is not a valid 6-digit pincode.`);
   }
+  if (!input.email.trim()) {
+    throw new RapidShypBookingError('Email is required — RapidShyp rejects pickup locations without one.');
+  }
   if (input.addressName.length > 20) {
     throw new RapidShypBookingError(
       `Location label "${input.addressName}" is ${input.addressName.length} characters — RapidShyp allows a maximum of 20.`,
@@ -262,7 +266,7 @@ export async function createRapidShypPickupLocation(
     address_name: input.addressName,
     contact_name: input.contactName,
     contact_number: phone,
-    email: input.email || undefined,
+    email: input.email,
     address_line: input.addressLine1.slice(0, 100),
     address_line2: input.addressLine2?.slice(0, 100),
     pincode: input.pincode,

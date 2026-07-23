@@ -190,9 +190,12 @@ export default function RapidShypPickupLocationSection() {
               />
             </div>
             <div className="px-5 py-4 border-b border-slate-100 sm:border-b-0">
-              <label className="text-sm font-medium text-slate-700 block mb-1">Email (optional)</label>
-              <p className="text-xs text-slate-400 mb-2">For pickup-related notifications.</p>
+              <label className="text-sm font-medium text-slate-700 block mb-1">Email</label>
+              <p className="text-xs text-slate-400 mb-2">
+                For pickup-related notifications. RapidShyp requires this despite listing it as optional.
+              </p>
               <input
+                required
                 type="email"
                 value={form.email}
                 onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}

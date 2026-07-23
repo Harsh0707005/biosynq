@@ -23,9 +23,9 @@ export async function PUT(req: NextRequest) {
     const body = await req.json();
     const { addressName, contactName, contactPhone, email, addressLine1, addressLine2, pincode, gstin } = body;
 
-    if (!addressName?.trim() || !contactName?.trim() || !contactPhone?.trim() || !addressLine1?.trim() || !pincode?.trim()) {
+    if (!addressName?.trim() || !contactName?.trim() || !contactPhone?.trim() || !email?.trim() || !addressLine1?.trim() || !pincode?.trim()) {
         return NextResponse.json(
-            { error: 'Location label, contact name, contact phone, address line 1, and pincode are required.' },
+            { error: 'Location label, contact name, contact phone, email, address line 1, and pincode are required.' },
             { status: 400 },
         );
     }
@@ -34,7 +34,7 @@ export async function PUT(req: NextRequest) {
         addressName: addressName.trim(),
         contactName: contactName.trim(),
         contactPhone: contactPhone.trim(),
-        email: email?.trim() || null,
+        email: email.trim(),
         addressLine1: addressLine1.trim(),
         addressLine2: addressLine2?.trim() || null,
         pincode: pincode.trim(),
@@ -46,7 +46,7 @@ export async function PUT(req: NextRequest) {
             addressName: draft.addressName,
             contactName: draft.contactName,
             contactPhone: draft.contactPhone,
-            email: draft.email ?? undefined,
+            email: draft.email,
             addressLine1: draft.addressLine1,
             addressLine2: draft.addressLine2 ?? undefined,
             pincode: draft.pincode,
