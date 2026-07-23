@@ -2,13 +2,32 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSession } from '@/lib/auth/adminSession';
 import { triggerRapidShypBooking } from '@/lib/ops/rapidshypBooking';
 
-/** Manually (re)trigger a RapidShyp courier booking for an order — e.g. after fixing an address/pincode issue. */
-export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+function isPositiveNumber(v: unknown): v is number {
+    return typeof v === 'number' && Number.isFinite(v) && v > 0;
+}
+
+/** Books (or re-books) a RapidShyp courier for an order, using the package weight/dimensions the admin entered in the confirmation modal. */
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     const admin = await getAdminSession();
     if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { id } = await params;
-    const result = await triggerRapidShypBooking(id);
+    const body = await req.json().catch(() => ({}));
+    const { packageWeight, packageLength, packageBreadth, packageHeight } = body;
+
+    if (
+        !isPositiveNumber(packageWeight) ||
+        !isPositiveNumber(packageLength) ||
+        !isPositiveNumber(packageBreadth) ||
+        !isPositiveNumber(packageHeight)
+    ) {
+        return NextResponse.json(
+            { error: 'Package weight and dimensions are required and must be greater than 0.' },
+            { status: 400 },
+        );
+    }
+
+    const result = await triggerRapidShypBooking(id, { packageWeight, packageLength, packageBreadth, packageHeight });
 
     if (!result.success) {
         return NextResponse.json({ error: result.error, order: result.order }, { status: 502 });

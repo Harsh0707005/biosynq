@@ -12,9 +12,8 @@
 const RAPIDSHYP_WRAPPER_URL = 'https://api.rapidshyp.com/rapidshyp/apis/v1/wrapper';
 const RAPIDSHYP_CREATE_PICKUP_LOCATION_URL = 'https://api.rapidshyp.com/rapidshyp/apis/v1/create/pickup_location';
 
-// TODO(ops): confirm the real kit box weight/dimensions and replace these placeholders.
-// Wrong values here won't block booking but may get the shipment mis-rated by the courier.
-export const DEFAULT_PACKAGE = {
+/** Suggested starting values shown (editable) in the ops booking modal — not sent as-is. */
+export const SUGGESTED_PACKAGE = {
   packageWeight: 500, // gm
   packageLength: 20, // cm
   packageBreadth: 15, // cm
@@ -31,6 +30,13 @@ export interface RapidShypOrderItem {
   tax: number;
 }
 
+export interface RapidShypPackageDetails {
+  packageWeight: number; // gm
+  packageLength: number; // cm
+  packageBreadth: number; // cm
+  packageHeight: number; // cm
+}
+
 export interface RapidShypBookingInput {
   /** Our order ID to hand to RapidShyp as their `orderId` (seller order ID). */
   sellerOrderId: string;
@@ -45,6 +51,8 @@ export interface RapidShypBookingInput {
   shippingAddressLine2?: string;
   shippingEmail?: string;
   items: RapidShypOrderItem[];
+  /** Entered by the admin in the booking confirmation modal for this specific shipment. */
+  packageDetails: RapidShypPackageDetails;
 }
 
 /** The exact JSON body sent to the RapidShyp wrapper API. */
@@ -109,6 +117,16 @@ export function buildRapidShypRequestBody(input: RapidShypBookingInput): RapidSh
     throw new RapidShypBookingError(`Shipping phone "${input.shippingPhone}" is not a valid 10-digit Indian mobile number.`);
   }
 
+  const pkg = input.packageDetails;
+  if (
+    !(pkg.packageWeight > 0) ||
+    !(pkg.packageLength > 0) ||
+    !(pkg.packageBreadth > 0) ||
+    !(pkg.packageHeight > 0)
+  ) {
+    throw new RapidShypBookingError('Package weight and dimensions must all be greater than 0.');
+  }
+
   return {
     orderId: input.sellerOrderId,
     orderDate: input.orderDate,
@@ -132,7 +150,7 @@ export function buildRapidShypRequestBody(input: RapidShypBookingInput): RapidSh
       units: item.units,
       tax: item.tax,
     })),
-    packageDetails: DEFAULT_PACKAGE,
+    packageDetails: pkg,
   };
 }
 

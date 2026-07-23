@@ -7,11 +7,13 @@ import {
   parseShipmentFromResponse,
   errorMessageFromResponse,
   extractPincode,
+  SUGGESTED_PACKAGE,
   RapidShypConfigError,
   RapidShypBookingError,
   type RapidShypOrderItem,
   type RapidShypBookingInput,
   type RapidShypRequestBody,
+  type RapidShypPackageDetails,
 } from '@/lib/shipping/rapidshyp';
 
 /**
@@ -57,7 +59,10 @@ type ResolvedBooking =
   | { ok: false; error: string };
 
 /** Gathers + resolves everything needed to book an order, without calling RapidShyp. */
-async function resolveBookingInput(orderId: string): Promise<ResolvedBooking> {
+async function resolveBookingInput(
+  orderId: string,
+  packageDetails: RapidShypPackageDetails = SUGGESTED_PACKAGE,
+): Promise<ResolvedBooking> {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
     include: { user: { select: { id: true, name: true, phoneNumber: true } } },
@@ -102,6 +107,7 @@ async function resolveBookingInput(orderId: string): Promise<ResolvedBooking> {
       shippingPincode: pincode,
       shippingAddressLine1: addressLine1,
       items: buildOrderItems(stack),
+      packageDetails,
     },
   };
 }
@@ -112,7 +118,10 @@ export interface RapidShypPreview {
   error?: string;
 }
 
-/** Builds (without sending) the exact payload a booking would send — for the ops confirmation modal. */
+/**
+ * Builds (without sending) the exact payload a booking would send, using suggested
+ * package values — the ops modal shows these as editable defaults before confirming.
+ */
 export async function previewRapidShypBooking(orderId: string): Promise<RapidShypPreview> {
   const resolved = await resolveBookingInput(orderId);
   if (!resolved.ok) return { ok: false, error: resolved.error };
@@ -154,11 +163,15 @@ async function logAttempt(params: {
 
 /**
  * Books a courier shipment for an order via RapidShyp — only called once an admin has
- * confirmed the preview. Every attempt (including ones that fail before reaching
- * RapidShyp, e.g. missing pincode) is written to RapidShypBookingLog. Never throws —
- * failures are stored on the order as `rapidshypBookingError` so ops can see and retry.
+ * confirmed the preview, with the package weight/dimensions they entered in the modal.
+ * Every attempt (including ones that fail before reaching RapidShyp, e.g. missing
+ * pincode) is written to RapidShypBookingLog. Never throws — failures are stored on the
+ * order as `rapidshypBookingError` so ops can see and retry.
  */
-export async function triggerRapidShypBooking(orderId: string): Promise<RapidShypBookingOutcome> {
+export async function triggerRapidShypBooking(
+  orderId: string,
+  packageDetails: RapidShypPackageDetails,
+): Promise<RapidShypBookingOutcome> {
   const fail = async (message: string, requestBody: RapidShypRequestBody | null = null, responseBody: Record<string, unknown> | null = null, httpStatus: number | null = null) => {
     await logAttempt({ orderId, requestBody, responseBody, httpStatus, success: false, errorMessage: message });
     const updated = await prisma.order.update({
@@ -168,7 +181,7 @@ export async function triggerRapidShypBooking(orderId: string): Promise<RapidShy
     return { success: false, error: message, order: updated };
   };
 
-  const resolved = await resolveBookingInput(orderId);
+  const resolved = await resolveBookingInput(orderId, packageDetails);
   if (!resolved.ok) return fail(resolved.error);
 
   let requestBody: RapidShypRequestBody;

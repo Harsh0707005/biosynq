@@ -847,6 +847,7 @@ function RapidShypBookingModal({
     const [previewError, setPreviewError] = useState('');
     const [booking, setBooking] = useState(false);
     const [bookError, setBookError] = useState('');
+    const [pkgForm, setPkgForm] = useState({ packageWeight: '', packageLength: '', packageBreadth: '', packageHeight: '' });
 
     useEffect(() => {
         let cancelled = false;
@@ -858,6 +859,15 @@ function RapidShypBookingModal({
                     setPreviewError(data.error ?? 'Could not build booking preview');
                 } else {
                     setRequestBody(data.requestBody);
+                    const pkg = data.requestBody?.packageDetails as Record<string, number> | undefined;
+                    if (pkg) {
+                        setPkgForm({
+                            packageWeight: String(pkg.packageWeight ?? ''),
+                            packageLength: String(pkg.packageLength ?? ''),
+                            packageBreadth: String(pkg.packageBreadth ?? ''),
+                            packageHeight: String(pkg.packageHeight ?? ''),
+                        });
+                    }
                 }
             })
             .catch(() => { if (!cancelled) setPreviewError('Could not build booking preview'); })
@@ -865,11 +875,27 @@ function RapidShypBookingModal({
         return () => { cancelled = true; };
     }, [orderId]);
 
+    const pkgValues = {
+        packageWeight: parseFloat(pkgForm.packageWeight),
+        packageLength: parseFloat(pkgForm.packageLength),
+        packageBreadth: parseFloat(pkgForm.packageBreadth),
+        packageHeight: parseFloat(pkgForm.packageHeight),
+    };
+    const pkgValid = Object.values(pkgValues).every((v) => Number.isFinite(v) && v > 0);
+
     const confirm = async () => {
+        if (!pkgValid) {
+            setBookError('Enter a valid package weight and dimensions (all greater than 0).');
+            return;
+        }
         setBooking(true);
         setBookError('');
         try {
-            const res = await fetch(`/api/admin/ops/orders/${orderId}/rapidshyp`, { method: 'POST' });
+            const res = await fetch(`/api/admin/ops/orders/${orderId}/rapidshyp`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(pkgValues),
+            });
             const data = await res.json();
             if (!res.ok) throw new Error(data.error ?? 'Booking failed');
             onBooked(data.order);
@@ -881,7 +907,6 @@ function RapidShypBookingModal({
     };
 
     const addr = requestBody?.shippingAddress as Record<string, unknown> | undefined;
-    const pkg = requestBody?.packageDetails as Record<string, unknown> | undefined;
     const items = (requestBody?.orderItems as Array<Record<string, unknown>> | undefined) ?? [];
 
     return (
@@ -949,10 +974,58 @@ function RapidShypBookingModal({
                             </div>
 
                             <div>
-                                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Package</p>
-                                <p className="text-xs text-slate-700">
-                                    {String(pkg?.packageWeight ?? '—')} gm · {String(pkg?.packageLength ?? '—')}×{String(pkg?.packageBreadth ?? '—')}×{String(pkg?.packageHeight ?? '—')} cm
+                                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                                    Package weight &amp; dimensions
                                 </p>
+                                <p className="text-[10px] text-slate-400 mb-2">
+                                    Enter the actual box for this shipment — sent to RapidShyp exactly as typed here.
+                                </p>
+                                <div className="grid grid-cols-4 gap-2">
+                                    <div>
+                                        <label className="text-[10px] text-slate-400 block mb-1">Weight (gm)</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            step="any"
+                                            value={pkgForm.packageWeight}
+                                            onChange={(e) => setPkgForm((p) => ({ ...p, packageWeight: e.target.value }))}
+                                            className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:outline-none focus:border-teal-400"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="text-[10px] text-slate-400 block mb-1">Length (cm)</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            step="any"
+                                            value={pkgForm.packageLength}
+                                            onChange={(e) => setPkgForm((p) => ({ ...p, packageLength: e.target.value }))}
+                                            className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:outline-none focus:border-teal-400"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="text-[10px] text-slate-400 block mb-1">Breadth (cm)</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            step="any"
+                                            value={pkgForm.packageBreadth}
+                                            onChange={(e) => setPkgForm((p) => ({ ...p, packageBreadth: e.target.value }))}
+                                            className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:outline-none focus:border-teal-400"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="text-[10px] text-slate-400 block mb-1">Height (cm)</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            step="any"
+                                            value={pkgForm.packageHeight}
+                                            onChange={(e) => setPkgForm((p) => ({ ...p, packageHeight: e.target.value }))}
+                                            className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:outline-none focus:border-teal-400"
+                                        />
+                                    </div>
+                                </div>
                             </div>
 
                             {bookError && <p className="text-xs text-red-600">{bookError}</p>}
@@ -970,7 +1043,7 @@ function RapidShypBookingModal({
                     </button>
                     <button
                         type="button"
-                        disabled={loading || booking || !requestBody}
+                        disabled={loading || booking || !requestBody || !pkgValid}
                         onClick={confirm}
                         className="flex-1 px-3 py-2 rounded-lg bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 disabled:opacity-50 transition"
                     >
