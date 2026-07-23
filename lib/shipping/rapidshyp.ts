@@ -77,6 +77,19 @@ export interface RapidShypSendResult {
   success: boolean;
 }
 
+/** Reads a fetch Response body as text first, then tries to parse it as JSON — so a
+ * non-JSON body (HTML error page, plain text, truly empty) is still visible for
+ * debugging instead of silently collapsing to `{}`. */
+async function parseRapidShypResponse(res: Response): Promise<Record<string, unknown>> {
+  const text = await res.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { _rawResponseText: text.slice(0, 1000) };
+  }
+}
+
 function splitName(fullName: string): { firstName: string; lastName: string } {
   const trimmed = fullName.trim().replace(/\s+/g, ' ');
   const idx = trimmed.indexOf(' ');
@@ -174,7 +187,7 @@ export async function sendRapidShypRequest(body: RapidShypRequestBody): Promise<
     body: JSON.stringify(body),
   });
 
-  const raw = await res.json().catch(() => ({}));
+  const raw = await parseRapidShypResponse(res);
   const success = res.ok && raw.status === 'SUCCESS';
 
   return { httpStatus: res.status, raw, success };
@@ -202,6 +215,7 @@ export function errorMessageFromResponse(result: RapidShypSendResult): string {
   return (
     (result.raw.remarks as string) ||
     (result.raw.message as string) ||
+    (result.raw._rawResponseText as string) ||
     `RapidShyp booking failed (HTTP ${result.httpStatus})`
   );
 }
@@ -260,7 +274,7 @@ export async function createRapidShypPickupLocation(
     body: JSON.stringify(body),
   });
 
-  const raw = await res.json().catch(() => ({}));
+  const raw = await parseRapidShypResponse(res);
   const success = res.ok && String(raw.status).toLowerCase() === 'success';
 
   return { httpStatus: res.status, raw, success };
@@ -274,11 +288,12 @@ export function pickupLocationErrorFromResponse(result: RapidShypSendResult): st
     (raw.remarks as string) ||
     (raw.message as string) ||
     (raw.error as string) ||
+    (raw._rawResponseText as string) ||
     (Array.isArray(raw.errors) ? raw.errors.map(String).join('; ') : undefined) ||
     (raw.errors && typeof raw.errors === 'object' ? JSON.stringify(raw.errors) : undefined);
   if (known) return known;
 
   // No known field carried the reason — surface the raw body so it's not a dead end.
-  const dump = Object.keys(raw).length > 0 ? JSON.stringify(raw) : '(empty response body)';
+  const dump = Object.keys(raw).length > 0 ? JSON.stringify(raw) : '(truly empty response body)';
   return `RapidShyp rejected the pickup location (HTTP ${result.httpStatus}): ${dump}`;
 }

@@ -163,12 +163,14 @@ export default function RapidShypPickupLocationSection() {
             </div>
             <div className="px-5 py-4 border-b border-slate-100 sm:border-b-0">
               <label className="text-sm font-medium text-slate-700 block mb-1">Contact Name</label>
-              <p className="text-xs text-slate-400 mb-2">Person the courier can contact at pickup.</p>
+              <p className="text-xs text-slate-400 mb-2">
+                Person the courier can contact at pickup. RapidShyp only accepts alphabets here — no numbers or punctuation.
+              </p>
               <input
                 required
                 value={form.contactName}
                 onChange={(e) => setForm((p) => ({ ...p, contactName: e.target.value }))}
-                placeholder="Warehouse Manager"
+                placeholder="Ramesh Kumar"
                 className="w-full border border-slate-200 rounded-lg px-3 py-1.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-400 focus:border-transparent"
               />
             </div>
