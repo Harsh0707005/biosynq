@@ -55,6 +55,7 @@ export async function PUT(req: NextRequest) {
 
         if (!result.success) {
             const error = pickupLocationErrorFromResponse(result);
+            console.error('[rapidshyp] pickup location rejected:', result.httpStatus, JSON.stringify(result.raw));
             const settings = await prisma.rapidShypPickupSettings.upsert({
                 where: { id: 'singleton' },
                 create: { id: 'singleton', ...draft, lastError: error },

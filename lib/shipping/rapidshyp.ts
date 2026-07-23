@@ -268,9 +268,17 @@ export async function createRapidShypPickupLocation(
 
 /** Human-readable failure reason out of a non-success Create Pickup Location response. */
 export function pickupLocationErrorFromResponse(result: RapidShypSendResult): string {
-  return (
-    (result.raw.remark as string) ||
-    (result.raw.message as string) ||
-    `RapidShyp rejected the pickup location (HTTP ${result.httpStatus})`
-  );
+  const raw = result.raw;
+  const known =
+    (raw.remark as string) ||
+    (raw.remarks as string) ||
+    (raw.message as string) ||
+    (raw.error as string) ||
+    (Array.isArray(raw.errors) ? raw.errors.map(String).join('; ') : undefined) ||
+    (raw.errors && typeof raw.errors === 'object' ? JSON.stringify(raw.errors) : undefined);
+  if (known) return known;
+
+  // No known field carried the reason — surface the raw body so it's not a dead end.
+  const dump = Object.keys(raw).length > 0 ? JSON.stringify(raw) : '(empty response body)';
+  return `RapidShyp rejected the pickup location (HTTP ${result.httpStatus}): ${dump}`;
 }
