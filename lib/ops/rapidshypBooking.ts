@@ -14,6 +14,7 @@ import {
   type RapidShypBookingInput,
   type RapidShypRequestBody,
   type RapidShypPackageDetails,
+  type RapidShypShipment,
 } from '@/lib/shipping/rapidshyp';
 
 /**
@@ -56,18 +57,65 @@ function buildOrderItems(stack: { mandatory: unknown[]; optional: unknown[] } | 
 }
 
 type ResolvedBooking =
-  | { ok: true; input: RapidShypBookingInput; pincode: string }
+  | { ok: true; input: RapidShypBookingInput; pincode: string; order: NonNullable<Awaited<ReturnType<typeof loadOrderForBooking>>> }
   | { ok: false; error: string };
+
+async function loadOrderForBooking(orderId: string) {
+  return prisma.order.findUnique({
+    where: { id: orderId },
+    include: { user: { select: { id: true, name: true, phoneNumber: true } } },
+  });
+}
+
+/**
+ * Builds the RapidShyp seller `orderId` for a rebook attempt.
+ * RapidShyp rejects reusing the same orderId after a cancel, so each rebook gets a unique suffix.
+ */
+export function buildRebookSellerOrderId(baseId: string, rebookAttempt: number): string {
+  const n = Math.max(1, Math.floor(rebookAttempt));
+  return `${baseId}-R${n}`;
+}
+
+/** Prior shipment snapshot stored on Order.rapidshypShipment (Json). */
+export type StoredRapidShypShipment = RapidShypShipment & {
+  bookedAt?: string;
+  previousShipmentId?: string | null;
+  rebookedFrom?: {
+    shipmentId: string | null;
+    awb: string | null;
+    courierName: string | null;
+  } | null;
+};
+
+/**
+ * Rebook is allowed when there is a prior RapidShyp attempt to replace — either a stored
+ * shipment (including ones cancelled on RapidShyp's side) or a prior booking error.
+ */
+export function isEligibleForRapidShypRebook(order: {
+  rapidshypShipment: unknown;
+  rapidshypBookingError: string | null;
+}): { ok: true } | { ok: false; error: string } {
+  if (order.rapidshypShipment || order.rapidshypBookingError) {
+    return { ok: true };
+  }
+  return {
+    ok: false,
+    error: 'No prior RapidShyp booking to rebook. Use “Book with RapidShyp” first.',
+  };
+}
+
+function asStoredShipment(value: unknown): StoredRapidShypShipment | null {
+  if (!value || typeof value !== 'object') return null;
+  return value as StoredRapidShypShipment;
+}
 
 /** Gathers + resolves everything needed to book an order, without calling RapidShyp. */
 async function resolveBookingInput(
   orderId: string,
   packageDetails: RapidShypPackageDetails = SUGGESTED_PACKAGE,
+  sellerOrderIdOverride?: string,
 ): Promise<ResolvedBooking> {
-  const order = await prisma.order.findUnique({
-    where: { id: orderId },
-    include: { user: { select: { id: true, name: true, phoneNumber: true } } },
-  });
+  const order = await loadOrderForBooking(orderId);
   if (!order) return { ok: false, error: `Order ${orderId} not found` };
 
   const pincode = await resolveShippingPincode(order);
@@ -93,19 +141,29 @@ async function resolveBookingInput(
     };
   }
 
+  const shippingName = (order.shippingName || order.user.name || '').trim();
+  const shippingPhone = (order.shippingPhone || order.user.phoneNumber || '').trim();
+  if (!shippingName) {
+    return { ok: false, error: 'No shipping name on file for this order — cannot book a courier.' };
+  }
+  if (!shippingPhone) {
+    return { ok: false, error: 'No shipping phone on file for this order — cannot book a courier.' };
+  }
+
   const stack = parsePaidStackSnapshot(order.paidStackSnapshot);
   const addressLine2 = [order.shippingCity, order.shippingState].filter(Boolean).join(', ') || undefined;
 
   return {
     ok: true,
     pincode,
+    order,
     input: {
-      sellerOrderId: order.uvOrderId ?? order.id,
+      sellerOrderId: sellerOrderIdOverride ?? order.uvOrderId ?? order.id,
       orderDate: order.createdAt.toISOString().slice(0, 10),
       totalOrderValue: order.amount,
       pickupAddressName: pickupSettings.pickupLocationName,
-      shippingName: order.shippingName || order.user.name,
-      shippingPhone: order.shippingPhone || order.user.phoneNumber,
+      shippingName,
+      shippingPhone,
       shippingPincode: pincode,
       shippingAddressLine1: addressLine1,
       shippingAddressLine2: addressLine2,
@@ -124,9 +182,31 @@ export interface RapidShypPreview {
 /**
  * Builds (without sending) the exact payload a booking would send, using suggested
  * package values — the ops modal shows these as editable defaults before confirming.
+ * When `rebook` is true, uses a unique seller orderId suffix so the preview matches
+ * what RapidShyp will receive (required after a cancelled prior shipment).
  */
-export async function previewRapidShypBooking(orderId: string): Promise<RapidShypPreview> {
-  const resolved = await resolveBookingInput(orderId);
+export async function previewRapidShypBooking(
+  orderId: string,
+  options: { rebook?: boolean } = {},
+): Promise<RapidShypPreview> {
+  let sellerOrderIdOverride: string | undefined;
+  if (options.rebook) {
+    const existing = await prisma.order.findUnique({
+      where: { id: orderId },
+      select: { id: true, uvOrderId: true, rapidshypShipment: true, rapidshypBookingError: true },
+    });
+    if (!existing) return { ok: false, error: `Order ${orderId} not found` };
+    const eligibility = isEligibleForRapidShypRebook(existing);
+    if (!eligibility.ok) return { ok: false, error: eligibility.error };
+
+    const priorSuccessCount = await prisma.rapidShypBookingLog.count({
+      where: { orderId, success: true },
+    });
+    const rebookAttempt = Math.max(1, priorSuccessCount);
+    sellerOrderIdOverride = buildRebookSellerOrderId(existing.uvOrderId ?? existing.id, rebookAttempt);
+  }
+
+  const resolved = await resolveBookingInput(orderId, SUGGESTED_PACKAGE, sellerOrderIdOverride);
   if (!resolved.ok) return { ok: false, error: resolved.error };
 
   try {
@@ -215,12 +295,15 @@ export async function triggerRapidShypBooking(
     });
 
     const shipment = parseShipmentFromResponse(result.raw);
+    const stored: StoredRapidShypShipment | null = shipment
+      ? { ...shipment, bookedAt: new Date().toISOString() }
+      : null;
     const updated = await prisma.order.update({
       where: { id: orderId },
       data: {
         shippingPincode: resolved.pincode,
         rapidshypOrderId: (result.raw.orderId as string) ?? orderId,
-        rapidshypShipment: shipment as unknown as object,
+        rapidshypShipment: stored as unknown as object,
         rapidshypBookingError: null,
         trackingNumber: shipment?.awb ?? undefined,
       },
@@ -230,6 +313,114 @@ export async function triggerRapidShypBooking(
     const message =
       err instanceof RapidShypConfigError || err instanceof Error ? err.message : 'Unknown RapidShyp booking error';
     console.error('[rapidshyp] booking failed for order', orderId, message);
+    return fail(message, requestBody);
+  }
+}
+
+/**
+ * Rebooks a RapidShyp courier for an order after a prior attempt (including when the
+ * original RapidShyp shipment was cancelled). Creates a fresh RapidShyp booking with a
+ * unique seller orderId so RapidShyp accepts it, updates Order.rapidshypShipment to the
+ * new booking (schema mirrors the latest attempt), and links back to the prior shipment
+ * via previousShipmentId / rebookedFrom. Prior RapidShypBookingLog rows are left untouched.
+ */
+export async function triggerRapidShypRebook(
+  orderId: string,
+  packageDetails: RapidShypPackageDetails,
+): Promise<RapidShypBookingOutcome> {
+  const fail = async (
+    message: string,
+    requestBody: RapidShypRequestBody | null = null,
+    responseBody: Record<string, unknown> | null = null,
+    httpStatus: number | null = null,
+  ) => {
+    await logAttempt({ orderId, requestBody, responseBody, httpStatus, success: false, errorMessage: message });
+    const updated = await prisma.order.update({
+      where: { id: orderId },
+      data: { rapidshypBookingError: message },
+    });
+    return { success: false, error: message, order: updated };
+  };
+
+  const existing = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: { id: true, uvOrderId: true, rapidshypShipment: true, rapidshypBookingError: true },
+  });
+  if (!existing) return fail(`Order ${orderId} not found`);
+
+  const eligibility = isEligibleForRapidShypRebook(existing);
+  if (!eligibility.ok) return fail(eligibility.error);
+
+  const priorShipment = asStoredShipment(existing.rapidshypShipment);
+
+  const priorSuccessCount = await prisma.rapidShypBookingLog.count({
+    where: { orderId, success: true },
+  });
+  const rebookAttempt = Math.max(1, priorSuccessCount);
+  const baseSellerId = existing.uvOrderId ?? existing.id;
+  const sellerOrderId = buildRebookSellerOrderId(baseSellerId, rebookAttempt);
+
+  const resolved = await resolveBookingInput(orderId, packageDetails, sellerOrderId);
+  if (!resolved.ok) return fail(resolved.error);
+
+  let requestBody: RapidShypRequestBody;
+  try {
+    requestBody = buildRapidShypRequestBody(resolved.input);
+  } catch (err) {
+    const message =
+      err instanceof RapidShypConfigError || err instanceof RapidShypBookingError || err instanceof Error
+        ? err.message
+        : 'Could not build RapidShyp request';
+    return fail(message);
+  }
+
+  try {
+    const result = await sendRapidShypRequest(requestBody);
+
+    if (!result.success) {
+      return fail(errorMessageFromResponse(result), requestBody, result.raw, result.httpStatus);
+    }
+
+    await logAttempt({
+      orderId,
+      requestBody,
+      responseBody: result.raw,
+      httpStatus: result.httpStatus,
+      success: true,
+      errorMessage: null,
+    });
+
+    const shipment = parseShipmentFromResponse(result.raw);
+    const stored: StoredRapidShypShipment | null = shipment
+      ? {
+          ...shipment,
+          bookedAt: new Date().toISOString(),
+          previousShipmentId: priorShipment?.shipmentId ?? null,
+          rebookedFrom: priorShipment
+            ? {
+                shipmentId: priorShipment.shipmentId ?? null,
+                awb: priorShipment.awb ?? null,
+                courierName: priorShipment.courierName ?? null,
+              }
+            : null,
+        }
+      : null;
+
+    const updated = await prisma.order.update({
+      where: { id: orderId },
+      data: {
+        shippingPincode: resolved.pincode,
+        rapidshypOrderId: (result.raw.orderId as string) ?? sellerOrderId,
+        rapidshypShipment: stored as unknown as object,
+        rapidshypBookingError: null,
+        trackingNumber: shipment?.awb ?? undefined,
+      },
+    });
+    return { success: true, order: updated };
+  } catch (err) {
+    const message =
+      err instanceof RapidShypConfigError || err instanceof Error ? err.message : 'Unknown RapidShyp booking error';
+    console.error('[rapidshyp] rebook failed for order', orderId, message);
     return fail(message, requestBody);
   }
 }
