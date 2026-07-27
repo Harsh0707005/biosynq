@@ -12,6 +12,7 @@ interface BloodTestReport {
     userName: string;
     userPhone: string;
     userAge?: number | null;
+    userGender?: string | null;
     reportType: 'uploaded' | 'thyrocare';
     status: string;
     notes: string | null;
@@ -234,6 +235,8 @@ export default function AdminBloodTestsPage() {
     const [pagination, setPagination] = useState<Pagination | null>(null);
     const [page, setPage] = useState(1);
     const [statusFilter, setStatusFilter] = useState('');
+    const [search, setSearch] = useState('');
+    const [searchInput, setSearchInput] = useState('');
     const [loading, setLoading] = useState(true);
     const [updatingId, setUpdatingId] = useState<string | null>(null);
     const [waModal, setWaModal] = useState<{ name: string; phone: string } | null>(null);
@@ -246,14 +249,21 @@ export default function AdminBloodTestsPage() {
         setLoading(true);
         const params = new URLSearchParams({ page: String(page), limit: '20' });
         if (statusFilter) params.set('status', statusFilter);
+        if (search) params.set('search', search);
         const res = await fetch(`/api/admin/blood-tests?${params}`);
         const data = await res.json();
         setReports(data.reports || []);
         setPagination(data.pagination || null);
         setLoading(false);
-    }, [page, statusFilter]);
+    }, [page, statusFilter, search]);
 
     useEffect(() => { fetchReports(); }, [fetchReports]);
+
+    function handleSearch(e: React.FormEvent) {
+        e.preventDefault();
+        setPage(1);
+        setSearch(searchInput);
+    }
 
     function handleRowOpen(report: BloodTestReport) {
         if (report.isOpened === false) {
@@ -291,6 +301,7 @@ export default function AdminBloodTestsPage() {
         try {
             const params = new URLSearchParams({ page: '1', limit: '10000' });
             if (statusFilter) params.set('status', statusFilter);
+            if (search) params.set('search', search);
             const res = await fetch(`/api/admin/blood-tests?${params}`);
             const data = await res.json();
             const { exportBloodTestsPdf } = await import('../adminExportPdf');
@@ -374,7 +385,20 @@ export default function AdminBloodTestsPage() {
                     <h1 className="text-xl font-bold text-slate-900">Blood Tests</h1>
                     <p className="text-slate-400 text-sm mt-0.5">{pagination ? `${pagination.total} total requests` : ''}</p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                    <form onSubmit={handleSearch} className="flex gap-1.5">
+                        <input
+                            type="text"
+                            value={searchInput}
+                            onChange={(e) => setSearchInput(e.target.value)}
+                            placeholder="Search user…"
+                            className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10 w-44"
+                        />
+                        <button type="submit" className="px-3 py-2 text-sm font-medium bg-teal-500 hover:bg-teal-600 text-white rounded-xl transition-colors">Go</button>
+                        {search && (
+                            <button type="button" onClick={() => { setSearch(''); setSearchInput(''); setPage(1); }} className="px-3 py-2 text-sm text-slate-500 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors">Clear</button>
+                        )}
+                    </form>
                     <Dropdown
                         value={statusFilter}
                         onChange={(v) => { setStatusFilter(v); setPage(1); }}
@@ -497,8 +521,12 @@ export default function AdminBloodTestsPage() {
                                                 <div>
                                                     <p className="font-medium text-slate-800 text-sm">{r.userName}</p>
                                                     <p className="text-slate-400 text-xs">{r.userPhone}</p>
-                                                    {r.userAge != null && (
-                                                        <p className="text-slate-400 text-xs">{r.userAge}y</p>
+                                                    {(r.userAge != null || r.userGender) && (
+                                                        <p className="text-slate-400 text-xs">
+                                                            {r.userAge != null && <span>{r.userAge}y</span>}
+                                                            {r.userAge != null && r.userGender && <span> · </span>}
+                                                            {r.userGender && <span className="capitalize">{r.userGender}</span>}
+                                                        </p>
                                                     )}
                                                 </div>
                                             </div>

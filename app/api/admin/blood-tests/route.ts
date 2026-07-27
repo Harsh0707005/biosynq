@@ -34,10 +34,20 @@ export async function GET(req: NextRequest) {
     const page = parseInt(searchParams.get('page') || '1', 10);
     const limit = parseInt(searchParams.get('limit') || '20', 10);
     const statusFilter = searchParams.get('status') || '';
+    const search = searchParams.get('search') || '';
 
     const skip = (page - 1) * limit;
 
-    const where = statusFilter ? { status: statusFilter } : {};
+    const where: Record<string, unknown> = {};
+    if (statusFilter) where.status = statusFilter;
+    if (search) {
+        where.user = {
+            OR: [
+                { name: { contains: search, mode: 'insensitive' as const } },
+                { phoneNumber: { contains: search } },
+            ],
+        };
+    }
 
     const [reports, total] = await Promise.all([
         prisma.bloodReport.findMany({
@@ -47,7 +57,7 @@ export async function GET(req: NextRequest) {
             orderBy: { createdAt: 'desc' },
             include: {
                 user: {
-                    select: { id: true, name: true, phoneNumber: true, age: true },
+                    select: { id: true, name: true, phoneNumber: true, age: true, gender: true },
                 },
             },
         }),
@@ -67,6 +77,7 @@ export async function GET(req: NextRequest) {
                 userName: r.user.name,
                 userPhone: r.user.phoneNumber,
                 userAge: r.user.age,
+                userGender: r.user.gender,
                 reportType: r.reportType,
                 status: r.status,
                 notes: r.notes ?? null,
