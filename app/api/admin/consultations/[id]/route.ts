@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
+
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
 
@@ -37,12 +38,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
         const updated = await prisma.consultation.update({
             where: { id },
-            data: { status },
+            data: { status, isOpened: true },
         });
 
         return NextResponse.json({
             id: updated.id,
             status: updated.status,
+            isOpened: updated.isOpened,
             updatedAt: updated.updatedAt.toISOString(),
         });
     } catch (e) {

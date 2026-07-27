@@ -9,6 +9,7 @@ import {
     journeyStatusColor,
     journeyStatusLabel,
 } from '@/lib/journey/userJourneyStatus';
+import { markAdminItemOpened } from '@/lib/admin/markOpenedClient';
 
 interface User {
     id: string;
@@ -18,6 +19,7 @@ interface User {
     gender: string | null;
     hasCompletedOnboarding: boolean;
     hasCompletedQuiz: boolean;
+    isOpened?: boolean;
     createdAt: string;
     journeyStatus?: string;
     journeyStatusLabel?: string;
@@ -118,6 +120,15 @@ export default function AdminUsersPage() {
     }, [page, search, journeyStatusFilter, bloodStatusFilter, orderStatusFilter]);
 
     useEffect(() => { fetchUsers(); }, [fetchUsers]);
+
+    function handleRowOpen(user: User) {
+        if (user.isOpened === false) {
+            setUsers((prev) =>
+                prev.map((row) => (row.id === user.id ? { ...row, isOpened: true } : row)),
+            );
+            void markAdminItemOpened('user', user.id);
+        }
+    }
 
     function handleSearch(e: React.FormEvent) {
         e.preventDefault();
@@ -315,9 +326,16 @@ export default function AdminUsersPage() {
                                 </tr>
                             ) : (
                                 users.map((user) => (
-                                    <tr key={user.id} className="hover:bg-slate-50/50 transition-colors">
+                                    <tr
+                                        key={user.id}
+                                        onClick={() => handleRowOpen(user)}
+                                        className={`hover:bg-slate-50/50 transition-colors cursor-pointer ${user.isOpened === false ? 'bg-blue-50/40' : ''}`}
+                                    >
                                         <td className="px-5 py-4">
                                             <div className="flex items-center gap-3">
+                                                {user.isOpened === false && (
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" title="Unread" />
+                                                )}
                                                 <div className="w-8 h-8 rounded-full bg-linear-to-br from-teal-400 to-blue-500 flex items-center justify-center text-white text-xs font-bold shrink-0">
                                                     {user.name.charAt(0).toUpperCase()}
                                                 </div>

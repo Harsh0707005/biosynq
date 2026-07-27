@@ -35,6 +35,7 @@ interface IPDRow {
     journeyStatus?: string;
     journeyStatusLabel?: string;
     reportType: string;
+    isOpened?: boolean;
     createdAt: string;
     adminApproved?: boolean;
     hasPaidOrder?: boolean;
@@ -307,9 +308,12 @@ export default function AdminIPDsPage() {
                                     ce?.adminApproved === true;
 
                                 return (
-                                    <tr key={ipd.id} className="hover:bg-slate-50/40 transition-colors">
+                                    <tr key={ipd.id} className={`hover:bg-slate-50/40 transition-colors ${ipd.isOpened === false ? 'bg-orange-50/40' : ''}`}>
                                         <td className="px-5 py-3.5">
                                             <div className="flex items-center gap-2.5">
+                                                {ipd.isOpened === false && (
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0" title="Unread" />
+                                                )}
                                                 <div className="w-7 h-7 rounded-full bg-linear-to-br from-teal-400 to-blue-500 flex items-center justify-center text-white text-xs font-bold shrink-0">
                                                     {ipd.userName.charAt(0).toUpperCase()}
                                                 </div>

@@ -414,6 +414,10 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
         const data = await res.json();
         setIpd(data);
         setLoading(false);
+        // Detail GET marks the IPD opened server-side; refresh sidebar unread badges.
+        if (typeof window !== 'undefined') {
+            window.dispatchEvent(new Event('admin-badges-refresh'));
+        }
     }, [ipdId]);
 
     const fetchChatHistory = useCallback(async () => {

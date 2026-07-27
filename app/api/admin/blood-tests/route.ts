@@ -80,6 +80,7 @@ export async function GET(req: NextRequest) {
                 completedAt: r.completedAt,
                 fileUrl: await resolveStoredFileUrl(r.fileUrl),
                 paymentType: r.paymentType ?? null,
+                isOpened: r.isOpened,
                 createdAt: r.createdAt,
             };
         }),
@@ -110,7 +111,7 @@ export async function PATCH(req: NextRequest) {
         return NextResponse.json({ error: 'reportId is required' }, { status: 400 });
     }
 
-    const updateData: Record<string, unknown> = {};
+    const updateData: Record<string, unknown> = { isOpened: true };
 
     if (status) {
         updateData.status = status;
@@ -125,7 +126,8 @@ export async function PATCH(req: NextRequest) {
         if (appointmentDate && !status) updateData.status = 'scheduled';
     }
 
-    if (Object.keys(updateData).length === 0) {
+    // Only isOpened would mean nothing meaningful was requested
+    if (!status && appointmentDate === undefined) {
         return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
     }
 

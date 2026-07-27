@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink, RefreshCw, TestTube, Calendar, MessageCircle, Upload, Send, FileDown } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
+import { markAdminItemOpened, requestAdminBadgesRefresh } from '@/lib/admin/markOpenedClient';
 
 interface BloodTestReport {
     id: string;
@@ -24,6 +25,7 @@ interface BloodTestReport {
     completedAt: string | null;
     fileUrl: string | null;
     paymentType: string | null;
+    isOpened?: boolean;
     createdAt: string;
 }
 
@@ -253,6 +255,15 @@ export default function AdminBloodTestsPage() {
 
     useEffect(() => { fetchReports(); }, [fetchReports]);
 
+    function handleRowOpen(report: BloodTestReport) {
+        if (report.isOpened === false) {
+            setReports((prev) =>
+                prev.map((row) => (row.id === report.id ? { ...row, isOpened: true } : row)),
+            );
+            void markAdminItemOpened('bloodTest', report.id);
+        }
+    }
+
     useEffect(() => {
         let cancelled = false;
         (async () => {
@@ -296,6 +307,10 @@ export default function AdminBloodTestsPage() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ reportId, status: newStatus }),
         });
+        setReports((prev) =>
+            prev.map((r) => (r.id === reportId ? { ...r, isOpened: true } : r)),
+        );
+        requestAdminBadgesRefresh();
         await fetchReports();
         setUpdatingId(null);
     }
@@ -306,6 +321,10 @@ export default function AdminBloodTestsPage() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ reportId, appointmentDate: date }),
         });
+        setReports((prev) =>
+            prev.map((r) => (r.id === reportId ? { ...r, isOpened: true } : r)),
+        );
+        requestAdminBadgesRefresh();
         await fetchReports();
     }
 
@@ -462,9 +481,16 @@ export default function AdminBloodTestsPage() {
                                 </tr>
                             ) : (
                                 reports.map((r) => (
-                                    <tr key={r.id} className="hover:bg-slate-50/40 transition-colors">
+                                    <tr
+                                        key={r.id}
+                                        onClick={() => handleRowOpen(r)}
+                                        className={`hover:bg-slate-50/40 transition-colors cursor-pointer ${r.isOpened === false ? 'bg-orange-50/40' : ''}`}
+                                    >
                                         <td className="px-5 py-3.5">
                                             <div className="flex items-center gap-2.5">
+                                                {r.isOpened === false && (
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0" title="Unread" />
+                                                )}
                                                 <div className="w-7 h-7 rounded-full bg-linear-to-br from-orange-300 to-red-400 flex items-center justify-center text-white text-xs font-bold shrink-0">
                                                     {r.userName.charAt(0).toUpperCase()}
                                                 </div>

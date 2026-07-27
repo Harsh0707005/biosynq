@@ -174,6 +174,7 @@ export async function GET(req: NextRequest) {
                 hasPaidOrder,
                 foundersDiscount: ipd.foundersDiscount,
                 reportType: ipd.reportType,
+                isOpened: ipd.isOpened,
                 createdAt: ipd.createdAt,
                 updatedAt: ipd.updatedAt,
                 ...adminApproval,

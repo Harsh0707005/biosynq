@@ -45,6 +45,7 @@ export async function GET(req: NextRequest) {
                 preferredDate: c.preferredDate?.toISOString() ?? null,
                 scheduledDate: c.scheduledDate?.toISOString() ?? null,
                 notes: c.notes,
+                isOpened: c.isOpened,
                 createdAt: c.createdAt.toISOString(),
                 updatedAt: c.updatedAt.toISOString(),
                 user: c.user

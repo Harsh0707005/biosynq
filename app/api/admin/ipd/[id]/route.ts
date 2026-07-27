@@ -12,6 +12,7 @@ import {
 } from '@/lib/journey/userJourneyStatus';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
+import { markEntityOpened } from '@/lib/admin/markOpened';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -66,6 +67,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     });
 
     if (!ipd) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+
+    // Viewing IPD detail marks it opened for sidebar unread badges (idempotent).
+    await markEntityOpened('ipd', id);
 
     await ensureSkuMasterLoaded();
 

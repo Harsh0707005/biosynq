@@ -31,6 +31,8 @@ model User {
   /// today" or a backdated pick), not auto-derived from createdAt/kit release. Null
   /// until the user starts Day 1.
   day1StartDate          DateTime?
+  /// Admin sidebar: false until any admin opens/views this user row.
+  isOpened               Boolean                 @default(false)
   createdAt              DateTime                @default(now())
   updatedAt              DateTime                @updatedAt
   sessions               Session[]
@@ -49,6 +51,7 @@ model User {
   generationJobs         IPDGenerationJob[]
 
   @@index([uvPatientId])
+  @@index([isOpened])
 }
 
 model Consultation {
@@ -58,12 +61,15 @@ model Consultation {
   preferredDate DateTime?
   scheduledDate DateTime?
   notes         String?
+  /// Admin sidebar: false until any admin opens/views this consultation.
+  isOpened      Boolean   @default(false)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, status])
+  @@index([isOpened])
 }
 
 model SecondaryQuizResponse {
@@ -472,12 +478,16 @@ model BloodReport {
   textualExtract   String?   @db.Text
   textualExtractAt DateTime?
 
+  /// Admin sidebar: false until any admin opens/views this blood report.
+  isOpened Boolean @default(false)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, status])
+  @@index([isOpened])
 }
 
 model SupplementLog {
@@ -520,9 +530,12 @@ model WaitlistUser {
   email                    String?   @unique
   /// Set when user completes WhatsApp founding-cohort reserve flow.
   foundingCohortReservedAt DateTime?
+  /// Admin sidebar: false until any admin opens/views this waitlist signup.
+  isOpened                 Boolean   @default(false)
   createdAt                DateTime  @default(now())
 
   @@index([phoneNumber])
+  @@index([isOpened])
 }
 
 model IPD {
@@ -545,6 +558,9 @@ model IPD {
   /// OpenAI/Anthropic file IDs + names captured at IPD generation time (debug).
   generationFileRefs     Json?
 
+  /// Admin sidebar: false until any admin opens the IPD detail view.
+  isOpened Boolean @default(false)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -553,6 +569,7 @@ model IPD {
   chatMessages IpdChatMessage[]
 
   @@index([userId, version])
+  @@index([isOpened])
 }
 
 model IpdChatMessage {

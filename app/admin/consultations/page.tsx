@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, PhoneCall, FileDown } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
+import { markAdminItemOpened, requestAdminBadgesRefresh } from '@/lib/admin/markOpenedClient';
 
 const CONSULTATION_STATUS_OPTIONS = [
     { value: 'pending', label: 'Pending' },
@@ -15,6 +16,7 @@ type Row = {
     preferredDate: string | null;
     scheduledDate: string | null;
     notes: string | null;
+    isOpened?: boolean;
     createdAt: string;
     updatedAt: string;
     user: {
@@ -97,11 +99,24 @@ export default function AdminConsultationsPage() {
                 setError(typeof j.error === 'string' ? j.error : 'Update failed');
                 return;
             }
+            setRows((prev) =>
+                prev.map((r) => (r.id === id ? { ...r, status, isOpened: true } : r)),
+            );
+            requestAdminBadgesRefresh();
             await load();
         } catch {
             setError('Update failed');
         } finally {
             setSavingId(null);
+        }
+    }
+
+    function handleRowOpen(row: Row) {
+        if (row.isOpened === false) {
+            setRows((prev) =>
+                prev.map((r) => (r.id === row.id ? { ...r, isOpened: true } : r)),
+            );
+            void markAdminItemOpened('consultation', row.id);
         }
     }
 
@@ -176,10 +191,20 @@ export default function AdminConsultationsPage() {
                             ) : (
                                 rows.map((r) => {
                                     const selectVal = adminSelectValue(r.status);
+                                    const unread = r.isOpened === false;
                                     return (
-                                        <tr key={r.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50">
+                                        <tr
+                                            key={r.id}
+                                            onClick={() => handleRowOpen(r)}
+                                            className={`border-b border-slate-50 last:border-0 hover:bg-slate-50/50 cursor-pointer ${unread ? 'bg-orange-50/40' : ''}`}
+                                        >
                                             <td className="px-4 py-3 font-medium text-slate-900">
-                                                {r.user?.name ?? '—'}
+                                                <span className="inline-flex items-center gap-2">
+                                                    {unread && (
+                                                        <span className="w-1.5 h-1.5 rounded-full bg-orange-500 shrink-0" title="Unread" />
+                                                    )}
+                                                    {r.user?.name ?? '—'}
+                                                </span>
                                             </td>
                                             <td className="px-4 py-3 text-slate-600 tabular-nums">
                                                 {r.user?.phoneNumber ?? '—'}

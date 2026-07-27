@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { ChevronLeft, ChevronRight, RefreshCw, Users, Search, Download, Trash2, Upload, FileSpreadsheet, Loader2, FileDown } from 'lucide-react';
 import { formatResonanceForDisplay } from '@/lib/waitlist-resonance';
+import { markAdminItemOpened } from '@/lib/admin/markOpenedClient';
 
 interface WaitlistUser {
     id: string;
@@ -12,6 +13,7 @@ interface WaitlistUser {
     age: number;
     phoneNumber: string;
     email: string | null;
+    isOpened?: boolean;
     createdAt: string;
 }
 
@@ -59,6 +61,15 @@ export default function AdminWaitlistPage() {
     }, [page, search]);
 
     useEffect(() => { fetchUsers(); }, [fetchUsers]);
+
+    function handleRowOpen(u: WaitlistUser) {
+        if (u.isOpened === false) {
+            setUsers((prev) =>
+                prev.map((row) => (row.id === u.id ? { ...row, isOpened: true } : row)),
+            );
+            void markAdminItemOpened('waitlist', u.id);
+        }
+    }
 
     function handleSearch(e: React.FormEvent) {
         e.preventDefault();
@@ -408,9 +419,16 @@ export default function AdminWaitlistPage() {
                                 </tr>
                             ) : (
                                 users.map((u) => (
-                                    <tr key={u.id} className="hover:bg-slate-50/40 transition-colors">
+                                    <tr
+                                        key={u.id}
+                                        onClick={() => handleRowOpen(u)}
+                                        className={`hover:bg-slate-50/40 transition-colors cursor-pointer ${u.isOpened === false ? 'bg-blue-50/40' : ''}`}
+                                    >
                                         <td className="px-5 py-3.5">
                                             <div className="flex items-center gap-2.5">
+                                                {u.isOpened === false && (
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" title="Unread" />
+                                                )}
                                                 <Avatar name={u.name} gender={u.gender} />
                                                 <span className="font-medium text-slate-800">{u.name}</span>
                                             </div>

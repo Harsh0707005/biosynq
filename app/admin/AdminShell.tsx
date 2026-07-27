@@ -65,7 +65,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     const [checking, setChecking] = useState(true);
     const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string | null>(null);
     const [inboxCount, setInboxCount] = useState(0);
-    const [badges, setBadges] = useState({ consultations: 0, ipds: 0, bloodTests: 0, waitlist: 0 });
+    const [badges, setBadges] = useState({ consultations: 0, ipds: 0, bloodTests: 0, waitlist: 0, users: 0 });
 
     const isLoginPage = pathname === '/admin/login';
     const isPreviewPage = pathname.startsWith('/admin/ipd-preview/');
@@ -123,20 +123,32 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         const poll = () => {
             fetch('/api/admin/badges/count')
                 .then((res) => (res.ok ? res.json() : null))
-                .then((data: { consultations?: number; ipds?: number; bloodTests?: number; waitlist?: number } | null) => {
+                .then((data: {
+                    consultations?: number;
+                    ipds?: number;
+                    bloodTests?: number;
+                    waitlist?: number;
+                    users?: number;
+                } | null) => {
                     if (data) setBadges({
                         consultations: data.consultations ?? 0,
                         ipds: data.ipds ?? 0,
                         bloodTests: data.bloodTests ?? 0,
                         waitlist: data.waitlist ?? 0,
+                        users: data.users ?? 0,
                     });
                 })
                 .catch(() => {});
         };
         poll();
         const id = setInterval(poll, 30_000);
-        return () => clearInterval(id);
-    }, [isLoginPage, isPreviewPage]);
+        const onRefresh = () => poll();
+        window.addEventListener('admin-badges-refresh', onRefresh);
+        return () => {
+            clearInterval(id);
+            window.removeEventListener('admin-badges-refresh', onRefresh);
+        };
+    }, [isLoginPage, isPreviewPage, pathname]);
 
     const whatsAppOpen = isWhatsAppRoute || whatsAppExpandedByUser;
 
@@ -162,6 +174,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     }
 
     const navBadges: Record<string, { count: number; color: string }> = {
+        '/admin/users':         { count: badges.users,         color: 'bg-blue-500'   },
         '/admin/consultations': { count: badges.consultations, color: 'bg-orange-500' },
         '/admin/ipds':          { count: badges.ipds,          color: 'bg-orange-500' },
         '/admin/blood-tests':   { count: badges.bloodTests,    color: 'bg-orange-500' },

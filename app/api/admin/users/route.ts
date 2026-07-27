@@ -123,6 +123,7 @@ export async function GET(req: NextRequest) {
             gender: u.gender,
             hasCompletedOnboarding: u.hasCompletedOnboarding,
             hasCompletedQuiz: u.hasCompletedQuiz,
+            isOpened: u.isOpened,
             createdAt: u.createdAt,
             journeyStatus,
             journeyStatusLabel: journeyStatusLabel(journeyStatus),
