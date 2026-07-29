@@ -10,7 +10,6 @@ import {
     TestTube,
     ClipboardList,
     Files,
-    Clock,
     Stethoscope,
     PhoneCall,
     LogOut,
@@ -41,7 +40,6 @@ const NAV = [
     { href: '/admin/media',        label: 'Media',      icon: ImageIcon,       exact: false },
     { href: '/admin/promo-codes', label: 'Promo Codes', icon: TicketPercent,   exact: false },
     { href: '/admin/doctors',     label: 'Doctors',     icon: Stethoscope,     exact: false },
-    { href: '/admin/waitlist',    label: 'Waitlist',    icon: Clock,           exact: false },
     { href: '/admin/faqs',           label: 'FAQs',          icon: HelpCircle,          exact: false },
     { href: '/admin/links',          label: 'Links',          icon: Link2,                exact: false },
     { href: '/admin/settings',       label: 'Settings',       icon: SettingsIcon,         exact: false },
@@ -65,7 +63,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     const [checking, setChecking] = useState(true);
     const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string | null>(null);
     const [inboxCount, setInboxCount] = useState(0);
-    const [badges, setBadges] = useState({ consultations: 0, ipds: 0, bloodTests: 0, waitlist: 0, users: 0 });
+    const [badges, setBadges] = useState({ consultations: 0, ipds: 0, bloodTests: 0, users: 0 });
 
     const isLoginPage = pathname === '/admin/login';
     const isPreviewPage = pathname.startsWith('/admin/ipd-preview/');
@@ -127,14 +125,12 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                     consultations?: number;
                     ipds?: number;
                     bloodTests?: number;
-                    waitlist?: number;
                     users?: number;
                 } | null) => {
                     if (data) setBadges({
                         consultations: data.consultations ?? 0,
                         ipds: data.ipds ?? 0,
                         bloodTests: data.bloodTests ?? 0,
-                        waitlist: data.waitlist ?? 0,
                         users: data.users ?? 0,
                     });
                 })
@@ -178,7 +174,6 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         '/admin/consultations': { count: badges.consultations, color: 'bg-orange-500' },
         '/admin/ipds':          { count: badges.ipds,          color: 'bg-orange-500' },
         '/admin/blood-tests':   { count: badges.bloodTests,    color: 'bg-orange-500' },
-        '/admin/waitlist':      { count: badges.waitlist,      color: 'bg-blue-500'   },
     };
 
     return (
