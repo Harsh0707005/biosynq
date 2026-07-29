@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import { ChevronLeft, ChevronRight, ExternalLink, RefreshCw, TestTube, Calendar, MessageCircle, Upload, Send, FileDown } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
@@ -9,6 +10,8 @@ import { markAdminItemOpened, requestAdminBadgesRefresh } from '@/lib/admin/mark
 interface BloodTestReport {
     id: string;
     userId: string;
+    /** Latest IPD for this user, or null when none has been generated yet. */
+    ipdId: string | null;
     userName: string;
     userPhone: string;
     userAge?: number | null;
@@ -231,6 +234,7 @@ function UploadReportCell({ report, onRefresh }: { report: BloodTestReport; onRe
 }
 
 export default function AdminBloodTestsPage() {
+    const router = useRouter();
     const [reports, setReports] = useState<BloodTestReport[]>([]);
     const [pagination, setPagination] = useState<Pagination | null>(null);
     const [page, setPage] = useState(1);
@@ -272,6 +276,7 @@ export default function AdminBloodTestsPage() {
             );
             void markAdminItemOpened('bloodTest', report.id);
         }
+        if (report.ipdId) router.push(`/admin/ipds/${report.ipdId}`);
     }
 
     useEffect(() => {
@@ -508,7 +513,8 @@ export default function AdminBloodTestsPage() {
                                     <tr
                                         key={r.id}
                                         onClick={() => handleRowOpen(r)}
-                                        className={`hover:bg-slate-50/40 transition-colors cursor-pointer ${r.isOpened === false ? 'bg-orange-50/40' : ''}`}
+                                        title={r.ipdId ? "Open this user's IPD" : 'No IPD generated for this user yet'}
+                                        className={`hover:bg-slate-50/40 transition-colors ${r.ipdId ? 'cursor-pointer' : ''} ${r.isOpened === false ? 'bg-orange-50/40' : ''}`}
                                     >
                                         <td className="px-5 py-3.5">
                                             <div className="flex items-center gap-2.5">
@@ -578,13 +584,13 @@ export default function AdminBloodTestsPage() {
                                                 {r.status.replace(/_/g, ' ')}
                                             </span>
                                         </td>
-                                        <td className="px-4 py-3.5">
+                                        <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
                                             <AppointmentCell report={r} onSave={setAppointmentDate} />
                                         </td>
                                         <td className="px-4 py-3.5 text-xs text-slate-400 whitespace-nowrap">{fmt(r.sampleCollectedAt)}</td>
                                         <td className="px-4 py-3.5 text-xs text-slate-400 whitespace-nowrap">{fmt(r.completedAt)}</td>
                                         <td className="px-4 py-3.5 text-xs text-slate-400 whitespace-nowrap">{fmt(r.createdAt)}</td>
-                                        <td className="px-4 py-3.5">
+                                        <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
                                             <div className="flex items-center gap-1.5 flex-wrap">
                                                 {NEXT_STATUSES[r.status]?.map((next) => (
                                                     <button

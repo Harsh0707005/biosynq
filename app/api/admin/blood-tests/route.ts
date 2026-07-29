@@ -64,6 +64,21 @@ export async function GET(req: NextRequest) {
         prisma.bloodReport.count({ where }),
     ]);
 
+    // Latest IPD per user, so a row can link straight to that user's IPD page.
+    // Ordered by version desc, so the first row seen for a user is their newest.
+    const userIds = [...new Set(reports.map((r) => r.userId))];
+    const userIpds = userIds.length
+        ? await prisma.iPD.findMany({
+              where: { userId: { in: userIds } },
+              orderBy: { version: 'desc' },
+              select: { id: true, userId: true },
+          })
+        : [];
+    const latestIpdByUser = new Map<string, string>();
+    for (const ipd of userIpds) {
+        if (!latestIpdByUser.has(ipd.userId)) latestIpdByUser.set(ipd.userId, ipd.id);
+    }
+
     const reportsWithUrls = await Promise.all(
         reports.map(async (r) => {
             // Use structured columns when available; fall back to parsing legacy notes for older records.
@@ -74,6 +89,7 @@ export async function GET(req: NextRequest) {
             return {
                 id: r.id,
                 userId: r.userId,
+                ipdId: latestIpdByUser.get(r.userId) ?? null,
                 userName: r.user.name,
                 userPhone: r.user.phoneNumber,
                 userAge: r.user.age,
