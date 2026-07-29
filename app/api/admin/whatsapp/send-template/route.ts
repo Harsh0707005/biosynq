@@ -15,14 +15,13 @@ import {
 // lib/whatsapp/journey/triggers/foundersFollowUp.ts.
 const FOUNDERS_TEMPLATE_NAMES = ['founders_video', 'founders_image_new'];
 
-// founders_image_new ships a QUICK_REPLY "Know Benefits & Offers" at index 0 and a "Start
-// Questionnaire" URL button at index 1, whose {{1}} must be a real one-time magic-link
-// token — not free text an admin types into the generic button-URL-variable field.
-// Resolve the recipient's conversation, mint the token, and splice/override the index-1
-// button component before send. The template's URL itself has no trailing slash before
-// {{1}} (".../whatsapp-link{{1}}"), so the param value must supply the leading "/" to
-// match the /api/auth/whatsapp-link/[token] route. founders_video has no URL button yet,
-// so it's excluded here.
+// founders_image_new ships a single "Start Questionnaire" URL button at index 0, whose
+// {{1}} must be a real one-time magic-link token — not free text an admin types into the
+// generic button-URL-variable field. Resolve the recipient's conversation, mint the token,
+// and splice/override the index-0 button component before send. The template's URL itself
+// has no trailing slash before {{1}} (".../whatsapp-link{{1}}"), so the param value must
+// supply the leading "/" to match the /api/auth/whatsapp-link/[token] route. founders_video
+// has no URL button yet, so it's excluded here.
 const FOUNDERS_MAGIC_LINK_BUTTON_TEMPLATE_NAMES = ['founders_image_new'];
 
 // questionnaire_blood_test1 ships two dynamic URL buttons (index 0 "Start Questionnaire",
@@ -68,13 +67,13 @@ async function withFoundersMagicLinkButton(
 
     const base = Array.isArray(existingComponents)
         ? (existingComponents as TemplateComponent[]).filter(
-              (c) => !(c?.type === 'button' && (c?.index ?? '0') === '1')
+              (c) => !(c?.type === 'button' && (c?.index ?? '0') === '0')
           )
         : [];
 
     const components: TemplateComponent[] = [
         ...base,
-        { type: 'button', sub_type: 'url', index: '1', parameters: [{ type: 'text', text: `/${token}` }] },
+        { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: `/${token}` }] },
     ];
 
     return { conversationId, components };
