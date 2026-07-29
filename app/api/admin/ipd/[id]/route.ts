@@ -10,6 +10,10 @@ import {
     deriveJourneyStatus,
     journeyStatusLabel,
 } from '@/lib/journey/userJourneyStatus';
+import {
+    IPD_GENERATION_TIMEOUT_MINUTES,
+    IPD_GENERATION_TIMEOUT_MS,
+} from '@/lib/ipd/generationJobConfig';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 import { markEntityOpened } from '@/lib/admin/markOpened';
@@ -40,6 +44,18 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     const cookieStore = await cookies();
     const token = cookieStore.get(COOKIE_NAME)?.value;
     if (!isAdminAuthed(token)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    await prisma.iPDGenerationJob.updateMany({
+        where: {
+            status: { in: ['PENDING', 'PROCESSING'] },
+            startedAt: { lt: new Date(Date.now() - IPD_GENERATION_TIMEOUT_MS) },
+        },
+        data: {
+            status: 'FAILED',
+            completedAt: new Date(),
+            error: `Generation timed out after ${IPD_GENERATION_TIMEOUT_MINUTES} minutes and was cancelled`,
+        },
+    });
 
     const { id } = await params;
     const ipd = await prisma.iPD.findUnique({

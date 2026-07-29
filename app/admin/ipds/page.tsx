@@ -77,6 +77,7 @@ export default function AdminIPDsPage() {
     const [releaseConfirm, setReleaseConfirm] = useState<{ ipdId: string; foundersDiscount: boolean } | null>(null);
     const [markingPaid, setMarkingPaid] = useState<string | null>(null);
     const [paidConfirm, setPaidConfirm] = useState<{ ipdId: string; userName: string; amount: string } | null>(null);
+    const [stoppingGeneration, setStoppingGeneration] = useState<string | null>(null);
 
     const fetchIPDs = useCallback(async () => {
         setLoading(true);
@@ -150,6 +151,22 @@ export default function AdminIPDsPage() {
             else alert(data.error || 'Failed to mark as paid');
         } finally {
             setMarkingPaid(null);
+        }
+    }
+
+    async function handleStopGenerating(ipdId: string) {
+        if (stoppingGeneration) return;
+        setStoppingGeneration(ipdId);
+        try {
+            const res = await fetch(`/api/admin/ipd/${ipdId}/regenerate`, { method: 'DELETE' });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                alert(data.error || 'Failed to stop generation');
+                return;
+            }
+            await fetchIPDs();
+        } finally {
+            setStoppingGeneration(null);
         }
     }
 
@@ -370,6 +387,17 @@ export default function AdminIPDsPage() {
                                                 >
                                                     View Report
                                                 </button>
+                                                {rowGenerating && (
+                                                    <button
+                                                        onClick={() => handleStopGenerating(ipd.id)}
+                                                        disabled={stoppingGeneration === ipd.id}
+                                                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-200 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                                    >
+                                                        {stoppingGeneration === ipd.id
+                                                            ? <><Loader2 size={10} className="animate-spin" />Stopping…</>
+                                                            : 'Stop generating'}
+                                                    </button>
+                                                )}
                                                 {ipd.state === 'DOCTOR_APPROVED' && (
                                                     <button
                                                         onClick={() => setReleaseConfirm({ ipdId: ipd.id, foundersDiscount: false })}

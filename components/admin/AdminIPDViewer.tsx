@@ -372,6 +372,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
     const [loading, setLoading] = useState(true);
     const [regenMsg, setRegenMsg] = useState<{ ok: boolean; text: string } | null>(null);
     const [regenProvider, setRegenProvider] = useState<'openai' | 'claude'>('openai');
+    const [stopGeneratingLoading, setStopGeneratingLoading] = useState(false);
     const [waOpen, setWaOpen] = useState(false);
 
     const rawTab = searchParams.get('tab');
@@ -619,6 +620,36 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
             setIpd(prev => prev ? { ...prev, generationJob: { jobId: data.jobId, status: 'PROCESSING', triggeredBy: 'admin', startedAt: new Date().toISOString() } } : prev);
         } else {
             setRegenMsg({ ok: false, text: data.error || 'Failed to start generation' });
+        }
+    }
+
+    async function handleStopGenerating() {
+        if (!isGenerating || stopGeneratingLoading) return;
+        setStopGeneratingLoading(true);
+        setRegenMsg(null);
+        try {
+            const res = await fetch(`/api/admin/ipd/${ipdId}/regenerate`, { method: 'DELETE' });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                setRegenMsg({ ok: false, text: data.error || 'Failed to stop generation' });
+                return;
+            }
+            setIpd(prev => prev ? {
+                ...prev,
+                generationJob: prev.generationJob
+                    ? {
+                        ...prev.generationJob,
+                        status: 'FAILED',
+                        completedAt: new Date().toISOString(),
+                        error: 'Generation stopped by admin',
+                    }
+                    : null,
+            } : prev);
+            setRegenMsg({ ok: true, text: 'IPD generation stopped.' });
+        } catch {
+            setRegenMsg({ ok: false, text: 'Network error while stopping generation' });
+        } finally {
+            setStopGeneratingLoading(false);
         }
     }
 
@@ -928,11 +959,22 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                         disabled={isGenerating}
                         className="w-28"
                     />
-                    <button onClick={handleRegenerate} disabled={isGenerating}
-                        className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-                        {isGenerating ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}
-                        {ipdSections.length > 0 ? 'Regenerate' : 'Generate IPD'}
-                    </button>
+                    {isGenerating ? (
+                        <button
+                            onClick={handleStopGenerating}
+                            disabled={stopGeneratingLoading}
+                            className="flex items-center gap-2 px-3 py-2 rounded-xl border border-red-200 text-sm font-medium text-red-700 bg-red-50 hover:bg-red-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {stopGeneratingLoading ? <Loader2 size={13} className="animate-spin" /> : <X size={13} />}
+                            {stopGeneratingLoading ? 'Stopping…' : 'Stop generating'}
+                        </button>
+                    ) : (
+                        <button onClick={handleRegenerate}
+                            className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors">
+                            <RotateCcw size={13} />
+                            {ipdSections.length > 0 ? 'Regenerate' : 'Generate IPD'}
+                        </button>
+                    )}
                 </div>
             </div>
 

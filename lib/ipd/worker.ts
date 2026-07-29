@@ -1,17 +1,26 @@
 import { prisma } from '@/lib/prisma/db';
 import { checkReadiness, runAutoGeneratePipeline } from '@/lib/ipd/autoGeneratePipeline';
 import { runAdminIPDRegenerate } from '@/lib/ipd/adminRegenerate';
+import {
+    IPD_GENERATION_TIMEOUT_MINUTES,
+    IPD_GENERATION_TIMEOUT_MS,
+} from '@/lib/ipd/generationJobConfig';
 
 export interface EnqueueResult {
     jobId: string;
     alreadyRunning: boolean;
 }
 
-const JOB_TIMEOUT_MS = 15 * 60 * 1000;
+const globalForIPDWorkers = globalThis as typeof globalThis & {
+    ipdJobAbortControllers?: Map<string, AbortController>;
+};
+const activeJobAbortControllers =
+    globalForIPDWorkers.ipdJobAbortControllers ??
+    (globalForIPDWorkers.ipdJobAbortControllers = new Map<string, AbortController>());
 
 class JobTimeoutError extends Error {
-    constructor(ms: number) {
-        super(`Generation timed out after ${Math.round(ms / 1000)}s and was cancelled`);
+    constructor() {
+        super(`Generation timed out after ${IPD_GENERATION_TIMEOUT_MINUTES} minutes and was cancelled`);
         this.name = 'JobTimeoutError';
     }
 }
@@ -21,7 +30,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, controller: AbortContro
     return new Promise<T>((resolve, reject) => {
         const timer = setTimeout(() => {
             controller.abort();
-            reject(new JobTimeoutError(ms));
+            reject(new JobTimeoutError());
         }, ms);
         promise.then(
             (value) => { clearTimeout(timer); resolve(value); },
@@ -35,6 +44,20 @@ export async function enqueueIPDJob(params: {
     ipdId?: string;
     triggeredBy: 'auto' | 'admin';
 }): Promise<EnqueueResult> {
+    const staleCutoff = new Date(Date.now() - IPD_GENERATION_TIMEOUT_MS);
+    await prisma.iPDGenerationJob.updateMany({
+        where: {
+            userId: params.userId,
+            status: { in: ['PENDING', 'PROCESSING'] },
+            startedAt: { lt: staleCutoff },
+        },
+        data: {
+            status: 'FAILED',
+            completedAt: new Date(),
+            error: `Generation timed out after ${IPD_GENERATION_TIMEOUT_MINUTES} minutes and was cancelled`,
+        },
+    });
+
     const existing = await prisma.iPDGenerationJob.findFirst({
         where: { userId: params.userId, status: { in: ['PENDING', 'PROCESSING'] } },
         orderBy: { startedAt: 'desc' },
@@ -76,12 +99,24 @@ export async function enqueueAndDispatch(params: {
 }
 
 async function _processIPDJob(jobId: string, userId: string, ipdId: string | undefined, triggeredBy: 'auto' | 'admin', provider: 'openai' | 'claude' = 'openai'): Promise<void> {
-    await prisma.iPDGenerationJob.update({
-        where: { id: jobId },
-        data: { status: 'PROCESSING' },
-    });
-
     const abortController = new AbortController();
+    activeJobAbortControllers.set(jobId, abortController);
+
+    let claimed;
+    try {
+        claimed = await prisma.iPDGenerationJob.updateMany({
+            where: { id: jobId, status: 'PENDING' },
+            data: { status: 'PROCESSING' },
+        });
+    } catch (err) {
+        activeJobAbortControllers.delete(jobId);
+        throw err;
+    }
+    if (claimed.count === 0) {
+        activeJobAbortControllers.delete(jobId);
+        return;
+    }
+
     try {
         await withTimeout(
             (async () => {
@@ -123,17 +158,38 @@ async function _processIPDJob(jobId: string, userId: string, ipdId: string | und
                     });
                 }
             })(),
-            JOB_TIMEOUT_MS,
+            IPD_GENERATION_TIMEOUT_MS,
             abortController,
         );
     } catch (err) {
         const timedOut = err instanceof JobTimeoutError;
+        const cancelled = abortController.signal.aborted && !timedOut;
         console.error(`[IPDWorker] Job ${jobId} ${timedOut ? 'timed out' : 'failed'}:`, err);
         await prisma.iPDGenerationJob.updateMany({
             where: { id: jobId, status: 'PROCESSING' },
-            data: { status: 'FAILED', completedAt: new Date(), error: timedOut ? err.message : String(err) },
+            data: {
+                status: 'FAILED',
+                completedAt: new Date(),
+                error: timedOut
+                    ? err.message
+                    : cancelled
+                      ? 'Generation stopped by admin'
+                      : String(err),
+            },
         });
+    } finally {
+        if (activeJobAbortControllers.get(jobId) === abortController) {
+            activeJobAbortControllers.delete(jobId);
+        }
     }
+}
+
+/** Best-effort immediate cancellation for a job running in this server process. */
+export function abortIPDJob(jobId: string): boolean {
+    const controller = activeJobAbortControllers.get(jobId);
+    if (!controller) return false;
+    controller.abort();
+    return true;
 }
 
 export async function getActiveJobForUser(userId: string) {

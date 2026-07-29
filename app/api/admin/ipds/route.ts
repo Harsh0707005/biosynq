@@ -9,6 +9,10 @@ import {
     JOURNEY_STATUSES,
     type JourneyStatus,
 } from '@/lib/journey/userJourneyStatus';
+import {
+    IPD_GENERATION_TIMEOUT_MINUTES,
+    IPD_GENERATION_TIMEOUT_MS,
+} from '@/lib/ipd/generationJobConfig';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -38,6 +42,18 @@ export async function GET(req: NextRequest) {
     if (!isAdminAuthed(token)) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
+    await prisma.iPDGenerationJob.updateMany({
+        where: {
+            status: { in: ['PENDING', 'PROCESSING'] },
+            startedAt: { lt: new Date(Date.now() - IPD_GENERATION_TIMEOUT_MS) },
+        },
+        data: {
+            status: 'FAILED',
+            completedAt: new Date(),
+            error: `Generation timed out after ${IPD_GENERATION_TIMEOUT_MINUTES} minutes and was cancelled`,
+        },
+    });
 
     const { searchParams } = req.nextUrl;
     const page = parseInt(searchParams.get('page') || '1', 10);
