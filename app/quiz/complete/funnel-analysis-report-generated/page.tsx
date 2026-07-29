@@ -126,7 +126,7 @@ export default function FunnelAnalysisReportPage() {
                                 Retry
                             </button>
                             <button
-                                onClick={() => router.replace('/funnel/48h')}
+                                onClick={() => router.replace('/funnel/blood-report')}
                                 className="px-6 py-2 border rounded-xl font-semibold"
                             >
                                 Back

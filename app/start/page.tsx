@@ -68,12 +68,34 @@ function StartPageContent() {
             return;
           }
         }
+
+        const dashRes = await fetch('/api/dashboard');
+        if (!cancelled && dashRes.ok) {
+          const dash = await dashRes.json();
+          if (dash?.allowsDashboard) {
+            router.replace('/dashboard');
+            return;
+          }
+          const quizDone = Boolean(dash?.quizSubmitted) || Boolean(dash?.hasPrimaryReport);
+          const bloodWorkDone =
+            Boolean(dash?.bloodLab?.locked) || Boolean(dash?.bloodTest?.isCompleted);
+          if (!quizDone) {
+            router.replace('/quiz');
+            return;
+          }
+          if (!bloodWorkDone) {
+            router.replace('/funnel/blood-report');
+            return;
+          }
+          router.replace('/funnel/48h');
+          return;
+        }
       } catch (error) {
         console.error('Error resolving start route:', error);
       }
 
       if (!cancelled) {
-        router.replace('/funnel/48h');
+        router.replace('/funnel/blood-report');
       }
     };
 

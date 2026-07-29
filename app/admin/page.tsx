@@ -3,22 +3,41 @@
 import { useEffect, useState } from 'react';
 import {
     Users,
-    ShoppingBag,
-    AlertCircle,
     Clock,
     CheckCircle2,
     UserPlus,
-    IndianRupee,
     ClipboardList,
     FileDown,
+    Stethoscope,
+    ShieldCheck,
+    Send,
+    CreditCard,
+    CalendarDays,
 } from 'lucide-react';
 
+interface Metric {
+    total: number;
+    recentDay: number;
+    recentWeek: number;
+}
+
 interface Stats {
-    users: { total: number; recentWeek: number };
+    users: { total: number; recentDay: number; recentWeek: number };
     orders: { total: number; pending: number; completed: number; revenue: number };
     bloodTests: { pending: number; scheduled: number; completed: number };
     ipds: { total: number; active: number };
     waitlist: { total: number };
+    lastSteps: {
+        leads: Metric;
+        questionnaireFilled: Metric;
+        bloodWorkScheduled: Metric;
+        ipdDoctorApproval: Metric;
+        adminApproval: Metric;
+        releasedToUser: Metric;
+        paidUsers: Metric;
+        month1Users: Metric;
+        month2Users: Metric;
+    };
 }
 
 function StatCard({
@@ -31,7 +50,7 @@ function StatCard({
 }: {
     label: string;
     value: string | number;
-    sub?: string;
+    sub?: React.ReactNode;
     icon: React.ElementType;
     color: string;
     accent: string;
@@ -45,28 +64,16 @@ function StatCard({
             </div>
             <p className="text-3xl font-bold text-slate-900 mb-1">{value}</p>
             <p className="text-sm font-medium text-slate-700 mb-1">{label}</p>
-            {sub && <p className="text-xs text-slate-400">{sub}</p>}
+            {sub && <div className="text-xs text-slate-400">{sub}</div>}
         </div>
     );
 }
 
-function SectionCard({ title, children }: { title: string; children: React.ReactNode }) {
+function RecentCounts({ metric }: { metric: Metric }) {
     return (
-        <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm">
-            <h3 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-4">{title}</h3>
-            {children}
-        </div>
-    );
-}
-
-function StatusRow({ label, value, color }: { label: string; value: number; color: string }) {
-    return (
-        <div className="flex items-center justify-between py-2.5 border-b border-slate-50 last:border-0">
-            <div className="flex items-center gap-2">
-                <span className={`w-2 h-2 rounded-full ${color}`} />
-                <span className="text-sm text-slate-600">{label}</span>
-            </div>
-            <span className="text-sm font-semibold text-slate-800">{value}</span>
+        <div className="flex flex-wrap gap-x-3 gap-y-1">
+            <span><span className="font-semibold text-slate-600">+{metric.recentDay}</span> last day</span>
+            <span><span className="font-semibold text-slate-600">+{metric.recentWeek}</span> last 7 days</span>
         </div>
     );
 }
@@ -109,12 +116,6 @@ export default function AdminOverviewPage() {
 
     if (!stats) return null;
 
-    const revenueFormatted = new Intl.NumberFormat('en-IN', {
-        style: 'currency',
-        currency: 'INR',
-        maximumFractionDigits: 0,
-    }).format(stats.orders.revenue);
-
     return (
         <div className="space-y-8 max-w-7xl">
             <div className="flex items-start justify-between gap-4">
@@ -132,98 +133,46 @@ export default function AdminOverviewPage() {
                 </button>
             </div>
 
-            {/* Primary metrics */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <StatCard
                     label="Total Users"
                     value={stats.users.total}
-                    sub={`+${stats.users.recentWeek} this week`}
+                    sub={<RecentCounts metric={{ total: stats.users.total, recentDay: stats.users.recentDay, recentWeek: stats.users.recentWeek }} />}
                     icon={Users}
                     color="bg-blue-50"
                     accent="text-blue-500"
                 />
-                <StatCard
-                    label="Total Revenue"
-                    value={revenueFormatted}
-                    sub={`${stats.orders.completed} paid orders`}
-                    icon={IndianRupee}
-                    color="bg-teal-50"
-                    accent="text-teal-500"
-                />
-                <StatCard
-                    label="Total Orders"
-                    value={stats.orders.total}
-                    sub={`${stats.orders.pending} pending`}
-                    icon={ShoppingBag}
-                    color="bg-orange-50"
-                    accent="text-orange-500"
-                />
-                <StatCard
-                    label="Waitlist"
-                    value={stats.waitlist.total}
-                    sub="Signed up users"
-                    icon={UserPlus}
-                    color="bg-purple-50"
-                    accent="text-purple-500"
-                />
             </div>
 
-            {/* Secondary metrics */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <StatCard
-                    label="Active IPDs"
-                    value={stats.ipds.active}
-                    sub={`${stats.ipds.total} total generated`}
-                    icon={ClipboardList}
-                    color="bg-indigo-50"
-                    accent="text-indigo-500"
-                />
-                <StatCard
-                    label="Pending Blood Tests"
-                    value={stats.bloodTests.pending}
-                    sub="Awaiting action"
-                    icon={AlertCircle}
-                    color="bg-red-50"
-                    accent="text-red-500"
-                />
-                <StatCard
-                    label="Scheduled Tests"
-                    value={stats.bloodTests.scheduled}
-                    sub="Pickup confirmed"
-                    icon={Clock}
-                    color="bg-yellow-50"
-                    accent="text-yellow-500"
-                />
-                <StatCard
-                    label="Completed Tests"
-                    value={stats.bloodTests.completed}
-                    sub="Analyzed"
-                    icon={CheckCircle2}
-                    color="bg-green-50"
-                    accent="text-green-500"
-                />
-            </div>
-
-            {/* Breakdown cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <SectionCard title="Orders Pipeline">
-                    <StatusRow label="Pending payment" value={stats.orders.pending} color="bg-yellow-400" />
-                    <StatusRow label="Completed" value={stats.orders.completed} color="bg-green-400" />
-                    <StatusRow label="Total orders" value={stats.orders.total} color="bg-blue-400" />
-                </SectionCard>
-
-                <SectionCard title="Blood Test Pipeline">
-                    <StatusRow label="Pending" value={stats.bloodTests.pending} color="bg-orange-400" />
-                    <StatusRow label="Scheduled" value={stats.bloodTests.scheduled} color="bg-blue-400" />
-                    <StatusRow label="Completed" value={stats.bloodTests.completed} color="bg-green-400" />
-                </SectionCard>
-
-                <SectionCard title="IPD Pipeline">
-                    <StatusRow label="Active cycles" value={stats.ipds.active} color="bg-teal-400" />
-                    <StatusRow label="Total generated" value={stats.ipds.total} color="bg-indigo-400" />
-                    <StatusRow label="New users (7d)" value={stats.users.recentWeek} color="bg-purple-400" />
-                </SectionCard>
-            </div>
+            <section className="space-y-4">
+                <div>
+                    <h2 className="text-lg font-semibold text-slate-900">User Last Steps</h2>
+                    <p className="text-sm text-slate-500 mt-0.5">Each user is counted at their latest journey step.</p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {[
+                        { label: 'Leads', metric: stats.lastSteps.leads, icon: UserPlus, color: 'bg-slate-100', accent: 'text-slate-500' },
+                        { label: "Q'aire Filled", metric: stats.lastSteps.questionnaireFilled, icon: ClipboardList, color: 'bg-sky-50', accent: 'text-sky-500' },
+                        { label: 'BW Scheduled', metric: stats.lastSteps.bloodWorkScheduled, icon: Clock, color: 'bg-blue-50', accent: 'text-blue-500' },
+                        { label: 'IPD / Doctor Approval', metric: stats.lastSteps.ipdDoctorApproval, icon: Stethoscope, color: 'bg-violet-50', accent: 'text-violet-500' },
+                        { label: 'Admin Approval', metric: stats.lastSteps.adminApproval, icon: ShieldCheck, color: 'bg-amber-50', accent: 'text-amber-500' },
+                        { label: 'Released to User', metric: stats.lastSteps.releasedToUser, icon: Send, color: 'bg-teal-50', accent: 'text-teal-500' },
+                        { label: 'Paid Users', metric: stats.lastSteps.paidUsers, icon: CreditCard, color: 'bg-cyan-50', accent: 'text-cyan-500' },
+                        { label: 'Month 1 Users', metric: stats.lastSteps.month1Users, icon: CalendarDays, color: 'bg-emerald-50', accent: 'text-emerald-500' },
+                        { label: 'Month 2 Users', metric: stats.lastSteps.month2Users, icon: CheckCircle2, color: 'bg-green-100', accent: 'text-green-600' },
+                    ].map((item) => (
+                        <StatCard
+                            key={item.label}
+                            label={item.label}
+                            value={item.metric.total}
+                            sub={<RecentCounts metric={item.metric} />}
+                            icon={item.icon}
+                            color={item.color}
+                            accent={item.accent}
+                        />
+                    ))}
+                </div>
+            </section>
         </div>
     );
 }

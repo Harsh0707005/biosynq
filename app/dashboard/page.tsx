@@ -31,6 +31,8 @@ export default function DashboardPage() {
                 if (!json.allowsDashboard) {
                     if (!json.quizSubmitted) {
                         router.replace('/quiz');
+                    } else if (!json.bloodLab?.locked && !json.bloodTest?.isCompleted) {
+                        router.replace('/funnel/blood-report');
                     } else {
                         router.replace('/funnel/48h');
                     }

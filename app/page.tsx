@@ -558,7 +558,13 @@ export default function Home() {
         const hasPrimary = Object.keys(quizResponses).length > 0;
         const completed = Boolean(quizResponses.__lifestyle_progress__ && (quizResponses.__lifestyle_progress__ as Record<string, unknown>).completed) || Boolean(dash?.hasPrimaryReport);
         if (hasPrimary && !completed) return { path: '/quiz', label: 'Resume Questionnaire' };
-        if (completed) return { path: '/funnel/48h', label: 'Continue Journey' };
+        if (completed) {
+          const bloodWorkDone = Boolean(dash?.bloodLab?.locked) || Boolean(dash?.bloodTest?.isCompleted);
+          if (!bloodWorkDone) {
+            return { path: '/funnel/blood-report', label: 'Continue Journey' };
+          }
+          return { path: '/funnel/48h', label: 'Continue Journey' };
+        }
       }
     } catch {}
 

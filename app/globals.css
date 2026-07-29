@@ -276,6 +276,23 @@ html, body {
   animation: thankyou-bounce 3s ease-in-out infinite;
 }
 
+@keyframes thankyou-logo-pulse {
+  0%   { transform: scale(0.92); opacity: 0.55; }
+  70%  { transform: scale(1.55); opacity: 0; }
+  100% { transform: scale(1.55); opacity: 0; }
+}
+.thankyou-logo-pulse {
+  animation: thankyou-logo-pulse 2.6s ease-out infinite;
+}
+
+@keyframes thankyou-logo-breathe {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.05); }
+}
+.thankyou-logo-breathe {
+  animation: thankyou-logo-breathe 2.6s ease-in-out infinite;
+}
+
 @keyframes thankyou-pop-in {
   from { opacity: 0; transform: scale(0.85); }
   to   { opacity: 1; transform: scale(1); }

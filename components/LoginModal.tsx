@@ -47,31 +47,35 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                 const state = ipd?.state as string | undefined;
 
                 if (ipdStateAllowsDashboard(state)) return '/dashboard';
-                if (state && state !== 'NO_IPD') return '/funnel/48h';
             }
 
             // No IPD found yet: only route to waiting if any questionnaire progress exists.
             const dashboardRes = await fetch('/api/dashboard');
             if (dashboardRes.ok) {
                 const dash = await dashboardRes.json();
-                const quizResponses = (dash?.quizResponses || {}) as Record<string, any>;
+                if (dash?.allowsDashboard) return '/dashboard';
+
+                const quizResponses = (dash?.quizResponses || {}) as Record<string, unknown>;
                 const hasPrimaryQuizData = Object.keys(quizResponses).length > 0;
-                const quizProgress = quizResponses.__lifestyle_progress__;
+                const quizProgress = quizResponses.__lifestyle_progress__ as
+                    | { completed?: boolean }
+                    | undefined;
                 const hasCompletedPrimaryQuiz =
-                    Boolean(quizProgress?.completed) || Boolean(dash?.hasPrimaryReport);
-                const hasSecondaryQuizData = Object.keys(dash?.secondaryResponses || {}).length > 0;
-                const hasProgressSignals =
-                    Boolean(dash?.report) ||
-                    Boolean(dash?.bloodLab?.locked) ||
-                    (Array.isArray(dash?.orders) && dash.orders.length > 0);
+                    Boolean(quizProgress?.completed) || Boolean(dash?.hasPrimaryReport) || Boolean(dash?.quizSubmitted);
+                const bloodWorkDone =
+                    Boolean(dash?.bloodLab?.locked) || Boolean(dash?.bloodTest?.isCompleted);
 
                 // If lifestyle quiz is in progress/incomplete, always resume it first.
                 if (hasPrimaryQuizData && !hasCompletedPrimaryQuiz) {
                     return '/quiz';
                 }
 
-                if (hasCompletedPrimaryQuiz || hasSecondaryQuizData || hasProgressSignals) {
+                if (hasCompletedPrimaryQuiz && bloodWorkDone) {
                     return '/funnel/48h';
+                }
+
+                if (hasCompletedPrimaryQuiz) {
+                    return '/funnel/blood-report';
                 }
             }
         } catch (e) {

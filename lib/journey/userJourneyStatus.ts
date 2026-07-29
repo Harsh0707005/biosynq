@@ -78,6 +78,10 @@ const PAID_ORDER_STATUSES = new Set([
     'delivered',
 ]);
 
+export function isPaidOrderStatus(status: string): boolean {
+    return PAID_ORDER_STATUSES.has(status);
+}
+
 const OPS_IN_PROGRESS_STATUSES = new Set([
     'IN_PROCESSING',
     'READY_FOR_PICKUP',
@@ -131,7 +135,7 @@ function toTime(v: Date | string | null | undefined): number | null {
 }
 
 function paidKitOrders(orders: JourneyStatusInput['orders']): Array<{ status: string; createdAt?: Date | string | null }> {
-    return (orders ?? []).filter((o) => PAID_ORDER_STATUSES.has(o.status));
+    return (orders ?? []).filter((o) => isPaidOrderStatus(o.status));
 }
 
 /**

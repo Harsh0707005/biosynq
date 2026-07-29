@@ -142,49 +142,59 @@ function sectionBadge(ctx: DocCtx, title: string) {
 
 // ── 1. Overview ───────────────────────────────────────────────────────────────
 
+interface OverviewMetric {
+    total: number;
+    recentDay: number;
+    recentWeek: number;
+}
+
 export interface OverviewStats {
-    users: { total: number; recentWeek: number };
+    users: { total: number; recentDay: number; recentWeek: number };
     orders: { total: number; pending: number; completed: number; revenue: number };
     bloodTests: { pending: number; scheduled: number; completed: number };
     ipds: { total: number; active: number };
     waitlist: { total: number };
+    lastSteps: {
+        leads: OverviewMetric;
+        questionnaireFilled: OverviewMetric;
+        bloodWorkScheduled: OverviewMetric;
+        ipdDoctorApproval: OverviewMetric;
+        adminApproval: OverviewMetric;
+        releasedToUser: OverviewMetric;
+        paidUsers: OverviewMetric;
+        month1Users: OverviewMetric;
+        month2Users: OverviewMetric;
+    };
 }
 
 export function exportOverviewPdf(stats: OverviewStats): void {
     const ctx = initDoc('Platform Overview', 'Uveraa · Admin Dashboard');
-    const revenue = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(stats.orders.revenue);
 
-    sectionBadge(ctx, 'Users');
-    tbl(ctx, [['Metric', 'Value']], [
-        ['Total Users', String(stats.users.total)],
-        ['New This Week', String(stats.users.recentWeek)],
-    ], [100, 78]);
+    sectionBadge(ctx, 'Total Users');
+    tbl(ctx, [['Total', 'Last Day', 'Last 7 Days']], [[
+        String(stats.users.total),
+        `+${stats.users.recentDay}`,
+        `+${stats.users.recentWeek}`,
+    ]], [60, 59, 59]);
 
-    sectionBadge(ctx, 'Orders');
-    tbl(ctx, [['Metric', 'Value']], [
-        ['Total Orders', String(stats.orders.total)],
-        ['Pending Payment', String(stats.orders.pending)],
-        ['Completed Orders', String(stats.orders.completed)],
-        ['Total Revenue', revenue],
-    ], [100, 78]);
-
-    sectionBadge(ctx, 'Blood Tests');
-    tbl(ctx, [['Metric', 'Value']], [
-        ['Pending', String(stats.bloodTests.pending)],
-        ['Scheduled', String(stats.bloodTests.scheduled)],
-        ['Completed', String(stats.bloodTests.completed)],
-    ], [100, 78]);
-
-    sectionBadge(ctx, 'IPD Programs');
-    tbl(ctx, [['Metric', 'Value']], [
-        ['Total Generated', String(stats.ipds.total)],
-        ['Active Cycles', String(stats.ipds.active)],
-    ], [100, 78]);
-
-    sectionBadge(ctx, 'Waitlist');
-    tbl(ctx, [['Metric', 'Value']], [
-        ['Total Signups', String(stats.waitlist.total)],
-    ], [100, 78]);
+    const rows: Array<[string, OverviewMetric]> = [
+        ['Leads', stats.lastSteps.leads],
+        ["Q'aire Filled", stats.lastSteps.questionnaireFilled],
+        ['BW Scheduled', stats.lastSteps.bloodWorkScheduled],
+        ['IPD / Doctor Approval', stats.lastSteps.ipdDoctorApproval],
+        ['Admin Approval', stats.lastSteps.adminApproval],
+        ['Released to User', stats.lastSteps.releasedToUser],
+        ['Paid Users', stats.lastSteps.paidUsers],
+        ['Month 1 Users', stats.lastSteps.month1Users],
+        ['Month 2 Users', stats.lastSteps.month2Users],
+    ];
+    sectionBadge(ctx, 'User Last Steps');
+    tbl(ctx, [['Last Step', 'Total', 'Last Day', 'Last 7 Days']], rows.map(([label, metric]) => [
+        label,
+        String(metric.total),
+        `+${metric.recentDay}`,
+        `+${metric.recentWeek}`,
+    ]), [70, 36, 36, 36]);
 
     const fileName = `overview-${new Date().toISOString().slice(0, 10)}.pdf`;
     addFooters(ctx, fileName);

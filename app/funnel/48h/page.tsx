@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Image from 'next/image';
 import Header from '@/components/Header';
 import { useAuth } from '@/contexts/AuthContext';
 import { CheckCircle } from 'lucide-react';
@@ -13,13 +14,6 @@ const ORANGE = '#FF4800';
 const WHATSAPP_HREF =
   'https://wa.me/919536199000?text=Hi%20Uveraa%2C%20I%20just%20completed%20my%20questionnaire';
 
-const STEPS = [
-  { title: 'Schedule Blood Work', desc: 'Our team will call to book your sample collection' },
-  { title: 'Blood Collection', desc: '7-8 hrs for report to be ready' },
-  { title: 'Doctor Reviews', desc: 'Creates your supplement stack' },
-  { title: 'Plan Ready', desc: 'Your personalized report in 24-48hrs' },
-];
-
 const FLOAT_ELEMENTS: { emoji: string; className: string; delay: string; size: string }[] = [
   { emoji: '🧪', className: 'top-[8%] left-[5%]', delay: '0s', size: 'text-4xl' },
   { emoji: '🩺', className: 'top-[15%] right-[8%]', delay: '2s', size: 'text-5xl' },
@@ -28,11 +22,27 @@ const FLOAT_ELEMENTS: { emoji: string; className: string; delay: string; size: s
   { emoji: '⚗️', className: 'top-1/2 left-[10%]', delay: '5s', size: 'text-3xl' },
 ];
 
+function hasBloodWorkDone(data: {
+  bloodLab?: { locked?: boolean } | null;
+  bloodTest?: { isCompleted?: boolean; status?: string } | null;
+}): boolean {
+  if (data.bloodLab?.locked) return true;
+  if (data.bloodTest?.isCompleted) return true;
+  const status = data.bloodTest?.status;
+  return Boolean(
+    status &&
+      ['scheduled', 'sample_collected', 'processing', 'completed', 'analyzed', 'uploaded'].includes(
+        status,
+      ),
+  );
+}
+
 export default function Funnel48hPage() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const [status, setStatus] = useState<Status>('waiting');
   const [bloodLab, setBloodLab] = useState<{ headline: string; detail: string } | null>(null);
+  const [gateReady, setGateReady] = useState(false);
 
   const checkStatus = async () => {
     try {
@@ -55,24 +65,49 @@ export default function Funnel48hPage() {
       return;
     }
 
-    checkStatus();
-    const interval = setInterval(checkStatus, 30000);
-    return () => clearInterval(interval);
-  }, [user, authLoading, router]);
+    let cancelled = false;
 
-  useEffect(() => {
-    if (authLoading || !user) return;
-    fetch('/api/dashboard')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
+    (async () => {
+      try {
+        const res = await fetch('/api/dashboard');
+        if (!res.ok) {
+          if (!cancelled) setGateReady(true);
+          return;
+        }
+        const data = await res.json();
+
+        if (data.allowsDashboard) {
+          router.replace('/dashboard');
+          return;
+        }
+        if (!data.quizSubmitted && !data.hasPrimaryReport) {
+          router.replace('/quiz');
+          return;
+        }
+        if (!hasBloodWorkDone(data)) {
+          router.replace('/funnel/blood-report');
+          return;
+        }
+
         if (data?.bloodLab?.locked) {
           setBloodLab({ headline: data.bloodLab.headline, detail: data.bloodLab.detail });
         }
-      })
-      .catch(() => {});
-  }, [user, authLoading]);
+      } catch {
+        // Stay on page if gate check fails after auth
+      } finally {
+        if (!cancelled) setGateReady(true);
+      }
+    })();
 
-  if (authLoading || !user) {
+    checkStatus();
+    const interval = setInterval(checkStatus, 30000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [user, authLoading, router]);
+
+  if (authLoading || !user || !gateReady) {
     return (
       <div className="min-h-screen bg-[#FAF8F4]">
         <Header currentPage="dashboard" showLogin={false} />
@@ -106,12 +141,36 @@ export default function Funnel48hPage() {
         <div className="w-full max-w-[650px] mx-auto thankyou-slide-up">
           {status === 'waiting' ? (
             <>
-              {/* Mascot */}
+              {/* Pulsing Uveraa logo (DNA temporarily hidden) */}
               <div className="text-center mb-10">
-                <div className="thankyou-bounce inline-block text-[100px] sm:text-[120px] leading-none" style={{ filter: `drop-shadow(0 10px 20px rgba(255,72,0,0.15))` }}>
-                  🧬
+                <div className="relative inline-flex items-center justify-center">
+                  <span
+                    className="thankyou-logo-pulse absolute inset-[-18%] rounded-full"
+                    style={{ background: 'rgba(255,72,0,0.22)' }}
+                    aria-hidden="true"
+                  />
+                  <span
+                    className="thankyou-logo-pulse absolute inset-[-6%] rounded-full"
+                    style={{ background: 'rgba(255,72,0,0.12)', animationDelay: '0.9s' }}
+                    aria-hidden="true"
+                  />
+                  <div
+                    className="thankyou-logo-breathe relative flex h-[110px] w-[110px] sm:h-[130px] sm:w-[130px] items-center justify-center rounded-full bg-white"
+                    style={{
+                      boxShadow: '0 14px 36px rgba(255,72,0,0.18), 0 0 0 1px rgba(255,72,0,0.08)',
+                    }}
+                  >
+                    <Image
+                      src="/uveraa-logo.png"
+                      alt="Uveraa"
+                      width={64}
+                      height={64}
+                      className="h-14 w-14 sm:h-16 sm:w-16 object-contain"
+                      priority
+                    />
+                  </div>
                 </div>
-                <p className="text-[13px] text-[#666] italic mt-3">
+                <p className="text-[13px] text-[#666] italic mt-5">
                   &quot;Your biology is unique. Let&apos;s honor that!&quot;
                 </p>
               </div>
@@ -124,35 +183,6 @@ export default function Funnel48hPage() {
                 <p className="text-[15px] sm:text-base text-[#666] leading-relaxed max-w-[520px] mx-auto">
                   Thanks for filling out your questionnaire and scheduling your blood work. We&apos;re excited to build something that&apos;s truly made for you — not a generic one-size-fits-all supplement.
                 </p>
-              </div>
-
-              {/* What's happening now */}
-              <div className="bg-white rounded-xl px-6 py-8 mb-8 shadow-[0_4px_20px_rgba(0,0,0,0.08)]" style={{ borderTop: `4px solid ${ORANGE}` }}>
-                <div className="flex items-center justify-center gap-2.5 font-bold text-[15px] sm:text-base mb-6" style={{ color: BLACK }}>
-                  <span className="text-xl">🔍</span>
-                  What&apos;s happening now?
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {STEPS.map((step, i) => (
-                    <div
-                      key={step.title}
-                      className="thankyou-pop-in text-center px-4 py-5 rounded-[10px]"
-                      style={{
-                        background: 'rgba(255,72,0,0.05)',
-                        border: '1px solid rgba(255,72,0,0.2)',
-                        animationDelay: `${0.1 + i * 0.1}s`,
-                      }}
-                    >
-                      <div className="font-dash-serif text-[28px] font-bold mb-2" style={{ color: ORANGE }}>
-                        {i + 1}
-                      </div>
-                      <div className="text-[13px] font-semibold leading-snug" style={{ color: BLACK }}>
-                        {step.title}
-                      </div>
-                      <div className="text-[11px] text-[#999] mt-2 leading-snug">{step.desc}</div>
-                    </div>
-                  ))}
-                </div>
               </div>
 
               {/* Timeline */}
