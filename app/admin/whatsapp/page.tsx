@@ -3267,7 +3267,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                     </div>
                                     {automationPausedForActiveChat && (
                                         <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1 mt-2 inline-block">
-                                            Automation replies are paused while this chat is open.
+                                            Automation is paused while this chat is open. Replies to your manual messages also stay silent until automation sends again.
                                         </p>
                                     )}
                                 </div>

@@ -128,6 +128,8 @@ type WhatsAppPayload =
 export type WhatsAppSendOptions = {
     /** Manual/admin sends must set this so they still go while the chat is open. */
     bypassAutomationPause?: boolean;
+    /** Tag outbound origin. Defaults to AUTOMATION; admin chat sends use ADMIN_CHAT. */
+    source?: 'ADMIN_CHAT' | 'AUTOMATION';
 };
 
 type WhatsAppSendResult = {
@@ -224,6 +226,7 @@ const sendWhatsAppPayload = async (
             payload,
             messageId: `mock_msg_${Date.now()}`,
             status: 'SENT',
+            source: sendOptions?.source || 'AUTOMATION',
             ...outboundMeta,
         });
         return {
@@ -253,6 +256,7 @@ const sendWhatsAppPayload = async (
                 payload,
                 status: 'FAILED',
                 errorText: JSON.stringify(data),
+                source: sendOptions?.source || 'AUTOMATION',
                 ...outboundMeta,
             });
 
@@ -286,6 +290,7 @@ const sendWhatsAppPayload = async (
             payload,
             messageId,
             status: 'SENT',
+            source: sendOptions?.source || 'AUTOMATION',
             ...outboundMeta,
         });
 
@@ -300,6 +305,7 @@ const sendWhatsAppPayload = async (
             payload,
             status: 'FAILED',
             errorText: error instanceof Error ? error.message : 'Unknown send error',
+            source: sendOptions?.source || 'AUTOMATION',
             ...outboundMeta,
         });
         return {

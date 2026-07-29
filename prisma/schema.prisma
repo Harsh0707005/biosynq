@@ -375,6 +375,8 @@ model WhatsAppMessage {
   externalMessageId String?  @unique
   status            String   @default("SENT")
   errorText         String?
+  /// Outbound origin: ADMIN_CHAT (manual from admin chat page) | AUTOMATION (programmed). Null for inbound / legacy.
+  source            String?
   rawPayload        Json?
   createdAt         DateTime @default(now())
 

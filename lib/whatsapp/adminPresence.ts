@@ -43,3 +43,20 @@ export async function isAutomationPausedForPhone(phone: string): Promise<boolean
     });
     return Boolean(conv);
 }
+
+/**
+ * True when the most recent successful outbound message was typed by an admin
+ * from the WhatsApp chat page — inbound auto-replies should stay silent.
+ */
+export async function wasLastOutboundFromAdminChat(conversationId: string): Promise<boolean> {
+    const lastOutbound = await prisma.whatsAppMessage.findFirst({
+        where: {
+            conversationId,
+            direction: 'OUTBOUND',
+            status: { not: 'FAILED' },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { source: true },
+    });
+    return lastOutbound?.source === 'ADMIN_CHAT';
+}

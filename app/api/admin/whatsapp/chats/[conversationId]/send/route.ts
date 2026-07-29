@@ -36,6 +36,7 @@ export async function POST(
 
     const result = await sendWhatsAppTextMessage(conversation.waPhoneNumber, message, false, {
         bypassAutomationPause: true,
+        source: 'ADMIN_CHAT',
     });
     if (!result.success) {
         return NextResponse.json(

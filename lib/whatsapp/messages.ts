@@ -15,6 +15,8 @@ type OutboundLogInput = {
     mediaUrl?: string;
     status?: 'SENT' | 'FAILED' | 'DELIVERED' | 'READ';
     errorText?: string;
+    /** ADMIN_CHAT = manual send from admin chat page; AUTOMATION = programmed bot/journey. */
+    source?: 'ADMIN_CHAT' | 'AUTOMATION';
 };
 
 type InboundLogInput = {
@@ -192,10 +194,12 @@ export async function logOutboundWhatsAppMessage(input: OutboundLogInput) {
                 rawPayload: toPrismaJson(input.payload),
                 status: incomingStatus,
                 errorText: input.errorText || null,
+                source: input.source || 'AUTOMATION',
             },
             update: {
                 status: mergedStatus,
                 errorText: input.errorText || null,
+                ...(input.source ? { source: input.source } : {}),
             },
         });
         publishWhatsAppEvent({
