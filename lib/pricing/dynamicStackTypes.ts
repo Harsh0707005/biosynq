@@ -12,6 +12,8 @@ export interface DynamicStackItem {
   timing?: string;
   timingSlot?: string;
   duration?: string;
+  sachet_days?: number[];
+  sachetDays?: number[];
 }
 
 export interface DynamicPricingResult {

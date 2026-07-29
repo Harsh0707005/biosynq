@@ -9,19 +9,16 @@ import { stickerColorLabel } from '@/lib/ops/stickerSkuDisplay';
 import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import type { OpsStackItem, TimingSlotId } from '@/lib/ops/skuOpsMeta';
 import type { SkuEntry } from '@/lib/pricing/skuMasterTypes';
+import {
+    stackFrequencyCode,
+    type StackFrequencyCode,
+} from '@/lib/pricing/stackKitQuantity';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
 const KIT_DAYS = 30;
 
-type FrequencyCode =
-    | 'DAILY'
-    | 'EOD'
-    | 'E3D'
-    | 'WEEKLY'
-    | 'TWICE_WEEKLY'
-    | 'TWICE_DAILY'
-    | 'SPECIFIC';
+type FrequencyCode = StackFrequencyCode;
 
 type ExtSlot = TimingSlotId;
 
@@ -34,6 +31,8 @@ const FREQ_CODE_LABEL: Record<FrequencyCode, string> = {
     WEEKLY: 'WEEKLY',
     TWICE_WEEKLY: 'TWICE_WEEKLY',
     TWICE_DAILY: 'TWICE_DAILY',
+    '6ON1OFF': '6ON1OFF',
+    LOADING: 'LOADING',
     SPECIFIC: 'SPECIFIC',
 };
 
@@ -44,6 +43,8 @@ const FREQ_SHORT: Record<FrequencyCode, string> = {
     WEEKLY: 'Weekly',
     TWICE_WEEKLY: '2×Wkly',
     TWICE_DAILY: '2×Daily',
+    '6ON1OFF': '6 On/1 Off',
+    LOADING: 'Loading',
     SPECIFIC: 'Spec',
 };
 
@@ -94,56 +95,52 @@ function getExtSlot(skuCode: string, baseSlot: TimingSlotId): ExtSlot {
     return baseSlot;
 }
 
-function inferFrequency(item: OpsStackItem, dailyUnits: number, protocolDays: number): FrequencyCode {
-    const raw = String(item.frequency || item.dosagePerDay || item.dosage || '')
-        .toLowerCase()
-        .trim();
-
-    if (dailyUnits >= 2 || /twice\s*daily|2x\s*daily|bid/.test(raw)) return 'TWICE_DAILY';
-    if (/\beod\b|every\s*other\s*day|alternate\s*day/.test(raw)) return 'EOD';
-    if (/\be3d\b|every\s*3\s*days|every\s*third\s*day/.test(raw)) return 'E3D';
-    if (/twice\s*weekly|twice\s*a\s*week|2x\s*week/.test(raw)) return 'TWICE_WEEKLY';
-    if (/\bweekly\b|once\s*a\s*week|once\s*weekly/.test(raw)) return 'WEEKLY';
-
-    // Ratio-based fallback
-    if (protocolDays > 0 && protocolDays < KIT_DAYS - 2) {
-        if (Math.abs(protocolDays - KIT_DAYS / 2) <= 1) return 'EOD';
-        if (Math.abs(protocolDays - KIT_DAYS / 3) <= 1) return 'E3D';
-        if (Math.abs(protocolDays - KIT_DAYS / 7) <= 1) return 'WEEKLY';
-        if (Math.abs(protocolDays - (KIT_DAYS * 2) / 7) <= 1) return 'TWICE_WEEKLY';
-        return 'SPECIFIC';
-    }
-
-    return 'DAILY';
-}
-
-function buildDaySchedule(freq: FrequencyCode, protocolDays: number, kitDays: number): (0 | 1)[] {
+function buildDaySchedule(freq: FrequencyCode, activeDays: number, kitDays: number): (0 | 1)[] {
     const days = new Array<0 | 1>(kitDays).fill(0);
+    const setEvery = (step: number) => {
+        let placed = 0;
+        for (let i = 0; i < kitDays && placed < activeDays; i += step) {
+            days[i] = 1;
+            placed++;
+        }
+    };
 
     switch (freq) {
         case 'DAILY':
         case 'TWICE_DAILY':
-            days.fill(1);
+        case 'LOADING':
+        case 'SPECIFIC':
+            for (let i = 0; i < Math.min(activeDays, kitDays); i++) days[i] = 1;
             break;
         case 'EOD':
-            for (let i = 0; i < kitDays; i += 2) days[i] = 1;
+            setEvery(2);
             break;
         case 'E3D':
-            for (let i = 0; i < kitDays; i += 3) days[i] = 1;
+            setEvery(3);
             break;
         case 'WEEKLY':
-            for (let i = 0; i < kitDays; i += 7) days[i] = 1;
+            setEvery(7);
             break;
         case 'TWICE_WEEKLY':
-            for (let w = 0; w < Math.floor(kitDays / 7); w++) {
+            for (let w = 0, placed = 0; w < Math.ceil(kitDays / 7) && placed < activeDays; w++) {
                 const d1 = w * 7;
                 const d2 = w * 7 + 3;
-                if (d1 < kitDays) days[d1] = 1;
-                if (d2 < kitDays) days[d2] = 1;
+                if (d1 < kitDays && placed < activeDays) {
+                    days[d1] = 1;
+                    placed++;
+                }
+                if (d2 < kitDays && placed < activeDays) {
+                    days[d2] = 1;
+                    placed++;
+                }
             }
             break;
-        case 'SPECIFIC':
-            for (let i = 0; i < Math.min(protocolDays, kitDays); i++) days[i] = 1;
+        case '6ON1OFF':
+            for (let i = 0, placed = 0; i < kitDays && placed < activeDays; i++) {
+                if ((i + 1) % 7 === 0) continue;
+                days[i] = 1;
+                placed++;
+            }
             break;
     }
 
@@ -250,11 +247,11 @@ export async function buildPickingWorkbook(input: PickPackInput): Promise<ExcelJ
                 String(i.name ?? '').toLowerCase().includes(line.supplement.toLowerCase().slice(0, 8)),
         );
 
-        const freqCode = inferFrequency(rawItem ?? {}, line.dailyUnits, line.protocolDays);
+        const freqCode = stackFrequencyCode(rawItem ?? {});
         const extSlot = getExtSlot(line.skuCode, line.timingSlot);
         const timingSlot = timingSlotDisplay(freqCode, extSlot, line.dailyUnits);
 
-        const activeDays = line.protocolDays;
+        const activeDays = line.activeDays;
         const totalUnits = line.qty;
 
         const displayName = sku?.displayName ?? line.supplement;
@@ -511,9 +508,9 @@ export async function buildPackingWorkbook(input: PickPackInput): Promise<ExcelJ
                 String(i.name ?? '').toLowerCase().includes(line.supplement.toLowerCase().slice(0, 8)),
         );
 
-        const freqCode = inferFrequency(rawItem ?? {}, line.dailyUnits, line.protocolDays);
+        const freqCode = stackFrequencyCode(rawItem ?? {});
         const extSlot = getExtSlot(line.skuCode, line.timingSlot);
-        const schedule = buildDaySchedule(freqCode, line.protocolDays, kitDays);
+        const schedule = buildDaySchedule(freqCode, line.activeDays, kitDays);
 
         const shortName = sku?.displayName ?? line.supplement;
         const supportLabel = sku?.subText ?? rawItem?.category ?? '';
@@ -530,7 +527,7 @@ export async function buildPackingWorkbook(input: PickPackInput): Promise<ExcelJ
                 freqShort: FREQ_SHORT[freqCode],
                 slot: 'WITH_BREAKFAST',
                 schedule,
-                activeDays: line.protocolDays,
+                activeDays: line.activeDays,
                 hasAlert: false,
             });
             cols.push({
@@ -542,7 +539,7 @@ export async function buildPackingWorkbook(input: PickPackInput): Promise<ExcelJ
                 freqShort: FREQ_SHORT[freqCode],
                 slot: 'WITH_DINNER',
                 schedule,
-                activeDays: line.protocolDays,
+                activeDays: line.activeDays,
                 hasAlert: false,
             });
         } else {
@@ -555,7 +552,7 @@ export async function buildPackingWorkbook(input: PickPackInput): Promise<ExcelJ
                 freqShort: FREQ_SHORT[freqCode],
                 slot: extSlot,
                 schedule,
-                activeDays: line.protocolDays,
+                activeDays: line.activeDays,
                 hasAlert: false,
             });
         }

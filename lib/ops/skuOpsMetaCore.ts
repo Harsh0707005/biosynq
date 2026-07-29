@@ -79,6 +79,8 @@ export interface OpsStackItem {
     timing?: string;
     durationWeeks?: number;
     durationDays?: number;
+    sachet_days?: number[];
+    sachetDays?: number[];
     reason?: string;
     category?: string;
     tier?: 'mandatory' | 'optional';
@@ -92,6 +94,7 @@ export interface PickLineItem {
     qtyUnit: string;
     dailyUnits: number;
     protocolDays: number;
+    activeDays: number;
     timingSlot: TimingSlotId;
     sachetLine: string;
     tier: 'mandatory' | 'optional';

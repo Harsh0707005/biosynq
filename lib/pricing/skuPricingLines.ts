@@ -192,19 +192,24 @@ export function buildSkuPricingLines(
     const qtyInput: StackQtyInput = {
       dosagePerDay: item.dosagePerDay,
       dosage: item.dosage,
+      frequency: item.frequency,
+      timing: item.timing,
+      sachet_days: item.sachet_days,
+      sachetDays: item.sachetDays,
       durationWeeks: item.durationWeeks,
       durationDays: item.durationDays,
     };
-    const { qty, qtyUnit, dailyUnits, protocolDays } = kitQuantityMeta(qtyInput, sku);
+    const { qty, qtyUnit, protocolDays } = kitQuantityMeta(qtyInput, sku);
+    const averageDailyUnits = protocolDays > 0 ? qty / protocolDays : 0;
     const cogsMonthly = periodCOGSWithDailyUnits(
       sku.skuCode,
-      dailyUnits,
+      averageDailyUnits,
       protocolDays,
       master,
     );
     const cbvAmount = periodCompetitionMRPWithDailyUnits(
       sku.skuCode,
-      dailyUnits,
+      averageDailyUnits,
       protocolDays,
       master,
     );

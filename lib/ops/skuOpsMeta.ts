@@ -44,7 +44,7 @@ export function stackItemsToPickLines(
                 const sku = resolveSku(raw);
                 if (!sku) return null;
                 const form = skuPickForm(sku);
-                const { qty, qtyUnit, dailyUnits, protocolDays } = kitQuantityMeta(
+                const { qty, qtyUnit, dailyUnits, protocolDays, activeDays } = kitQuantityMeta(
                     raw as StackQtyInput,
                     sku,
                 );
@@ -57,6 +57,7 @@ export function stackItemsToPickLines(
                     qtyUnit,
                     dailyUnits,
                     protocolDays,
+                    activeDays,
                     timingSlot,
                     sachetLine: buildSachetLine(sku, raw, form),
                     tier,
