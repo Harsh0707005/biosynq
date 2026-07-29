@@ -13,10 +13,6 @@ import {
  * registered in Meta Business Manager exactly, or the send will be rejected by the Graph API.
  */
 const TEMPLATES = {
-    T1: {
-        name: 'welcome_message_cohort_jun2026',
-        mediaUrl: 'https://uveraa-bucket.s3.ap-south-1.amazonaws.com/media/uvera(v1)_final-2.mp4',
-    },
     T2: {
         name: 'sequence_message1_questionnaire1',
         mediaUrl:
@@ -36,17 +32,6 @@ const TEMPLATES = {
 // Meta template ID: 1702370937462035
 const QUESTIONNAIRE_BLOOD_TEST1_TEMPLATE_NAME = 'questionnaire_blood_test1';
 
-export async function sendT1(conversationId: string, waPhoneNumber: string, name: string) {
-    // Header (video) is static in the approved template — Meta uses it automatically.
-    // Only pass body params for variable fields.
-    const result = await sendWhatsAppTemplateMessage(waPhoneNumber, {
-        templateName: TEMPLATES.T1.name,
-        components: [{ type: 'body', parameters: [{ type: 'text', text: name || 'there' }] }],
-    });
-    if (!result.success) return;
-    await recordAutomationEvent(conversationId, 't1_sent');
-}
-
 const T2_BODY = `Here's what founding cohort members get:
 
 🩸 Blood work — ₹1,000 (powered by Thyrocare, NABL certified)
@@ -60,6 +45,11 @@ Offer Valid till June 2026 only*
 
 Step 1: A 5-minute questionnaire to help us understand your body better. Then you upload or schedule for blood work.`;
 
+/**
+ * DISABLED — deliberately not wired to any trigger. T2 only ever fired 24h after T1, or when
+ * T1's "Know more" CTA was tapped, and T1 (welcome_message_cohort_jun2026) has been removed.
+ * Kept so the approved copy/media isn't lost; do not re-attach without a product decision.
+ */
 export async function sendT2(conversationId: string, waPhoneNumber: string, _name: string) {
     const token = await generateMagicLink(waPhoneNumber, conversationId);
     console.log(`[whatsapp:t2_magic_link] conversationId=${conversationId} token=${token}`);
@@ -89,6 +79,11 @@ export async function sendT3(conversationId: string, waPhoneNumber: string, name
     await recordAutomationEvent(conversationId, 't3_sent');
 }
 
+/**
+ * DISABLED — deliberately not wired to any trigger. R-A was the Day-4 "no reply to T1" nudge,
+ * so it has no meaning now that T1 (welcome_message_cohort_jun2026) has been removed.
+ * Kept so the approved copy/media isn't lost; do not re-attach without a product decision.
+ */
 export async function sendRA(conversationId: string, waPhoneNumber: string, name: string) {
     // Header (image) is static in the approved template — only pass body params.
     const result = await sendWhatsAppTemplateMessage(waPhoneNumber, {

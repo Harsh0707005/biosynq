@@ -3,10 +3,9 @@ import { normalizePhoneToE164, buildPhoneCandidates } from '@/lib/whatsapp/phone
 import { sendWhatsAppTextMessage, sendWhatsAppReplyButtons } from '@/lib/whatsapp/sendWhatsapp';
 import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
 import { evaluateIncomingMessage } from '@/lib/whatsapp/journey/keywordEngine';
-import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
+import { recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
 import { createInboxItem } from '@/lib/whatsapp/journey/inbox';
-import { sendT2, sendFaqReplyText } from '@/lib/whatsapp/journey/phase1Messages';
-import { resolveConversationName } from '@/lib/whatsapp/journey/resolveName';
+import { sendFaqReplyText } from '@/lib/whatsapp/journey/phase1Messages';
 import { normalizeBookingField } from '@/lib/whatsapp/journey/bookingNormalizer';
 import { generateMagicLink } from '@/lib/whatsapp/journey/magicLink';
 import { isAutomationPausedForConversation, wasLastOutboundFromAdminChat } from '@/lib/whatsapp/adminPresence';
@@ -51,11 +50,6 @@ async function handleKnownButtonTap(
 
     log('button_tap', { conversationId, title, id });
 
-    // NOTE ON ORDERING: several buttons across templates start with "Know…", and the T1 CTA is
-    // matched on a bare "know" substring (see the fallback at the bottom of this function). Every
-    // more specific "know…" button must therefore be matched BEFORE that fallback, or it gets
-    // swallowed by it and the recipient is sent back to the T2 questionnaire intro instead.
-
     // R-A CTA 1 — "Arrange a callback"
     if (titleContains(incoming, 'callback') || titleContains(incoming, 'arrange') || idContains(incoming, 'callback')) {
         log('button_matched', { conversationId, button: 'RA_CALLBACK', title, id });
@@ -75,8 +69,7 @@ async function handleKnownButtonTap(
     }
 
     // T3 CTA 1 — "Know Test": the recipient wants to know what the blood panel covers, so answer
-    // with the markers FAQ. They're already past T2 at this point — re-sending it would be a
-    // step backwards in the journey.
+    // with the markers FAQ.
     if (titleContains(incoming, 'know test') || idContains(incoming, 'know_test')) {
         log('button_matched', { conversationId, button: 'T3_KNOW_TEST', title, id });
         await recordAutomationEvent(conversationId, 'cta_t3_know_test_tapped');
@@ -96,21 +89,9 @@ async function handleKnownButtonTap(
         return true;
     }
 
-    // T1 CTA — spec says "Know more", live template may say "Know benefits and offers" or similar,
-    // so this stays a broad "know" match and must be the last of the "know…" branches.
-    if (titleContains(incoming, 'know') || idContains(incoming, 'know')) {
-        log('button_matched', { conversationId, button: 'T1_CTA', title, id });
-        await recordAutomationEvent(conversationId, 'cta_t1_know_more_tapped');
-        if (await hasAutomationEventFired(conversationId, 't2_sent')) {
-            log('t2_already_sent', { conversationId });
-            return true;
-        }
-        const name = await resolveConversationName(conversationId, waPhoneNumber);
-        log('sending_t2', { conversationId, waPhoneNumber, name });
-        await sendT2(conversationId, waPhoneNumber, name);
-        return true;
-    }
-
+    // A bare "Know more" tap used to reply with T2 here. That belonged to T1
+    // (welcome_message_cohort_jun2026), which is retired, so such taps now fall through to the
+    // keyword/FAQ engine using the button title as the query.
     log('button_unrecognized', { conversationId, title, id });
     return false;
 }
