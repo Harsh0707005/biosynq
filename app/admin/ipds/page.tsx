@@ -101,8 +101,8 @@ export default function AdminIPDsPage() {
             if (search) params.set('search', search);
             const res = await fetch(`/api/admin/ipds?${params}`);
             const data = await res.json();
-            const { exportIPDsPdf } = await import('../adminExportPdf');
-            exportIPDsPdf(data.ipds || []);
+            const { exportIPDsExcel } = await import('../adminExportExcel');
+            await exportIPDsExcel(data.ipds || []);
         } finally {
             setExporting(false);
         }
@@ -262,7 +262,7 @@ export default function AdminIPDsPage() {
                         className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                         <FileDown size={14} className={exporting ? 'animate-bounce' : ''} />
-                        {exporting ? 'Generating…' : 'Export PDF'}
+                        {exporting ? 'Generating…' : 'Export Excel'}
                     </button>
                 </div>
             </div>

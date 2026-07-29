@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { Search, ChevronLeft, ChevronRight, UserCheck, UserX, Activity, MessageCircle, Trash2, FileDown, LogIn } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight, UserCheck, UserX, Activity, Trash2, FileDown, LogIn } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
 import {
@@ -147,8 +147,8 @@ export default function AdminUsersPage() {
             if (orderStatusFilter) params.set('orderStatus', orderStatusFilter);
             const res = await fetch(`/api/admin/users?${params}`);
             const data = await res.json();
-            const { exportUsersPdf } = await import('../adminExportPdf');
-            exportUsersPdf(data.users || []);
+            const { exportUsersExcel } = await import('../adminExportExcel');
+            await exportUsersExcel(data.users || []);
         } finally {
             setExporting(false);
         }
@@ -170,8 +170,8 @@ export default function AdminUsersPage() {
             setActionSuccess(`Deleted ${deleteTarget.name} (${deleteTarget.phoneNumber}).`);
             setDeleteTarget(null);
             await fetchUsers();
-        } catch (err: any) {
-            setActionError(err?.message || 'Could not delete user.');
+        } catch (err: unknown) {
+            setActionError(err instanceof Error ? err.message : 'Could not delete user.');
         } finally {
             setDeletingUserId(null);
         }
@@ -260,7 +260,7 @@ export default function AdminUsersPage() {
                         className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                         <FileDown size={14} className={exporting ? 'animate-bounce' : ''} />
-                        {exporting ? 'Generating…' : 'Export PDF'}
+                        {exporting ? 'Generating…' : 'Export Excel'}
                     </button>
                 </div>
                 <form onSubmit={handleSearch} className="flex gap-2">
