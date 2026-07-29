@@ -30,7 +30,6 @@ interface IPDRow {
     userId: string;
     userName: string;
     userPhone: string;
-    version: number;
     state: string;
     journeyStatus?: string;
     journeyStatusLabel?: string;
@@ -289,7 +288,7 @@ export default function AdminIPDsPage() {
                     <table className="w-full text-sm">
                         <thead>
                             <tr className="border-b border-slate-100 bg-slate-50/60">
-                                {['User', 'Ver.', 'Status', 'Doctor access', 'Data Present', 'Created', 'Actions'].map(h => (
+                                {['User', 'Status', 'Doctor access', 'Data Present', 'Created', 'Actions'].map(h => (
                                     <th key={h} className="text-left px-5 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">{h}</th>
                                 ))}
                             </tr>
@@ -340,7 +339,6 @@ export default function AdminIPDsPage() {
                                                 </div>
                                             </div>
                                         </td>
-                                        <td className="px-4 py-3.5 text-xs text-slate-500">v{ipd.version}</td>
                                         <td className="px-4 py-3.5">
                                             <div className="flex items-center gap-1.5 flex-wrap">
                                                 <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium border ${journeyStatusColor(ipd.journeyStatus || '')}`}>
