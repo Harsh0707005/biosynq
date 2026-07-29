@@ -272,7 +272,7 @@ function StartPageContent() {
   if (stage === 'explainer') {
     return (
       <div style={{ minHeight: '100vh', background: '#FFFFFF' }}>
-        <Header currentPage="home" />
+        <Header currentPage="home" showLogin={false} />
         <div style={{ paddingTop: 'calc(var(--header-h) + 40px)' }}>
           <div style={{ maxWidth: '780px', margin: '0 auto', padding: '40px 24px', paddingBottom: 'calc(9rem + env(safe-area-inset-bottom, 0px))' }}>
 
@@ -404,7 +404,7 @@ function StartPageContent() {
 
   return (
     <div className="min-h-screen" style={{ background: '#FFFFFF' }}>
-      <Header currentPage="home" />
+      <Header currentPage="home" showLogin={false} />
       <div className="mx-auto px-4 sm:px-6 py-10" style={{ maxWidth: '780px', paddingTop: 'calc(var(--header-h) + 40px)' }}>
         <h1 className="mb-1" style={{ fontFamily: 'DM Serif Display, Georgia, serif', fontSize: '32px', color: '#111111' }}>
           Start the questionnaire
