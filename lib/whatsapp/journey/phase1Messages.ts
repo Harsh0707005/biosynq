@@ -132,7 +132,7 @@ export async function sendRC(conversationId: string, waPhoneNumber: string, name
 }
 
 /**
- * 4h nudge after a founders_video/founders_image campaign send — fires only if the user
+ * 4h nudge after a founders_video/founders_image_new campaign send — fires only if the user
  * still hasn't started the questionnaire or uploaded/scheduled a blood test. Both buttons
  * ("Start Questionnaire", "Schedule Your Blood Test") are dynamic URL buttons carrying the
  * same magic-link token with `?to=smart` — the whatsapp-link redirect resolves whichever

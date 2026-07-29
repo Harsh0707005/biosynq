@@ -12,7 +12,7 @@ function hoursSince(d: Date): number {
 }
 
 /**
- * 4h after a founders_video/founders_image campaign send (recorded by
+ * 4h after a founders_video/founders_image_new campaign send (recorded by
  * app/api/admin/whatsapp/send-template/route.ts), nudge with questionnaire_blood_test1
  * if the recipient still hasn't started the questionnaire or uploaded/scheduled blood work.
  */

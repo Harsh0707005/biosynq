@@ -1472,23 +1472,23 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
     }, [recipientDraft, fetchUserSearch]);
 
     // For these templates the first {{1}} is the recipient's name (founders_video,
-    // founders_image, and the sequence_message* journey templates — T3/RA/RB/RC in
+    // founders_image_new, and the sequence_message* journey templates — T3/RA/RB/RC in
     // lib/whatsapp/journey/phase1Messages.ts). Auto-populate it when there is exactly one
     // known-user chip; otherwise leave the input open for the admin to fill in manually
     // (e.g. when sending to a raw phone number).
     const FOUNDERS_TEMPLATE_IDS = [
         '3367253516782794', // founders_video
-        '1337005531941360', // founders_image
+        '1341625911070971', // founders_image_new
         '1410351721113016', // sequence_message2_bloodwork2 (T3)
         '1553044469748280', // sequence_message3_noreply (RA)
         '980076828121783', // sequence_message3_pending_questionnaire (RB)
         '2258920491543835', // sequence_message3_pending_bloodwork (RC)
     ];
-    // founders_image's "Start Questionnaire" button and questionnaire_blood_test1's two
+    // founders_image_new's "Start Questionnaire" button and questionnaire_blood_test1's two
     // buttons carry server-generated one-time magic links (see
     // app/api/admin/whatsapp/send-template/route.ts) — hide their raw button-URL-variable
     // inputs so the admin isn't tempted to type a value that would just get discarded.
-    const AUTO_LINK_BUTTON_TEMPLATE_IDS = ['1337005531941360', '1702370937462035', '3491436207678089', '1410351721113016', '2258920491543835', '980076828121783'];
+    const AUTO_LINK_BUTTON_TEMPLATE_IDS = ['1341625911070971', '1702370937462035', '3491436207678089', '1410351721113016', '2258920491543835', '980076828121783'];
     useEffect(() => {
         if (!FOUNDERS_TEMPLATE_IDS.includes(selectedTemplateId)) return;
         const firstVar = sendVariables.find((v) => v.kind === 'placeholder');

@@ -13,9 +13,9 @@ import {
 
 // Anchors the 4h "still haven't started" nudge (questionnaire_blood_test1) in
 // lib/whatsapp/journey/triggers/foundersFollowUp.ts.
-const FOUNDERS_TEMPLATE_NAMES = ['founders_video', 'founders_image'];
+const FOUNDERS_TEMPLATE_NAMES = ['founders_video', 'founders_image_new'];
 
-// founders_image ships a QUICK_REPLY "Know Benefits & Offers" at index 0 and a "Start
+// founders_image_new ships a QUICK_REPLY "Know Benefits & Offers" at index 0 and a "Start
 // Questionnaire" URL button at index 1, whose {{1}} must be a real one-time magic-link
 // token — not free text an admin types into the generic button-URL-variable field.
 // Resolve the recipient's conversation, mint the token, and splice/override the index-1
@@ -23,7 +23,7 @@ const FOUNDERS_TEMPLATE_NAMES = ['founders_video', 'founders_image'];
 // {{1}} (".../whatsapp-link{{1}}"), so the param value must supply the leading "/" to
 // match the /api/auth/whatsapp-link/[token] route. founders_video has no URL button yet,
 // so it's excluded here.
-const FOUNDERS_MAGIC_LINK_BUTTON_TEMPLATE_NAMES = ['founders_image'];
+const FOUNDERS_MAGIC_LINK_BUTTON_TEMPLATE_NAMES = ['founders_image_new'];
 
 // questionnaire_blood_test1 ships two dynamic URL buttons (index 0 "Start Questionnaire",
 // index 1 "Schedule Your Blood Test) that both need a real magic-link token — same reason
