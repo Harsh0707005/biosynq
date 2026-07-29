@@ -49,6 +49,10 @@ export async function GET(
                 ? withBloodTestTab(FUNNEL_DESTINATION_PATHS[stage], stage, bloodTestTab)
                 : FUNNEL_DESTINATION_PATHS[stage];
             destination = `${base}${path}`;
+        } else if (to === 'checkout' && !result.isNewUser) {
+            // payment_template_detailed's "Complete Payment" button — `pay=1` opens the
+            // dashboard's Review & Pay modal straight away (see UserDashboardLayout.tsx).
+            destination = `${base}/dashboard?pay=1`;
         } else {
             destination =
                 to === 'dashboard' && !result.isNewUser

@@ -328,6 +328,11 @@ export default function UserDashboardLayout({
     const [faqOpen, setFaqOpen] = useState<string | null>(null);
     const [paymentSuccessModal, setPaymentSuccessModal] = useState(false);
     const [showPlanModal, setShowPlanModal] = useState(false);
+    // WhatsApp payment CTAs land here as /dashboard?pay=1 (see the whatsapp-link route) —
+    // held until the plan data needed by the modal has loaded.
+    const [payDeepLink, setPayDeepLink] = useState(
+        () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('pay') === '1',
+    );
     const [homeReportHtml, setHomeReportHtml] = useState<string | null>(null);
     const [homeReportLoading, setHomeReportLoading] = useState(false);
 
@@ -527,6 +532,12 @@ export default function UserDashboardLayout({
         onPaymentSuccess,
         kitPaid,
     ]);
+
+    useEffect(() => {
+        if (!payDeepLink || !showKitPayment || !data.ipdStack) return;
+        setShowPlanModal(true);
+        setPayDeepLink(false);
+    }, [payDeepLink, showKitPayment, data.ipdStack]);
 
     const overallScore = report?.scores?.overallScore ?? null;
     const arcLen = 201;

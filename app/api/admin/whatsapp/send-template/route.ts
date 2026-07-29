@@ -4,6 +4,7 @@ import { sendWhatsAppTemplateMessage } from '@/lib/whatsapp/sendWhatsapp';
 import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
 import { recordAutomationEvent, hasAutomationEventFired } from '@/lib/whatsapp/journey/automationEvents';
 import { generateMagicLink } from '@/lib/whatsapp/journey/magicLink';
+import { getKitPaymentSummary } from '@/lib/pricing/kitPaymentSummary';
 import {
     buildSmartCtaButtonComponents,
     buildScheduleBloodworkButtonComponents,
@@ -44,6 +45,14 @@ const SCHEDULE_BLOODWORK_TEMPLATE_NAME = 'schedule_bloodwork';
 // needing no component. Normally sent by sendT3 / sendRC (the automated triggers), but
 // ad-hoc admin sends need the same override.
 const SINGLE_SCHEDULE_BUTTON_TEMPLATE_NAMES = ['sequence_message2_bloodwork2', 'sequence_message3_pending_bloodwork'];
+
+// payment_template_detailed's body carries {{1}} = payable amount in ₹ and {{2}} = number of
+// supplements in the kit, plus a dynamic URL button (index 0 "Complete Payment"). All three
+// are derived here from the recipient's IPD — the amount/count come from getKitPaymentSummary
+// so they match what the dashboard's "Review & Pay" modal shows with every optional add-on
+// selected, and the button token carries `?to=checkout` to open that modal directly. The
+// admin UI deliberately sends no components for this template.
+const PAYMENT_TEMPLATE_DETAILED_NAME = 'payment_template_detailed';
 
 // sequence_message3_pending_questionnaire ships one dynamic URL button (index 0 "Get me
 // started") running the generic smart waterfall (`?to=smart`) — logs the recipient in and
@@ -139,6 +148,41 @@ async function withStartQuestionnaireButton(
     return { conversationId, components: [...base, ...buildStartQuestionnaireButtonComponent(token)] };
 }
 
+async function withPaymentDetailedComponents(
+    to: string
+): Promise<{ conversationId: string; components?: TemplateComponent[]; error?: string }> {
+    const { id: conversationId, waPhoneNumber, userId } = await getOrCreateConversationByPhone(to);
+    if (!userId) {
+        return { conversationId, error: 'No Uveraa account is linked to this number' };
+    }
+
+    const summary = await getKitPaymentSummary(userId);
+    if (!summary) {
+        return { conversationId, error: 'This user has no approved plan with a payable amount yet' };
+    }
+
+    const token = await generateMagicLink(waPhoneNumber, conversationId);
+
+    return {
+        conversationId,
+        components: [
+            {
+                type: 'body',
+                parameters: [
+                    { type: 'text', text: summary.amount.toLocaleString('en-IN') },
+                    { type: 'text', text: String(summary.supplementCount) },
+                ],
+            },
+            {
+                type: 'button',
+                sub_type: 'url',
+                index: '0',
+                parameters: [{ type: 'text', text: `${token}?to=checkout` }],
+            },
+        ],
+    };
+}
+
 function formatSendError(err: unknown): string {
     if (err == null) return 'unknown';
     if (typeof err === 'string') return err;
@@ -208,6 +252,7 @@ export async function POST(req: NextRequest) {
     const needsScheduleBloodworkButtons = templateName === SCHEDULE_BLOODWORK_TEMPLATE_NAME;
     const needsSingleScheduleButton = SINGLE_SCHEDULE_BUTTON_TEMPLATE_NAMES.includes(templateName);
     const needsStartQuestionnaireButton = templateName === START_QUESTIONNAIRE_BUTTON_TEMPLATE_NAME;
+    const needsPaymentDetailedComponents = templateName === PAYMENT_TEMPLATE_DETAILED_NAME;
 
     for (const item of sendList) {
         let components = Array.isArray(item.components) ? item.components : undefined;
@@ -232,6 +277,14 @@ export async function POST(req: NextRequest) {
         } else if (needsStartQuestionnaireButton) {
             const built = await withStartQuestionnaireButton(item.to, item.components);
             conversationId = built.conversationId;
+            components = built.components;
+        } else if (needsPaymentDetailedComponents) {
+            const built = await withPaymentDetailedComponents(item.to);
+            conversationId = built.conversationId;
+            if (!built.components) {
+                results.push({ to: item.to, success: false, error: built.error, conversationId });
+                continue;
+            }
             components = built.components;
         }
 

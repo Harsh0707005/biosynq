@@ -1489,6 +1489,12 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
     // app/api/admin/whatsapp/send-template/route.ts) — hide their raw button-URL-variable
     // inputs so the admin isn't tempted to type a value that would just get discarded.
     const AUTO_LINK_BUTTON_TEMPLATE_IDS = ['1341625911070971', '1702370937462035', '3491436207678089', '1410351721113016', '2258920491543835', '980076828121783'];
+    // payment_template_detailed's body values (payable amount, supplement count) and its
+    // "Complete Payment" link are all derived per recipient from their IPD on the server
+    // (app/api/admin/whatsapp/send-template/route.ts), so this UI sends no components at all
+    // and shows nothing to fill in.
+    const SERVER_BUILT_TEMPLATE_NAMES = ['payment_template_detailed'];
+    const isServerBuiltTemplate = SERVER_BUILT_TEMPLATE_NAMES.includes(selectedTemplate?.name ?? '');
     useEffect(() => {
         if (!FOUNDERS_TEMPLATE_IDS.includes(selectedTemplateId)) return;
         const firstVar = sendVariables.find((v) => v.kind === 'placeholder');
@@ -1613,6 +1619,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
         // Build components for a given set of template values (used per-recipient for personalization)
         type TemplateComponent = { type: 'body' | 'header' | 'button'; sub_type?: 'url' | 'quick_reply'; index?: string; parameters: Array<TemplateParamText | { type: 'image'; image: { link: string } } | { type: 'video'; video: { link: string } } | { type: 'document'; document: { link: string } }> };
         const buildComponents = (values: Record<string, string>): TemplateComponent[] => {
+            if (isServerBuiltTemplate) return [];
             const out: TemplateComponent[] = [];
             (selectedTemplate!.components || []).forEach((component, componentIndex) => {
                 if (component.type === 'BODY' && component.text) {
@@ -3009,7 +3016,15 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                 </div>
                             )}
 
-                            {sendVariables.length > 0 && (
+                            {isServerBuiltTemplate && (
+                                <p className="text-xs text-slate-400">
+                                    Amount, supplement count and payment link are filled in per recipient from their
+                                    IPD — same figures as Review &amp; Pay on their dashboard. Recipients without an
+                                    approved, priced plan are skipped with an error.
+                                </p>
+                            )}
+
+                            {!isServerBuiltTemplate && sendVariables.length > 0 && (
                                 <div className="space-y-2">
                                     <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Template Inputs</p>
                                     {sendVariables.map((variable, varIdx) => {
