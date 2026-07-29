@@ -204,12 +204,13 @@ const sendWhatsAppPayload = async (
                 : payload.type === 'interactive'
                   ? {
                         messageType: 'interactive',
-                        contentText:
-                            payload.interactive.type === 'button' || payload.interactive.type === 'list'
-                                ? payload.interactive.body.text
-                                : payload.interactive.type === 'product_list'
-                                  ? payload.interactive.body.text
-                                  : undefined,
+                        // Every interactive variant carries a body — store it so the admin inbox
+                        // shows the real text instead of a generic "Interactive message" label.
+                        contentText: payload.interactive.body.text,
+                        mediaUrl:
+                            payload.interactive.type === 'cta_url' && payload.interactive.header?.type === 'image'
+                                ? payload.interactive.header.image.link
+                                : undefined,
                     }
                 : {
                       messageType: 'unknown',

@@ -43,7 +43,15 @@ export async function GET(req: NextRequest) {
                 messages: {
                     orderBy: { createdAt: 'desc' },
                     take: 1,
-                    select: { id: true, direction: true, contentText: true, messageType: true, createdAt: true },
+                    select: {
+                        id: true,
+                        direction: true,
+                        contentText: true,
+                        messageType: true,
+                        templateName: true,
+                        rawPayload: true,
+                        createdAt: true,
+                    },
                 },
             },
             orderBy: { updatedAt: 'desc' },

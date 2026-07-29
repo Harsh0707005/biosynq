@@ -110,9 +110,22 @@ interface ChatConversationItem {
         direction: string;
         contentText: string | null;
         messageType: string;
+        templateName?: string | null;
+        rawPayload?: unknown;
         createdAt: string;
     } | null;
     updatedAt: string;
+}
+
+/**
+ * Pulls the body text out of a stored interactive payload (reply buttons, list, product list,
+ * cta_url). Covers messages logged before the sender started persisting `contentText` for
+ * interactive sends — without this they'd read as a bare "Interactive message" label forever.
+ */
+function readInteractiveBodyText(rawPayload: unknown): string | null {
+    const body = (rawPayload as { interactive?: { body?: { text?: unknown } } } | null | undefined)?.interactive?.body
+        ?.text;
+    return typeof body === 'string' && body.trim() ? body.trim() : null;
 }
 
 function getChatMessagePreview(message: {
@@ -120,11 +133,14 @@ function getChatMessagePreview(message: {
     messageType?: string | null;
     templateName?: string | null;
     mediaUrl?: string | null;
+    rawPayload?: unknown;
 }) {
     if (message.contentText?.trim()) return message.contentText.trim();
     if (message.templateName) return `Template: ${message.templateName}`;
+    if (message.messageType === 'interactive') {
+        return readInteractiveBodyText(message.rawPayload) ?? 'Interactive message';
+    }
     if (message.mediaUrl) return 'Media message';
-    if (message.messageType === 'interactive') return 'Interactive message';
     return `[${message.messageType || 'message'}]`;
 }
 

@@ -51,17 +51,10 @@ async function handleKnownButtonTap(
 
     log('button_tap', { conversationId, title, id });
 
-    // T1 CTA — spec says "Know more", live template may say "Know benefits and offers" or similar.
-    // Match on title containing "know" (broad enough to catch both) or id containing known patterns.
-    if (titleContains(incoming, 'know') || idContains(incoming, 'know')) {
-        log('button_matched', { conversationId, button: 'T1_CTA', title, id });
-        await recordAutomationEvent(conversationId, 'cta_t1_know_more_tapped');
-        // TODO: restore the hasAutomationEventFired guard after testing
-        const name = await resolveConversationName(conversationId, waPhoneNumber);
-        log('sending_t2', { conversationId, waPhoneNumber, name });
-        await sendT2(conversationId, waPhoneNumber, name);
-        return true;
-    }
+    // NOTE ON ORDERING: several buttons across templates start with "Know…", and the T1 CTA is
+    // matched on a bare "know" substring (see the fallback at the bottom of this function). Every
+    // more specific "know…" button must therefore be matched BEFORE that fallback, or it gets
+    // swallowed by it and the recipient is sent back to the T2 questionnaire intro instead.
 
     // R-A CTA 1 — "Arrange a callback"
     if (titleContains(incoming, 'callback') || titleContains(incoming, 'arrange') || idContains(incoming, 'callback')) {
@@ -81,11 +74,40 @@ async function handleKnownButtonTap(
         return true;
     }
 
-    // T3 CTA — "Schedule Blood Test"
+    // T3 CTA 1 — "Know Test": the recipient wants to know what the blood panel covers, so answer
+    // with the markers FAQ. They're already past T2 at this point — re-sending it would be a
+    // step backwards in the journey.
+    if (titleContains(incoming, 'know test') || idContains(incoming, 'know_test')) {
+        log('button_matched', { conversationId, button: 'T3_KNOW_TEST', title, id });
+        await recordAutomationEvent(conversationId, 'cta_t3_know_test_tapped');
+        const markersFaq = await prisma.whatsAppFaqRule.findUnique({ where: { key: 'faq_a13_test_markers' } });
+        if (markersFaq) {
+            await sendFaqReplyText(waPhoneNumber, markersFaq.replyText);
+            await recordAutomationEvent(conversationId, markersFaq.groupKey ?? markersFaq.key);
+        }
+        return true;
+    }
+
+    // T3 CTA 2 — "Schedule Blood Test"
     if (titleContains(incoming, 'schedule') || titleContains(incoming, 'blood test') || idContains(incoming, 'schedule_blood_test')) {
         log('button_matched', { conversationId, button: 'T3_SCHEDULE_BLOOD_TEST', title, id });
         await recordAutomationEvent(conversationId, 'schedule_blood_test_tapped');
         await startBookingFlow(conversationId, waPhoneNumber);
+        return true;
+    }
+
+    // T1 CTA — spec says "Know more", live template may say "Know benefits and offers" or similar,
+    // so this stays a broad "know" match and must be the last of the "know…" branches.
+    if (titleContains(incoming, 'know') || idContains(incoming, 'know')) {
+        log('button_matched', { conversationId, button: 'T1_CTA', title, id });
+        await recordAutomationEvent(conversationId, 'cta_t1_know_more_tapped');
+        if (await hasAutomationEventFired(conversationId, 't2_sent')) {
+            log('t2_already_sent', { conversationId });
+            return true;
+        }
+        const name = await resolveConversationName(conversationId, waPhoneNumber);
+        log('sending_t2', { conversationId, waPhoneNumber, name });
+        await sendT2(conversationId, waPhoneNumber, name);
         return true;
     }
 
