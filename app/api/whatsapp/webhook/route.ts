@@ -2,6 +2,27 @@ import { NextRequest, NextResponse } from 'next/server';
 import { logAppError } from '@/lib/logging/appErrorLog';
 import { applyWhatsAppDeliveryStatus, logInboundWhatsAppMessage } from '@/lib/whatsapp/messages';
 import { handleInboundJourneyMessage, type IncomingWhatsappMessage } from '@/lib/whatsapp/journey/inboundHandler';
+import { extensionForMimeType, fetchWhatsAppMedia } from '@/lib/whatsapp/media';
+import {
+    buildMediaKey,
+    getMediaPublicUrl,
+    isS3Configured,
+    uploadToS3,
+} from '@/lib/storage/s3';
+
+async function persistInboundMediaToS3(mediaId: string, mimeType?: string): Promise<string | null> {
+    if (!isS3Configured()) return null;
+    try {
+        const media = await fetchWhatsAppMedia(mediaId);
+        const resolvedMime = media.mimeType || mimeType || 'application/octet-stream';
+        const key = buildMediaKey(`wa-inbound.${extensionForMimeType(resolvedMime)}`);
+        await uploadToS3({ key, body: media.bytes, contentType: resolvedMime });
+        return getMediaPublicUrl(key);
+    } catch (error) {
+        logAppError('whatsapp.webhook.persist_media', error, { mediaId, mimeType });
+        return null;
+    }
+}
 
 interface MetaWebhookMessage {
     from?: string;
@@ -195,12 +216,28 @@ export async function POST(req: NextRequest) {
 
         for (const incoming of incomingMessages) {
             try {
+                let mediaUrl: string | undefined;
+                if (incoming.mediaId && (incoming.messageType === 'image' || incoming.messageType === 'document')) {
+                    mediaUrl = (await persistInboundMediaToS3(incoming.mediaId, incoming.mediaMimeType)) || undefined;
+                }
+
+                const contentText =
+                    incoming.text ||
+                    incoming.interactiveReplyTitle ||
+                    incoming.mediaCaption ||
+                    (incoming.messageType === 'image'
+                        ? 'Photo'
+                        : incoming.mediaId
+                          ? `[${incoming.messageType}: ${incoming.mediaMimeType || 'media'}]`
+                          : '');
+
                 await logInboundWhatsAppMessage({
                     from: incoming.from,
                     senderName: incoming.senderName,
                     messageId: incoming.messageId,
                     messageType: incoming.messageType,
-                    contentText: incoming.text || incoming.interactiveReplyTitle || (incoming.mediaId ? `[${incoming.messageType}: ${incoming.mediaCaption || incoming.mediaMimeType || 'media'}]` : ''),
+                    contentText,
+                    mediaUrl,
                     payload: incoming,
                 });
                 await handleInboundJourneyMessage(incoming);

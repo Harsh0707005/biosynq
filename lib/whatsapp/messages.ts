@@ -26,6 +26,7 @@ type InboundLogInput = {
     messageType?: string;
     messageId?: string;
     contentText?: string;
+    mediaUrl?: string;
 };
 
 function toPrismaJson(value: unknown): Prisma.InputJsonValue {
@@ -153,10 +154,14 @@ export async function logInboundWhatsAppMessage(input: InboundLogInput) {
                 messageType: input.messageType || 'text',
                 contentText: input.contentText || null,
                 externalMessageId: uniqueId,
+                mediaUrl: input.mediaUrl || null,
                 rawPayload: toPrismaJson(input.payload),
                 status: 'SENT',
             },
-            update: {},
+            update: {
+                // Backfill media URL if a later retry downloaded it after the first insert.
+                ...(input.mediaUrl ? { mediaUrl: input.mediaUrl } : {}),
+            },
         });
         publishWhatsAppEvent({
             type: 'message.logged',

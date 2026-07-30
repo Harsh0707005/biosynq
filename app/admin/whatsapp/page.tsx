@@ -135,13 +135,67 @@ function getChatMessagePreview(message: {
     mediaUrl?: string | null;
     rawPayload?: unknown;
 }) {
+    const mediaMeta = readInboundMediaMeta(message.rawPayload);
+    const isImage =
+        message.messageType === 'image' ||
+        Boolean(mediaMeta.mediaMimeType?.startsWith('image/'));
+
+    if (isImage) {
+        const caption =
+            mediaMeta.mediaCaption?.trim() ||
+            (message.contentText?.trim() && !/^\[image:/i.test(message.contentText.trim())
+                ? message.contentText.trim()
+                : null);
+        return caption || 'Photo';
+    }
+
     if (message.contentText?.trim()) return message.contentText.trim();
     if (message.templateName) return `Template: ${message.templateName}`;
     if (message.messageType === 'interactive') {
         return readInteractiveBodyText(message.rawPayload) ?? 'Interactive message';
     }
     if (message.mediaUrl) return 'Media message';
+    if (message.messageType === 'unsupported') return 'Unsupported message';
     return `[${message.messageType || 'message'}]`;
+}
+
+function readInboundMediaMeta(rawPayload: unknown): {
+    mediaId: string | null;
+    mediaMimeType: string | null;
+    mediaCaption: string | null;
+} {
+    const raw = rawPayload as
+        | { mediaId?: unknown; mediaMimeType?: unknown; mediaCaption?: unknown }
+        | null
+        | undefined;
+    return {
+        mediaId: typeof raw?.mediaId === 'string' && raw.mediaId.trim() ? raw.mediaId.trim() : null,
+        mediaMimeType:
+            typeof raw?.mediaMimeType === 'string' && raw.mediaMimeType.trim()
+                ? raw.mediaMimeType.trim()
+                : null,
+        mediaCaption:
+            typeof raw?.mediaCaption === 'string' && raw.mediaCaption.trim()
+                ? raw.mediaCaption.trim()
+                : null,
+    };
+}
+
+function isChatImageMessage(message: ChatMessage): boolean {
+    const mediaMeta = readInboundMediaMeta(message.rawPayload);
+    if (message.messageType === 'image') return true;
+    if (mediaMeta.mediaMimeType?.startsWith('image/')) return true;
+    if (message.mediaUrl && /\.(jpe?g|png|gif|webp|avif)(\?|$)/i.test(message.mediaUrl)) return true;
+    return false;
+}
+
+/** Prefer a direct URL when we already persisted one; otherwise stream via the admin media proxy. */
+function getChatImageSrc(message: ChatMessage): string | null {
+    if (!isChatImageMessage(message)) return null;
+    if (message.mediaUrl && /^https?:\/\//i.test(message.mediaUrl)) return message.mediaUrl;
+    const mediaMeta = readInboundMediaMeta(message.rawPayload);
+    if (message.mediaUrl || mediaMeta.mediaId) return `/api/admin/whatsapp/media/${message.id}`;
+    return null;
 }
 
 /**
@@ -3336,18 +3390,57 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                                                 </span>
                                                             </div>
                                                         )}
-                                                        <p className="whitespace-pre-wrap break-words">
-                                                            {renderWhatsAppFormattedText(
-                                                                renderTemplateBodyContent(message, templates) ?? getChatMessagePreview(message),
-                                                            )}
-                                                        </p>
-                                                        {message.mediaUrl && (
-                                                            <p
-                                                                className={`text-[10px] mt-1 ${outbound ? 'text-teal-100' : 'text-slate-500'}`}
-                                                            >
-                                                                Media
-                                                            </p>
-                                                        )}
+                                                        {(() => {
+                                                            const imageSrc = getChatImageSrc(message);
+                                                            const previewText =
+                                                                renderTemplateBodyContent(message, templates) ??
+                                                                getChatMessagePreview(message);
+                                                            const hidePlaceholderText =
+                                                                Boolean(imageSrc) &&
+                                                                (/^\[image:/i.test(previewText) ||
+                                                                    previewText === 'Photo' ||
+                                                                    previewText === 'Media message');
+
+                                                            return (
+                                                                <>
+                                                                    {imageSrc && (
+                                                                        <a
+                                                                            href={imageSrc}
+                                                                            target="_blank"
+                                                                            rel="noopener noreferrer"
+                                                                            className="block mb-2 -mx-0.5"
+                                                                        >
+                                                                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                                            <img
+                                                                                src={imageSrc}
+                                                                                alt={previewText === 'Photo' ? 'WhatsApp image' : previewText}
+                                                                                className="max-h-64 w-full rounded-lg object-cover bg-slate-100"
+                                                                                loading="lazy"
+                                                                                onError={(e) => {
+                                                                                    const el = e.currentTarget;
+                                                                                    el.style.display = 'none';
+                                                                                    const fallback = el.nextElementSibling;
+                                                                                    if (fallback instanceof HTMLElement) {
+                                                                                        fallback.hidden = false;
+                                                                                    }
+                                                                                }}
+                                                                            />
+                                                                            <span
+                                                                                hidden
+                                                                                className={`text-[10px] ${outbound ? 'text-teal-100' : 'text-slate-500'}`}
+                                                                            >
+                                                                                Image unavailable
+                                                                            </span>
+                                                                        </a>
+                                                                    )}
+                                                                    {!hidePlaceholderText && (
+                                                                        <p className="whitespace-pre-wrap break-words">
+                                                                            {renderWhatsAppFormattedText(previewText)}
+                                                                        </p>
+                                                                    )}
+                                                                </>
+                                                            );
+                                                        })()}
                                                         <p
                                                             className={`text-[10px] mt-1 ${outbound ? 'text-teal-100/90 text-right' : 'text-slate-400'}`}
                                                         >
