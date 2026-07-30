@@ -9,6 +9,7 @@ import { isS3Configured } from '@/lib/storage/s3';
 import { saveBloodReportTextExtractFromBytes } from '@/lib/blood-report/bloodReportContext';
 import { enqueueAndDispatch } from '@/lib/ipd/worker';
 import { sendBloodWorkUploaded } from '@/lib/whatsapp/journey/phase2Messages';
+import { notifyAdminsBloodReportUploaded } from '@/lib/whatsapp/journey/adminMessages';
 
 export async function POST(req: NextRequest) {
     try {
@@ -81,6 +82,17 @@ export async function POST(req: NextRequest) {
         await prisma.bloodReport.update({
             where: { id: report.id },
             data: { fileUrl: storageKey },
+        });
+
+        const user = await prisma.user.findUnique({
+            where: { id: session.userId },
+            select: { name: true, phoneNumber: true, whatsappNumber: true },
+        });
+        void notifyAdminsBloodReportUploaded({
+            userId: session.userId,
+            patientName: user?.name || 'Unknown patient',
+            patientPhone: user?.phoneNumber || user?.whatsappNumber || null,
+            filename: file.name || 'Blood report',
         });
 
         await sendBloodWorkUploaded(session.userId);

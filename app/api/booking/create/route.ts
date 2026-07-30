@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
+import { notifyAdminsBloodTestScheduled } from '@/lib/whatsapp/journey/adminMessages';
 
 export async function POST(req: NextRequest) {
     try {
@@ -85,6 +86,31 @@ export async function POST(req: NextRequest) {
                 requestedDate: date,
                 requestedTime: time,
             }
+        });
+
+        const user = await prisma.user.findUnique({
+            where: { id: session.userId },
+            select: { name: true, phoneNumber: true, whatsappNumber: true },
+        });
+
+        const fullAddress = [
+            String(address).trim(),
+            typeof mainAddress === 'string' ? mainAddress.trim() : '',
+            typeof city === 'string' ? city.trim() : '',
+            typeof state === 'string' ? state.trim() : '',
+            typeof pincode === 'string' ? pincode.trim() : '',
+        ]
+            .filter(Boolean)
+            .join(', ');
+
+        void notifyAdminsBloodTestScheduled({
+            userId: session.userId,
+            patientName: user?.name || 'Unknown patient',
+            patientPhone: user?.phoneNumber || user?.whatsappNumber || null,
+            date,
+            time,
+            address: fullAddress,
+            paymentType: resolvedPaymentType === 'postpaid' ? 'Pay on collection' : 'Prepaid',
         });
 
         // Simulate API delay

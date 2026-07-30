@@ -1,6 +1,7 @@
 import { Settings as SettingsIcon } from 'lucide-react';
 import RapidShypPickupLocationSection from '@/components/admin/RapidShypPickupLocationSection';
 import PricingConfigSection from '@/components/admin/PricingConfigSection';
+import AdminNotificationsSection from '@/components/admin/AdminNotificationsSection';
 
 export default function AdminSettingsPage() {
     return (
@@ -12,6 +13,12 @@ export default function AdminSettingsPage() {
                     <p className="text-slate-500 text-sm mt-0.5">Ops and pricing configuration for the whole platform.</p>
                 </div>
             </div>
+
+            <section>
+                <AdminNotificationsSection />
+            </section>
+
+            <hr className="border-slate-100" />
 
             <section>
                 <RapidShypPickupLocationSection />

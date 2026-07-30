@@ -29,6 +29,7 @@ import {
 } from '@/lib/blood-report/bloodReportContext';
 import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
 import { enrichStack } from '@/lib/stack-generation/enrichStackSkuServer';
+import { notifyAdminsNewIpd } from '@/lib/whatsapp/journey/adminMessages';
 
 export interface PipelineResult {
     success: boolean;
@@ -415,6 +416,9 @@ export async function runAutoGeneratePipeline(userId: string, signal?: AbortSign
         });
 
         console.log(tag, 'Pipeline COMPLETE.', ipdResult.sections.length, 'sections. IPD:', ipdRecord.id);
+
+        // Notify configured admins (WhatsApp + email) — never block pipeline success
+        void notifyAdminsNewIpd(ipdRecord.id, user.name || 'Unknown patient');
 
         return {
             success: true,

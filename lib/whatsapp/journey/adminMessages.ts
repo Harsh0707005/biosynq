@@ -1,0 +1,396 @@
+import { sendWhatsAppTemplateMessage } from '@/lib/whatsapp/sendWhatsapp';
+import { prisma } from '@/lib/prisma/db';
+import { sendEmail } from '@/lib/email/resend';
+import { appBaseUrl, escapeHtml, renderBrandedEmail } from '@/lib/email/brandedLayout';
+import { logAppError } from '@/lib/logging/appErrorLog';
+
+/**
+ * Meta template: `admin_ipd_message` (language: en)
+ *
+ * Body:
+ *   New IPD ready for review.
+ *
+ *   Patient: {{1}}
+ *
+ *   Tap below to open the IPD on the admin panel.
+ *
+ * CTA button (URL):
+ *   Label: "Open IPD"
+ *   URL:   https://uveraa.com/admin/ipds/{{1}}
+ *
+ * Sample URL for Meta Business Manager:
+ *   https://uveraa.com/admin/ipds/sample123
+ *
+ * API params:
+ *   body {{1}}  → patient display name
+ *   button {{1}} → IPD id (appended as URL suffix)
+ */
+const ADMIN_NEW_IPD_TEMPLATE_NAME = 'admin_ipd_message';
+const ADMIN_NEW_IPD_TEMPLATE_LANGUAGE = 'en';
+
+/**
+ * Meta template: `admin_schedule_bw_notification` (language: en)
+ *
+ * Body:
+ *   New blood test scheduled with Thyrocare.
+ *
+ *   Patient: {{1}}
+ *   Phone: {{2}}
+ *   Date: {{3}}
+ *   Slot: {{4}}
+ *   Address: {{5}}
+ *   Payment: {{6}}
+ *
+ *   Tap below to open this patient's IPD.
+ *
+ * CTA button (URL):
+ *   Label: "Open IPD"
+ *   URL:   https://uveraa.com/admin/ipds/by-user/{{1}}
+ *
+ * Sample URL for Meta Business Manager:
+ *   https://uveraa.com/admin/ipds/by-user/sample123
+ *
+ * API params:
+ *   body {{1}}..{{6}} → patient name, phone, date, slot, address, payment type
+ *   button {{1}}      → user id (resolved to their latest IPD by the redirect page)
+ */
+const ADMIN_BLOOD_BOOKING_TEMPLATE_NAME = 'admin_schedule_bw_notification';
+const ADMIN_BLOOD_BOOKING_TEMPLATE_LANGUAGE = 'en';
+
+/**
+ * Meta template: `admin_bw_uploaded_notification` (language: en)
+ *
+ * Body:
+ *   New blood report uploaded by a patient.
+ *
+ *   Patient: {{1}}
+ *   Phone: {{2}}
+ *   File: {{3}}
+ *
+ *   Tap below to open this patient's IPD.
+ *
+ * CTA button (URL):
+ *   Label: "Open IPD"
+ *   URL:   https://uveraa.com/admin/ipds/by-user/{{1}}
+ *
+ * API params:
+ *   body {{1}}..{{3}} → patient name, phone, uploaded filename
+ *   button {{1}}      → user id
+ */
+const ADMIN_BLOOD_UPLOAD_TEMPLATE_NAME = 'admin_bw_uploaded_notification';
+const ADMIN_BLOOD_UPLOAD_TEMPLATE_LANGUAGE = 'en';
+
+function asStringArray(value: unknown): string[] {
+    if (!Array.isArray(value)) return [];
+    return value.filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+}
+
+/**
+ * Meta rejects template parameters containing newlines, tabs or 4+ consecutive spaces,
+ * and caps them at 1024 characters.
+ */
+function templateParam(value: string | null | undefined, fallback = '—'): string {
+    const cleaned = (value ?? '').replace(/\s+/g, ' ').trim();
+    if (!cleaned) return fallback;
+    return cleaned.length > 500 ? `${cleaned.slice(0, 497)}...` : cleaned;
+}
+
+async function loadAdminRecipients(): Promise<{ emails: string[]; phones: string[] }> {
+    const settings = await prisma.adminNotificationSettings.findUnique({
+        where: { id: 'singleton' },
+    });
+    if (!settings) return { emails: [], phones: [] };
+    return {
+        emails: asStringArray(settings.emails),
+        phones: asStringArray(settings.phones),
+    };
+}
+
+export async function sendAdminNewIpdWhatsApp(
+    phone: string,
+    patientName: string,
+    ipdId: string,
+): Promise<void> {
+    await sendWhatsAppTemplateMessage(phone, {
+        templateName: ADMIN_NEW_IPD_TEMPLATE_NAME,
+        languageCode: ADMIN_NEW_IPD_TEMPLATE_LANGUAGE,
+        bypassAutomationPause: true,
+        components: [
+            {
+                type: 'body',
+                parameters: [{ type: 'text', text: patientName }],
+            },
+            {
+                type: 'button',
+                sub_type: 'url',
+                index: '0',
+                parameters: [{ type: 'text', text: ipdId }],
+            },
+        ],
+    });
+}
+
+async function sendAdminNewIpdEmail(
+    emails: string[],
+    patientName: string,
+    ipdId: string,
+): Promise<void> {
+    if (emails.length === 0) return;
+
+    const url = `${appBaseUrl()}/admin/ipds/${ipdId}`;
+    const safeName = escapeHtml(patientName);
+
+    await sendEmail({
+        to: emails,
+        subject: `New IPD ready — ${patientName}`,
+        text: `A new IPD has been generated for ${patientName}.\n\nOpen it here: ${url}`,
+        html: renderBrandedEmail({
+            eyebrow: 'Admin alert',
+            headline: 'New IPD ready for review',
+            bodyHtml: `<p style="margin:0 0 12px;color:#555555;font-size:15px;line-height:1.5;">A new IPD has been generated for <strong style="color:#111111;">${safeName}</strong>.</p>`,
+            cta: { label: 'Open IPD', href: url },
+        }),
+    });
+}
+
+/**
+ * Notify configured admin phones (WhatsApp) + emails when a new IPD finishes generating.
+ * Fire-and-forget safe — never throws to the caller.
+ */
+export async function notifyAdminsNewIpd(ipdId: string, patientName: string): Promise<void> {
+    try {
+        const { emails, phones } = await loadAdminRecipients();
+        if (emails.length === 0 && phones.length === 0) {
+            console.log('[admin-notify] no recipients configured — skipping');
+            return;
+        }
+
+        const name = patientName?.trim() || 'Unknown patient';
+
+        await Promise.allSettled([
+            ...phones.map((phone) =>
+                sendAdminNewIpdWhatsApp(phone, name, ipdId).catch((err) => {
+                    logAppError('whatsapp.admin.new_ipd', err, { phone, ipdId });
+                }),
+            ),
+            sendAdminNewIpdEmail(emails, name, ipdId).catch((err) => {
+                logAppError('email.admin.new_ipd', err, { ipdId, emailCount: emails.length });
+            }),
+        ]);
+    } catch (err) {
+        logAppError('admin.notify_new_ipd', err, { ipdId });
+    }
+}
+
+export interface BloodTestBookingDetails {
+    userId: string;
+    patientName: string;
+    patientPhone: string | null;
+    /** Date as the user picked it, e.g. "2026-08-04". */
+    date: string;
+    /** Slot as the user picked it, e.g. "07:00 AM - 08:00 AM". */
+    time: string;
+    address: string;
+    paymentType: string;
+}
+
+async function sendAdminBloodBookingWhatsApp(
+    phone: string,
+    details: BloodTestBookingDetails,
+): Promise<void> {
+    await sendWhatsAppTemplateMessage(phone, {
+        templateName: ADMIN_BLOOD_BOOKING_TEMPLATE_NAME,
+        languageCode: ADMIN_BLOOD_BOOKING_TEMPLATE_LANGUAGE,
+        bypassAutomationPause: true,
+        components: [
+            {
+                type: 'body',
+                parameters: [
+                    { type: 'text', text: templateParam(details.patientName, 'Unknown patient') },
+                    { type: 'text', text: templateParam(details.patientPhone) },
+                    { type: 'text', text: templateParam(details.date) },
+                    { type: 'text', text: templateParam(details.time) },
+                    { type: 'text', text: templateParam(details.address) },
+                    { type: 'text', text: templateParam(details.paymentType) },
+                ],
+            },
+            {
+                type: 'button',
+                sub_type: 'url',
+                index: '0',
+                parameters: [{ type: 'text', text: details.userId }],
+            },
+        ],
+    });
+}
+
+async function sendAdminBloodBookingEmail(
+    emails: string[],
+    details: BloodTestBookingDetails,
+): Promise<void> {
+    if (emails.length === 0) return;
+
+    const url = `${appBaseUrl()}/admin/ipds/by-user/${details.userId}`;
+    const rows: Array<[string, string]> = [
+        ['Patient', templateParam(details.patientName, 'Unknown patient')],
+        ['Phone', templateParam(details.patientPhone)],
+        ['Date', templateParam(details.date)],
+        ['Slot', templateParam(details.time)],
+        ['Address', templateParam(details.address)],
+        ['Payment', templateParam(details.paymentType)],
+    ];
+
+    const rowsHtml = rows
+        .map(
+            ([label, value]) =>
+                `<tr><td style="padding:6px 12px 6px 0;color:#8a8a84;font-size:13px;white-space:nowrap;">${escapeHtml(label)}</td><td style="padding:6px 0;color:#111111;font-size:14px;">${escapeHtml(value)}</td></tr>`,
+        )
+        .join('');
+
+    await sendEmail({
+        to: emails,
+        subject: `Blood test scheduled — ${details.patientName}`,
+        text: rows.map(([label, value]) => `${label}: ${value}`).join('\n') + `\n\nOpen IPD: ${url}`,
+        html: renderBrandedEmail({
+            eyebrow: 'Admin alert',
+            headline: 'Blood test scheduled',
+            intro: 'A patient booked a Thyrocare home collection.',
+            bodyHtml: `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;">${rowsHtml}</table>`,
+            cta: { label: 'Open IPD', href: url },
+        }),
+    });
+}
+
+/**
+ * Notify configured admin phones (WhatsApp) + emails when a user books a Thyrocare
+ * home collection. Fire-and-forget safe — never throws to the caller.
+ */
+export async function notifyAdminsBloodTestScheduled(
+    details: BloodTestBookingDetails,
+): Promise<void> {
+    try {
+        const { emails, phones } = await loadAdminRecipients();
+        if (emails.length === 0 && phones.length === 0) {
+            console.log('[admin-notify] no recipients configured — skipping');
+            return;
+        }
+
+        await Promise.allSettled([
+            ...phones.map((phone) =>
+                sendAdminBloodBookingWhatsApp(phone, details).catch((err) => {
+                    logAppError('whatsapp.admin.blood_test_scheduled', err, {
+                        phone,
+                        userId: details.userId,
+                    });
+                }),
+            ),
+            sendAdminBloodBookingEmail(emails, details).catch((err) => {
+                logAppError('email.admin.blood_test_scheduled', err, {
+                    userId: details.userId,
+                    emailCount: emails.length,
+                });
+            }),
+        ]);
+    } catch (err) {
+        logAppError('admin.notify_blood_test_scheduled', err, { userId: details.userId });
+    }
+}
+
+export interface BloodReportUploadDetails {
+    userId: string;
+    patientName: string;
+    patientPhone: string | null;
+    filename: string;
+}
+
+async function sendAdminBloodUploadWhatsApp(
+    phone: string,
+    details: BloodReportUploadDetails,
+): Promise<void> {
+    await sendWhatsAppTemplateMessage(phone, {
+        templateName: ADMIN_BLOOD_UPLOAD_TEMPLATE_NAME,
+        languageCode: ADMIN_BLOOD_UPLOAD_TEMPLATE_LANGUAGE,
+        bypassAutomationPause: true,
+        components: [
+            {
+                type: 'body',
+                parameters: [
+                    { type: 'text', text: templateParam(details.patientName, 'Unknown patient') },
+                    { type: 'text', text: templateParam(details.patientPhone) },
+                    { type: 'text', text: templateParam(details.filename, 'Blood report') },
+                ],
+            },
+            {
+                type: 'button',
+                sub_type: 'url',
+                index: '0',
+                parameters: [{ type: 'text', text: details.userId }],
+            },
+        ],
+    });
+}
+
+async function sendAdminBloodUploadEmail(
+    emails: string[],
+    details: BloodReportUploadDetails,
+): Promise<void> {
+    if (emails.length === 0) return;
+
+    const url = `${appBaseUrl()}/admin/ipds/by-user/${details.userId}`;
+    const rows: Array<[string, string]> = [
+        ['Patient', templateParam(details.patientName, 'Unknown patient')],
+        ['Phone', templateParam(details.patientPhone)],
+        ['File', templateParam(details.filename, 'Blood report')],
+    ];
+    const rowsHtml = rows
+        .map(
+            ([label, value]) =>
+                `<tr><td style="padding:6px 12px 6px 0;color:#8a8a84;font-size:13px;white-space:nowrap;">${escapeHtml(label)}</td><td style="padding:6px 0;color:#111111;font-size:14px;">${escapeHtml(value)}</td></tr>`,
+        )
+        .join('');
+
+    await sendEmail({
+        to: emails,
+        subject: `Blood report uploaded — ${details.patientName}`,
+        text: rows.map(([label, value]) => `${label}: ${value}`).join('\n') + `\n\nOpen IPD: ${url}`,
+        html: renderBrandedEmail({
+            eyebrow: 'Admin alert',
+            headline: 'Blood report uploaded',
+            intro: 'A patient uploaded their blood report.',
+            bodyHtml: `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;">${rowsHtml}</table>`,
+            cta: { label: 'Open IPD', href: url },
+        }),
+    });
+}
+
+/** Notify configured admins after a patient blood report is stored successfully. */
+export async function notifyAdminsBloodReportUploaded(
+    details: BloodReportUploadDetails,
+): Promise<void> {
+    try {
+        const { emails, phones } = await loadAdminRecipients();
+        if (emails.length === 0 && phones.length === 0) {
+            console.log('[admin-notify] no recipients configured — skipping');
+            return;
+        }
+
+        await Promise.allSettled([
+            ...phones.map((phone) =>
+                sendAdminBloodUploadWhatsApp(phone, details).catch((err) => {
+                    logAppError('whatsapp.admin.blood_report_uploaded', err, {
+                        phone,
+                        userId: details.userId,
+                    });
+                }),
+            ),
+            sendAdminBloodUploadEmail(emails, details).catch((err) => {
+                logAppError('email.admin.blood_report_uploaded', err, {
+                    userId: details.userId,
+                    emailCount: emails.length,
+                });
+            }),
+        ]);
+    } catch (err) {
+        logAppError('admin.notify_blood_report_uploaded', err, { userId: details.userId });
+    }
+}

@@ -713,3 +713,12 @@ model PricingConfigOverride {
   data      Json
   updatedAt DateTime @updatedAt
 }
+
+/// Singleton row — admin emails + WhatsApp phones that get notified when a new IPD is generated.
+/// `emails` / `phones` are JSON string arrays (e.g. ["ops@uveraa.com"], ["+919876543210"]).
+model AdminNotificationSettings {
+  id        String   @id @default("singleton")
+  emails    Json     @default("[]")
+  phones    Json     @default("[]")
+  updatedAt DateTime @updatedAt
+}

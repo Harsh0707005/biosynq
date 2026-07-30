@@ -8,6 +8,7 @@ import { captureIpdGenerationFileRefs } from '@/lib/ipd/generationFileRefs';
 import { generationFileRefsCreatePayload } from '@/lib/ipd/generationFileRefsDb';
 import { prepareBloodReportForIpdGeneration } from '@/lib/blood-report/bloodReportContext';
 import { enrichQuestionnaireSnapshot } from '@/lib/quiz/questionnaireProfile';
+import { notifyAdminsNewIpd } from '@/lib/whatsapp/journey/adminMessages';
 
 /**
  * POST /api/ipd/generate
@@ -155,6 +156,8 @@ export async function POST(req: NextRequest) {
         ...generationFileRefsPayload,
       },
     });
+
+    void notifyAdminsNewIpd(ipd.id, user.name || 'Unknown patient');
 
     return NextResponse.json({
       success: true,
