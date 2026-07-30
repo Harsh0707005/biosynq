@@ -22,6 +22,17 @@ export interface IncomingWhatsappMessage {
     mediaUrl?: string;
     mediaCaption?: string;
     mediaMimeType?: string;
+    mediaFilename?: string;
+    isVoiceNote?: boolean;
+    location?: {
+        latitude: number;
+        longitude: number;
+        name?: string;
+        address?: string;
+    };
+    contacts?: Array<{ name?: string; phones?: string[] }>;
+    reactionEmoji?: string;
+    reactionToMessageId?: string;
 }
 
 const log = (tag: string, data?: Record<string, unknown>) =>

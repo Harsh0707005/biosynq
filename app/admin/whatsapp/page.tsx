@@ -11,9 +11,11 @@ import {
     Eye,
     FileDown,
     FileSpreadsheet,
+    FileText,
     Italic,
     LayoutTemplate,
     Loader2,
+    MapPin,
     MessageCircle,
     MoreVertical,
     Pencil,
@@ -26,6 +28,7 @@ import {
     Trash2,
     Upload,
     UserPlus,
+    UserRound,
     X,
 } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
@@ -128,6 +131,118 @@ function readInteractiveBodyText(rawPayload: unknown): string | null {
     return typeof body === 'string' && body.trim() ? body.trim() : null;
 }
 
+interface InboundMediaMeta {
+    mediaId: string | null;
+    mediaMimeType: string | null;
+    mediaCaption: string | null;
+    mediaFilename: string | null;
+    isVoiceNote: boolean;
+    location: { latitude: number; longitude: number; name?: string; address?: string } | null;
+    contacts: Array<{ name?: string; phones?: string[] }>;
+}
+
+function readInboundMediaMeta(rawPayload: unknown): InboundMediaMeta {
+    const raw = rawPayload as Record<string, unknown> | null | undefined;
+    const str = (key: string): string | null => {
+        const value = raw?.[key];
+        return typeof value === 'string' && value.trim() ? value.trim() : null;
+    };
+
+    const rawLocation = raw?.location as Record<string, unknown> | undefined;
+    const location =
+        rawLocation && typeof rawLocation.latitude === 'number' && typeof rawLocation.longitude === 'number'
+            ? {
+                  latitude: rawLocation.latitude,
+                  longitude: rawLocation.longitude,
+                  name: typeof rawLocation.name === 'string' ? rawLocation.name : undefined,
+                  address: typeof rawLocation.address === 'string' ? rawLocation.address : undefined,
+              }
+            : null;
+
+    return {
+        mediaId: str('mediaId'),
+        mediaMimeType: str('mediaMimeType'),
+        mediaCaption: str('mediaCaption'),
+        mediaFilename: str('mediaFilename'),
+        isVoiceNote: raw?.isVoiceNote === true,
+        location,
+        contacts: Array.isArray(raw?.contacts)
+            ? (raw.contacts as Array<{ name?: string; phones?: string[] }>)
+            : [],
+    };
+}
+
+type ChatMediaKind = 'image' | 'video' | 'audio' | 'sticker' | 'document';
+
+interface ChatMedia {
+    kind: ChatMediaKind;
+    src: string;
+    mimeType: string | null;
+    filename: string | null;
+    isVoiceNote: boolean;
+}
+
+function detectMediaKind(message: ChatMessage, meta: InboundMediaMeta): ChatMediaKind | null {
+    const type = message.messageType;
+    if (type === 'image' || type === 'video' || type === 'audio' || type === 'sticker' || type === 'document') {
+        return type;
+    }
+
+    const mime = meta.mediaMimeType ?? '';
+    if (mime.startsWith('image/')) return 'image';
+    if (mime.startsWith('video/')) return 'video';
+    if (mime.startsWith('audio/')) return 'audio';
+    if (mime) return 'document';
+
+    const url = message.mediaUrl ?? '';
+    if (/\.(jpe?g|png|gif|webp|avif)(\?|$)/i.test(url)) return 'image';
+    if (/\.(mp4|mov|webm|3gp)(\?|$)/i.test(url)) return 'video';
+    if (/\.(mp3|ogg|oga|m4a|aac|wav|opus)(\?|$)/i.test(url)) return 'audio';
+    if (url) return 'document';
+
+    return null;
+}
+
+/** Prefer a direct URL when we already persisted one; otherwise stream via the admin media proxy. */
+function getChatMedia(message: ChatMessage): ChatMedia | null {
+    const meta = readInboundMediaMeta(message.rawPayload);
+    const kind = detectMediaKind(message, meta);
+    if (!kind) return null;
+
+    const src =
+        message.mediaUrl && /^https?:\/\//i.test(message.mediaUrl)
+            ? message.mediaUrl
+            : message.mediaUrl || meta.mediaId
+              ? `/api/admin/whatsapp/media/${message.id}`
+              : null;
+    if (!src) return null;
+
+    return {
+        kind,
+        src,
+        mimeType: meta.mediaMimeType,
+        filename: meta.mediaFilename,
+        isVoiceNote: meta.isVoiceNote,
+    };
+}
+
+const MEDIA_KIND_LABEL: Record<ChatMediaKind, string> = {
+    image: 'Photo',
+    video: 'Video',
+    audio: 'Audio',
+    sticker: 'Sticker',
+    document: 'Document',
+};
+
+/** True when the text is only a generic media placeholder the rendered player already conveys. */
+function isRedundantMediaLabel(text: string, media: ChatMedia): boolean {
+    const normalized = text.trim();
+    if (/^\[(image|video|audio|sticker|document)[:\]]/i.test(normalized)) return true;
+    if (normalized === 'Media message' || normalized === 'Voice message') return true;
+    if (normalized === MEDIA_KIND_LABEL[media.kind]) return true;
+    return media.filename ? normalized === media.filename : false;
+}
+
 function getChatMessagePreview(message: {
     contentText?: string | null;
     messageType?: string | null;
@@ -135,67 +250,43 @@ function getChatMessagePreview(message: {
     mediaUrl?: string | null;
     rawPayload?: unknown;
 }) {
-    const mediaMeta = readInboundMediaMeta(message.rawPayload);
-    const isImage =
-        message.messageType === 'image' ||
-        Boolean(mediaMeta.mediaMimeType?.startsWith('image/'));
+    const meta = readInboundMediaMeta(message.rawPayload);
+    const caption = meta.mediaCaption;
+    const text = message.contentText?.trim() || null;
+    const isPlaceholder = text ? /^\[(image|video|audio|sticker|document)[:\]]/i.test(text) : false;
 
-    if (isImage) {
-        const caption =
-            mediaMeta.mediaCaption?.trim() ||
-            (message.contentText?.trim() && !/^\[image:/i.test(message.contentText.trim())
-                ? message.contentText.trim()
-                : null);
-        return caption || 'Photo';
+    switch (message.messageType) {
+        case 'image':
+            return caption || (isPlaceholder ? null : text) || 'Photo';
+        case 'video':
+            return caption || (isPlaceholder ? null : text) || 'Video';
+        case 'audio':
+            return meta.isVoiceNote ? 'Voice message' : 'Audio';
+        case 'sticker':
+            return 'Sticker';
+        case 'document':
+            return caption || meta.mediaFilename || (isPlaceholder ? null : text) || 'Document';
+        case 'location': {
+            const parts = [meta.location?.name, meta.location?.address].filter(Boolean);
+            return parts.length ? `Location: ${parts.join(', ')}` : 'Location';
+        }
+        case 'contacts': {
+            const names = meta.contacts.map((c) => c.name).filter(Boolean);
+            return names.length ? `Contact: ${names.join(', ')}` : 'Contact card';
+        }
+        case 'unsupported':
+            return 'Unsupported message';
+        default:
+            break;
     }
 
-    if (message.contentText?.trim()) return message.contentText.trim();
+    if (text) return text;
     if (message.templateName) return `Template: ${message.templateName}`;
     if (message.messageType === 'interactive') {
         return readInteractiveBodyText(message.rawPayload) ?? 'Interactive message';
     }
     if (message.mediaUrl) return 'Media message';
-    if (message.messageType === 'unsupported') return 'Unsupported message';
     return `[${message.messageType || 'message'}]`;
-}
-
-function readInboundMediaMeta(rawPayload: unknown): {
-    mediaId: string | null;
-    mediaMimeType: string | null;
-    mediaCaption: string | null;
-} {
-    const raw = rawPayload as
-        | { mediaId?: unknown; mediaMimeType?: unknown; mediaCaption?: unknown }
-        | null
-        | undefined;
-    return {
-        mediaId: typeof raw?.mediaId === 'string' && raw.mediaId.trim() ? raw.mediaId.trim() : null,
-        mediaMimeType:
-            typeof raw?.mediaMimeType === 'string' && raw.mediaMimeType.trim()
-                ? raw.mediaMimeType.trim()
-                : null,
-        mediaCaption:
-            typeof raw?.mediaCaption === 'string' && raw.mediaCaption.trim()
-                ? raw.mediaCaption.trim()
-                : null,
-    };
-}
-
-function isChatImageMessage(message: ChatMessage): boolean {
-    const mediaMeta = readInboundMediaMeta(message.rawPayload);
-    if (message.messageType === 'image') return true;
-    if (mediaMeta.mediaMimeType?.startsWith('image/')) return true;
-    if (message.mediaUrl && /\.(jpe?g|png|gif|webp|avif)(\?|$)/i.test(message.mediaUrl)) return true;
-    return false;
-}
-
-/** Prefer a direct URL when we already persisted one; otherwise stream via the admin media proxy. */
-function getChatImageSrc(message: ChatMessage): string | null {
-    if (!isChatImageMessage(message)) return null;
-    if (message.mediaUrl && /^https?:\/\//i.test(message.mediaUrl)) return message.mediaUrl;
-    const mediaMeta = readInboundMediaMeta(message.rawPayload);
-    if (message.mediaUrl || mediaMeta.mediaId) return `/api/admin/whatsapp/media/${message.id}`;
-    return null;
 }
 
 /**
@@ -254,6 +345,165 @@ function renderWhatsAppFormattedText(text: string): React.ReactNode[] {
     }
     if (lastIndex < text.length) nodes.push(text.slice(lastIndex));
     return nodes;
+}
+
+function MediaUnavailable({ outbound, label }: { outbound: boolean; label: string }) {
+    return (
+        <span className={`text-[11px] ${outbound ? 'text-teal-100' : 'text-slate-500'}`}>{label}</span>
+    );
+}
+
+/** Renders the media attachment (if any) plus the text/caption of a chat bubble. */
+function ChatMessageBody({
+    message,
+    outbound,
+    templates,
+}: {
+    message: ChatMessage;
+    outbound: boolean;
+    templates: WhatsAppTemplate[];
+}) {
+    const [mediaFailed, setMediaFailed] = useState(false);
+    const media = getChatMedia(message);
+    const meta = readInboundMediaMeta(message.rawPayload);
+    const previewText =
+        renderTemplateBodyContent(message, templates) ?? getChatMessagePreview(message);
+    const showText = !media || !isRedundantMediaLabel(previewText, media);
+
+    const mediaNode = (() => {
+        if (!media) return null;
+        if (mediaFailed) {
+            return (
+                <MediaUnavailable
+                    outbound={outbound}
+                    label={`${MEDIA_KIND_LABEL[media.kind]} unavailable (may have expired)`}
+                />
+            );
+        }
+
+        switch (media.kind) {
+            case 'image':
+            case 'sticker':
+                return (
+                    <a href={media.src} target="_blank" rel="noopener noreferrer" className="block">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                            src={media.src}
+                            alt={MEDIA_KIND_LABEL[media.kind]}
+                            className={
+                                media.kind === 'sticker'
+                                    ? 'h-28 w-28 object-contain'
+                                    : 'max-h-64 w-full rounded-lg object-cover bg-slate-100'
+                            }
+                            loading="lazy"
+                            onError={() => setMediaFailed(true)}
+                        />
+                    </a>
+                );
+            case 'video':
+                return (
+                    <video
+                        src={media.src}
+                        controls
+                        preload="metadata"
+                        className="max-h-64 w-full rounded-lg bg-black"
+                        onError={() => setMediaFailed(true)}
+                    />
+                );
+            case 'audio':
+                return (
+                    <div className="min-w-[220px]">
+                        <audio
+                            src={media.src}
+                            controls
+                            preload="metadata"
+                            className="w-full"
+                            onError={() => setMediaFailed(true)}
+                        />
+                        <span className={`text-[10px] ${outbound ? 'text-teal-100' : 'text-slate-400'}`}>
+                            {media.isVoiceNote ? 'Voice message' : 'Audio'}
+                        </span>
+                    </div>
+                );
+            case 'document':
+                return (
+                    <a
+                        href={media.src}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        download={media.filename ?? undefined}
+                        className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs ${
+                            outbound
+                                ? 'bg-white/15 text-white hover:bg-white/25'
+                                : 'bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100'
+                        }`}
+                    >
+                        <FileText size={14} className="shrink-0" />
+                        <span className="truncate">{media.filename || 'Document'}</span>
+                    </a>
+                );
+            default:
+                return null;
+        }
+    })();
+
+    const locationNode = meta.location && (
+        <a
+            href={`https://www.google.com/maps/search/?api=1&query=${meta.location.latitude},${meta.location.longitude}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs ${
+                outbound
+                    ? 'bg-white/15 text-white hover:bg-white/25'
+                    : 'bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100'
+            }`}
+        >
+            <MapPin size={14} className="shrink-0" />
+            <span className="truncate">
+                {meta.location.name || meta.location.address || 'Open in Maps'}
+            </span>
+        </a>
+    );
+
+    const contactsNode = meta.contacts.length > 0 && (
+        <div className="space-y-1">
+            {meta.contacts.map((contact, idx) => (
+                <div
+                    key={`${contact.name ?? 'contact'}-${idx}`}
+                    className={`flex items-start gap-2 rounded-lg px-2.5 py-2 text-xs ${
+                        outbound ? 'bg-white/15 text-white' : 'bg-slate-50 border border-slate-200 text-slate-700'
+                    }`}
+                >
+                    <UserRound size={14} className="shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                        <p className="truncate font-medium">{contact.name || 'Contact'}</p>
+                        {(contact.phones ?? []).map((phone) => (
+                            <p key={phone} className="truncate font-mono text-[10px] opacity-80">
+                                {phone}
+                            </p>
+                        ))}
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+
+    return (
+        <>
+            {(mediaNode || locationNode || contactsNode) && (
+                <div className="mb-2 space-y-1">
+                    {mediaNode}
+                    {locationNode}
+                    {contactsNode}
+                </div>
+            )}
+            {showText && (
+                <p className="whitespace-pre-wrap break-words">
+                    {renderWhatsAppFormattedText(previewText)}
+                </p>
+            )}
+        </>
+    );
 }
 
 function formatDeliveryFailureTitle(errorText?: string | null): string {
@@ -3390,57 +3640,11 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                                                 </span>
                                                             </div>
                                                         )}
-                                                        {(() => {
-                                                            const imageSrc = getChatImageSrc(message);
-                                                            const previewText =
-                                                                renderTemplateBodyContent(message, templates) ??
-                                                                getChatMessagePreview(message);
-                                                            const hidePlaceholderText =
-                                                                Boolean(imageSrc) &&
-                                                                (/^\[image:/i.test(previewText) ||
-                                                                    previewText === 'Photo' ||
-                                                                    previewText === 'Media message');
-
-                                                            return (
-                                                                <>
-                                                                    {imageSrc && (
-                                                                        <a
-                                                                            href={imageSrc}
-                                                                            target="_blank"
-                                                                            rel="noopener noreferrer"
-                                                                            className="block mb-2 -mx-0.5"
-                                                                        >
-                                                                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                                            <img
-                                                                                src={imageSrc}
-                                                                                alt={previewText === 'Photo' ? 'WhatsApp image' : previewText}
-                                                                                className="max-h-64 w-full rounded-lg object-cover bg-slate-100"
-                                                                                loading="lazy"
-                                                                                onError={(e) => {
-                                                                                    const el = e.currentTarget;
-                                                                                    el.style.display = 'none';
-                                                                                    const fallback = el.nextElementSibling;
-                                                                                    if (fallback instanceof HTMLElement) {
-                                                                                        fallback.hidden = false;
-                                                                                    }
-                                                                                }}
-                                                                            />
-                                                                            <span
-                                                                                hidden
-                                                                                className={`text-[10px] ${outbound ? 'text-teal-100' : 'text-slate-500'}`}
-                                                                            >
-                                                                                Image unavailable
-                                                                            </span>
-                                                                        </a>
-                                                                    )}
-                                                                    {!hidePlaceholderText && (
-                                                                        <p className="whitespace-pre-wrap break-words">
-                                                                            {renderWhatsAppFormattedText(previewText)}
-                                                                        </p>
-                                                                    )}
-                                                                </>
-                                                            );
-                                                        })()}
+                                                        <ChatMessageBody
+                                                            message={message}
+                                                            outbound={outbound}
+                                                            templates={templates}
+                                                        />
                                                         <p
                                                             className={`text-[10px] mt-1 ${outbound ? 'text-teal-100/90 text-right' : 'text-slate-400'}`}
                                                         >

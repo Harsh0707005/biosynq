@@ -10,17 +10,50 @@ import {
     uploadToS3,
 } from '@/lib/storage/s3';
 
-async function persistInboundMediaToS3(mediaId: string, mimeType?: string): Promise<string | null> {
+async function persistInboundMediaToS3(
+    mediaId: string,
+    mimeType?: string,
+    filename?: string,
+): Promise<string | null> {
     if (!isS3Configured()) return null;
     try {
         const media = await fetchWhatsAppMedia(mediaId);
         const resolvedMime = media.mimeType || mimeType || 'application/octet-stream';
-        const key = buildMediaKey(`wa-inbound.${extensionForMimeType(resolvedMime)}`);
+        const name = filename?.trim() || `wa-inbound.${extensionForMimeType(resolvedMime)}`;
+        const key = buildMediaKey(name);
         await uploadToS3({ key, body: media.bytes, contentType: resolvedMime });
         return getMediaPublicUrl(key);
     } catch (error) {
         logAppError('whatsapp.webhook.persist_media', error, { mediaId, mimeType });
         return null;
+    }
+}
+
+/** Human-readable fallback for message types that carry no text of their own. */
+function describeInboundMessage(incoming: IncomingWhatsappMessage): string {
+    switch (incoming.messageType) {
+        case 'image':
+            return 'Photo';
+        case 'video':
+            return 'Video';
+        case 'audio':
+            return incoming.isVoiceNote ? 'Voice message' : 'Audio';
+        case 'sticker':
+            return 'Sticker';
+        case 'document':
+            return incoming.mediaFilename || 'Document';
+        case 'location': {
+            const parts = [incoming.location?.name, incoming.location?.address].filter(Boolean);
+            return parts.length ? `Location: ${parts.join(', ')}` : 'Location';
+        }
+        case 'contacts': {
+            const names = (incoming.contacts ?? []).map((c) => c.name).filter(Boolean);
+            return names.length ? `Contact: ${names.join(', ')}` : 'Contact card';
+        }
+        case 'unsupported':
+            return 'Unsupported message';
+        default:
+            return incoming.mediaId ? `[${incoming.messageType}: ${incoming.mediaMimeType || 'media'}]` : '';
     }
 }
 
@@ -60,10 +93,24 @@ interface MetaWebhookMessage {
         caption?: string;
         sha256?: string;
     };
-    audio?: { id?: string };
-    video?: { id?: string };
-    sticker?: { id?: string };
+    audio?: { id?: string; mime_type?: string; voice?: boolean };
+    video?: { id?: string; mime_type?: string; caption?: string };
+    sticker?: { id?: string; mime_type?: string; animated?: boolean };
+    location?: {
+        latitude?: number;
+        longitude?: number;
+        name?: string;
+        address?: string;
+    };
+    contacts?: Array<{
+        name?: { formatted_name?: string; first_name?: string };
+        phones?: Array<{ phone?: string; wa_id?: string }>;
+    }>;
+    reaction?: { message_id?: string; emoji?: string };
 }
+
+/** Media types we download from Meta and mirror into S3. */
+const DOWNLOADABLE_MEDIA_TYPES = new Set(['image', 'document', 'audio', 'video', 'sticker']);
 
 const WEBHOOK_VERIFY_TOKEN = process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN;
 
@@ -137,6 +184,39 @@ const extractIncomingMessages = (payload: unknown): IncomingWhatsappMessage[] =>
                     incoming.mediaId = message.document?.id;
                     incoming.mediaMimeType = message.document?.mime_type;
                     incoming.mediaCaption = message.document?.caption || message.document?.filename;
+                    incoming.mediaFilename = message.document?.filename;
+                } else if (message.type === 'audio') {
+                    incoming.mediaId = message.audio?.id;
+                    incoming.mediaMimeType = message.audio?.mime_type;
+                    incoming.isVoiceNote = Boolean(message.audio?.voice);
+                } else if (message.type === 'video') {
+                    incoming.mediaId = message.video?.id;
+                    incoming.mediaMimeType = message.video?.mime_type;
+                    incoming.mediaCaption = message.video?.caption;
+                } else if (message.type === 'sticker') {
+                    incoming.mediaId = message.sticker?.id;
+                    incoming.mediaMimeType = message.sticker?.mime_type;
+                } else if (message.type === 'location') {
+                    const loc = message.location;
+                    if (typeof loc?.latitude === 'number' && typeof loc?.longitude === 'number') {
+                        incoming.location = {
+                            latitude: loc.latitude,
+                            longitude: loc.longitude,
+                            name: loc.name,
+                            address: loc.address,
+                        };
+                    }
+                } else if (message.type === 'contacts') {
+                    incoming.contacts = (message.contacts ?? []).map((contact) => ({
+                        name: contact.name?.formatted_name || contact.name?.first_name || undefined,
+                        phones: (contact.phones ?? [])
+                            .map((p) => p.phone)
+                            .filter((p): p is string => Boolean(p)),
+                    }));
+                } else if (message.type === 'reaction') {
+                    incoming.reactionEmoji = message.reaction?.emoji;
+                    incoming.reactionToMessageId = message.reaction?.message_id;
+                    incoming.text = message.reaction?.emoji || '';
                 }
 
                 collected.push(incoming);
@@ -217,19 +297,20 @@ export async function POST(req: NextRequest) {
         for (const incoming of incomingMessages) {
             try {
                 let mediaUrl: string | undefined;
-                if (incoming.mediaId && (incoming.messageType === 'image' || incoming.messageType === 'document')) {
-                    mediaUrl = (await persistInboundMediaToS3(incoming.mediaId, incoming.mediaMimeType)) || undefined;
+                if (incoming.mediaId && DOWNLOADABLE_MEDIA_TYPES.has(incoming.messageType ?? '')) {
+                    mediaUrl =
+                        (await persistInboundMediaToS3(
+                            incoming.mediaId,
+                            incoming.mediaMimeType,
+                            incoming.mediaFilename,
+                        )) || undefined;
                 }
 
                 const contentText =
                     incoming.text ||
                     incoming.interactiveReplyTitle ||
                     incoming.mediaCaption ||
-                    (incoming.messageType === 'image'
-                        ? 'Photo'
-                        : incoming.mediaId
-                          ? `[${incoming.messageType}: ${incoming.mediaMimeType || 'media'}]`
-                          : '');
+                    describeInboundMessage(incoming);
 
                 await logInboundWhatsAppMessage({
                     from: incoming.from,
