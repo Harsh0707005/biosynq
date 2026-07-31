@@ -98,16 +98,24 @@ export async function loadPaidStackForOrder(orderId: string): Promise<{
     };
 }
 
-/** Build snapshot from latest doctor-approved IPD + optional SKU codes (checkout). */
+// Same released-state set the pricing check in create-order/route.ts accepts — the IPD
+// auto-advances ADMIN_APPROVED -> ACTIVE_CYCLE as soon as the user views their report
+// (lib/ipd/generateAndStoreUserReport.ts), which happens before checkout, so restricting
+// this lookup to ADMIN_APPROVED alone would silently drop the user's addon selections.
+export const RELEASED_IPD_STATES = ['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED', 'TERMINATED'];
+
+/** Build snapshot from latest doctor-approved/released IPD + optional SKU codes (checkout). */
 export async function buildPaidStackFromIpd(
     userId: string,
     selectedOptionalSkuCodes: string[],
 ): Promise<PaidStackSnapshot | null> {
-    const ipd = await prisma.iPD.findFirst({
-        where: { userId, state: 'ADMIN_APPROVED' },
+    const allIpds = await prisma.iPD.findMany({
+        where: { userId, state: { in: RELEASED_IPD_STATES } },
         orderBy: { version: 'desc' },
-        select: { clinicalEvaluation: true },
+        take: 10,
+        select: { clinicalEvaluation: true, state: true },
     });
+    const ipd = allIpds.find((i) => i.state === 'ADMIN_APPROVED') || allIpds[0] || null;
     const ce = (ipd?.clinicalEvaluation ?? {}) as Record<string, unknown>;
     const stack = ce.stack as { mandatory?: unknown[]; optional?: unknown[] } | undefined;
     if (!Array.isArray(stack?.mandatory)) return null;
