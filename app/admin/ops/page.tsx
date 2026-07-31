@@ -252,6 +252,173 @@ function StackSection({ stack }: {
     );
 }
 
+interface StackPoolResponse {
+    mandatory: StackItem[];
+    allOptional: StackItem[];
+    selectedOptionalSkuCodes: string[];
+}
+
+interface StackSaveResponse {
+    ipdStack: NonNullable<OpsOrder['ipdStack']>;
+    stickerAssets: OpsOrder['stickerAssets'];
+    opsNotes: string | null;
+}
+
+function StackEditor({
+    orderId,
+    onCancel,
+    onSaved,
+    onToast,
+}: {
+    orderId: string;
+    onCancel: () => void;
+    onSaved: (data: StackSaveResponse) => void;
+    onToast: (msg: string, type?: 'success' | 'error') => void;
+}) {
+    const [pool, setPool] = useState<StackPoolResponse | null>(null);
+    const [selected, setSelected] = useState<Set<string>>(new Set());
+    const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState('');
+
+    useEffect(() => {
+        let cancelled = false;
+        setLoading(true);
+        setError('');
+        fetch(`/api/admin/ops/orders/${orderId}/stack`)
+            .then(async (res) => {
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error ?? 'Could not load supplement stack');
+                if (cancelled) return;
+                setPool(data);
+                setSelected(new Set(data.selectedOptionalSkuCodes ?? []));
+            })
+            .catch((e) => {
+                if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load supplement stack');
+            })
+            .finally(() => {
+                if (!cancelled) setLoading(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [orderId]);
+
+    const toggle = (skuCode: string) => {
+        setSelected((prev) => {
+            const next = new Set(prev);
+            if (next.has(skuCode)) next.delete(skuCode);
+            else next.add(skuCode);
+            return next;
+        });
+    };
+
+    const save = async () => {
+        setSaving(true);
+        setError('');
+        try {
+            const res = await fetch(`/api/admin/ops/orders/${orderId}/stack`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ selectedOptionalSkuCodes: [...selected] }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error ?? 'Save failed');
+            onSaved(data);
+        } catch (e) {
+            const msg = e instanceof Error ? e.message : 'Save failed';
+            setError(msg);
+            onToast(msg, 'error');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    if (loading) {
+        return <p className="text-xs text-slate-400 italic">Loading supplement catalog…</p>;
+    }
+    if (error && !pool) {
+        return <p className="text-xs text-red-600">{error}</p>;
+    }
+    if (!pool) return null;
+
+    return (
+        <div className="space-y-3 rounded-lg border border-teal-200 bg-teal-50/40 p-3">
+            {pool.mandatory.length > 0 && (
+                <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                        Core (fixed, {pool.mandatory.length})
+                    </p>
+                    <div className="space-y-1">
+                        {pool.mandatory.map((item, i) => (
+                            <div key={i} className="text-xs rounded-lg bg-white border border-slate-200 px-3 py-1.5 text-slate-600">
+                                {item.name}
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+            <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Optional add-ons — check to include ({selected.size}/{pool.allOptional.length})
+                </p>
+                {pool.allOptional.length === 0 ? (
+                    <p className="text-xs text-slate-400 italic">No optional add-ons in this IPD.</p>
+                ) : (
+                    <div className="space-y-1">
+                        {pool.allOptional.map((item) => {
+                            const checked = selected.has(item.skuCode);
+                            return (
+                                <label
+                                    key={item.skuCode}
+                                    className={`flex gap-2 items-start text-xs rounded-lg px-3 py-2 border cursor-pointer ${
+                                        checked ? 'bg-white border-teal-300' : 'bg-slate-50 border-slate-200'
+                                    }`}
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        onChange={() => toggle(item.skuCode)}
+                                        className="mt-0.5"
+                                    />
+                                    <div className="min-w-0">
+                                        <span className="font-semibold text-slate-800">{item.name}</span>
+                                        {item.dosagePerDay && <span className="text-emerald-700 font-medium ml-2">{item.dosagePerDay}</span>}
+                                        {item.durationWeeks && <span className="text-slate-400 ml-1">{item.durationWeeks}w</span>}
+                                        {item.subText && <p className="text-slate-500 mt-0.5">{item.subText}</p>}
+                                    </div>
+                                </label>
+                            );
+                        })}
+                    </div>
+                )}
+            </div>
+            {error && <p className="text-xs text-red-600">{error}</p>}
+            <div className="flex gap-2 pt-1">
+                <button
+                    type="button"
+                    disabled={saving}
+                    onClick={save}
+                    className="px-3 py-1.5 rounded-md bg-teal-700 text-white text-[11px] font-semibold hover:bg-teal-800 disabled:opacity-50"
+                >
+                    {saving ? 'Saving…' : 'Save changes'}
+                </button>
+                <button
+                    type="button"
+                    disabled={saving}
+                    onClick={onCancel}
+                    className="px-3 py-1.5 rounded-md border border-slate-200 text-slate-700 text-[11px] font-semibold hover:bg-slate-50 disabled:opacity-50"
+                >
+                    Cancel
+                </button>
+            </div>
+            <p className="text-[10px] text-slate-400">
+                Saving recalculates the paid stack and resets cached sachet stickers — regenerate them afterwards. Pick sheet, packing sheet, and other warehouse PDFs pick up the change automatically.
+            </p>
+        </div>
+    );
+}
+
 function stickerStatusLabel(s: StickerAssetStatus | undefined): string {
     switch (s) {
         case 'processing': return 'Generating…';
@@ -490,6 +657,7 @@ function OrderDetail({
     const [allowedNext, setAllowedNext] = useState<string[]>([]);
     const [stickerPoll, setStickerPoll] = useState(0);
     const [bookingModalOpen, setBookingModalOpen] = useState(false);
+    const [editingStack, setEditingStack] = useState(false);
 
     const isRebook = Boolean(order.rapidshypShipment || order.rapidshypBookingError);
 
@@ -885,10 +1053,38 @@ function OrderDetail({
                         )}
                     </div>
                     <div>
-                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
-                            Supplement Stack
-                        </p>
-                        {order.ipdStack ? (
+                        <div className="flex items-center justify-between mb-2">
+                            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                                Supplement Stack
+                            </p>
+                            {order.ipdStack && !editingStack && (
+                                <button
+                                    type="button"
+                                    onClick={() => setEditingStack(true)}
+                                    className="text-[11px] font-semibold text-teal-700 hover:text-teal-800"
+                                >
+                                    Edit add-ons
+                                </button>
+                            )}
+                        </div>
+                        {editingStack ? (
+                            <StackEditor
+                                orderId={order.id}
+                                onCancel={() => setEditingStack(false)}
+                                onSaved={(data) => {
+                                    onUpdated({
+                                        ...order,
+                                        ipdStack: data.ipdStack,
+                                        stickerAssets: data.stickerAssets,
+                                        opsNotes: data.opsNotes,
+                                    });
+                                    setNotes(data.opsNotes ?? '');
+                                    setEditingStack(false);
+                                    onToast('Supplement stack updated — sachet stickers reset, regenerate before shipping.', 'success');
+                                }}
+                                onToast={onToast}
+                            />
+                        ) : order.ipdStack ? (
                             <StackSection stack={order.ipdStack} />
                         ) : (
                             <p className="text-xs text-slate-400 italic">No approved IPD stack found for this user.</p>
