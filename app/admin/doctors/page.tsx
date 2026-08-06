@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, UserPlus, Stethoscope, Pencil, Trash2, KeyRound, X, Check, FileDown } from 'lucide-react';
+import Link from 'next/link';
+import { RefreshCw, UserPlus, Stethoscope, Pencil, Trash2, KeyRound, X, Check, FileDown, BarChart3 } from 'lucide-react';
 
 interface DoctorItem {
     id: string;
@@ -329,6 +330,13 @@ export default function AdminDoctorsPage() {
                                         <p className="text-xs text-slate-400 mt-0.5">Created: {formatDate(doctor.createdAt)}</p>
                                     </div>
                                     <div className="flex items-center gap-1 flex-shrink-0">
+                                        <Link
+                                            href={`/admin/doctors/${doctor.id}`}
+                                            title="View stats"
+                                            className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+                                        >
+                                            <BarChart3 size={13} />
+                                        </Link>
                                         <button
                                             onClick={() => openEdit(doctor)}
                                             title="Edit details"

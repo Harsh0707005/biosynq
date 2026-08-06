@@ -101,6 +101,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                     doctorReportOverrides: overrides ?? base.doctorReportOverrides ?? null,
                     doctorApproved: true,
                     doctorApprovedAt: new Date().toISOString(),
+                    doctorApprovedById: doctor.id,
+                    doctorApprovedByName: doctor.name,
                     doctorNote,
                     doctorStackAppliedAt: new Date().toISOString(),
                     escalationPending: false,
@@ -210,6 +212,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                         summary: `Case approved with ${appliedStack.mandatory.length} mandatory / ${appliedStack.optional.length} optional SKUs — new version v${newVersion} created with doctor stack changes`,
                         diff: JSON.parse(
                             JSON.stringify({
+                                doctorId: doctor.id,
+                                doctorName: doctor.name,
                                 note: trimmed || undefined,
                                 stackChanged: true,
                                 mandatoryCount: appliedStack.mandatory.length,
@@ -243,6 +247,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                         summary: `Case approved${trimmed ? ' with note' : ''}`,
                         diff: JSON.parse(
                             JSON.stringify({
+                                doctorId: doctor.id,
+                                doctorName: doctor.name,
                                 note: trimmed || undefined,
                                 stackChanged: false,
                                 mandatoryCount: appliedStack.mandatory.length,
@@ -283,10 +289,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                 ...base,
                 doctorApproved: false,
                 doctorApprovedAt: null,
+                doctorApprovedById: null,
+                doctorApprovedByName: null,
                 doctorNote: trimmed.length > 0 ? trimmed : (base.doctorNote ?? null),
                 escalationPending: true,
                 escalationRequestedAt: new Date().toISOString(),
                 escalationRequestedBy: 'doctor',
+                escalationRequestedById: doctor.id,
+                escalationRequestedByName: doctor.name,
                 escalationReason: trimmed.length > 0 ? trimmed : 'Doctor requested hold/escalation',
             };
 
@@ -304,7 +314,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                     actor: 'doctor',
                     action: 'hold',
                     summary: 'Case put on hold and escalated to admin',
-                    diff: trimmed ? { note: trimmed } : { escalation: true },
+                    diff: {
+                        doctorId: doctor.id,
+                        doctorName: doctor.name,
+                        ...(trimmed ? { note: trimmed } : { escalation: true }),
+                    },
                 },
             });
 
@@ -321,6 +335,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             ...base,
             doctorNote: trimmedNote,
             doctorNoteAt: new Date().toISOString(),
+            doctorNoteById: doctor.id,
+            doctorNoteByName: doctor.name,
         };
 
         await prisma.iPD.update({
@@ -334,7 +350,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                 actor: 'doctor',
                 action: 'note',
                 summary: `Clinical note added (${trimmedNote.length} chars)`,
-                diff: { note: trimmedNote },
+                diff: { doctorId: doctor.id, doctorName: doctor.name, note: trimmedNote },
             },
         });
 

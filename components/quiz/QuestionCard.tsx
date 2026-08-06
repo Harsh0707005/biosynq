@@ -288,6 +288,13 @@ export default function QuestionCard({ question, value, onChange, error }: Quest
         onChange({ value: num, unit, waistInCm });
     };
 
+    // Unit currently shown for height/waist. Legacy answers stored as a bare number are cm;
+    // otherwise honour the saved unit, falling back to the defaults (ft + in / inch).
+    const heightUnit: 'cm' | 'inch' | 'ft_in' =
+        typeof value === 'number' ? 'cm' : (value?.unit || 'ft_in');
+    const waistUnit: 'cm' | 'inch' =
+        typeof value === 'number' ? 'cm' : (value?.unit === 'cm' ? 'cm' : 'inch');
+
     const handlePrimaryGoalToggle = (goal: string) => {
         const currentValue = value || { primary_goals: [], secondary_goals: [] };
         const primaryGoals = Array.isArray(currentValue.primary_goals) ? currentValue.primary_goals : [];
@@ -377,7 +384,7 @@ export default function QuestionCard({ question, value, onChange, error }: Quest
             {question.type === 'height' && (
                 <div className="space-y-3">
                     <div className="flex gap-2 md:gap-3">
-                        {(value?.unit || 'cm') === 'ft_in' ? (
+                        {heightUnit === 'ft_in' ? (
                             <div className="flex flex-1 min-w-0 gap-2 md:gap-3">
                                 <input
                                     type="text"
@@ -409,7 +416,7 @@ export default function QuestionCard({ question, value, onChange, error }: Quest
                                 type="text"
                                 inputMode="numeric"
                                 value={value?.value !== undefined && value?.value !== null && value?.value !== '' ? String(value.value) : ''}
-                                onChange={(e) => handleHeightChange(e.target.value, value?.unit || 'cm', e.target)}
+                                onChange={(e) => handleHeightChange(e.target.value, heightUnit === 'inch' ? 'inch' : 'cm', e.target)}
                                 onKeyDown={handleHeightKeyDown}
                                 placeholder={question.placeholder}
                                 className="flex-1 min-w-0 px-4 py-3 focus:outline-none transition text-sm bg-white"
@@ -419,7 +426,7 @@ export default function QuestionCard({ question, value, onChange, error }: Quest
                             />
                         )}
                         <CustomDropdown
-                            value={value?.unit || 'cm'}
+                            value={heightUnit}
                             onChange={(unit) => {
                                 if (unit === 'ft_in') {
                                     onChange({
@@ -468,7 +475,7 @@ export default function QuestionCard({ question, value, onChange, error }: Quest
                                         ? String(value.value)
                                         : ''
                             }
-                            onChange={(e) => handleWaistChange(e.target.value, typeof value === 'number' ? 'cm' : (value?.unit || 'cm'), e.target)}
+                            onChange={(e) => handleWaistChange(e.target.value, waistUnit, e.target)}
                             onKeyDown={handleHeightKeyDown}
                             placeholder={question.placeholder}
                             className="flex-1 min-w-0 px-4 py-3 focus:outline-none transition text-sm bg-white"
@@ -477,9 +484,9 @@ export default function QuestionCard({ question, value, onChange, error }: Quest
                             onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
                         />
                         <CustomDropdown
-                            value={typeof value === 'number' ? 'cm' : (value?.unit || 'cm')}
+                            value={waistUnit}
                             onChange={(unit) => {
-                                const waistUnit: 'cm' | 'inch' = unit === 'inch' ? 'inch' : 'cm';
+                                const nextUnit: 'cm' | 'inch' = unit === 'inch' ? 'inch' : 'cm';
                                 const waistCm = typeof value === 'number'
                                     ? value
                                     : value?.waistInCm
@@ -487,12 +494,12 @@ export default function QuestionCard({ question, value, onChange, error }: Quest
                                         : null;
 
                                 if (waistCm) {
-                                    const converted = waistUnit === 'cm' ? waistCm : waistCm / 2.54;
-                                    handleWaistChange(String(converted), waistUnit);
+                                    const converted = nextUnit === 'cm' ? waistCm : waistCm / 2.54;
+                                    handleWaistChange(String(converted), nextUnit);
                                 } else if (value?.value) {
-                                    handleWaistChange(String(value.value), waistUnit);
+                                    handleWaistChange(String(value.value), nextUnit);
                                 } else {
-                                    onChange({ value: '', unit: waistUnit });
+                                    onChange({ value: '', unit: nextUnit });
                                 }
                             }}
                             options={[
