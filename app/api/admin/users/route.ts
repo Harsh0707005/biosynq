@@ -50,6 +50,8 @@ export async function GET(req: NextRequest) {
     const bloodStatus = searchParams.get('bloodStatus') || '';
     const orderStatus = searchParams.get('orderStatus') || '';
     const search = searchParams.get('search') || '';
+    const startDate = searchParams.get('startDate') || '';
+    const endDate = searchParams.get('endDate') || '';
 
     const skip = (page - 1) * limit;
 
@@ -63,6 +65,14 @@ export async function GET(req: NextRequest) {
         : {};
     if (bloodStatus) where.bloodReports = { some: { status: bloodStatus } };
     if (orderStatus) where.orders = { some: { status: orderStatus } };
+
+    // Custom joined-date range (inclusive on both ends), YYYY-MM-DD.
+    const createdAt: { gte?: Date; lte?: Date } = {};
+    const startAt = startDate ? new Date(`${startDate}T00:00:00.000Z`) : null;
+    const endAt = endDate ? new Date(`${endDate}T23:59:59.999Z`) : null;
+    if (startAt && Number.isFinite(startAt.getTime())) createdAt.gte = startAt;
+    if (endAt && Number.isFinite(endAt.getTime())) createdAt.lte = endAt;
+    if (createdAt.gte || createdAt.lte) where.createdAt = createdAt;
 
     const users = await prisma.user.findMany({
         where,

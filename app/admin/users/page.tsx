@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { Search, ChevronLeft, ChevronRight, UserCheck, UserX, Activity, Trash2, FileDown, LogIn } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight, UserCheck, UserX, Activity, Trash2, FileDown, LogIn, CalendarRange, X } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
 import {
@@ -80,6 +80,16 @@ const ORDER_STATUS_OPTIONS = [
     { value: 'failed', label: 'Failed' },
 ];
 
+function todayISO() {
+    return new Date().toISOString().slice(0, 10);
+}
+
+function formatDateLabel(iso: string) {
+    return new Date(`${iso}T00:00:00`).toLocaleDateString('en-IN', {
+        day: 'numeric', month: 'short', year: 'numeric',
+    });
+}
+
 function Badge({ label, colorClass }: { label: string; colorClass: string }) {
     return (
         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${colorClass}`}>
@@ -97,6 +107,11 @@ export default function AdminUsersPage() {
     const [journeyStatusFilter, setJourneyStatusFilter] = useState('');
     const [bloodStatusFilter, setBloodStatusFilter] = useState('');
     const [orderStatusFilter, setOrderStatusFilter] = useState('');
+    const [startDateInput, setStartDateInput] = useState('');
+    const [endDateInput, setEndDateInput] = useState('');
+    const [startDate, setStartDate] = useState('');
+    const [endDate, setEndDate] = useState('');
+    const [showDateFilter, setShowDateFilter] = useState(false);
     const [loading, setLoading] = useState(true);
     const [waModal, setWaModal] = useState<{ name: string; phone: string } | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
@@ -112,12 +127,14 @@ export default function AdminUsersPage() {
         if (journeyStatusFilter) params.set('journeyStatus', journeyStatusFilter);
         if (bloodStatusFilter) params.set('bloodStatus', bloodStatusFilter);
         if (orderStatusFilter) params.set('orderStatus', orderStatusFilter);
+        if (startDate) params.set('startDate', startDate);
+        if (endDate) params.set('endDate', endDate);
         const res = await fetch(`/api/admin/users?${params}`);
         const data = await res.json();
         setUsers(data.users || []);
         setPagination(data.pagination || null);
         setLoading(false);
-    }, [page, search, journeyStatusFilter, bloodStatusFilter, orderStatusFilter]);
+    }, [page, search, journeyStatusFilter, bloodStatusFilter, orderStatusFilter, startDate, endDate]);
 
     useEffect(() => { fetchUsers(); }, [fetchUsers]);
 
@@ -136,6 +153,20 @@ export default function AdminUsersPage() {
         setSearch(searchInput);
     }
 
+    function applyDateFilter() {
+        setPage(1);
+        setStartDate(startDateInput);
+        setEndDate(endDateInput);
+    }
+
+    function clearDateFilter() {
+        setPage(1);
+        setStartDateInput('');
+        setEndDateInput('');
+        setStartDate('');
+        setEndDate('');
+    }
+
     async function handleExport() {
         if (exporting) return;
         setExporting(true);
@@ -145,6 +176,8 @@ export default function AdminUsersPage() {
             if (journeyStatusFilter) params.set('journeyStatus', journeyStatusFilter);
             if (bloodStatusFilter) params.set('bloodStatus', bloodStatusFilter);
             if (orderStatusFilter) params.set('orderStatus', orderStatusFilter);
+            if (startDate) params.set('startDate', startDate);
+            if (endDate) params.set('endDate', endDate);
             const res = await fetch(`/api/admin/users?${params}`);
             const data = await res.json();
             const { exportUsersExcel } = await import('../adminExportExcel');
@@ -255,6 +288,30 @@ export default function AdminUsersPage() {
                     <Dropdown value={bloodStatusFilter} onChange={v => { setBloodStatusFilter(v); setPage(1); }} options={BLOOD_STATUS_OPTIONS} className="w-44" />
                     <Dropdown value={orderStatusFilter} onChange={v => { setOrderStatusFilter(v); setPage(1); }} options={ORDER_STATUS_OPTIONS} className="w-44" />
                     <button
+                        type="button"
+                        onClick={() => setShowDateFilter((v) => !v)}
+                        className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-sm font-medium transition-colors cursor-pointer ${
+                            startDate || endDate
+                                ? 'border-teal-300 bg-teal-50 text-teal-700 hover:bg-teal-100'
+                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:border-slate-300'
+                        }`}
+                    >
+                        <CalendarRange size={14} />
+                        {startDate || endDate
+                            ? `${startDate ? formatDateLabel(startDate) : 'Any'} – ${endDate ? formatDateLabel(endDate) : 'Any'}`
+                            : 'Joined date'}
+                    </button>
+                    {(startDate || endDate) && (
+                        <button
+                            type="button"
+                            onClick={clearDateFilter}
+                            title="Clear date filter"
+                            className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                        >
+                            <X size={14} />
+                        </button>
+                    )}
+                    <button
                         onClick={handleExport}
                         disabled={exporting}
                         className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
@@ -290,6 +347,53 @@ export default function AdminUsersPage() {
                         </button>
                     )}
                 </form>
+
+                {showDateFilter && (
+                    <div className="w-full flex items-end gap-3 flex-wrap rounded-2xl border border-slate-200 bg-white px-4 py-3.5">
+                        <div className="flex flex-col gap-1">
+                            <label className="text-xs font-medium text-slate-500">Joined from</label>
+                            <input
+                                type="date"
+                                value={startDateInput}
+                                max={endDateInput || todayISO()}
+                                onChange={(e) => setStartDateInput(e.target.value)}
+                                className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl text-slate-600 focus:outline-none focus:border-teal-400 focus:ring-1 focus:ring-teal-400/30"
+                            />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                            <label className="text-xs font-medium text-slate-500">Joined until</label>
+                            <input
+                                type="date"
+                                value={endDateInput}
+                                min={startDateInput || undefined}
+                                max={todayISO()}
+                                onChange={(e) => setEndDateInput(e.target.value)}
+                                className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl text-slate-600 focus:outline-none focus:border-teal-400 focus:ring-1 focus:ring-teal-400/30"
+                            />
+                        </div>
+                        <button
+                            type="button"
+                            onClick={applyDateFilter}
+                            disabled={
+                                (!startDateInput && !endDateInput) ||
+                                (!!startDateInput && !!endDateInput && startDateInput > endDateInput)
+                            }
+                            className="px-4 py-2 text-sm font-medium bg-teal-500 hover:bg-teal-400 text-white rounded-xl transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                            Apply
+                        </button>
+                        <button
+                            type="button"
+                            onClick={clearDateFilter}
+                            className="px-3.5 py-2 text-sm text-slate-500 hover:text-slate-800 bg-white border border-slate-200 rounded-xl transition-colors cursor-pointer"
+                        >
+                            Reset
+                        </button>
+                        <p className="text-xs text-slate-400 ml-auto self-center">
+                            Leave one side empty for an open-ended range.
+                        </p>
+                    </div>
+                )}
             </div>
 
             <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
