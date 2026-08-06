@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
     Package, Search, ChevronDown, ChevronUp, RefreshCw,
     CheckCircle2, Truck, MapPin, ClipboardCheck, Activity,
@@ -1433,16 +1434,19 @@ function RapidShypBookingModal({
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
-export default function OpsPage() {
+function OpsPageInner() {
+    const searchParams = useSearchParams();
+    const initialQ = (searchParams.get('q') ?? '').trim();
     const [orders, setOrders] = useState<OpsOrder[]>([]);
     const [loading, setLoading] = useState(true);
-    const [search, setSearch] = useState('');
+    const [search, setSearch] = useState(initialQ);
     const [activeGroup, setActiveGroup] = useState(0);
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [total, setTotal] = useState(0);
     const [exporting, setExporting] = useState(false);
     const [toasts, setToasts] = useState<Toast[]>([]);
     const toastId = useRef(0);
+    const deepLinkApplied = useRef(false);
 
     const toast = useCallback((msg: string, type: 'success' | 'error' = 'success') => {
         const id = ++toastId.current;
@@ -1463,12 +1467,23 @@ export default function OpsPage() {
         try {
             const res = await fetch(`/api/admin/ops/orders?${params}`);
             const data = await res.json();
-            setOrders(data.orders ?? []);
+            const nextOrders: OpsOrder[] = data.orders ?? [];
+            setOrders(nextOrders);
             setTotal(data.pagination?.total ?? 0);
+
+            // Deep link from WhatsApp/admin email: `/admin/ops?q=UV…`
+            if (!deepLinkApplied.current && initialQ && nextOrders.length > 0) {
+                deepLinkApplied.current = true;
+                const match =
+                    nextOrders.find((o) => o.uvOrderId === initialQ) ||
+                    nextOrders.find((o) => o.id === initialQ) ||
+                    nextOrders[0];
+                if (match) setExpandedId(match.id);
+            }
         } finally {
             setLoading(false);
         }
-    }, [search, activeGroup]);
+    }, [search, activeGroup, initialQ]);
 
     useEffect(() => { fetchOrders(); }, [fetchOrders]);
 
@@ -1650,5 +1665,19 @@ export default function OpsPage() {
                 )}
             </div>
         </div>
+    );
+}
+
+export default function OpsPage() {
+    return (
+        <Suspense
+            fallback={
+                <div className="flex items-center justify-center py-24">
+                    <div className="w-6 h-6 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
+                </div>
+            }
+        >
+            <OpsPageInner />
+        </Suspense>
     );
 }

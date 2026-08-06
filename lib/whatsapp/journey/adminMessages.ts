@@ -80,6 +80,33 @@ const ADMIN_BLOOD_BOOKING_TEMPLATE_LANGUAGE = 'en';
 const ADMIN_BLOOD_UPLOAD_TEMPLATE_NAME = 'admin_bw_uploaded_notification';
 const ADMIN_BLOOD_UPLOAD_TEMPLATE_LANGUAGE = 'en';
 
+/**
+ * Meta template: `admin_ops_order_notification` (language: en)
+ *
+ * Body:
+ *   New paid order in Ops.
+ *
+ *   Patient: {{1}}
+ *   Phone: {{2}}
+ *   Order: {{3}}
+ *   Amount: {{4}}
+ *
+ *   Tap below to open it in the Ops panel.
+ *
+ * CTA button (URL):
+ *   Label: "Open Ops"
+ *   URL:   https://uveraa.com/admin/ops?q={{1}}
+ *
+ * Sample URL:
+ *   https://uveraa.com/admin/ops?q=UV00042
+ *
+ * API params:
+ *   body {{1}}..{{4}} → patient name, phone, UV order id, amount label
+ *   button {{1}}      → UV order id (pre-fills Ops search)
+ */
+const ADMIN_OPS_ORDER_TEMPLATE_NAME = 'admin_ops_order_notification';
+const ADMIN_OPS_ORDER_TEMPLATE_LANGUAGE = 'en';
+
 function asStringArray(value: unknown): string[] {
     if (!Array.isArray(value)) return [];
     return value.filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
@@ -392,5 +419,115 @@ export async function notifyAdminsBloodReportUploaded(
         ]);
     } catch (err) {
         logAppError('admin.notify_blood_report_uploaded', err, { userId: details.userId });
+    }
+}
+
+export interface OpsOrderNotificationDetails {
+    orderId: string;
+    uvOrderId: string;
+    patientName: string;
+    patientPhone: string | null;
+    amount: number;
+    currency?: string;
+}
+
+async function sendAdminOpsOrderWhatsApp(
+    phone: string,
+    details: OpsOrderNotificationDetails,
+): Promise<void> {
+    const amountLabel = `${details.currency === 'INR' || !details.currency ? '₹' : `${details.currency} `}${Math.round(details.amount).toLocaleString('en-IN')}`;
+
+    await sendWhatsAppTemplateMessage(phone, {
+        templateName: ADMIN_OPS_ORDER_TEMPLATE_NAME,
+        languageCode: ADMIN_OPS_ORDER_TEMPLATE_LANGUAGE,
+        bypassAutomationPause: true,
+        components: [
+            {
+                type: 'body',
+                parameters: [
+                    { type: 'text', text: templateParam(details.patientName, 'Unknown patient') },
+                    { type: 'text', text: templateParam(details.patientPhone) },
+                    { type: 'text', text: templateParam(details.uvOrderId) },
+                    { type: 'text', text: templateParam(amountLabel) },
+                ],
+            },
+            {
+                type: 'button',
+                sub_type: 'url',
+                index: '0',
+                parameters: [{ type: 'text', text: details.uvOrderId }],
+            },
+        ],
+    });
+}
+
+async function sendAdminOpsOrderEmail(
+    emails: string[],
+    details: OpsOrderNotificationDetails,
+): Promise<void> {
+    if (emails.length === 0) return;
+
+    const url = `${appBaseUrl()}/admin/ops?q=${encodeURIComponent(details.uvOrderId)}`;
+    const amountLabel = `${details.currency === 'INR' || !details.currency ? '₹' : `${details.currency} `}${Math.round(details.amount).toLocaleString('en-IN')}`;
+    const rows: Array<[string, string]> = [
+        ['Patient', templateParam(details.patientName, 'Unknown patient')],
+        ['Phone', templateParam(details.patientPhone)],
+        ['Order', templateParam(details.uvOrderId)],
+        ['Amount', templateParam(amountLabel)],
+    ];
+    const rowsHtml = rows
+        .map(
+            ([label, value]) =>
+                `<tr><td style="padding:6px 12px 6px 0;color:#8a8a84;font-size:13px;white-space:nowrap;">${escapeHtml(label)}</td><td style="padding:6px 0;color:#111111;font-size:14px;">${escapeHtml(value)}</td></tr>`,
+        )
+        .join('');
+
+    await sendEmail({
+        to: emails,
+        subject: `New Ops order — ${details.uvOrderId}`,
+        text: rows.map(([label, value]) => `${label}: ${value}`).join('\n') + `\n\nOpen Ops: ${url}`,
+        html: renderBrandedEmail({
+            eyebrow: 'Admin alert',
+            headline: 'New paid order in Ops',
+            intro: 'A customer payment was confirmed and the order is ready for fulfilment.',
+            bodyHtml: `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;">${rowsHtml}</table>`,
+            cta: { label: 'Open Ops', href: url },
+        }),
+    });
+}
+
+/**
+ * Notify configured admins when a paid kit order enters the Ops panel
+ * (Razorpay verify or admin "mark paid").
+ */
+export async function notifyAdminsNewOpsOrder(
+    details: OpsOrderNotificationDetails,
+): Promise<void> {
+    try {
+        const { emails, phones } = await loadAdminRecipients();
+        if (emails.length === 0 && phones.length === 0) {
+            console.log('[admin-notify] no recipients configured — skipping');
+            return;
+        }
+
+        await Promise.allSettled([
+            ...phones.map((phone) =>
+                sendAdminOpsOrderWhatsApp(phone, details).catch((err) => {
+                    logAppError('whatsapp.admin.ops_order', err, {
+                        phone,
+                        orderId: details.orderId,
+                        uvOrderId: details.uvOrderId,
+                    });
+                }),
+            ),
+            sendAdminOpsOrderEmail(emails, details).catch((err) => {
+                logAppError('email.admin.ops_order', err, {
+                    orderId: details.orderId,
+                    emailCount: emails.length,
+                });
+            }),
+        ]);
+    } catch (err) {
+        logAppError('admin.notify_ops_order', err, { orderId: details.orderId });
     }
 }

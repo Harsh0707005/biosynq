@@ -19,7 +19,7 @@ type WhatsAppPayload =
                       | { type: 'text'; text: string; parameter_name?: string }
                       | { type: 'image'; image: { link: string } }
                       | { type: 'video'; video: { link: string } }
-                      | { type: 'document'; document: { link: string } }
+                      | { type: 'document'; document: { link: string; filename?: string } }
                   >;
               }>;
           };
@@ -363,7 +363,7 @@ export const sendWhatsAppTemplateMessage = async (
                 | { type: 'text'; text: string; parameter_name?: string }
                 | { type: 'image'; image: { link: string } }
                 | { type: 'video'; video: { link: string } }
-                | { type: 'document'; document: { link: string } }
+                | { type: 'document'; document: { link: string; filename?: string } }
             >;
         }>;
         bypassAutomationPause?: boolean;

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
+import { getStoredUserReportHtml, readStoredUserReportPdfMeta } from '@/lib/ipd/getStoredUserReportHtml';
+import { publishUserReportPdf } from '@/lib/ipd/publishUserReportPdf';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -22,7 +24,8 @@ async function getIpdUser(id: string) {
     return ipd ? { userId: ipd.userId, name: ipd.user?.name } : null;
 }
 
-// GET — download the stored user health report HTML as an attachment
+// GET — download the patient health report as PDF (same file WhatsApp sends).
+// Falls back to HTML only if PDF conversion is unavailable.
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     const cookieStore = await cookies();
     const token = cookieStore.get(COOKIE_NAME)?.value;
@@ -38,22 +41,33 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         select: { nutrientPlan: true },
     });
 
-    const np = report?.nutrientPlan as Record<string, any> | null;
-    let htmlContent = np?.userReport?.htmlContent as string | undefined;
-    const templateVersion = np?.userReport?.templateVersion as number | undefined;
-
-    if (htmlContent && (templateVersion ?? 1) < 4) htmlContent = undefined;
-
-    if (!htmlContent) {
+    const storedHtml = await getStoredUserReportHtml(ipdUser.userId);
+    if (!storedHtml) {
         return NextResponse.json({ error: 'No user health report generated yet' }, { status: 404 });
     }
 
-    const safeName = (ipdUser.name ?? 'User').replace(/[^a-zA-Z0-9_\- ]/g, '').replace(/\s+/g, '_');
+    const existingPdf = readStoredUserReportPdfMeta(report?.nutrientPlan);
+    let pdfUrl = existingPdf.pdfUrl;
+    let pdfFilename = existingPdf.pdfFilename ?? `Uveraa_Health_Report_${storedHtml.filenameBase}.pdf`;
 
-    return new NextResponse(htmlContent, {
+    if (!pdfUrl) {
+        const published = await publishUserReportPdf(ipdUser.userId);
+        if (published) {
+            pdfUrl = published.url;
+            pdfFilename = published.filename;
+        }
+    }
+
+    if (pdfUrl) {
+        // Redirect to the public S3 object — same asset WhatsApp attaches.
+        return NextResponse.redirect(pdfUrl, 302);
+    }
+
+    // Fallback: HTML (legacy), if Chromium/S3 conversion failed.
+    return new NextResponse(storedHtml.htmlContent, {
         headers: {
             'Content-Type': 'text/html; charset=utf-8',
-            'Content-Disposition': `attachment; filename="Uveraa_Health_Report_${safeName}.html"`,
+            'Content-Disposition': `attachment; filename="Uveraa_Health_Report_${storedHtml.filenameBase}.html"`,
         },
     });
 }

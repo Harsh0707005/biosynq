@@ -7,6 +7,7 @@ import { finalizePaidOrderExtras } from '@/lib/payment/persistPaidOrder';
 import { sendPhase3PaymentConfirmed } from '@/lib/whatsapp/journey/phase3Messages';
 import { notifyUserOrderStatusEmail } from '@/lib/email/orderLifecycleEmails';
 import { generateUvOrderId } from '@/lib/payment/uvOrderId';
+import { notifyAdminsOrderEnteredOps } from '@/lib/ops/notifyAdminsOrderEnteredOps';
 
 function queuePaymentConfirmedEmails(userId: string, order: {
     id: string;
@@ -29,6 +30,15 @@ function queuePaymentConfirmedEmails(userId: string, order: {
             shippingAddress: order.shippingAddress,
         }).catch(err =>
             console.error('[payment/verify] order lifecycle email error:', err)
+        );
+        notifyAdminsOrderEnteredOps({
+            userId,
+            orderId: order.id,
+            uvOrderId: order.uvOrderId,
+            amount: order.amount,
+            currency: order.currency,
+        }).catch(err =>
+            console.error('[payment/verify] admin ops notification error:', err)
         );
     });
 }

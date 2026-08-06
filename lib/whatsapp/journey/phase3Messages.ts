@@ -5,9 +5,22 @@ import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/j
 import { generateMagicLink } from '@/lib/whatsapp/journey/magicLink';
 import { logAppError } from '@/lib/logging/appErrorLog';
 import { isAutomationPausedForConversation } from '@/lib/whatsapp/adminPresence';
+import { publishUserReportPdf } from '@/lib/ipd/publishUserReportPdf';
 
 // Meta template ID: 1745194189975504
 const USER_REPORT_GENERATED_TEMPLATE_NAME = 'user_report_generated';
+
+/**
+ * Meta template: `user_health_report_notification` (language: en)
+ *
+ * Header: DOCUMENT (PDF attached at send time)
+ * Body:
+ *   Hi {{1}},
+ *
+ *   Here is your health report.
+ */
+const USER_HEALTH_REPORT_TEMPLATE_NAME = 'user_health_report_notification';
+const USER_HEALTH_REPORT_TEMPLATE_LANGUAGE = 'en';
 
 // Meta template ID: 992713006926728
 const PAYMENT_TEMPLATE_NAME = 'payment_template';
@@ -32,6 +45,60 @@ async function resolveConv(userId: string) {
     });
     if (!conv) return null;
     return { conversationId: conv.id, waPhoneNumber: conv.waPhoneNumber, name: user?.name ?? 'there' };
+}
+
+/**
+ * Sends the health-report PDF via WhatsApp whenever a report is (re)generated.
+ * Fire-and-forget safe — never throws to the caller.
+ */
+export async function sendUserHealthReportNotification(userId: string): Promise<void> {
+    try {
+        const ctx = await resolveConv(userId);
+        if (!ctx) {
+            log('no_conv', { userId, event: 'user_health_report_notification' });
+            return;
+        }
+        if (await isAutomationPausedForConversation(ctx.conversationId)) {
+            log('automation_paused', { userId, conversationId: ctx.conversationId, event: 'user_health_report_notification' });
+            return;
+        }
+
+        const published = await publishUserReportPdf(userId);
+        if (!published) {
+            log('pdf_unavailable', { userId });
+            return;
+        }
+
+        const firstName = (ctx.name.split(/\s+/)[0] || ctx.name || 'there').trim();
+
+        const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
+            templateName: USER_HEALTH_REPORT_TEMPLATE_NAME,
+            languageCode: USER_HEALTH_REPORT_TEMPLATE_LANGUAGE,
+            components: [
+                {
+                    type: 'header',
+                    parameters: [
+                        {
+                            type: 'document',
+                            document: { link: published.url, filename: published.filename },
+                        },
+                    ],
+                },
+                {
+                    type: 'body',
+                    parameters: [{ type: 'text', text: firstName }],
+                },
+            ],
+        });
+        if (!result.success) {
+            log('send_failed', { userId, event: 'user_health_report_notification' });
+            return;
+        }
+        await recordAutomationEvent(ctx.conversationId, 'user_health_report_notification_sent');
+        log('sent', { event: 'user_health_report_notification', userId, filename: published.filename });
+    } catch (err) {
+        logAppError('whatsapp.phase3.user_health_report_notification', err, { userId });
+    }
 }
 
 /** Fires every time a user's health report is (re)generated — unlike other phase3 sends, this is not a one-time event. */

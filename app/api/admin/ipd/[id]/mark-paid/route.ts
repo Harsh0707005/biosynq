@@ -7,6 +7,7 @@ import { finalizePaidOrderExtras } from '@/lib/payment/persistPaidOrder';
 import { getCurrentKitPricing } from '@/lib/pricing/getCurrentKitPricing';
 import { sendPhase3PaymentConfirmed } from '@/lib/whatsapp/journey/phase3Messages';
 import { notifyUserOrderStatusEmail } from '@/lib/email/orderLifecycleEmails';
+import { notifyAdminsOrderEnteredOps } from '@/lib/ops/notifyAdminsOrderEnteredOps';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -137,6 +138,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             currency: order.currency,
             shippingAddress: order.shippingAddress,
         }).catch((err) => console.error('[mark-paid] order lifecycle email error:', err));
+        notifyAdminsOrderEnteredOps({
+            userId: ipd.userId,
+            orderId: order.id,
+            uvOrderId: order.uvOrderId,
+            amount: order.amount,
+            currency: order.currency,
+        }).catch((err) => console.error('[mark-paid] admin ops notification error:', err));
     });
 
     return NextResponse.json({
