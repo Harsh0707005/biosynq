@@ -126,7 +126,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     });
 
     after(() => {
-        sendPhase3PaymentConfirmed(ipd.userId).catch((err) =>
+        sendPhase3PaymentConfirmed(ipd.userId, order.id).catch((err) =>
             console.error('[mark-paid] phase3 payment_confirmed hook error:', err),
         );
         notifyUserOrderStatusEmail({

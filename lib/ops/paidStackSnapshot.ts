@@ -98,6 +98,33 @@ export async function loadPaidStackForOrder(orderId: string): Promise<{
     };
 }
 
+/** Display names for the supplements the customer actually paid for (mandatory + selected optional). */
+export function paidSupplementNames(snapshot: PaidStackSnapshot | null | undefined): string[] {
+    if (!snapshot) return [];
+    const names: string[] = [];
+    const push = (item: OpsStackItem) => {
+        const label = String(item.displayName || item.name || item.skuCode || '').trim();
+        if (label && !names.includes(label)) names.push(label);
+    };
+    for (const item of snapshot.mandatory) push(item);
+    for (const item of snapshot.optional) push(item);
+    return names;
+}
+
+/** Single-line list safe for WhatsApp template parameters (no newlines, capped length). */
+export function formatPaidSupplementsForMessage(
+    snapshot: PaidStackSnapshot | null | undefined,
+    maxLen = 900,
+): string {
+    const names = paidSupplementNames(snapshot);
+    if (names.length === 0) return 'your personalized supplement kit';
+    let text = names.join(', ');
+    if (text.length > maxLen) {
+        text = `${text.slice(0, maxLen - 3).replace(/,\s*[^,]*$/, '')}…`;
+    }
+    return text.replace(/\s+/g, ' ').trim();
+}
+
 // Same released-state set the pricing check in create-order/route.ts accepts — the IPD
 // auto-advances ADMIN_APPROVED -> ACTIVE_CYCLE as soon as the user views their report
 // (lib/ipd/generateAndStoreUserReport.ts), which happens before checkout, so restricting

@@ -17,7 +17,7 @@ function queuePaymentConfirmedEmails(userId: string, order: {
     shippingAddress: string | null;
 }) {
     setImmediate(() => {
-        sendPhase3PaymentConfirmed(userId).catch(err =>
+        sendPhase3PaymentConfirmed(userId, order.id).catch(err =>
             console.error('[payment/verify] phase3 payment_confirmed hook error:', err)
         );
         notifyUserOrderStatusEmail({

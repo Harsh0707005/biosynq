@@ -49,6 +49,8 @@ export interface OrderEmailContext {
   currency?: string | null;
   trackingNumber?: string | null;
   shippingAddress?: string | null;
+  /** Supplement names the customer paid for (mandatory + selected optional). */
+  supplements?: string[];
 }
 
 function fmtMoney(amount: number | null | undefined, currency = 'INR'): string {
@@ -82,8 +84,24 @@ function orderDetailsBlock(ctx: OrderEmailContext): string {
   if (ctx.uvOrderId) rows.push(metaRow('Order', ctx.uvOrderId));
   if (ctx.amount != null) rows.push(metaRow('Amount', fmtMoney(ctx.amount, ctx.currency ?? 'INR')));
   if (ctx.trackingNumber) rows.push(metaRow('Tracking', ctx.trackingNumber));
-  if (!rows.length) return '';
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0 8px;border-collapse:collapse;">${rows.join('')}</table>`;
+  if (!rows.length && !(ctx.supplements && ctx.supplements.length)) return '';
+
+  let html = '';
+  if (rows.length) {
+    html += `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0 8px;border-collapse:collapse;">${rows.join('')}</table>`;
+  }
+  if (ctx.supplements && ctx.supplements.length > 0) {
+    const { muted, black, rule } = EMAIL_BRAND;
+    const items = ctx.supplements
+      .map(
+        (name) =>
+          `<li style="margin:0 0 6px;font-family:'DM Sans',Helvetica,Arial,sans-serif;font-size:14px;color:${black};">${escapeHtml(name)}</li>`,
+      )
+      .join('');
+    html += `<p style="margin:18px 0 8px;font-family:'DM Mono',ui-monospace,monospace;font-size:10px;font-weight:600;letter-spacing:0.12em;text-transform:uppercase;color:${muted};">Your kit includes</p>
+      <ul style="margin:0;padding:0 0 0 18px;border-top:1px solid ${rule};padding-top:12px;">${items}</ul>`;
+  }
+  return html;
 }
 
 interface StageCopy {
@@ -107,8 +125,10 @@ function stageCopy(ctx: OrderEmailContext): StageCopy | null {
         headline: `Thanks, ${name}. Payment received.`,
         intro: 'Your personalized 30-day kit order is confirmed and with our ops team.',
         paragraphs: [
-          'We’ll email you at each step as we prepare, pack, and ship your sachets.',
-          'You can follow progress anytime from your Uveraa dashboard.',
+          ctx.supplements && ctx.supplements.length
+            ? 'Below is everything included in your kit based on what you chose at checkout.'
+            : 'We’ll email you at each step as we prepare, pack, and ship your sachets.',
+          'We’re processing your order now — you can follow progress anytime from your Uveraa dashboard.',
         ],
       };
     case 'IN_PROCESSING':
@@ -195,6 +215,9 @@ function buildBodies(ctx: OrderEmailContext, copy: StageCopy): { html: string; t
     ctx.uvOrderId ? `Order: ${ctx.uvOrderId}` : null,
     ctx.amount != null ? `Amount: ${fmtMoney(ctx.amount, ctx.currency ?? 'INR')}` : null,
     ctx.trackingNumber ? `Tracking: ${ctx.trackingNumber}` : null,
+    ctx.supplements && ctx.supplements.length
+      ? `Your kit includes: ${ctx.supplements.join(', ')}`
+      : null,
     '',
     `Dashboard: ${appBaseUrl()}/dashboard`,
     plainTextSignOff(),
@@ -248,6 +271,7 @@ export async function notifyUserOrderStatusEmail(input: {
   shippingAddress?: string | null;
   userName?: string | null;
   userEmail?: string | null;
+  supplements?: string[];
 }): Promise<boolean> {
   if (!ORDER_EMAIL_STATUSES.includes(input.status as OrderEmailStatus)) {
     return false;
@@ -260,6 +284,7 @@ export async function notifyUserOrderStatusEmail(input: {
   let currency = input.currency ?? 'INR';
   let trackingNumber = input.trackingNumber ?? null;
   let shippingAddress = input.shippingAddress ?? null;
+  let supplements = input.supplements;
 
   if (!email || !name || input.orderId) {
     const { prisma } = await import('@/lib/prisma/db');
@@ -281,6 +306,13 @@ export async function notifyUserOrderStatusEmail(input: {
         [order.shippingAddress, order.shippingCity, order.shippingState, order.shippingPincode]
           .filter(Boolean)
           .join(', ') || shippingAddress;
+
+      if ((!supplements || supplements.length === 0) && input.status === 'NEW') {
+        const { parsePaidStackSnapshot, paidSupplementNames } = await import(
+          '@/lib/ops/paidStackSnapshot'
+        );
+        supplements = paidSupplementNames(parsePaidStackSnapshot(order.paidStackSnapshot));
+      }
     } else {
       const user = await prisma.user.findUnique({
         where: { id: input.userId },
@@ -306,5 +338,6 @@ export async function notifyUserOrderStatusEmail(input: {
     currency,
     trackingNumber,
     shippingAddress,
+    supplements,
   });
 }

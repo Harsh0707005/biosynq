@@ -299,8 +299,126 @@ export async function sendPhase3TypeCEscalation(userId: string) {
     }
 }
 
-export async function sendPhase3PaymentConfirmed(userId: string) {
+/**
+ * Meta template: `user_order_payment_confirmed` (language: en)
+ *
+ * Body:
+ *   Hi {{1}},
+ *
+ *   We've received your payment of {{2}} for order {{3}}.
+ *
+ *   Your kit includes:
+ *   {{4}}
+ *
+ *   We're processing your order now and will keep you updated.
+ *
+ * CTA button (URL):
+ *   Label: "View dashboard"
+ *   URL:   https://uveraa.com/api/auth/whatsapp-link/{{1}}
+ */
+const USER_ORDER_PAYMENT_CONFIRMED_TEMPLATE_NAME = 'user_order_payment_confirmed';
+const USER_ORDER_PAYMENT_CONFIRMED_TEMPLATE_LANGUAGE = 'en';
+
+function formatInr(amount: number): string {
+    return `₹${Math.round(amount).toLocaleString('en-IN')}`;
+}
+
+/**
+ * WhatsApp payment confirmation with the supplements the user actually paid for
+ * (mandatory + selected optional). Call after finalizePaidOrderExtras so the
+ * paid stack snapshot is on the order.
+ */
+export async function sendUserOrderPaymentConfirmed(
+    userId: string,
+    orderId: string,
+): Promise<void> {
     try {
+        const ctx = await resolveConv(userId);
+        if (!ctx) {
+            log('no_conv', { userId, event: 'user_order_payment_confirmed' });
+            return;
+        }
+        if (await isAutomationPausedForConversation(ctx.conversationId)) {
+            log('automation_paused', { userId, conversationId: ctx.conversationId });
+            return;
+        }
+        if (await hasAutomationEventFired(ctx.conversationId, 'user_order_payment_confirmed_sent')) {
+            log('already_sent', { userId, orderId });
+            return;
+        }
+
+        const order = await prisma.order.findUnique({
+            where: { id: orderId },
+            select: {
+                id: true,
+                uvOrderId: true,
+                amount: true,
+                currency: true,
+                paidStackSnapshot: true,
+            },
+        });
+        if (!order) {
+            log('order_missing', { userId, orderId });
+            return;
+        }
+
+        const { parsePaidStackSnapshot, formatPaidSupplementsForMessage } = await import(
+            '@/lib/ops/paidStackSnapshot'
+        );
+        const snapshot = parsePaidStackSnapshot(order.paidStackSnapshot);
+        const supplements = formatPaidSupplementsForMessage(snapshot);
+        const firstName = (ctx.name.split(/\s+/)[0] || ctx.name || 'there').trim();
+        const amountLabel = formatInr(order.amount);
+        const orderLabel = order.uvOrderId || order.id;
+
+        const token = await generateMagicLink(ctx.waPhoneNumber, ctx.conversationId);
+
+        const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
+            templateName: USER_ORDER_PAYMENT_CONFIRMED_TEMPLATE_NAME,
+            languageCode: USER_ORDER_PAYMENT_CONFIRMED_TEMPLATE_LANGUAGE,
+            components: [
+                {
+                    type: 'body',
+                    parameters: [
+                        { type: 'text', text: firstName },
+                        { type: 'text', text: amountLabel },
+                        { type: 'text', text: orderLabel },
+                        { type: 'text', text: supplements },
+                    ],
+                },
+                {
+                    type: 'button',
+                    sub_type: 'url',
+                    index: '0',
+                    parameters: [{ type: 'text', text: `${token}?to=dashboard` }],
+                },
+            ],
+        });
+        if (!result.success) {
+            log('send_failed', { userId, orderId, event: 'user_order_payment_confirmed' });
+            return;
+        }
+
+        await prisma.whatsAppConversation.update({
+            where: { id: ctx.conversationId },
+            data: { phase: 4, phaseEnteredAt: new Date() },
+        });
+        await recordAutomationEvent(ctx.conversationId, 'phase3_payment_confirmed_sent');
+        await recordAutomationEvent(ctx.conversationId, 'user_order_payment_confirmed_sent');
+        log('sent', { event: 'user_order_payment_confirmed', userId, orderId, orderLabel });
+    } catch (err) {
+        logAppError('whatsapp.phase3.user_order_payment_confirmed', err, { userId, orderId });
+    }
+}
+
+export async function sendPhase3PaymentConfirmed(userId: string, orderId?: string) {
+    try {
+        if (orderId) {
+            await sendUserOrderPaymentConfirmed(userId, orderId);
+            return;
+        }
+
+        // Legacy path (no order id) — still advance phase / record the event.
         const ctx = await resolveConv(userId);
         if (!ctx) return;
         if (await hasAutomationEventFired(ctx.conversationId, 'phase3_payment_confirmed_sent')) return;
@@ -311,8 +429,8 @@ export async function sendPhase3PaymentConfirmed(userId: string) {
         });
 
         await recordAutomationEvent(ctx.conversationId, 'phase3_payment_confirmed_sent');
-        log('phase_advanced', { event: 'payment_confirmed', userId, phaseNow: 4, reason: 'text_message_removed_awaiting_template' });
+        log('phase_advanced', { event: 'payment_confirmed', userId, phaseNow: 4, reason: 'no_order_id' });
     } catch (err) {
-        logAppError('whatsapp.phase3.payment_confirmed', err, { userId });
+        logAppError('whatsapp.phase3.payment_confirmed', err, { userId, orderId });
     }
 }
