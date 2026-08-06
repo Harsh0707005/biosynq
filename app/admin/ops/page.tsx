@@ -507,6 +507,52 @@ function DocRow({
     );
 }
 
+function DownloadAllButton({ orderId, suffix }: { orderId: string; suffix: string }) {
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+
+    const handleDownload = async () => {
+        setBusy(true);
+        setError('');
+        try {
+            const res = await fetch(`/api/admin/ops/orders/${orderId}/download-all`);
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                throw new Error((data as { error?: string }).error ?? 'Download failed');
+            }
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `UVERAA_Order_Docs_${suffix}.zip`;
+            a.click();
+            URL.revokeObjectURL(url);
+        } catch (e) {
+            setError(e instanceof Error ? e.message : 'Download failed');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <div className="space-y-1">
+            <button
+                type="button"
+                disabled={busy}
+                onClick={handleDownload}
+                className="flex items-center justify-center gap-1.5 w-full px-3 py-2 rounded-lg bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 disabled:opacity-50 transition"
+            >
+                {busy ? <Loader2 size={14} className="animate-spin" /> : <FileDown size={14} />}
+                {busy ? 'Zipping…' : 'Download all (.zip)'}
+            </button>
+            <p className="text-[10px] text-slate-400 leading-relaxed">
+                Picking sheet, packing sheet, outer box sticker, sachet stickers, health report & blood report — bundled in one zip.
+            </p>
+            {error && <p className="text-[10px] text-red-600">{error}</p>}
+        </div>
+    );
+}
+
 function StickerSheetRow({
     orderId,
     asset,
@@ -1010,6 +1056,10 @@ function OrderDetail({
                         </p>
                         {order.ipdStack ? (
                             <div className="flex flex-col gap-2">
+                                <DownloadAllButton
+                                    orderId={order.id}
+                                    suffix={order.uvOrderId ?? order.id}
+                                />
                                 <DocRow
                                     orderId={order.id}
                                     type="supplement-summary"
