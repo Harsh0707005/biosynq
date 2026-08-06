@@ -201,6 +201,46 @@ export function exportOverviewPdf(stats: OverviewStats): void {
     ctx.doc.save(fileName);
 }
 
+// ── 1b. Overview segment drill-down ───────────────────────────────────────────
+
+export interface SegmentUserExport {
+    id: string;
+    name: string;
+    phoneNumber: string;
+    email: string | null;
+    uvPatientId: string | null;
+    statusLabel: string;
+    reachedAt: string;
+    createdAt: string;
+}
+
+export function exportSegmentUsersPdf(
+    segmentLabel: string,
+    rangeLabel: string,
+    users: SegmentUserExport[],
+    fileSlug: string,
+): void {
+    const ctx = initDoc(segmentLabel, `Uveraa · Admin Overview · ${rangeLabel}`);
+    sectionBadge(ctx, `${segmentLabel} (${users.length})`);
+    tbl(
+        ctx,
+        [['Name', 'Phone', 'Email', 'Patient ID', 'Journey', 'Reached', 'Joined']],
+        users.map((u) => [
+            u.name || '—',
+            u.phoneNumber,
+            u.email || '—',
+            u.uvPatientId || '—',
+            u.statusLabel,
+            fmtDt(u.reachedAt),
+            fmt(u.createdAt),
+        ]),
+        [28, 24, 38, 20, 24, 24, 20],
+    );
+    const fileName = `${fileSlug}-${new Date().toISOString().slice(0, 10)}.pdf`;
+    addFooters(ctx, fileName);
+    ctx.doc.save(fileName);
+}
+
 // ── 2. Ops ────────────────────────────────────────────────────────────────────
 
 export interface OpsOrderExport {
