@@ -5,10 +5,10 @@
  */
 
 import { Prisma } from '@prisma/client';
-import { getAdminApproval } from '@/lib/ipd/adminApproval';
 import {
-    deriveJourneyStatus,
+    deriveJourneyStatusForUser,
     isPaidOrderStatus,
+    kitOrders,
     type JourneyStatus,
 } from './userJourneyStatus';
 
@@ -60,7 +60,7 @@ export const lastStepUserSelect = {
     bloodReports: {
         orderBy: { createdAt: 'desc' },
         take: 1,
-        select: { status: true, createdAt: true, updatedAt: true },
+        select: { status: true, reportType: true, createdAt: true, updatedAt: true },
     },
     ipds: {
         orderBy: { version: 'desc' },
@@ -70,13 +70,6 @@ export const lastStepUserSelect = {
 } satisfies Prisma.UserSelect;
 
 export type LastStepUser = Prisma.UserGetPayload<{ select: typeof lastStepUserSelect }>;
-
-function maxDate(...values: Array<Date | null | undefined>): Date | null {
-    return values.reduce<Date | null>(
-        (latest, value) => (!value || (latest && latest >= value) ? latest : value),
-        null,
-    );
-}
 
 function lastStepKeyForStatus(status: JourneyStatus): LastStepKey | null {
     switch (status) {
@@ -118,26 +111,15 @@ export interface UserLastStep {
 export function deriveUserLastStep(user: LastStepUser): UserLastStep {
     const latestBlood = user.bloodReports[0] ?? null;
     const latestIPD = user.ipds[0] ?? null;
-    const kitOrders = user.orders.filter(
-        (order) => order.uvOrderId != null || !['pending', 'failed', 'created'].includes(order.status),
-    );
-    const paidOrders = kitOrders.filter((order) => isPaidOrderStatus(order.status));
+    const paidOrders = kitOrders(user.orders).filter((order) => isPaidOrderStatus(order.status));
 
-    const status = deriveJourneyStatus({
+    const status = deriveJourneyStatusForUser({
         hasCompletedQuiz: user.hasCompletedQuiz,
-        bloodStatus: latestBlood?.status ?? null,
-        ipdState: latestIPD?.state ?? null,
-        adminApprovedForDoctors: latestIPD
-            ? getAdminApproval(latestIPD.clinicalEvaluation).adminApproved
-            : false,
-        orders: kitOrders,
+        updatedAt: user.updatedAt,
         day1StartDate: user.day1StartDate,
-        lastActivityAt: maxDate(
-            user.updatedAt,
-            latestBlood?.updatedAt,
-            latestIPD?.updatedAt,
-            ...user.orders.map((order) => order.createdAt),
-        ),
+        orders: user.orders,
+        bloodReports: user.bloodReports,
+        ipd: latestIPD,
     });
 
     let reachedAt = user.createdAt;

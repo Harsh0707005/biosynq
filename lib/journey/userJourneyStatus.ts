@@ -3,6 +3,8 @@
  * Internal IPD.state / Order.status remain unchanged for clinical/ops pipelines.
  */
 
+import { getAdminApproval } from '@/lib/ipd/adminApproval';
+
 export const JOURNEY_STATUSES = [
     'LEADS',
     'QAIRE_FILLED',
@@ -82,6 +84,27 @@ export function isPaidOrderStatus(status: string): boolean {
     return PAID_ORDER_STATUSES.has(status);
 }
 
+export interface JourneyOrder {
+    status: string;
+    uvOrderId?: string | null;
+    createdAt?: Date | string | null;
+}
+
+/**
+ * Supplement-kit orders only. Blood-test bookings are paid through the same Order
+ * table and also land on status 'NEW', so status alone cannot tell them apart —
+ * only kit orders are assigned a uvOrderId (on Razorpay verification, or by admin
+ * mark-paid). Without this gate a user who merely paid for blood work reads as
+ * "Onboarded", and their first real kit order reads as "Month-2 Active".
+ */
+export function isKitOrder(order: JourneyOrder): boolean {
+    return order.uvOrderId != null;
+}
+
+export function kitOrders<T extends JourneyOrder>(orders: readonly T[] | null | undefined): T[] {
+    return (orders ?? []).filter(isKitOrder);
+}
+
 const OPS_IN_PROGRESS_STATUSES = new Set([
     'IN_PROCESSING',
     'READY_FOR_PICKUP',
@@ -95,15 +118,20 @@ const OPS_IN_PROGRESS_STATUSES = new Set([
 const DISPATCHED_STATUSES = new Set(['SHIPPED', 'dispatched']);
 const DELIVERED_STATUSES = new Set(['DELIVERED', 'delivered', 'ACTIVE']);
 
+// Stages 3 and 4 describe blood work booked *with us* (a Thyrocare collection).
+// A report the user or an admin uploaded themselves ('uploaded') has no sample
+// collection of ours behind it, so it does not place the user on either stage —
+// it feeds stage 5, which is reached once the IPD is generated from it.
 const SAMPLE_COLLECTED_BLOOD = new Set([
     'sample_collected',
     'processing',
     'completed',
     'analyzed',
-    'uploaded',
 ]);
 
 const BLOOD_SCHEDULED = new Set(['scheduled', 'pending']);
+
+const BOOKED_WITH_US_REPORT_TYPE = 'thyrocare';
 
 const IPD_GENERATED_STATES = new Set([
     'STACK_GENERATED',
@@ -117,11 +145,13 @@ const THREE_MONTHS_MS = 90 * 24 * 60 * 60 * 1000;
 export interface JourneyStatusInput {
     hasCompletedQuiz?: boolean;
     bloodStatus?: string | null;
+    /** BloodReport.reportType — 'thyrocare' (booked with us) or 'uploaded' */
+    bloodReportType?: string | null;
     ipdState?: string | null;
     /** clinicalEvaluation.adminApproved — released to doctor panel */
     adminApprovedForDoctors?: boolean;
-    /** Paid kit orders (uvOrderId present), newest first preferred */
-    orders?: Array<{ status: string; createdAt?: Date | string | null }>;
+    /** Kit orders only — pass through kitOrders() first, newest first preferred */
+    orders?: JourneyOrder[];
     day1StartDate?: Date | string | null;
     /** Last meaningful activity for deactivate rule */
     lastActivityAt?: Date | string | null;
@@ -134,8 +164,8 @@ function toTime(v: Date | string | null | undefined): number | null {
     return Number.isFinite(t) ? t : null;
 }
 
-function paidKitOrders(orders: JourneyStatusInput['orders']): Array<{ status: string; createdAt?: Date | string | null }> {
-    return (orders ?? []).filter((o) => isPaidOrderStatus(o.status));
+function paidKitOrders(orders: JourneyStatusInput['orders']): JourneyOrder[] {
+    return kitOrders(orders).filter((o) => isPaidOrderStatus(o.status));
 }
 
 /**
@@ -148,6 +178,7 @@ export function deriveJourneyStatus(input: JourneyStatusInput): JourneyStatus {
     const statuses = paid.map((o) => o.status);
     const ipdState = input.ipdState ?? null;
     const blood = input.bloodStatus ?? null;
+    const bookedWithUs = input.bloodReportType === BOOKED_WITH_US_REPORT_TYPE;
 
     const hasDelivered = statuses.some((s) => DELIVERED_STATUSES.has(s));
     const hasDispatched = statuses.some((s) => DISPATCHED_STATUSES.has(s) || DELIVERED_STATUSES.has(s));
@@ -189,17 +220,82 @@ export function deriveJourneyStatus(input: JourneyStatusInput): JourneyStatus {
     // 5 — stack / IPD generated (after blood work path)
     if (ipdState && IPD_GENERATED_STATES.has(ipdState)) return 'IPD_GENERATED';
 
-    // 4 — sample collected / blood uploaded & processing
-    if (blood && SAMPLE_COLLECTED_BLOOD.has(blood)) return 'SAMPLE_COLLECTED';
+    // 4 — sample collected (Thyrocare collection done for us)
+    if (bookedWithUs && blood && SAMPLE_COLLECTED_BLOOD.has(blood)) return 'SAMPLE_COLLECTED';
 
     // 3 — blood work scheduled with us
-    if (blood && BLOOD_SCHEDULED.has(blood)) return 'BLOOD_WORK_SCHEDULED';
+    if (bookedWithUs && blood && BLOOD_SCHEDULED.has(blood)) return 'BLOOD_WORK_SCHEDULED';
 
     // 2 — questionnaire done
     if (input.hasCompletedQuiz) return 'QAIRE_FILLED';
 
     // 1 — logged in / lead
     return 'LEADS';
+}
+
+export interface JourneyUserInput {
+    hasCompletedQuiz?: boolean | null;
+    /** User row timestamp — one of several activity signals for the deactivate rule */
+    updatedAt?: Date | string | null;
+    day1StartDate?: Date | string | null;
+    /** All of the user's orders (kit + blood test); filtered down internally */
+    orders?: readonly JourneyOrder[] | null;
+    /** Latest blood report first */
+    bloodReports?: readonly {
+        status: string;
+        reportType?: string | null;
+        createdAt?: Date | string | null;
+        updatedAt?: Date | string | null;
+    }[] | null;
+    /** Latest IPD version */
+    ipd?: {
+        state: string;
+        clinicalEvaluation?: unknown;
+        updatedAt?: Date | string | null;
+    } | null;
+    now?: Date;
+}
+
+function latestTime(...values: Array<Date | string | null | undefined>): Date | null {
+    let best: number | null = null;
+    for (const v of values) {
+        const t = toTime(v);
+        if (t != null && (best == null || t > best)) best = t;
+    }
+    return best == null ? null : new Date(best);
+}
+
+/**
+ * Single entry point for every admin surface that shows a journey status.
+ *
+ * Each caller used to assemble the order filter and the "last activity" timestamp
+ * itself, and they had drifted apart — the same user could read as one status in
+ * the users list and another in the overview drill-down. Compose it here so the
+ * inputs cannot diverge again.
+ */
+export function deriveJourneyStatusForUser(user: JourneyUserInput): JourneyStatus {
+    const latestBlood = user.bloodReports?.[0] ?? null;
+    const orders = user.orders ?? [];
+
+    return deriveJourneyStatus({
+        hasCompletedQuiz: user.hasCompletedQuiz ?? false,
+        bloodStatus: latestBlood?.status ?? null,
+        bloodReportType: latestBlood?.reportType ?? null,
+        ipdState: user.ipd?.state ?? null,
+        adminApprovedForDoctors: user.ipd
+            ? getAdminApproval(user.ipd.clinicalEvaluation).adminApproved
+            : false,
+        orders: kitOrders(orders),
+        day1StartDate: user.day1StartDate,
+        lastActivityAt: latestTime(
+            user.updatedAt,
+            user.ipd?.updatedAt,
+            latestBlood?.updatedAt,
+            latestBlood?.createdAt,
+            ...orders.map((o) => o.createdAt),
+        ),
+        ...(user.now ? { now: user.now } : {}),
+    });
 }
 
 export function journeyStatusLabel(status: string): string {

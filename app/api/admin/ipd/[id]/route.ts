@@ -7,7 +7,7 @@ import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing'
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { fetchGenerationFileRefsMap } from '@/lib/ipd/generationFileRefsDb';
 import {
-    deriveJourneyStatus,
+    deriveJourneyStatusForUser,
     journeyStatusLabel,
 } from '@/lib/journey/userJourneyStatus';
 import {
@@ -27,17 +27,6 @@ function isAdminAuthed(token: string | undefined): boolean {
         .update(ADMIN_PASSWORD + (process.env.NEXTAUTH_SECRET || 'uveraa-secret'))
         .digest('hex');
     return token === expected;
-}
-
-function maxDate(...vals: Array<Date | string | null | undefined>): Date | null {
-    let best: number | null = null;
-    for (const v of vals) {
-        if (!v) continue;
-        const t = new Date(v).getTime();
-        if (!Number.isFinite(t)) continue;
-        if (best == null || t > best) best = t;
-    }
-    return best != null ? new Date(best) : null;
 }
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -173,25 +162,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         };
     });
 
-    const latestBlood = bloodReports[0] ?? null;
-    const kitOrders = ipd.user.orders.filter(
-        (o) => o.uvOrderId != null || !['pending', 'failed', 'created'].includes(o.status),
-    );
-    const lastActivityAt = maxDate(
-        ipd.user.updatedAt,
-        ipd.updatedAt,
-        latestBlood?.updatedAt,
-        latestBlood?.createdAt,
-        ...ipd.user.orders.map((o) => o.createdAt),
-    );
-    const journeyStatus = deriveJourneyStatus({
+    const journeyStatus = deriveJourneyStatusForUser({
         hasCompletedQuiz: ipd.user.hasCompletedQuiz,
-        bloodStatus: latestBlood?.status ?? null,
-        ipdState: ipd.state,
-        adminApprovedForDoctors: adminApproval.adminApproved,
-        orders: kitOrders.map((o) => ({ status: o.status, createdAt: o.createdAt })),
+        updatedAt: ipd.user.updatedAt,
         day1StartDate: ipd.user.day1StartDate,
-        lastActivityAt,
+        orders: ipd.user.orders,
+        bloodReports,
+        ipd,
     });
 
     return NextResponse.json({
