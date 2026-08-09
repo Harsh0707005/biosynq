@@ -979,12 +979,23 @@ export default function DoctorReportView({
                                                 options={skuOptions}
                                                 onChange={(sku) => {
                                                     if (isDecisionLocked) return;
+                                                    const enriched = enrichStackItem(
+                                                        { skuCode: sku.skuCode, name: sku.displayName },
+                                                        skuMaster,
+                                                    );
+                                                    const dosage =
+                                                        (enriched.dosagePerDay || enriched.dosage || '').trim();
+                                                    const frequency = (enriched.frequency || '').trim();
+                                                    const duration = formatStackDuration(enriched);
                                                     setDraft(d => {
                                                     const customStackRows = [...d.customStackRows];
                                                     customStackRows[ri] = {
                                                         ...customStackRows[ri],
                                                         sku: sku.skuCode,
                                                         name: sku.displayName,
+                                                        dosage,
+                                                        frequency,
+                                                        duration: duration === '—' ? '' : duration,
                                                     };
                                                     return { ...d, customStackRows };
                                                 });
@@ -1157,12 +1168,23 @@ export default function DoctorReportView({
                                                 options={skuOptions}
                                                 onChange={(sku) => {
                                                     if (isDecisionLocked) return;
+                                                    const enriched = enrichStackItem(
+                                                        { skuCode: sku.skuCode, name: sku.displayName },
+                                                        skuMaster,
+                                                    );
+                                                    const dosage =
+                                                        (enriched.dosagePerDay || enriched.dosage || '').trim();
+                                                    const frequency = (enriched.frequency || '').trim();
+                                                    const duration = formatStackDuration(enriched);
                                                     setDraft(d => {
                                                         const customBoosterRows = [...d.customBoosterRows];
                                                         customBoosterRows[ri] = {
                                                             ...customBoosterRows[ri],
                                                             sku: sku.skuCode,
                                                             name: sku.displayName,
+                                                            dosage,
+                                                            frequency,
+                                                            duration: duration === '—' ? '' : duration,
                                                         };
                                                         return { ...d, customBoosterRows };
                                                     });

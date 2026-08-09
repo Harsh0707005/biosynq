@@ -38,6 +38,7 @@ interface IPDRow {
     createdAt: string;
     adminApproved?: boolean;
     hasPaidOrder?: boolean;
+    hasBloodWork?: boolean;
     foundersDiscount?: boolean;
     clinicalEvaluation: unknown;
     labs: unknown;
@@ -288,7 +289,7 @@ export default function AdminIPDsPage() {
                     <table className="w-full text-sm">
                         <thead>
                             <tr className="border-b border-slate-100 bg-slate-50/60">
-                                {['User', 'Status', 'Doctor access', 'Data Present', 'Created', 'Actions'].map(h => (
+                                {['User', 'Status', 'Doctor access', 'Blood work', 'Data Present', 'Created', 'Actions'].map(h => (
                                     <th key={h} className="text-left px-5 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">{h}</th>
                                 ))}
                             </tr>
@@ -296,12 +297,12 @@ export default function AdminIPDsPage() {
                         <tbody className="divide-y divide-slate-50">
                             {loading ? (
                                 Array.from({ length: 8 }).map((_, i) => (
-                                    <tr key={i}>{Array.from({ length: 7 }).map((_, j) => (
+                                    <tr key={i}>{Array.from({ length: 8 }).map((_, j) => (
                                         <td key={j} className="px-5 py-4"><div className="h-4 bg-slate-100 rounded animate-pulse" /></td>
                                     ))}</tr>
                                 ))
                             ) : ipds.length === 0 ? (
-                                <tr><td colSpan={7} className="text-center py-16">
+                                <tr><td colSpan={8} className="text-center py-16">
                                     <div className="flex flex-col items-center gap-2 text-slate-300">
                                         <ClipboardList size={28} />
                                         <p className="text-sm">No IPDs found.</p>
@@ -360,6 +361,17 @@ export default function AdminIPDsPage() {
                                                 }`}
                                             >
                                                 {doctorReleased ? 'Released' : 'Pending approval'}
+                                            </span>
+                                        </td>
+                                        <td className="px-4 py-3.5">
+                                            <span
+                                                className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium border ${
+                                                    ipd.hasBloodWork
+                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                        : 'bg-slate-50 text-slate-500 border-slate-200'
+                                                }`}
+                                            >
+                                                {ipd.hasBloodWork ? 'Blood work there' : 'Blood work not there'}
                                             </span>
                                         </td>
                                         <td className="px-4 py-3.5">

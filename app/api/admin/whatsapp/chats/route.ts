@@ -133,13 +133,27 @@ export async function GET(req: NextRequest) {
         }
     }
 
+    // Sort by latest message time (sent or received), not conversation.updatedAt —
+    // presence heartbeats and opportunistic user linking bump updatedAt and would
+    // otherwise jump an open chat to the top of the list.
+    const sorted = [...conversations].sort((a, b) => {
+        const aTime = a.messages?.[0]?.createdAt
+            ? new Date(a.messages[0].createdAt).getTime()
+            : new Date(a.updatedAt).getTime();
+        const bTime = b.messages?.[0]?.createdAt
+            ? new Date(b.messages[0].createdAt).getTime()
+            : new Date(b.updatedAt).getTime();
+        return bTime - aTime;
+    });
+
     return NextResponse.json({
-        conversations: conversations.map((conversation) => ({
+        conversations: sorted.map((conversation) => ({
             id: conversation.id,
             waPhoneNumber: conversation.waPhoneNumber,
             user: conversation.user,
             latestMessage: conversation.messages?.[0] || null,
             updatedAt: conversation.updatedAt,
+            lastMessageAt: conversation.messages?.[0]?.createdAt ?? conversation.updatedAt,
         })),
     });
 }

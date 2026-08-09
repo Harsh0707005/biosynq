@@ -118,6 +118,7 @@ interface ChatConversationItem {
         createdAt: string;
     } | null;
     updatedAt: string;
+    lastMessageAt?: string;
 }
 
 /**
@@ -1085,6 +1086,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
     const [activeChatId, setActiveChatId] = useState<string | null>(null);
     // Maps conversationId → latestMessage.id that the admin has already viewed
     const [seenLatestMessageIds, setSeenLatestMessageIds] = useState<Record<string, string>>({});
+    const [showUnreadOnly, setShowUnreadOnly] = useState(false);
     const [chatMessagesLoading, setChatMessagesLoading] = useState(false);
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
     const [chatHeader, setChatHeader] = useState<{ name: string; phone: string } | null>(null);
@@ -1614,11 +1616,34 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
         return [...templates].sort((a, b) => a.name.localeCompare(b.name));
     }, [templates]);
 
+    const conversationLastActivityAt = useCallback((conversation: ChatConversationItem) => {
+        const raw =
+            conversation.lastMessageAt ||
+            conversation.latestMessage?.createdAt ||
+            conversation.updatedAt;
+        return new Date(raw).getTime();
+    }, []);
+
+    const isConversationUnread = useCallback(
+        (conversation: ChatConversationItem) =>
+            conversation.latestMessage?.direction === 'INBOUND' &&
+            activeChatId !== conversation.id &&
+            seenLatestMessageIds[conversation.id] !== conversation.latestMessage?.id,
+        [activeChatId, seenLatestMessageIds],
+    );
+
     const sortedChatConversations = useMemo(() => {
-        return [...chatConversations].sort(
-            (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+        const sorted = [...chatConversations].sort(
+            (a, b) => conversationLastActivityAt(b) - conversationLastActivityAt(a),
         );
-    }, [chatConversations]);
+        if (!showUnreadOnly) return sorted;
+        return sorted.filter((conversation) => isConversationUnread(conversation));
+    }, [chatConversations, conversationLastActivityAt, showUnreadOnly, isConversationUnread]);
+
+    const unreadChatCount = useMemo(
+        () => chatConversations.filter((conversation) => isConversationUnread(conversation)).length,
+        [chatConversations, isConversationUnread],
+    );
     const templateOptions = useMemo(
         () => sortedTemplates.map((t) => ({ value: t.id, label: `${t.name} (${t.status})` })),
         [sortedTemplates]
@@ -3443,6 +3468,27 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                 </div>
                                 <button
                                     type="button"
+                                    onClick={() => setShowUnreadOnly((prev) => !prev)}
+                                    className={`shrink-0 h-9 px-2.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition-colors ${
+                                        showUnreadOnly
+                                            ? 'border-orange-300 bg-orange-50 text-orange-700'
+                                            : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                                    }`}
+                                    title={showUnreadOnly ? 'Show all chats' : 'Show unread only'}
+                                >
+                                    Unread
+                                    <span
+                                        className={`min-w-[1.25rem] h-5 px-1 rounded-full text-[10px] font-semibold flex items-center justify-center ${
+                                            unreadChatCount > 0
+                                                ? 'bg-orange-500 text-white'
+                                                : 'bg-slate-100 text-slate-400'
+                                        }`}
+                                    >
+                                        {unreadChatCount}
+                                    </span>
+                                </button>
+                                <button
+                                    type="button"
                                     onClick={openAddChatModal}
                                     className="shrink-0 h-9 w-9 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center justify-center"
                                     title="Add users"
@@ -3455,13 +3501,12 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                             {chatLoading ? (
                                 <p className="px-4 py-4 text-sm text-slate-400">Loading chats…</p>
                             ) : sortedChatConversations.length === 0 ? (
-                                <p className="px-4 py-4 text-sm text-slate-400">No conversations found.</p>
+                                <p className="px-4 py-4 text-sm text-slate-400">
+                                    {showUnreadOnly ? 'No unread conversations.' : 'No conversations found.'}
+                                </p>
                             ) : (
                                 sortedChatConversations.map((conversation) => {
-                                    const isUnread =
-                                        conversation.latestMessage?.direction === 'INBOUND' &&
-                                        activeChatId !== conversation.id &&
-                                        seenLatestMessageIds[conversation.id] !== conversation.latestMessage?.id;
+                                    const isUnread = isConversationUnread(conversation);
 
                                     return (
                                     <div
