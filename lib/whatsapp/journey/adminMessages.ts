@@ -531,3 +531,140 @@ export async function notifyAdminsNewOpsOrder(
         logAppError('admin.notify_ops_order', err, { orderId: details.orderId });
     }
 }
+
+/**
+ * Meta template: `admin_month1_ending_notification` (language: en)
+ *
+ * Body:
+ *   Month 1 tracker ending soon.
+ *
+ *   Patient: {{1}}
+ *   Phone: {{2}}
+ *   Days left: {{3}}
+ *   Ends on: {{4}}
+ *   Patient ID: {{5}}
+ *
+ *   Tap below to open this patient's IPD.
+ *
+ * CTA button (URL):
+ *   Label: "Open IPD"
+ *   URL:   https://uveraa.com/admin/ipds/by-user/{{1}}
+ *
+ * API params:
+ *   body {{1}}..{{5}} → patient name, phone, days left, end date, patient id
+ *   button {{1}}      → user id
+ */
+const ADMIN_MONTH1_ENDING_TEMPLATE_NAME = 'admin_month1_ending_notification';
+const ADMIN_MONTH1_ENDING_TEMPLATE_LANGUAGE = 'en';
+
+export interface Month1EndingNotificationDetails {
+    userId: string;
+    patientName: string;
+    patientPhone: string | null;
+    /** Whole days remaining until Month 1 end date (e.g. 8 or 5). */
+    daysLeft: number;
+    /** Calendar end date of Month 1 (tracker day 30), e.g. "15 Aug 2026". */
+    endsOn: string;
+    patientId: string | null;
+}
+
+async function sendAdminMonth1EndingWhatsApp(
+    phone: string,
+    details: Month1EndingNotificationDetails,
+): Promise<void> {
+    await sendWhatsAppTemplateMessage(phone, {
+        templateName: ADMIN_MONTH1_ENDING_TEMPLATE_NAME,
+        languageCode: ADMIN_MONTH1_ENDING_TEMPLATE_LANGUAGE,
+        bypassAutomationPause: true,
+        components: [
+            {
+                type: 'body',
+                parameters: [
+                    { type: 'text', text: templateParam(details.patientName, 'Unknown patient') },
+                    { type: 'text', text: templateParam(details.patientPhone) },
+                    { type: 'text', text: templateParam(String(details.daysLeft)) },
+                    { type: 'text', text: templateParam(details.endsOn) },
+                    { type: 'text', text: templateParam(details.patientId, '—') },
+                ],
+            },
+            {
+                type: 'button',
+                sub_type: 'url',
+                index: '0',
+                parameters: [{ type: 'text', text: details.userId }],
+            },
+        ],
+    });
+}
+
+async function sendAdminMonth1EndingEmail(
+    emails: string[],
+    details: Month1EndingNotificationDetails,
+): Promise<void> {
+    if (emails.length === 0) return;
+
+    const url = `${appBaseUrl()}/admin/ipds/by-user/${details.userId}`;
+    const rows: Array<[string, string]> = [
+        ['Patient', templateParam(details.patientName, 'Unknown patient')],
+        ['Phone', templateParam(details.patientPhone)],
+        ['Days left', templateParam(String(details.daysLeft))],
+        ['Ends on', templateParam(details.endsOn)],
+        ['Patient ID', templateParam(details.patientId, '—')],
+    ];
+    const rowsHtml = rows
+        .map(
+            ([label, value]) =>
+                `<tr><td style="padding:6px 12px 6px 0;color:#8a8a84;font-size:13px;white-space:nowrap;">${escapeHtml(label)}</td><td style="padding:6px 0;color:#111111;font-size:14px;">${escapeHtml(value)}</td></tr>`,
+        )
+        .join('');
+
+    await sendEmail({
+        to: emails,
+        subject: `Month 1 ending in ${details.daysLeft} day${details.daysLeft === 1 ? '' : 's'} — ${details.patientName}`,
+        text: rows.map(([label, value]) => `${label}: ${value}`).join('\n') + `\n\nOpen IPD: ${url}`,
+        html: renderBrandedEmail({
+            eyebrow: 'Admin alert',
+            headline: 'Month 1 tracker ending soon',
+            intro: 'A patient is nearing the end of their first 30-day supplement cycle.',
+            bodyHtml: `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;">${rowsHtml}</table>`,
+            cta: { label: 'Open IPD', href: url },
+        }),
+    });
+}
+
+/**
+ * Notify configured admins when a user's Month 1 medicine tracker is about to end
+ * (8-day and 5-day windows). Fire-and-forget safe — never throws to the caller.
+ */
+export async function notifyAdminsMonth1Ending(
+    details: Month1EndingNotificationDetails,
+): Promise<void> {
+    try {
+        const { emails, phones } = await loadAdminRecipients();
+        if (emails.length === 0 && phones.length === 0) {
+            console.log('[admin-notify] no recipients configured — skipping');
+            return;
+        }
+
+        await Promise.allSettled([
+            ...phones.map((phone) =>
+                sendAdminMonth1EndingWhatsApp(phone, details).catch((err) => {
+                    logAppError('whatsapp.admin.month1_ending', err, {
+                        phone,
+                        userId: details.userId,
+                        daysLeft: details.daysLeft,
+                    });
+                }),
+            ),
+            sendAdminMonth1EndingEmail(emails, details).catch((err) => {
+                logAppError('email.admin.month1_ending', err, {
+                    userId: details.userId,
+                    emailCount: emails.length,
+                    daysLeft: details.daysLeft,
+                });
+            }),
+        ]);
+    } catch (err) {
+        logAppError('admin.notify_month1_ending', err, { userId: details.userId });
+    }
+}

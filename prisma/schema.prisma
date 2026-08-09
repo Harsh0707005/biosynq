@@ -31,6 +31,10 @@ model User {
   /// today" or a backdated pick), not auto-derived from createdAt/kit release. Null
   /// until the user starts Day 1.
   day1StartDate          DateTime?
+  /// When admins were alerted that Month 1 ends in ~8 days (tracker day 22 window).
+  month1EndingD8NotifiedAt DateTime?
+  /// When admins were alerted that Month 1 ends in ~5 days (tracker day 25 window).
+  month1EndingD5NotifiedAt DateTime?
   /// Admin sidebar: false until any admin opens/views this user row.
   isOpened               Boolean                 @default(false)
   createdAt              DateTime                @default(now())
