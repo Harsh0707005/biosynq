@@ -371,7 +371,7 @@ export default function AdminIPDsPage() {
                                                         : 'bg-slate-50 text-slate-500 border-slate-200'
                                                 }`}
                                             >
-                                                {ipd.hasBloodWork ? 'Blood work there' : 'Blood work not there'}
+                                                {ipd.hasBloodWork ? 'Present' : 'Absent'}
                                             </span>
                                         </td>
                                         <td className="px-4 py-3.5">
