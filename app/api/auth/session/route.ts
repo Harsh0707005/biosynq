@@ -24,6 +24,7 @@ export async function GET(request: NextRequest) {
                 gender: session.user.gender,
                 hasCompletedOnboarding: session.user.hasCompletedOnboarding,
                 hasCompletedQuiz: session.user.hasCompletedQuiz,
+                phoneVerified: Boolean(session.user.firebaseUid),
             },
         });
     } catch (error: any) {

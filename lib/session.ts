@@ -14,6 +14,7 @@ const sha256 = (token: string): string =>
 const SESSION_USER_SELECT = {
     id: true,
     phoneNumber: true,
+    firebaseUid: true,
     name: true,
     age: true,
     gender: true,

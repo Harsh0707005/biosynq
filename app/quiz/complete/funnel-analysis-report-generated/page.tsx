@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import Header from '@/components/Header';
 import DeficiencyInsightsPageLoading from '@/components/report/DeficiencyInsightsPageLoading';
 import FunnelDeficiencyReportView from '@/components/funnel/FunnelDeficiencyReportView';
+import ReportUnlockOtp from '@/components/quiz/ReportUnlockOtp';
 import { domainScoresFromBodyScoresJson } from '@/lib/funnel/domainScoresFromBodyScores';
 import {
     normalizeDeficienciesInput,
@@ -55,6 +56,9 @@ export default function FunnelAnalysisReportPage() {
     const [bodyScore, setBodyScore] = useState<number | null>(null);
     const [domainScores, setDomainScores] = useState<Record<string, number>>({});
     const [userName, setUserName] = useState('');
+    const [unlocked, setUnlocked] = useState(false);
+
+    const needsUnlock = Boolean(user) && !user?.phoneVerified && !unlocked;
 
     const fetchReport = async () => {
         try {
@@ -97,12 +101,34 @@ export default function FunnelAnalysisReportPage() {
             return;
         }
 
+        if (!user.phoneVerified && !unlocked) {
+            setLoading(false);
+            return;
+        }
+
         void fetchReport();
         const interval = setInterval(fetchReport, 30000);
         return () => clearInterval(interval);
-    }, [user, authLoading, router]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user, authLoading, router, unlocked]);
 
     if (authLoading) return <DeficiencyInsightsPageLoading />;
+
+    if (!user) return <DeficiencyInsightsPageLoading />;
+
+    if (needsUnlock) {
+        return (
+            <ReportUnlockOtp
+                initialPhoneNumber={user.phoneNumber}
+                userName={user.name || undefined}
+                onUnlocked={() => {
+                    setUnlocked(true);
+                    setLoading(true);
+                    setNotReady(false);
+                }}
+            />
+        );
+    }
 
     if (loading) return <DeficiencyInsightsPageLoading />;
 

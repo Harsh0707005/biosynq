@@ -214,6 +214,7 @@ export async function POST(request: NextRequest) {
                 gender: user.gender,
                 hasCompletedOnboarding: user.hasCompletedOnboarding,
                 hasCompletedQuiz: user.hasCompletedQuiz,
+                phoneVerified: Boolean(user.firebaseUid),
             },
         });
 

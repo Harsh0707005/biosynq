@@ -12,6 +12,8 @@ interface User {
     gender?: string | null;
     hasCompletedOnboarding?: boolean;
     hasCompletedQuiz?: boolean;
+    /** True once phone OTP has been verified (firebaseUid present). */
+    phoneVerified?: boolean;
 }
 
 interface AuthContextType {
