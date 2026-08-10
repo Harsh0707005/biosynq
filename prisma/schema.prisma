@@ -161,6 +161,9 @@ model Order {
   nimbuspostShipment     Json?
   nimbuspostBookingError String? // last booking failure message, cleared on success
 
+  /// Admin ops unread: false until an admin expands the order row
+  isOpened Boolean @default(false)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -173,6 +176,7 @@ model Order {
   @@index([uvOrderId])
   @@index([status])
   @@index([promoCodeId])
+  @@index([isOpened])
 }
 
 /// Audit log of every RapidShyp booking attempt (ops-confirmed), success or failure —

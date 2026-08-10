@@ -7,6 +7,7 @@ import {
     CheckCircle2, Truck, MapPin, ClipboardCheck, Activity,
     AlertCircle, Clock, Box, BadgeCheck, Loader2, Download, FileDown, PackageCheck, X,
 } from 'lucide-react';
+import { markAdminItemOpened } from '@/lib/admin/markOpenedClient';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -46,6 +47,7 @@ interface OpsOrder {
     qcChecks: { skuCount: boolean; stickerAccuracy: boolean; sealIntegrity: boolean } | null;
     day1ConfirmedAt: string | null;
     day1ConfirmedBy: string | null;
+    isOpened?: boolean;
     createdAt: string;
     updatedAt: string;
     user: { id: string; name: string; phoneNumber: string; uvPatientId?: string | null };
@@ -1828,6 +1830,14 @@ function OpsPageInner() {
         setToasts((prev) => prev.filter((t) => t.id !== id));
     }, []);
 
+    const markOrderOpened = useCallback((order: OpsOrder) => {
+        if (order.isOpened !== false) return;
+        setOrders((prev) =>
+            prev.map((o) => (o.id === order.id ? { ...o, isOpened: true } : o)),
+        );
+        void markAdminItemOpened('order', order.id);
+    }, []);
+
     const fetchOrders = useCallback(async (q = search, groupIdx = activeGroup) => {
         setLoading(true);
         const statuses = STATUS_GROUPS[groupIdx].statuses;
@@ -1848,14 +1858,23 @@ function OpsPageInner() {
                     nextOrders.find((o) => o.uvOrderId === initialQ) ||
                     nextOrders.find((o) => o.id === initialQ) ||
                     nextOrders[0];
-                if (match) setExpandedId(match.id);
+                if (match) {
+                    setExpandedId(match.id);
+                    markOrderOpened(match);
+                }
             }
         } finally {
             setLoading(false);
         }
-    }, [search, activeGroup, initialQ]);
+    }, [search, activeGroup, initialQ, markOrderOpened]);
 
     useEffect(() => { fetchOrders(); }, [fetchOrders]);
+
+    const handleExpand = (order: OpsOrder) => {
+        const willOpen = expandedId !== order.id;
+        setExpandedId(willOpen ? order.id : null);
+        if (willOpen) markOrderOpened(order);
+    };
 
     const handleGroupChange = (idx: number) => {
         setActiveGroup(idx);
@@ -1978,18 +1997,24 @@ function OpsPageInner() {
 
                         {orders.map((order) => {
                             const isOpen = expandedId === order.id;
+                            const unread = order.isOpened === false;
                             return (
                                 <div key={order.id} className="border-b border-slate-100 last:border-0">
                                     {/* Row */}
                                     <button
                                         type="button"
-                                        onClick={() => setExpandedId(isOpen ? null : order.id)}
-                                        className="w-full text-left grid grid-cols-1 md:grid-cols-[1.4fr_1.2fr_1fr_1fr_1fr_0.5fr] gap-2 md:gap-4 px-6 py-4 hover:bg-slate-50 transition-colors"
+                                        onClick={() => handleExpand(order)}
+                                        className={`w-full text-left grid grid-cols-1 md:grid-cols-[1.4fr_1.2fr_1fr_1fr_1fr_0.5fr] gap-2 md:gap-4 px-6 py-4 hover:bg-slate-50 transition-colors ${unread ? 'bg-teal-50/50' : ''}`}
                                     >
                                         {/* UV Order ID */}
                                         <div className="flex flex-col min-w-0">
-                                            <span className="text-sm font-mono font-semibold text-slate-800 truncate">
-                                                {order.uvOrderId ?? <span className="text-slate-400 font-sans font-normal">No UV ID</span>}
+                                            <span className="inline-flex items-center gap-2 min-w-0">
+                                                {unread && (
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-teal-500 shrink-0" title="Unread" />
+                                                )}
+                                                <span className="text-sm font-mono font-semibold text-slate-800 truncate">
+                                                    {order.uvOrderId ?? <span className="text-slate-400 font-sans font-normal">No UV ID</span>}
+                                                </span>
                                             </span>
                                             <span className="text-[10px] text-slate-400 truncate">{order.orderId ?? order.id}</span>
                                         </div>

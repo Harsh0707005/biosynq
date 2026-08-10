@@ -26,7 +26,7 @@ async function main() {
         process.exit(1);
     }
 
-    for (const key of ['consultations', 'ipds', 'bloodTests', 'waitlist', 'users']) {
+    for (const key of ['consultations', 'ipds', 'bloodTests', 'waitlist', 'users', 'ops']) {
         if (typeof countBody[key] !== 'number') {
             console.error(`Missing numeric field: ${key}`);
             process.exit(1);

@@ -7,7 +7,7 @@ import {
 
 /**
  * Idempotent: mark an admin entity as opened/viewed.
- * POST { entity: 'ipd'|'waitlist'|'user'|'consultation'|'bloodTest', id: string }
+ * POST { entity: 'ipd'|'waitlist'|'user'|'consultation'|'bloodTest'|'order', id: string }
  */
 export async function POST(req: NextRequest) {
     const isAuthed = await getAdminSession();

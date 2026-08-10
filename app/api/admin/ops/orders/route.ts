@@ -151,6 +151,7 @@ export async function GET(req: NextRequest) {
             qcChecks: o.qcChecks,
             day1ConfirmedAt: o.day1ConfirmedAt,
             day1ConfirmedBy: o.day1ConfirmedBy,
+            isOpened: o.isOpened,
             createdAt: o.createdAt,
             updatedAt: o.updatedAt,
             user: o.user,

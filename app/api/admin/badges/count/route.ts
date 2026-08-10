@@ -13,13 +13,21 @@ export async function GET() {
 
     const unreadWhere = { isOpened: false };
 
-    const [consultations, ipds, bloodTests, waitlist, users] = await Promise.all([
+    const [consultations, ipds, bloodTests, waitlist, users, ops] = await Promise.all([
         prisma.consultation.count({ where: unreadWhere }),
         prisma.iPD.count({ where: unreadWhere }),
         prisma.bloodReport.count({ where: unreadWhere }),
         prisma.waitlistUser.count({ where: unreadWhere }),
         prisma.user.count({ where: unreadWhere }),
+        // Same membership as the ops list: paid orders with a UV order ID
+        prisma.order.count({
+            where: {
+                ...unreadWhere,
+                status: { notIn: ['pending', 'failed'] },
+                uvOrderId: { not: null },
+            },
+        }),
     ]);
 
-    return NextResponse.json({ consultations, ipds, bloodTests, waitlist, users });
+    return NextResponse.json({ consultations, ipds, bloodTests, waitlist, users, ops });
 }

@@ -10,6 +10,7 @@ export const ADMIN_OPENABLE_ENTITIES = [
     'user',
     'consultation',
     'bloodTest',
+    'order',
 ] as const;
 
 export type AdminOpenableEntity = (typeof ADMIN_OPENABLE_ENTITIES)[number];
@@ -50,6 +51,9 @@ export async function markEntityOpened(
             break;
         case 'bloodTest':
             count = (await prisma.bloodReport.updateMany({ where, data })).count;
+            break;
+        case 'order':
+            count = (await prisma.order.updateMany({ where, data })).count;
             break;
         default:
             return { updated: false };

@@ -63,7 +63,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     const [checking, setChecking] = useState(true);
     const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string | null>(null);
     const [inboxCount, setInboxCount] = useState(0);
-    const [badges, setBadges] = useState({ consultations: 0, ipds: 0, bloodTests: 0, users: 0 });
+    const [badges, setBadges] = useState({ consultations: 0, ipds: 0, bloodTests: 0, users: 0, ops: 0 });
 
     const isLoginPage = pathname === '/admin/login';
     const isPreviewPage = pathname.startsWith('/admin/ipd-preview/');
@@ -126,12 +126,14 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                     ipds?: number;
                     bloodTests?: number;
                     users?: number;
+                    ops?: number;
                 } | null) => {
                     if (data) setBadges({
                         consultations: data.consultations ?? 0,
                         ipds: data.ipds ?? 0,
                         bloodTests: data.bloodTests ?? 0,
                         users: data.users ?? 0,
+                        ops: data.ops ?? 0,
                     });
                 })
                 .catch(() => {});
@@ -170,6 +172,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     }
 
     const navBadges: Record<string, { count: number; color: string }> = {
+        '/admin/ops':           { count: badges.ops,           color: 'bg-teal-500'   },
         '/admin/users':         { count: badges.users,         color: 'bg-blue-500'   },
         '/admin/consultations': { count: badges.consultations, color: 'bg-orange-500' },
         '/admin/ipds':          { count: badges.ipds,          color: 'bg-orange-500' },
