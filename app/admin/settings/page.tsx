@@ -1,5 +1,6 @@
 import { Settings as SettingsIcon } from 'lucide-react';
 import RapidShypPickupLocationSection from '@/components/admin/RapidShypPickupLocationSection';
+import NimbusPostWarehouseSection from '@/components/admin/NimbusPostWarehouseSection';
 import PricingConfigSection from '@/components/admin/PricingConfigSection';
 import AdminNotificationsSection from '@/components/admin/AdminNotificationsSection';
 
@@ -22,6 +23,12 @@ export default function AdminSettingsPage() {
 
             <section>
                 <RapidShypPickupLocationSection />
+            </section>
+
+            <hr className="border-slate-100" />
+
+            <section>
+                <NimbusPostWarehouseSection />
             </section>
 
             <hr className="border-slate-100" />

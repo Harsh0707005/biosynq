@@ -155,12 +155,19 @@ model Order {
   rapidshypShipment     Json?
   rapidshypBookingError String? // last booking failure message, cleared on success
 
+  // NimbusPost courier booking — parallel to RapidShyp; ops picks which courier to book with.
+  nimbuspostOrderId      String? // NimbusPost's order_id from create+book
+  /// { orderId, awb, courierName, courierCode, labelURL, trackingURL, trackingShortURL, bookedAt, ... }
+  nimbuspostShipment     Json?
+  nimbuspostBookingError String? // last booking failure message, cleared on success
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   user             User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   appliedPromoCode PromoCode?          @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
   rapidshypLogs    RapidShypBookingLog[]
+  nimbuspostLogs   NimbusPostBookingLog[]
 
   @@index([userId, status])
   @@index([uvOrderId])
@@ -209,6 +216,38 @@ model RapidShypPickupSettings {
   pickupLocationName String?
   registeredAt       DateTime?
   lastError          String?
+
+  updatedAt DateTime @updatedAt
+}
+
+/// Audit log of every NimbusPost booking attempt (ops-confirmed), success or failure.
+model NimbusPostBookingLog {
+  id           String   @id @default(cuid())
+  orderId      String
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  /// Exact payload sent to POST /v2/shipments, null if we failed before building it.
+  requestBody  Json?
+  /// Raw NimbusPost response body, null if the request never reached them.
+  responseBody Json?
+  httpStatus   Int?
+  success      Boolean
+  errorMessage String?
+  createdAt    DateTime @default(now())
+
+  @@index([orderId])
+  @@index([createdAt])
+}
+
+/// Singleton — NimbusPost warehouse used as pickup for every NimbusPost booking.
+/// Selected from GET /v2/warehouses (or entered manually) in Admin → Settings.
+model NimbusPostWarehouseSettings {
+  id String @id @default("singleton")
+
+  /// NimbusPost warehouse_id sent as warehouse_id on every booking.
+  warehouseId   String?
+  warehouseName String?
+  lastError     String?
+  selectedAt    DateTime?
 
   updatedAt DateTime @updatedAt
 }
