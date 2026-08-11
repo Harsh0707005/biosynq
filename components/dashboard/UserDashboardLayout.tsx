@@ -314,6 +314,8 @@ export default function UserDashboardLayout({
 }) {
     const [tab, setTab] = useState<TabId>(() => {
         if (typeof window !== 'undefined') {
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('day1') === '1') return 'kit';
             const hash = window.location.hash.replace('#', '') as TabId;
             if (['home', 'kit', 'health', 'account'].includes(hash)) return hash;
         }
@@ -333,6 +335,11 @@ export default function UserDashboardLayout({
     const [payDeepLink, setPayDeepLink] = useState(
         () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('pay') === '1',
     );
+    // WhatsApp delivered CTA lands as /dashboard?day1=1#kit — highlight the Day 1 start card.
+    const [day1DeepLink, setDay1DeepLink] = useState(
+        () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('day1') === '1',
+    );
+    const [day1Highlight, setDay1Highlight] = useState(day1DeepLink);
     const [homeReportHtml, setHomeReportHtml] = useState<string | null>(null);
     const [homeReportLoading, setHomeReportLoading] = useState(false);
 
@@ -538,6 +545,29 @@ export default function UserDashboardLayout({
         setShowPlanModal(true);
         setPayDeepLink(false);
     }, [payDeepLink, showKitPayment, data.ipdStack]);
+
+    useEffect(() => {
+        if (!day1DeepLink) return;
+        setTab('kit');
+        // Strip the query so a refresh doesn't keep re-triggering the highlight.
+        if (typeof window !== 'undefined') {
+            const url = new URL(window.location.href);
+            if (url.searchParams.has('day1')) {
+                url.searchParams.delete('day1');
+                const qs = url.searchParams.toString();
+                window.history.replaceState(null, '', `${url.pathname}${qs ? `?${qs}` : ''}#kit`);
+            }
+        }
+        const scrollT = window.setTimeout(() => {
+            document.getElementById('day1-tracker')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            setDay1DeepLink(false);
+        }, 150);
+        const clearHighlightT = window.setTimeout(() => setDay1Highlight(false), 5000);
+        return () => {
+            window.clearTimeout(scrollT);
+            window.clearTimeout(clearHighlightT);
+        };
+    }, [day1DeepLink]);
 
     const overallScore = report?.scores?.overallScore ?? null;
     const arcLen = 201;
@@ -960,10 +990,11 @@ export default function UserDashboardLayout({
                     <div className="space-y-6 md:space-y-8">
 
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 items-start">
-                            <div>
+                            <div id="day1-tracker">
                                 <SecLabel>Daily Sachet</SecLabel>
                                 <TrackerCard
                                     day1StartDate={day1StartDate}
+                                    highlightStart={!day1StartDate && day1Highlight}
                                     onDay1Started={() => onDay1Started?.()}
                                 />
                             </div>

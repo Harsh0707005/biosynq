@@ -7,6 +7,8 @@ import { CheckCircle, Flame } from 'lucide-react';
 interface TrackerCardProps {
     day1StartDate: string | null;
     onDay1Started?: () => void | Promise<void>;
+    /** Soft ring when landed from WhatsApp delivered → Start Day 1 CTA. */
+    highlightStart?: boolean;
 }
 
 function todayIsoDate(): string {
@@ -15,7 +17,7 @@ function todayIsoDate(): string {
     return d.toISOString().slice(0, 10);
 }
 
-export default function TrackerCard({ day1StartDate, onDay1Started }: TrackerCardProps) {
+export default function TrackerCard({ day1StartDate, onDay1Started, highlightStart }: TrackerCardProps) {
     const [loading, setLoading] = useState(true);
     const [taken, setTaken] = useState(false);
     const [streak, setStreak] = useState(0);
@@ -94,7 +96,12 @@ export default function TrackerCard({ day1StartDate, onDay1Started }: TrackerCar
 
     if (!day1StartDate) {
         return (
-            <div className="bg-white rounded-2xl p-5 border h-full flex flex-col" style={{ borderColor: '#EEE' }}>
+            <div
+                className={`bg-white rounded-2xl p-5 border h-full flex flex-col transition-shadow ${
+                    highlightStart ? 'ring-2 ring-offset-2 ring-[#111111] shadow-md' : ''
+                }`}
+                style={{ borderColor: '#EEE' }}
+            >
                 <h3 className="text-base font-semibold mb-0.5 text-[#111111]">Your Daily Sachet</h3>
                 <p className="text-[#8a8a84] text-xs mb-4">
                     Your 30-day tracker hasn&apos;t started yet — start it whenever you take your first sachet.
