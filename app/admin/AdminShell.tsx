@@ -25,12 +25,14 @@ import {
     Link2,
     Truck,
     Settings as SettingsIcon,
+    Mail,
 } from 'lucide-react';
 
 const NAV = [
     { href: '/admin',             label: 'Overview',    icon: LayoutDashboard, exact: true },
     { href: '/admin/ops',         label: 'Ops',         icon: Package,         exact: false },
     { href: '/admin/shipping-logs', label: 'Shipping Logs', icon: Truck,       exact: false },
+    { href: '/admin/email-logs',  label: 'Email Logs',  icon: Mail,            exact: false },
     { href: '/admin/users',       label: 'Users',       icon: Users,           exact: false },
     { href: '/admin/blood-tests', label: 'Blood Tests', icon: TestTube,        exact: false },
     { href: '/admin/consultations',label:'Consultations',icon: PhoneCall,      exact: false },

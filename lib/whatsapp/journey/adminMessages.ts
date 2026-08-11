@@ -177,6 +177,8 @@ async function sendAdminNewIpdEmail(
             bodyHtml: `<p style="margin:0 0 12px;color:#555555;font-size:15px;line-height:1.5;">A new IPD has been generated for <strong style="color:#111111;">${safeName}</strong>.</p>`,
             cta: { label: 'Open IPD', href: url },
         }),
+        templateKey: 'admin_new_ipd',
+        meta: { ipdId, patientName },
     });
 }
 
@@ -285,6 +287,14 @@ async function sendAdminBloodBookingEmail(
             bodyHtml: `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;">${rowsHtml}</table>`,
             cta: { label: 'Open IPD', href: url },
         }),
+        templateKey: 'admin_blood_test_scheduled',
+        userId: details.userId,
+        meta: {
+            patientName: details.patientName,
+            patientPhone: details.patientPhone,
+            date: details.date,
+            time: details.time,
+        },
     });
 }
 
@@ -387,6 +397,13 @@ async function sendAdminBloodUploadEmail(
             bodyHtml: `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;">${rowsHtml}</table>`,
             cta: { label: 'Open IPD', href: url },
         }),
+        templateKey: 'admin_blood_report_uploaded',
+        userId: details.userId,
+        meta: {
+            patientName: details.patientName,
+            patientPhone: details.patientPhone,
+            filename: details.filename,
+        },
     });
 }
 
@@ -493,6 +510,14 @@ async function sendAdminOpsOrderEmail(
             bodyHtml: `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;">${rowsHtml}</table>`,
             cta: { label: 'Open Ops', href: url },
         }),
+        templateKey: 'admin_new_ops_order',
+        orderId: details.orderId,
+        meta: {
+            patientName: details.patientName,
+            uvOrderId: details.uvOrderId,
+            amount: details.amount,
+            currency: details.currency,
+        },
     });
 }
 
@@ -629,6 +654,14 @@ async function sendAdminMonth1EndingEmail(
             bodyHtml: `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;">${rowsHtml}</table>`,
             cta: { label: 'Open IPD', href: url },
         }),
+        templateKey: 'admin_month1_ending',
+        userId: details.userId,
+        meta: {
+            patientName: details.patientName,
+            daysLeft: details.daysLeft,
+            endsOn: details.endsOn,
+            patientId: details.patientId,
+        },
     });
 }
 

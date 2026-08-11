@@ -50,6 +50,7 @@ model User {
   supplementLogs         SupplementLog[]
   whatsappConversations  WhatsAppConversation[]
   whatsappMessages       WhatsAppMessage[]
+  emailLogs              EmailLog[]
   assessments            UserAssessment[]
   ipds                   IPD[]
   generationJobs         IPDGenerationJob[]
@@ -171,6 +172,7 @@ model Order {
   appliedPromoCode PromoCode?          @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
   rapidshypLogs    RapidShypBookingLog[]
   nimbuspostLogs   NimbusPostBookingLog[]
+  emailLogs        EmailLog[]
 
   @@index([userId, status])
   @@index([uvOrderId])
@@ -768,4 +770,38 @@ model AdminNotificationSettings {
   emails    Json     @default("[]")
   phones    Json     @default("[]")
   updatedAt DateTime @updatedAt
+}
+
+/// Audit log of every outbound email (Resend) — success or failure.
+/// Threaded in admin by `primaryTo` (first recipient, lowercased).
+model EmailLog {
+  id           String   @id @default(cuid())
+  /// All recipients as JSON string[]
+  to           Json
+  /// First recipient, lowercased — used as conversation thread key
+  primaryTo    String
+  from         String?
+  subject      String
+  html         String?  @db.Text
+  text         String?  @db.Text
+  /// e.g. order_SHIPPED, admin_new_ipd, internal
+  templateKey  String?
+  userId       String?
+  orderId      String?
+  resendId     String?
+  success      Boolean
+  errorMessage String?
+  /// Extra context (status, uvOrderId, patientName, etc.)
+  meta         Json?
+  createdAt    DateTime @default(now())
+
+  user  User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  order Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([primaryTo, createdAt])
+  @@index([createdAt])
+  @@index([success, createdAt])
+  @@index([userId, createdAt])
+  @@index([orderId])
+  @@index([templateKey, createdAt])
 }

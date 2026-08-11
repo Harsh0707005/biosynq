@@ -1,7 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 
 /** Bump when Prisma schema changes so dev HMR does not keep a stale client. */
-const PRISMA_CLIENT_VERSION = '20260522120000_s3_key';
+const PRISMA_CLIENT_VERSION = '20260811153000_email_log';
 
 const globalForPrisma = global as unknown as {
     prisma?: PrismaClient;

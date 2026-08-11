@@ -51,6 +51,8 @@ export interface OrderEmailContext {
   shippingAddress?: string | null;
   /** Supplement names the customer paid for (mandatory + selected optional). */
   supplements?: string[];
+  userId?: string;
+  orderId?: string;
 }
 
 function fmtMoney(amount: number | null | undefined, currency = 'INR'): string {
@@ -248,6 +250,14 @@ export async function sendOrderLifecycleEmail(ctx: OrderEmailContext): Promise<b
       subject: copy.subject,
       html,
       text,
+      templateKey: `order_${ctx.status}`,
+      userId: ctx.userId,
+      orderId: ctx.orderId,
+      meta: {
+        status: ctx.status,
+        uvOrderId: ctx.uvOrderId ?? null,
+        userName: ctx.userName,
+      },
     });
     return true;
   } catch (err) {
@@ -339,5 +349,7 @@ export async function notifyUserOrderStatusEmail(input: {
     trackingNumber,
     shippingAddress,
     supplements,
+    userId: input.userId,
+    orderId: input.orderId,
   });
 }

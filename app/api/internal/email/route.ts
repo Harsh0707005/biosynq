@@ -36,6 +36,7 @@ export async function POST(req: NextRequest) {
       text,
       html,
       from,
+      templateKey: 'internal',
     });
 
     return NextResponse.json(
