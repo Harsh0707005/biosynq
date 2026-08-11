@@ -30,30 +30,17 @@ export async function GET(req: NextRequest) {
     },
   });
 
-  let contactName: string | null = messages.find((m) => m.user?.name)?.user?.name ?? null;
-  let contact: {
-    id: string;
-    name: string;
-    email: string | null;
-    phoneNumber: string;
-  } | null = messages.find((m) => m.user)?.user ?? null;
-
-  if (!contact) {
-    const user = await prisma.user.findFirst({
-      where: { email: { equals: primaryTo, mode: 'insensitive' } },
-      select: { id: true, name: true, email: true, phoneNumber: true },
-    });
-    if (user) {
-      contact = user;
-      contactName = user.name;
-    }
-  }
+  // Only trust an explicitly linked userId on a log row — never invent a name
+  // by looking up User.email (admin/internal recipients often aren't users).
+  const linked = messages.find((m) => m.user)?.user ?? null;
+  const contactName =
+    linked?.email && linked.email.toLowerCase() === primaryTo ? linked.name : null;
 
   return NextResponse.json({
     thread: {
       primaryTo,
       contactName,
-      contact,
+      contact: contactName ? linked : null,
       messages: messages.map((m) => ({
         id: m.id,
         to: m.to,

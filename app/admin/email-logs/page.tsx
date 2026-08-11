@@ -317,9 +317,11 @@ export default function EmailLogsPage() {
               <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-slate-900 truncate">
-                    {contactName || activeThread?.user?.name || activeTo}
+                    {contactName || activeTo}
                   </p>
-                  <p className="text-xs text-slate-500 truncate">{activeTo}</p>
+                  {contactName ? (
+                    <p className="text-xs text-slate-500 truncate">{activeTo}</p>
+                  ) : null}
                 </div>
                 <span className="text-xs text-slate-400 shrink-0">
                   {messages.length} message{messages.length === 1 ? '' : 's'}

@@ -86,7 +86,8 @@ export async function GET(req: NextRequest) {
             createdAt: latest.createdAt.toISOString(),
           }
         : null,
-      user: latest?.user
+      user: latest?.user?.email &&
+        latest.user.email.toLowerCase() === primaryTo
         ? {
             id: latest.user.id,
             name: latest.user.name,
