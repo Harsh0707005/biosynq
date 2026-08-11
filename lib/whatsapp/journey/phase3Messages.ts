@@ -434,3 +434,121 @@ export async function sendPhase3PaymentConfirmed(userId: string, orderId?: strin
         logAppError('whatsapp.phase3.payment_confirmed', err, { userId, orderId });
     }
 }
+
+/**
+ * Meta template: `user_order_shipped` (language: en)
+ *
+ * Body:
+ *   Hi {{1}},
+ *
+ *   Your personalized kit has shipped.
+ *
+ *   Order: {{2}}
+ *   Tracking: {{3}}
+ *
+ *   Tap below to open your dashboard.
+ *
+ * CTA button (URL):
+ *   Label: "View dashboard"
+ *   URL:   https://uveraa.com/api/auth/whatsapp-link/{{1}}
+ */
+const USER_ORDER_SHIPPED_TEMPLATE_NAME = 'user_order_shipped';
+const USER_ORDER_SHIPPED_TEMPLATE_LANGUAGE = 'en';
+
+function templateParam(value: string | null | undefined, fallback = '—'): string {
+    const cleaned = (value ?? '').replace(/\s+/g, ' ').trim();
+    if (!cleaned) return fallback;
+    return cleaned.length > 500 ? `${cleaned.slice(0, 497)}...` : cleaned;
+}
+
+/**
+ * WhatsApp when Ops marks an order SHIPPED. Creates a conversation if the user
+ * has a phone but no prior WhatsApp thread. Fire-and-forget safe.
+ */
+export async function sendUserOrderShipped(userId: string, orderId: string): Promise<void> {
+    try {
+        let ctx = await resolveConv(userId);
+        if (!ctx) {
+            const user = await prisma.user.findUnique({
+                where: { id: userId },
+                select: { phoneNumber: true, whatsappNumber: true, name: true },
+            });
+            const phone = user?.whatsappNumber || user?.phoneNumber;
+            if (!phone) {
+                log('no_phone', { userId, event: 'user_order_shipped' });
+                return;
+            }
+            const { getOrCreateConversationByPhone } = await import(
+                '@/lib/whatsapp/journey/getOrCreateConversationByPhone'
+            );
+            const conv = await getOrCreateConversationByPhone(phone, {
+                name: user?.name,
+                state: 'completed',
+            });
+            ctx = {
+                conversationId: conv.id,
+                waPhoneNumber: conv.waPhoneNumber,
+                name: user?.name ?? 'there',
+            };
+        }
+
+        const eventKey = `user_order_shipped:${orderId}`;
+        if (await hasAutomationEventFired(ctx.conversationId, eventKey)) {
+            log('already_sent', { userId, orderId, event: 'user_order_shipped' });
+            return;
+        }
+
+        const order = await prisma.order.findUnique({
+            where: { id: orderId },
+            select: { id: true, uvOrderId: true, trackingNumber: true },
+        });
+        if (!order) {
+            log('order_missing', { userId, orderId, event: 'user_order_shipped' });
+            return;
+        }
+
+        const firstName = (ctx.name.split(/\s+/)[0] || ctx.name || 'there').trim();
+        const orderLabel = order.uvOrderId || order.id;
+        const trackingLabel = order.trackingNumber?.trim()
+            ? order.trackingNumber.trim()
+            : 'We will share tracking soon';
+
+        const token = await generateMagicLink(ctx.waPhoneNumber, ctx.conversationId);
+
+        const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
+            templateName: USER_ORDER_SHIPPED_TEMPLATE_NAME,
+            languageCode: USER_ORDER_SHIPPED_TEMPLATE_LANGUAGE,
+            // Ops often has the chat open when marking shipped — still deliver.
+            bypassAutomationPause: true,
+            components: [
+                {
+                    type: 'body',
+                    parameters: [
+                        { type: 'text', text: templateParam(firstName, 'there') },
+                        { type: 'text', text: templateParam(orderLabel) },
+                        { type: 'text', text: templateParam(trackingLabel) },
+                    ],
+                },
+                {
+                    type: 'button',
+                    sub_type: 'url',
+                    index: '0',
+                    parameters: [{ type: 'text', text: `${token}?to=dashboard` }],
+                },
+            ],
+        });
+        if (!result.success) {
+            log('send_failed', { userId, orderId, event: 'user_order_shipped' });
+            return;
+        }
+
+        await recordAutomationEvent(ctx.conversationId, eventKey, {
+            orderId,
+            uvOrderId: order.uvOrderId,
+            trackingNumber: order.trackingNumber,
+        });
+        log('sent', { event: 'user_order_shipped', userId, orderId, orderLabel });
+    } catch (err) {
+        logAppError('whatsapp.phase3.user_order_shipped', err, { userId, orderId });
+    }
+}

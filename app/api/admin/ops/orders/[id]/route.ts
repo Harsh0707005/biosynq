@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getAdminSession } from '@/lib/auth/adminSession';
 import { notifyUserOrderStatusEmail, isForwardOrderTransition } from '@/lib/email/orderLifecycleEmails';
+import { sendUserOrderShipped } from '@/lib/whatsapp/journey/phase3Messages';
 
 // Valid forward transitions per the ops lifecycle
 const TRANSITIONS: Record<string, string[]> = {
@@ -68,7 +69,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const statusChanged = Boolean(status && status !== order.status);
     const updated = await prisma.order.update({ where: { id }, data });
 
-    // Email the customer on forward ops stage changes (when they have an email).
+    // Email (+ WhatsApp on SHIPPED) the customer on forward ops stage changes.
     if (statusChanged && status && isForwardOrderTransition(order.status, status)) {
         setImmediate(() => {
             notifyUserOrderStatusEmail({
@@ -83,6 +84,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
             }).catch((err) =>
                 console.error('[ops/orders] order lifecycle email error:', err),
             );
+
+            if (status === 'SHIPPED') {
+                sendUserOrderShipped(updated.userId, updated.id).catch((err) =>
+                    console.error('[ops/orders] order shipped WhatsApp error:', err),
+                );
+            }
         });
     }
 
