@@ -48,6 +48,17 @@ type WhatsAppPayload =
           messaging_product: 'whatsapp';
           recipient_type: 'individual';
           to: string;
+          type: 'document';
+          document: {
+              link: string;
+              caption?: string;
+              filename?: string;
+          };
+      }
+    | {
+          messaging_product: 'whatsapp';
+          recipient_type: 'individual';
+          to: string;
           type: 'interactive';
           interactive: {
               type: 'button';
@@ -203,21 +214,27 @@ const sendWhatsAppPayload = async (
                       mediaUrl: payload.image.link,
                       contentText: payload.image.caption,
                   }
-                : payload.type === 'interactive'
+                : payload.type === 'document'
                   ? {
-                        messageType: 'interactive',
-                        // Every interactive variant carries a body — store it so the admin inbox
-                        // shows the real text instead of a generic "Interactive message" label.
-                        contentText: payload.interactive.body.text,
-                        mediaUrl:
-                            payload.interactive.type === 'cta_url' && payload.interactive.header?.type === 'image'
-                                ? payload.interactive.header.image.link
-                                : undefined,
+                        messageType: 'document',
+                        mediaUrl: payload.document.link,
+                        contentText: payload.document.caption || payload.document.filename,
                     }
-                : {
-                      messageType: 'unknown',
-                      contentText: undefined,
-                  };
+                  : payload.type === 'interactive'
+                    ? {
+                          messageType: 'interactive',
+                          // Every interactive variant carries a body — store it so the admin inbox
+                          // shows the real text instead of a generic "Interactive message" label.
+                          contentText: payload.interactive.body.text,
+                          mediaUrl:
+                              payload.interactive.type === 'cta_url' && payload.interactive.header?.type === 'image'
+                                  ? payload.interactive.header.image.link
+                                  : undefined,
+                      }
+                    : {
+                          messageType: 'unknown',
+                          contentText: undefined,
+                      };
 
     if (shouldSimulate()) {
         console.log('[WhatsApp Simulation] Sending payload:', JSON.stringify(payload, null, 2));
@@ -423,6 +440,30 @@ export const sendWhatsAppImageMessage = async (
         image: {
             link: imageUrl,
             caption,
+        },
+    };
+
+    return sendWhatsAppPayload(payload, false, sendOptions);
+};
+
+export const sendWhatsAppDocumentMessage = async (
+    to: string,
+    documentUrl: string,
+    options?: {
+        filename?: string;
+        caption?: string;
+    },
+    sendOptions?: WhatsAppSendOptions,
+): Promise<WhatsAppSendResult> => {
+    const payload: WhatsAppPayload = {
+        messaging_product: 'whatsapp',
+        recipient_type: 'individual',
+        to: normalizePhoneNumber(to),
+        type: 'document',
+        document: {
+            link: documentUrl,
+            ...(options?.filename ? { filename: options.filename } : {}),
+            ...(options?.caption ? { caption: options.caption } : {}),
         },
     };
 

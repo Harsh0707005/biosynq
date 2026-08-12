@@ -18,6 +18,7 @@ import {
     MapPin,
     MessageCircle,
     MoreVertical,
+    Paperclip,
     Pencil,
     Plus,
     RefreshCw,
@@ -33,6 +34,38 @@ import {
 } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import { normalizePhoneForWhatsApp } from '@/lib/whatsapp/phoneNormalize';
+
+const CHAT_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const CHAT_DOCUMENT_MIME_TYPES = new Set(['application/pdf']);
+const CHAT_IMAGE_MAX_BYTES = 5 * 1024 * 1024; // WhatsApp Cloud API image limit
+const CHAT_DOCUMENT_MAX_BYTES = 50 * 1024 * 1024; // Matches admin media upload cap
+
+type ChatAttachmentDraft = {
+    file: File;
+    kind: 'image' | 'document';
+    previewUrl: string | null;
+};
+
+function classifyChatAttachment(file: File): { kind: 'image' | 'document' } | { error: string } {
+    const mime = (file.type || '').toLowerCase();
+    const name = file.name || 'attachment';
+
+    let kind: 'image' | 'document' | null = null;
+    if (CHAT_IMAGE_MIME_TYPES.has(mime) || /\.(jpe?g|png|webp)$/i.test(name)) kind = 'image';
+    else if (CHAT_DOCUMENT_MIME_TYPES.has(mime) || /\.pdf$/i.test(name)) kind = 'document';
+
+    if (!kind) {
+        return { error: 'Only JPEG/PNG/WebP images and PDF files are allowed.' };
+    }
+
+    const maxBytes = kind === 'image' ? CHAT_IMAGE_MAX_BYTES : CHAT_DOCUMENT_MAX_BYTES;
+    if (file.size > maxBytes) {
+        const maxMb = Math.round(maxBytes / (1024 * 1024));
+        return { error: `${kind === 'image' ? 'Images' : 'PDFs'} must be under ${maxMb} MB.` };
+    }
+
+    return { kind };
+}
 
 type TemplateStatus = string;
 type HeaderFormat = 'NONE' | 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT';
@@ -149,6 +182,15 @@ function readInboundMediaMeta(rawPayload: unknown): InboundMediaMeta {
         return typeof value === 'string' && value.trim() ? value.trim() : null;
     };
 
+    // Outbound Cloud API payloads nest caption/filename under image/document.
+    const image = raw?.image as Record<string, unknown> | undefined;
+    const document = raw?.document as Record<string, unknown> | undefined;
+    const nestedCaption =
+        (typeof image?.caption === 'string' && image.caption.trim() ? image.caption.trim() : null) ||
+        (typeof document?.caption === 'string' && document.caption.trim() ? document.caption.trim() : null);
+    const nestedFilename =
+        typeof document?.filename === 'string' && document.filename.trim() ? document.filename.trim() : null;
+
     const rawLocation = raw?.location as Record<string, unknown> | undefined;
     const location =
         rawLocation && typeof rawLocation.latitude === 'number' && typeof rawLocation.longitude === 'number'
@@ -163,8 +205,8 @@ function readInboundMediaMeta(rawPayload: unknown): InboundMediaMeta {
     return {
         mediaId: str('mediaId'),
         mediaMimeType: str('mediaMimeType'),
-        mediaCaption: str('mediaCaption'),
-        mediaFilename: str('mediaFilename'),
+        mediaCaption: str('mediaCaption') || nestedCaption,
+        mediaFilename: str('mediaFilename') || nestedFilename,
         isVoiceNote: raw?.isVoiceNote === true,
         location,
         contacts: Array.isArray(raw?.contacts)
@@ -1094,7 +1136,9 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
     const [chatDraft, setChatDraft] = useState('');
     const [chatSending, setChatSending] = useState(false);
     const [chatSendError, setChatSendError] = useState<string | null>(null);
+    const [chatAttachment, setChatAttachment] = useState<ChatAttachmentDraft | null>(null);
     const chatDraftRef = useRef<HTMLTextAreaElement>(null);
+    const chatAttachInputRef = useRef<HTMLInputElement>(null);
     const [automationPausedForActiveChat, setAutomationPausedForActiveChat] = useState(false);
     const [openChatMenu, setOpenChatMenu] = useState<{ id: string; placement: 'above' | 'below' } | null>(null);
     const [showAddChatModal, setShowAddChatModal] = useState(false);
@@ -1227,6 +1271,12 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
         if (activeTab !== 'chat') return;
         fetchChats(chatSearch);
     }, [activeTab, fetchChats, chatSearch]);
+
+    useEffect(() => {
+        clearChatAttachment();
+        setChatDraft('');
+        setChatSendError(null);
+    }, [activeChatId]);
 
     useEffect(() => {
         if (activeTab !== 'chat') return;
@@ -1363,6 +1413,36 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
         });
     }
 
+    function clearChatAttachment() {
+        setChatAttachment((prev) => {
+            if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+            return null;
+        });
+        if (chatAttachInputRef.current) chatAttachInputRef.current.value = '';
+    }
+
+    function handleChatAttachmentPick(e: React.ChangeEvent<HTMLInputElement>) {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        const classified = classifyChatAttachment(file);
+        if ('error' in classified) {
+            setChatSendError(classified.error);
+            e.target.value = '';
+            return;
+        }
+
+        setChatSendError(null);
+        setChatAttachment((prev) => {
+            if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+            return {
+                file,
+                kind: classified.kind,
+                previewUrl: classified.kind === 'image' ? URL.createObjectURL(file) : null,
+            };
+        });
+    }
+
     function handleChatDraftKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
@@ -1372,21 +1452,56 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
 
     async function handleSendChatMessage(e: React.FormEvent) {
         e.preventDefault();
-        if (!activeChatId) return;
+        if (!activeChatId || chatSending) return;
         const message = chatDraft.trim();
-        if (!message) return;
+        const attachment = chatAttachment;
+        if (!message && !attachment) return;
 
         setChatSendError(null);
         setChatSending(true);
         try {
+            let mediaUrl: string | undefined;
+            let mediaType: 'image' | 'document' | undefined;
+            let filename: string | undefined;
+            let mimeType: string | undefined;
+
+            if (attachment) {
+                const fd = new FormData();
+                fd.append('file', attachment.file);
+                const uploadRes = await fetch('/api/admin/media/upload', {
+                    method: 'POST',
+                    body: fd,
+                });
+                const uploadData = await uploadRes.json().catch(() => ({}));
+                if (!uploadRes.ok) {
+                    throw new Error(uploadData?.error || 'Failed to upload attachment');
+                }
+                mediaUrl = String(uploadData.url || '');
+                if (!mediaUrl) throw new Error('Upload succeeded but no public URL was returned');
+                mediaType = attachment.kind;
+                filename = attachment.file.name;
+                mimeType = attachment.file.type || undefined;
+            }
+
             const res = await fetch(`/api/admin/whatsapp/chats/${activeChatId}/send`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message }),
+                body: JSON.stringify({
+                    message: message || undefined,
+                    ...(mediaUrl
+                        ? {
+                              mediaUrl,
+                              mediaType,
+                              filename,
+                              mimeType,
+                          }
+                        : {}),
+                }),
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data?.error || 'Failed to send message');
             setChatDraft('');
+            clearChatAttachment();
             await fetchChatMessages(activeChatId);
             await fetchChats(chatSearch);
         } catch (err) {
@@ -3740,22 +3855,76 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                         >
                                             <Code size={14} />
                                         </button>
-                                        <span className="text-[10px] text-slate-300 ml-1">Shift+Enter for a new line</span>
+                                        <span className="text-[10px] text-slate-300 ml-1">Enter to send · Shift+Enter for a new line</span>
                                     </div>
+                                    {chatAttachment && (
+                                        <div className="mb-2 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2">
+                                            {chatAttachment.kind === 'image' && chatAttachment.previewUrl ? (
+                                                // eslint-disable-next-line @next/next/no-img-element
+                                                <img
+                                                    src={chatAttachment.previewUrl}
+                                                    alt="Attachment preview"
+                                                    className="h-12 w-12 rounded object-cover bg-white"
+                                                />
+                                            ) : (
+                                                <div className="flex h-12 w-12 items-center justify-center rounded bg-white border border-slate-200">
+                                                    <FileText size={18} className="text-slate-500" />
+                                                </div>
+                                            )}
+                                            <div className="min-w-0 flex-1">
+                                                <p className="truncate text-xs font-medium text-slate-700">
+                                                    {chatAttachment.file.name}
+                                                </p>
+                                                <p className="text-[10px] text-slate-400">
+                                                    {chatAttachment.kind === 'image' ? 'Image' : 'PDF'} ·{' '}
+                                                    {(chatAttachment.file.size / 1024).toFixed(0)} KB
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={clearChatAttachment}
+                                                disabled={chatSending}
+                                                className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 disabled:opacity-50"
+                                                aria-label="Remove attachment"
+                                            >
+                                                <X size={14} />
+                                            </button>
+                                        </div>
+                                    )}
                                     <div className="flex gap-2 items-end">
+                                        <input
+                                            ref={chatAttachInputRef}
+                                            type="file"
+                                            accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
+                                            className="hidden"
+                                            onChange={handleChatAttachmentPick}
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => chatAttachInputRef.current?.click()}
+                                            disabled={chatSending}
+                                            title="Attach image or PDF"
+                                            className="p-2 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-700 hover:bg-slate-50 disabled:opacity-50 shrink-0"
+                                        >
+                                            <Paperclip size={16} />
+                                        </button>
                                         <textarea
                                             ref={chatDraftRef}
                                             value={chatDraft}
                                             onChange={(e) => setChatDraft(e.target.value)}
                                             onKeyDown={handleChatDraftKeyDown}
-                                            placeholder="Type a message..."
-                                            rows={1}
+                                            placeholder={
+                                                chatAttachment
+                                                    ? 'Add an optional caption...'
+                                                    : 'Type a message...'
+                                            }
+                                            rows={2}
                                             maxLength={1024}
-                                            className="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400 resize-y min-h-[38px] max-h-40"
+                                            className="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400 resize-y min-h-[56px] max-h-40"
                                         />
                                         <button
                                             type="submit"
-                                            disabled={chatSending || !chatDraft.trim()}
+                                            disabled={chatSending || (!chatDraft.trim() && !chatAttachment)}
                                             className="px-4 py-2 rounded-lg bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 disabled:opacity-50 transition-all duration-150 shrink-0"
                                         >
                                             {chatSending ? 'Sending…' : 'Send'}
