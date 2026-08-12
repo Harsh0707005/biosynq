@@ -1782,7 +1782,7 @@ export default function UserDashboardLayout({
                     phoneNumber={data.phoneNumber ?? ''}
                     email={data.email}
                     addressPrefill={data.checkoutAddressPrefill}
-                    foundersDiscount={data.foundersDiscount}
+                    foundersDiscount={paymentCycleMonth === 1 && data.foundersDiscount}
                     cycleMonth={paymentCycleMonth}
                     onClose={() => setShowPlanModal(false)}
                     onPaymentSuccess={() => {

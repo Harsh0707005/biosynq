@@ -10,6 +10,7 @@ import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import { buildPaidStackSnapshotForCheckout } from '@/lib/payment/persistPaidOrder';
 import { computeKitCheckoutTotals } from '@/lib/pricing/kitCheckoutPricing';
+import { countPaidKitOrders, getFoundersDiscountAmount } from '@/lib/payment/foundersDiscount';
 import type { Prisma } from '@prisma/client';
 
 const AMOUNT_TOLERANCE_INR = 5; // slightly wider tolerance for rounding with optional selections
@@ -57,6 +58,7 @@ export async function POST(req: NextRequest) {
 
         let authorizedAmount = requested;
         let foundersDiscountAmount = 0;
+        const paidKitCount = await countPaidKitOrders(session.userId);
         try {
             // If the user made optional selections, recalculate price from those exact SKUs
             if (Array.isArray(selectedOptionalSkuCodes)) {
@@ -101,7 +103,10 @@ export async function POST(req: NextRequest) {
                 );
 
                 authorizedAmount = Math.round(totals.preDiscountTotal);
-                foundersDiscountAmount = ipd?.foundersDiscount ? 1000 : 0;
+                foundersDiscountAmount = getFoundersDiscountAmount(
+                    Boolean(ipd?.foundersDiscount),
+                    paidKitCount,
+                );
             } else {
                 // No optional selection provided — fall back to full stack pricing
                 const kit = await getCurrentKitPricing(session.userId);

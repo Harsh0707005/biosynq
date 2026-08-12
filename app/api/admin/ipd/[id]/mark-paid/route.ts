@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { prisma } from '@/lib/prisma/db';
 import { generateUvOrderId } from '@/lib/payment/uvOrderId';
 import { finalizePaidOrderExtras } from '@/lib/payment/persistPaidOrder';
+import { getFoundersDiscountAmount } from '@/lib/payment/foundersDiscount';
 import { getCurrentKitPricing } from '@/lib/pricing/getCurrentKitPricing';
 import { sendPhase3PaymentConfirmed } from '@/lib/whatsapp/journey/phase3Messages';
 import { notifyUserOrderStatusEmail } from '@/lib/email/orderLifecycleEmails';
@@ -90,7 +91,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         }
         amount = kit.price;
     }
-    const foundersDiscountAmount = ipd.foundersDiscount ? 1000 : 0;
+    const foundersDiscountAmount = getFoundersDiscountAmount(
+        ipd.foundersDiscount,
+        existingPaidKits.length,
+    );
     const originalAmount = Math.round(amount);
     const payableAmount = Math.max(0, originalAmount - foundersDiscountAmount);
 

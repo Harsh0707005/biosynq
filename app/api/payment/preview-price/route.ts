@@ -6,6 +6,7 @@ import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import type { DynamicStackItem } from '@/lib/pricing/dynamicPricing';
 import { applyPromoCodeToAmount } from '@/lib/payment/promoCodes';
 import { computeKitCheckoutTotals } from '@/lib/pricing/kitCheckoutPricing';
+import { countPaidKitOrders, getFoundersDiscountAmount } from '@/lib/payment/foundersDiscount';
 
 function isDynamicStackItem(value: unknown): value is DynamicStackItem {
     if (!value || typeof value !== 'object') {
@@ -112,7 +113,10 @@ export async function POST(req: NextRequest) {
         }
     }
 
-    const foundersDiscountAmount = ipd?.foundersDiscount ? 1000 : 0;
+    const foundersDiscountAmount = getFoundersDiscountAmount(
+        Boolean(ipd?.foundersDiscount),
+        await countPaidKitOrders(session.userId),
+    );
     const basePayable = appliedPromo?.finalAmount ?? totalFinalMRP;
 
     return NextResponse.json({

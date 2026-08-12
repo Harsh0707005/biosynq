@@ -272,7 +272,19 @@ export async function GET(req: NextRequest) {
                 } catch {
                     mandatoryBasePrice = null;
                 }
-                if (latestApprovedIpd.foundersDiscount && mandatoryBasePrice != null) {
+                if (
+                    latestApprovedIpd.foundersDiscount &&
+                    mandatoryBasePrice != null &&
+                    !user.orders.some(
+                        (o) =>
+                            o.uvOrderId != null &&
+                            [
+                                'NEW', 'IN_PROCESSING', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED',
+                                'PRINTED', 'PACKING', 'QC_PASSED', 'INVOICED', 'ACTIVE',
+                                'completed', 'processing', 'dispatched', 'delivered',
+                            ].includes(o.status),
+                    )
+                ) {
                     mandatoryBasePrice = Math.max(0, mandatoryBasePrice - 1000);
                 }
             }
