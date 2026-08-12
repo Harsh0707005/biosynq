@@ -330,11 +330,12 @@ export default function UserDashboardLayout({
     const [faqOpen, setFaqOpen] = useState<string | null>(null);
     const [paymentSuccessModal, setPaymentSuccessModal] = useState(false);
     const [showPlanModal, setShowPlanModal] = useState(false);
-    // WhatsApp payment CTAs land here as /dashboard?pay=1 (see the whatsapp-link route) —
-    // held until the plan data needed by the modal has loaded.
-    const [payDeepLink, setPayDeepLink] = useState(
-        () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('pay') === '1',
-    );
+    // WhatsApp payment CTAs: pay=1 Month 1, pay=2 Month 2 (see whatsapp-link route).
+    const [payDeepLink, setPayDeepLink] = useState<'1' | '2' | null>(() => {
+        if (typeof window === 'undefined') return null;
+        const pay = new URLSearchParams(window.location.search).get('pay');
+        return pay === '1' || pay === '2' ? pay : null;
+    });
     // WhatsApp delivered CTA lands as /dashboard?day1=1#kit — highlight the Day 1 start card.
     const [day1DeepLink, setDay1DeepLink] = useState(
         () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('day1') === '1',
@@ -500,18 +501,22 @@ export default function UserDashboardLayout({
         return { steps, activeIdx };
     }, [data.quizResponses, bt, report, orders, bloodLab?.locked]);
 
-    const kitPaid = useMemo(
+    const paidKitCount = useMemo(
         () =>
-            orders.some((o: any) =>
-                o.uvOrderId != null &&
-                [
-                    'completed', 'processing', 'dispatched', 'delivered',
-                    'NEW', 'IN_PROCESSING', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED',
-                    'PRINTED', 'PACKING', 'QC_PASSED', 'INVOICED', 'ACTIVE',
-                ].includes(o.status),
-            ),
+            orders.filter(
+                (o: any) =>
+                    o.uvOrderId != null &&
+                    [
+                        'completed', 'processing', 'dispatched', 'delivered',
+                        'NEW', 'IN_PROCESSING', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED',
+                        'PRINTED', 'PACKING', 'QC_PASSED', 'INVOICED', 'ACTIVE',
+                    ].includes(o.status),
+            ).length,
         [orders],
     );
+
+    const month1Paid = paidKitCount >= 1;
+    const month2Paid = paidKitCount >= 2;
 
     const showKitPayment = useMemo(() => {
         const questionnaireDone = Object.keys(data.quizResponses || {}).length > 0;
@@ -521,30 +526,54 @@ export default function UserDashboardLayout({
             ['analyzed', 'uploaded', 'completed', 'scheduled', 'pending', 'sample_collected', 'processing'].includes(
                 bt,
             );
-        return (
-            !kitPaid &&
+        const baseReady =
             typeof kitAmount === 'number' &&
             kitAmount > 0 &&
             questionnaireDone &&
             labDone &&
             planConfirmed &&
-            typeof onPaymentSuccess === 'function'
-        );
+            typeof onPaymentSuccess === 'function' &&
+            !!data.ipdStack;
+
+        // Month 1 unpaid or Month 2 renewal (exactly one paid kit so far).
+        return baseReady && paidKitCount < 2;
     }, [
         data.quizResponses,
+        data.ipdStack,
         report,
         bloodLab?.locked,
         bt,
         kitAmount,
         onPaymentSuccess,
-        kitPaid,
+        paidKitCount,
     ]);
+
+    const paymentCycleMonth: 1 | 2 = month1Paid && !month2Paid ? 2 : 1;
 
     useEffect(() => {
         if (!payDeepLink || !showKitPayment || !data.ipdStack) return;
+        // Only open when the deep-link cycle matches what's currently payable.
+        if (payDeepLink === '1' && paymentCycleMonth !== 1) {
+            setPayDeepLink(null);
+            return;
+        }
+        if (payDeepLink === '2' && paymentCycleMonth !== 2) {
+            setPayDeepLink(null);
+            return;
+        }
         setShowPlanModal(true);
-        setPayDeepLink(false);
-    }, [payDeepLink, showKitPayment, data.ipdStack]);
+        setPayDeepLink(null);
+        // Strip pay= from the URL so refresh doesn't re-open.
+        if (typeof window !== 'undefined') {
+            const url = new URL(window.location.href);
+            if (url.searchParams.has('pay')) {
+                url.searchParams.delete('pay');
+                const qs = url.searchParams.toString();
+                const hash = url.hash || '';
+                window.history.replaceState(null, '', `${url.pathname}${qs ? `?${qs}` : ''}${hash}`);
+            }
+        }
+    }, [payDeepLink, showKitPayment, data.ipdStack, paymentCycleMonth]);
 
     useEffect(() => {
         if (!day1DeepLink) return;
@@ -1732,7 +1761,7 @@ export default function UserDashboardLayout({
                         </a>
                     </div>
 
-                    {/* Review & Pay — remaining 75%, only while kit payment is outstanding */}
+                    {/* Review & Pay — Month 1 unpaid, or Month 2 renewal after first paid kit */}
                     {showKitPayment && (
                         <button
                             type="button"
@@ -1740,7 +1769,7 @@ export default function UserDashboardLayout({
                             style={{ background: BLACK }}
                             onClick={() => setShowPlanModal(true)}
                         >
-                            Review &amp; Pay
+                            {paymentCycleMonth === 2 ? 'Month 2 · Review & Pay' : 'Review & Pay'}
                         </button>
                     )}
                 </div>
@@ -1754,6 +1783,7 @@ export default function UserDashboardLayout({
                     email={data.email}
                     addressPrefill={data.checkoutAddressPrefill}
                     foundersDiscount={data.foundersDiscount}
+                    cycleMonth={paymentCycleMonth}
                     onClose={() => setShowPlanModal(false)}
                     onPaymentSuccess={() => {
                         setShowPlanModal(false);

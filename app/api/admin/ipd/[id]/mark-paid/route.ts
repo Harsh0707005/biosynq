@@ -58,7 +58,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         );
     }
 
-    const existingPaid = await prisma.order.findFirst({
+    const existingPaidKits = await prisma.order.findMany({
         where: {
             userId: ipd.userId,
             OR: [{ uvOrderId: { not: null } }, { status: { notIn: NON_PAID_STATUSES } }],
@@ -66,11 +66,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         orderBy: { createdAt: 'desc' },
         select: { id: true, uvOrderId: true, status: true },
     });
-    if (existingPaid) {
+    // Allow Month 1 + Month 2 mark-paid; block further cycles until Month 3 loop is built.
+    if (existingPaidKits.length >= 2) {
         return NextResponse.json(
             {
-                error: `This user already has a paid order (${existingPaid.uvOrderId ?? existingPaid.id}).`,
-                order: existingPaid,
+                error: `This user already has ${existingPaidKits.length} paid kit orders (Month 2 is the current max).`,
+                order: existingPaidKits[0],
             },
             { status: 409 },
         );

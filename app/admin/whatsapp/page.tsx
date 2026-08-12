@@ -1834,11 +1834,10 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
     // app/api/admin/whatsapp/send-template/route.ts) — hide their raw button-URL-variable
     // inputs so the admin isn't tempted to type a value that would just get discarded.
     const AUTO_LINK_BUTTON_TEMPLATE_IDS = ['1341625911070971', '1702370937462035', '3491436207678089', '1410351721113016', '2258920491543835', '980076828121783'];
-    // payment_template_detailed's body values (payable amount, supplement count) and its
-    // "Complete Payment" link are all derived per recipient from their IPD on the server
-    // (app/api/admin/whatsapp/send-template/route.ts), so this UI sends no components at all
-    // and shows nothing to fill in.
-    const SERVER_BUILT_TEMPLATE_NAMES = ['payment_template_detailed'];
+    // payment_template_detailed / user_month2_ready body + button URL values are derived
+    // per recipient on the server (app/api/admin/whatsapp/send-template/route.ts), so this
+    // UI sends no components at all and shows nothing to fill in.
+    const SERVER_BUILT_TEMPLATE_NAMES = ['payment_template_detailed', 'user_month2_ready'];
     const isServerBuiltTemplate = SERVER_BUILT_TEMPLATE_NAMES.includes(selectedTemplate?.name ?? '');
     useEffect(() => {
         if (!FOUNDERS_TEMPLATE_IDS.includes(selectedTemplateId)) return;

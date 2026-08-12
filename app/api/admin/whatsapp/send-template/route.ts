@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSession } from '@/lib/auth/adminSession';
+import { prisma } from '@/lib/prisma/db';
 import { sendWhatsAppTemplateMessage } from '@/lib/whatsapp/sendWhatsapp';
 import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
 import { recordAutomationEvent, hasAutomationEventFired } from '@/lib/whatsapp/journey/automationEvents';
@@ -53,6 +54,10 @@ const SINGLE_SCHEDULE_BUTTON_TEMPLATE_NAMES = ['sequence_message2_bloodwork2', '
 // selected, and the button token carries `?to=checkout` to open that modal directly. The
 // admin UI deliberately sends no components for this template.
 const PAYMENT_TEMPLATE_DETAILED_NAME = 'payment_template_detailed';
+
+// user_month2_ready — admin-only Month 2 renewal invite. Body {{1}} = first name; URL button
+// opens Month 2 Review & Pay via magic link `?to=month2`. Not automated.
+const USER_MONTH2_READY_TEMPLATE_NAME = 'user_month2_ready';
 
 // sequence_message3_pending_questionnaire ships one dynamic URL button (index 0 "Get me
 // started") running the generic smart waterfall (`?to=smart`) — logs the recipient in and
@@ -183,6 +188,38 @@ async function withPaymentDetailedComponents(
     };
 }
 
+async function withMonth2ReadyComponents(
+    to: string
+): Promise<{ conversationId: string; components?: TemplateComponent[]; error?: string }> {
+    const { id: conversationId, waPhoneNumber, userId } = await getOrCreateConversationByPhone(to);
+    if (!userId) {
+        return { conversationId, error: 'No Uveraa account is linked to this number' };
+    }
+
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { name: true },
+    });
+    const firstName = ((user?.name ?? 'there').split(/\s+/)[0] || 'there').trim();
+    const token = await generateMagicLink(waPhoneNumber, conversationId);
+
+    return {
+        conversationId,
+        components: [
+            {
+                type: 'body',
+                parameters: [{ type: 'text', text: firstName }],
+            },
+            {
+                type: 'button',
+                sub_type: 'url',
+                index: '0',
+                parameters: [{ type: 'text', text: `${token}?to=month2` }],
+            },
+        ],
+    };
+}
+
 function formatSendError(err: unknown): string {
     if (err == null) return 'unknown';
     if (typeof err === 'string') return err;
@@ -253,6 +290,7 @@ export async function POST(req: NextRequest) {
     const needsSingleScheduleButton = SINGLE_SCHEDULE_BUTTON_TEMPLATE_NAMES.includes(templateName);
     const needsStartQuestionnaireButton = templateName === START_QUESTIONNAIRE_BUTTON_TEMPLATE_NAME;
     const needsPaymentDetailedComponents = templateName === PAYMENT_TEMPLATE_DETAILED_NAME;
+    const needsMonth2ReadyComponents = templateName === USER_MONTH2_READY_TEMPLATE_NAME;
 
     for (const item of sendList) {
         let components = Array.isArray(item.components) ? item.components : undefined;
@@ -280,6 +318,14 @@ export async function POST(req: NextRequest) {
             components = built.components;
         } else if (needsPaymentDetailedComponents) {
             const built = await withPaymentDetailedComponents(item.to);
+            conversationId = built.conversationId;
+            if (!built.components) {
+                results.push({ to: item.to, success: false, error: built.error, conversationId });
+                continue;
+            }
+            components = built.components;
+        } else if (needsMonth2ReadyComponents) {
+            const built = await withMonth2ReadyComponents(item.to);
             conversationId = built.conversationId;
             if (!built.components) {
                 results.push({ to: item.to, success: false, error: built.error, conversationId });

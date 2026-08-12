@@ -44,6 +44,8 @@ interface Props {
     email?: string | null;
     addressPrefill?: AddressPrefill | null;
     foundersDiscount?: boolean;
+    /** 1 = first kit checkout, 2 = Month 2 renewal (same stack/pricing). */
+    cycleMonth?: 1 | 2;
     onClose: () => void;
     onPaymentSuccess: () => void;
 }
@@ -69,6 +71,7 @@ export default function PlanReviewModal({
     email,
     addressPrefill,
     foundersDiscount,
+    cycleMonth = 1,
     onClose,
     onPaymentSuccess,
 }: Props) {
@@ -273,7 +276,7 @@ export default function PlanReviewModal({
                 className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-[rgba(0,0,0,0.6)] backdrop-blur-[2px] p-0 sm:p-4"
                 role="dialog"
                 aria-modal="true"
-                aria-label="Review your supplement kit"
+                aria-label={cycleMonth === 2 ? 'Review your Month 2 supplement kit' : 'Review your supplement kit'}
                 onClick={onClose}
             >
                 <div
@@ -295,15 +298,21 @@ export default function PlanReviewModal({
                                     ✓
                                 </div>
                                 <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8a8a84]">
-                                    Doctor Approved
+                                    {cycleMonth === 2 ? 'Month 2 renewal' : 'Doctor Approved'}
                                 </span>
                             </div>
                             <h2 className="font-dash-serif text-xl text-[#111111] leading-tight">
-                                {step === 'review' ? 'Your 30-Day Kit' : 'Checkout details'}
+                                {step === 'review'
+                                    ? cycleMonth === 2
+                                        ? 'Your Month 2 Kit'
+                                        : 'Your 30-Day Kit'
+                                    : 'Checkout details'}
                             </h2>
                             <p className="text-xs text-[#8a8a84] mt-0.5 leading-snug">
                                 {step === 'review'
-                                    ? 'Personalized supplement plan · review before paying'
+                                    ? cycleMonth === 2
+                                        ? 'Same personalized plan · pay to dispatch Month 2'
+                                        : 'Personalized supplement plan · review before paying'
                                     : 'Confirm where and how we should reach you'}
                             </p>
                         </div>

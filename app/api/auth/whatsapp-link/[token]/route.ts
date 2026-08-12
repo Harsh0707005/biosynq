@@ -53,6 +53,9 @@ export async function GET(
             // payment_template_detailed's "Complete Payment" button — `pay=1` opens the
             // dashboard's Review & Pay modal straight away (see UserDashboardLayout.tsx).
             destination = `${base}/dashboard?pay=1`;
+        } else if (to === 'month2' && !result.isNewUser) {
+            // user_month2_ready — opens Month 2 Review & Pay (same stack/pricing, new charge).
+            destination = `${base}/dashboard?pay=2`;
         } else if (to === 'day1' && !result.isNewUser) {
             // Delivered-kit CTA — lands on the kit tab so the user can start/mark Day 1.
             destination = `${base}/dashboard?day1=1#kit`;

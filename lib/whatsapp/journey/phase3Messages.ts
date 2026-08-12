@@ -342,7 +342,7 @@ export async function sendUserOrderPaymentConfirmed(
             log('automation_paused', { userId, conversationId: ctx.conversationId });
             return;
         }
-        if (await hasAutomationEventFired(ctx.conversationId, 'user_order_payment_confirmed_sent')) {
+        if (await hasAutomationEventFired(ctx.conversationId, `user_order_payment_confirmed_sent:${orderId}`)) {
             log('already_sent', { userId, orderId });
             return;
         }
@@ -405,6 +405,7 @@ export async function sendUserOrderPaymentConfirmed(
         });
         await recordAutomationEvent(ctx.conversationId, 'phase3_payment_confirmed_sent');
         await recordAutomationEvent(ctx.conversationId, 'user_order_payment_confirmed_sent');
+        await recordAutomationEvent(ctx.conversationId, `user_order_payment_confirmed_sent:${orderId}`);
         log('sent', { event: 'user_order_payment_confirmed', userId, orderId, orderLabel });
     } catch (err) {
         logAppError('whatsapp.phase3.user_order_payment_confirmed', err, { userId, orderId });
