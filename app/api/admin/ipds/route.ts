@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import { getAdminApproval } from '@/lib/ipd/adminApproval';
 import {
     deriveJourneyStatusForUser,
+    hasBloodWorkPresent,
     kitOrders,
     journeyStatusLabel,
     JOURNEY_STATUSES,
@@ -135,25 +136,14 @@ export async function GET(req: NextRequest) {
 
     const enriched = latestIpds.map((ipd) => {
         const adminApproval = getAdminApproval(ipd.clinicalEvaluation);
-        const latestBlood = ipd.user.bloodReports[0] ?? null;
-        const labsObj =
-            ipd.labs && typeof ipd.labs === 'object' && !Array.isArray(ipd.labs)
-                ? (ipd.labs as Record<string, unknown>)
-                : null;
-        const hasBloodWork =
-            ipd.user.bloodReports.some(
-                (br) =>
-                    br.fileUrl != null ||
-                    br.results != null ||
-                    (typeof br.textualExtract === 'string' && br.textualExtract.trim().length > 0),
-            ) || Boolean(labsObj && Object.keys(labsObj).length > 0);
+        const hasBloodWork = hasBloodWorkPresent(ipd.user.bloodReports, ipd.labs);
         const userKitOrders = kitOrders(ipd.user.orders);
         const journeyStatus = deriveJourneyStatusForUser({
             hasCompletedQuiz: ipd.user.hasCompletedQuiz,
             updatedAt: ipd.user.updatedAt,
             day1StartDate: ipd.user.day1StartDate,
             orders: ipd.user.orders,
-            bloodReports: latestBlood ? [latestBlood] : [],
+            bloodReports: ipd.user.bloodReports,
             ipd,
         });
         return { ipd, adminApproval, journeyStatus, hasPaidOrder: userKitOrders.length > 0, hasBloodWork };

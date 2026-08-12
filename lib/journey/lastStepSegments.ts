@@ -59,13 +59,21 @@ export const lastStepUserSelect = {
     },
     bloodReports: {
         orderBy: { createdAt: 'desc' },
-        take: 1,
-        select: { status: true, reportType: true, createdAt: true, updatedAt: true },
+        take: 5,
+        select: {
+            status: true,
+            reportType: true,
+            fileUrl: true,
+            results: true,
+            textualExtract: true,
+            createdAt: true,
+            updatedAt: true,
+        },
     },
     ipds: {
         orderBy: { version: 'desc' },
         take: 1,
-        select: { state: true, clinicalEvaluation: true, updatedAt: true },
+        select: { state: true, clinicalEvaluation: true, labs: true, updatedAt: true },
     },
 } satisfies Prisma.UserSelect;
 

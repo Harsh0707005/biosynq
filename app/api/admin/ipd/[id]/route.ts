@@ -116,6 +116,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
                 fileUrl: true,
                 status: true,
                 results: true,
+                textualExtract: true,
                 createdAt: true,
                 updatedAt: true,
             },

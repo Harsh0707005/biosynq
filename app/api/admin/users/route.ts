@@ -73,8 +73,17 @@ export async function GET(req: NextRequest) {
             },
             bloodReports: {
                 orderBy: { createdAt: 'desc' },
-                take: 1,
-                select: { id: true, status: true, reportType: true, createdAt: true, updatedAt: true },
+                take: 5,
+                select: {
+                    id: true,
+                    status: true,
+                    reportType: true,
+                    fileUrl: true,
+                    results: true,
+                    textualExtract: true,
+                    createdAt: true,
+                    updatedAt: true,
+                },
             },
             ipds: {
                 orderBy: { version: 'desc' },
@@ -84,6 +93,7 @@ export async function GET(req: NextRequest) {
                     state: true,
                     version: true,
                     clinicalEvaluation: true,
+                    labs: true,
                     updatedAt: true,
                 },
             },

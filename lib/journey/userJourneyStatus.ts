@@ -120,8 +120,9 @@ const DELIVERED_STATUSES = new Set(['DELIVERED', 'delivered', 'ACTIVE']);
 
 // Stages 3 and 4 describe blood work booked *with us* (a Thyrocare collection).
 // A report the user or an admin uploaded themselves ('uploaded') has no sample
-// collection of ours behind it, so it does not place the user on either stage —
-// it feeds stage 5, which is reached once the IPD is generated from it.
+// collection of ours behind it, so it does not place the user on either stage.
+// Stage 5 ("IPD generated") requires actual blood-work content to be present —
+// file upload, lab results, extract, or labs on the IPD — not merely an IPD row.
 const SAMPLE_COLLECTED_BLOOD = new Set([
     'sample_collected',
     'processing',
@@ -142,11 +143,49 @@ const IPD_GENERATED_STATES = new Set([
 
 const THREE_MONTHS_MS = 90 * 24 * 60 * 60 * 1000;
 
+export interface JourneyBloodReport {
+    status: string;
+    reportType?: string | null;
+    fileUrl?: string | null;
+    results?: unknown;
+    textualExtract?: string | null;
+    createdAt?: Date | string | null;
+    updatedAt?: Date | string | null;
+}
+
+/**
+ * True when actual blood-work content exists for the user (self-upload file,
+ * lab results, LLM extract, or labs already copied onto the IPD). Booking /
+ * sample-collected alone does not count — those are earlier journey stages.
+ */
+export function hasBloodWorkPresent(
+    bloodReports?: readonly JourneyBloodReport[] | null,
+    labs?: unknown,
+): boolean {
+    const fromReports = (bloodReports ?? []).some(
+        (br) =>
+            br.fileUrl != null ||
+            br.results != null ||
+            (typeof br.textualExtract === 'string' && br.textualExtract.trim().length > 0),
+    );
+    if (fromReports) return true;
+    const labsObj =
+        labs && typeof labs === 'object' && !Array.isArray(labs)
+            ? (labs as Record<string, unknown>)
+            : null;
+    return Boolean(labsObj && Object.keys(labsObj).length > 0);
+}
+
 export interface JourneyStatusInput {
     hasCompletedQuiz?: boolean;
     bloodStatus?: string | null;
     /** BloodReport.reportType — 'thyrocare' (booked with us) or 'uploaded' */
     bloodReportType?: string | null;
+    /**
+     * Actual blood-work content present (upload / results / IPD labs).
+     * Required before "IPD generated" may be shown.
+     */
+    hasBloodWork?: boolean;
     ipdState?: string | null;
     /** clinicalEvaluation.adminApproved — released to doctor panel */
     adminApprovedForDoctors?: boolean;
@@ -217,8 +256,12 @@ export function deriveJourneyStatus(input: JourneyStatusInput): JourneyStatus {
     // 6 — admin approved for doctor panel
     if (input.adminApprovedForDoctors) return 'ADMIN_APPROVED';
 
-    // 5 — stack / IPD generated (after blood work path)
-    if (ipdState && IPD_GENERATED_STATES.has(ipdState)) return 'IPD_GENERATED';
+    // 5 — stack / IPD generated — only when blood work content is actually present.
+    // Questionnaire-only / sample-collected IPDs must not jump here; schedule-path
+    // users fall through to stages 3–4 until results (or an upload) land.
+    if (ipdState && IPD_GENERATED_STATES.has(ipdState) && input.hasBloodWork) {
+        return 'IPD_GENERATED';
+    }
 
     // 4 — sample collected (Thyrocare collection done for us)
     if (bookedWithUs && blood && SAMPLE_COLLECTED_BLOOD.has(blood)) return 'SAMPLE_COLLECTED';
@@ -240,17 +283,13 @@ export interface JourneyUserInput {
     day1StartDate?: Date | string | null;
     /** All of the user's orders (kit + blood test); filtered down internally */
     orders?: readonly JourneyOrder[] | null;
-    /** Latest blood report first */
-    bloodReports?: readonly {
-        status: string;
-        reportType?: string | null;
-        createdAt?: Date | string | null;
-        updatedAt?: Date | string | null;
-    }[] | null;
+    /** Latest blood report first — include fileUrl/results/textualExtract when available */
+    bloodReports?: readonly JourneyBloodReport[] | null;
     /** Latest IPD version */
     ipd?: {
         state: string;
         clinicalEvaluation?: unknown;
+        labs?: unknown;
         updatedAt?: Date | string | null;
     } | null;
     now?: Date;
@@ -281,6 +320,7 @@ export function deriveJourneyStatusForUser(user: JourneyUserInput): JourneyStatu
         hasCompletedQuiz: user.hasCompletedQuiz ?? false,
         bloodStatus: latestBlood?.status ?? null,
         bloodReportType: latestBlood?.reportType ?? null,
+        hasBloodWork: hasBloodWorkPresent(user.bloodReports, user.ipd?.labs),
         ipdState: user.ipd?.state ?? null,
         adminApprovedForDoctors: user.ipd
             ? getAdminApproval(user.ipd.clinicalEvaluation).adminApproved
