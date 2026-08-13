@@ -49,6 +49,14 @@ interface IPDRow {
 
 interface Pagination { total: number; page: number; limit: number; pages: number; }
 
+type IpdListTab = 'all' | 'admin_approval' | 'release';
+
+const IPD_LIST_TABS: { key: IpdListTab; label: string }[] = [
+    { key: 'all', label: 'All' },
+    { key: 'admin_approval', label: 'Admin Approval' },
+    { key: 'release', label: 'Release' },
+];
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function asObj(v: unknown): Record<string, unknown> | null {
@@ -67,6 +75,7 @@ export default function AdminIPDsPage() {
     const [ipds, setIPDs] = useState<IPDRow[]>([]);
     const [pagination, setPagination] = useState<Pagination | null>(null);
     const [page, setPage] = useState(1);
+    const [tab, setTab] = useState<IpdListTab>('all');
     const [stateFilter, setStateFilter] = useState('');
     const [search, setSearch] = useState('');
     const [searchInput, setSearchInput] = useState('');
@@ -82,6 +91,7 @@ export default function AdminIPDsPage() {
     const fetchIPDs = useCallback(async () => {
         setLoading(true);
         const params = new URLSearchParams({ page: String(page), limit: '20' });
+        if (tab !== 'all') params.set('tab', tab);
         if (stateFilter) params.set('state', stateFilter);
         if (search) params.set('search', search);
         const res = await fetch(`/api/admin/ipds?${params}`);
@@ -89,7 +99,7 @@ export default function AdminIPDsPage() {
         setIPDs(data.ipds || []);
         setPagination(data.pagination || null);
         setLoading(false);
-    }, [page, stateFilter, search]);
+    }, [page, tab, stateFilter, search]);
 
     useEffect(() => { fetchIPDs(); }, [fetchIPDs]);
 
@@ -98,6 +108,7 @@ export default function AdminIPDsPage() {
         setExporting(true);
         try {
             const params = new URLSearchParams({ page: '1', limit: '10000' });
+            if (tab !== 'all') params.set('tab', tab);
             if (stateFilter) params.set('state', stateFilter);
             if (search) params.set('search', search);
             const res = await fetch(`/api/admin/ipds?${params}`);
@@ -282,6 +293,23 @@ export default function AdminIPDsPage() {
                         {exporting ? 'Generating…' : 'Export Excel'}
                     </button>
                 </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap">
+                {IPD_LIST_TABS.map(({ key, label }) => (
+                    <button
+                        key={key}
+                        type="button"
+                        onClick={() => { setTab(key); setPage(1); }}
+                        className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+                            tab === key
+                                ? 'bg-teal-500 text-white'
+                                : 'text-slate-500 hover:bg-slate-50 border border-slate-200 bg-white'
+                        }`}
+                    >
+                        {label}
+                    </button>
+                ))}
             </div>
 
             <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">

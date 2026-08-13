@@ -51,6 +51,8 @@ export async function GET(req: NextRequest) {
     const limit = parseInt(searchParams.get('limit') || '20', 10);
     const stateFilter = searchParams.get('state') || searchParams.get('journeyStatus') || '';
     const search = searchParams.get('search') || '';
+    // Tab filters: admin_approval = awaiting admin approve-for-doctor; release = released to user
+    const tab = searchParams.get('tab') || 'all';
 
     const userWhere = search
         ? { OR: [{ name: { contains: search, mode: 'insensitive' as const } }, { phoneNumber: { contains: search } }] }
@@ -150,12 +152,20 @@ export async function GET(req: NextRequest) {
     });
 
     const isJourneyFilter = stateFilter && (JOURNEY_STATUSES as readonly string[]).includes(stateFilter);
-    const filteredIpds = isJourneyFilter
+    let filteredIpds = isJourneyFilter
         ? enriched.filter((row) => row.journeyStatus === (stateFilter as JourneyStatus))
         : stateFilter
           ? // Legacy raw IPD.state filter (if someone still passes DATA_CAPTURED etc.)
             enriched.filter((row) => row.ipd.state === stateFilter)
           : enriched;
+
+    if (tab === 'admin_approval') {
+        // IPD generated + blood work present, not yet approved for doctor review
+        filteredIpds = filteredIpds.filter((row) => row.journeyStatus === 'IPD_GENERATED');
+    } else if (tab === 'release') {
+        // IPD released / made available to the user (ADMIN_APPROVED / ACTIVE_CYCLE state)
+        filteredIpds = filteredIpds.filter((row) => row.journeyStatus === 'RELEASED_TO_USER');
+    }
 
     const total = filteredIpds.length;
     const pagedIpds = filteredIpds.slice(skip, skip + limit);
