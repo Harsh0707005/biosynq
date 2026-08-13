@@ -10,8 +10,10 @@ import CountryCodeDropdown from './CountryCodeDropdown';
 import { X } from 'lucide-react';
 
 /** Client-side channel switch — set NEXT_PUBLIC_AUTH_OTP_PROVIDER=firebase to revert to SMS. */
-const USE_WHATSAPP_OTP =
-    (process.env.NEXT_PUBLIC_AUTH_OTP_PROVIDER || 'whatsapp').toLowerCase() !== 'firebase';
+function isWhatsAppOtpEnabled(): boolean {
+    const provider = (process.env.NEXT_PUBLIC_AUTH_OTP_PROVIDER || 'whatsapp').toLowerCase();
+    return provider !== 'firebase';
+}
 
 interface LoginModalProps {
     isOpen: boolean;
@@ -125,38 +127,44 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
 
     useEffect(() => {
         // reCAPTCHA is only needed for Firebase SMS OTP.
-        if (!isOpen || USE_WHATSAPP_OTP || recaptchaVerifier) return;
+        if (!isOpen || isWhatsAppOtpEnabled()) return;
+
+        let cancelled = false;
+        let verifier: RecaptchaVerifier | null = null;
+        let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
         const initRecaptcha = () => {
+            if (cancelled) return;
             const container = document.getElementById('recaptcha-container');
-            if (container) {
-                try {
-                    const verifier = initializeRecaptcha('recaptcha-container');
-                    setRecaptchaVerifier(verifier);
-                } catch (error: any) {
-                    console.error('Error initializing reCAPTCHA:', error);
-                    setError(error.message || 'Failed to initialize reCAPTCHA. Please refresh the page.');
-                }
-            } else {
-                setTimeout(initRecaptcha, 100);
+            if (!container) {
+                retryTimer = setTimeout(initRecaptcha, 100);
+                return;
+            }
+            try {
+                verifier = initializeRecaptcha('recaptcha-container');
+                setRecaptchaVerifier(verifier);
+            } catch (error: any) {
+                console.error('Error initializing reCAPTCHA:', error);
+                setError(error.message || 'Failed to initialize reCAPTCHA. Please refresh the page.');
             }
         };
 
         const timeoutId = setTimeout(initRecaptcha, 100);
 
         return () => {
+            cancelled = true;
             clearTimeout(timeoutId);
-            if (!isOpen && recaptchaVerifier) {
+            if (retryTimer) clearTimeout(retryTimer);
+            if (verifier) {
                 try {
-                    recaptchaVerifier.clear();
+                    verifier.clear();
                 } catch (error) {
                     console.error('Error clearing reCAPTCHA:', error);
                 }
-                setRecaptchaVerifier(null);
             }
+            setRecaptchaVerifier(null);
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isOpen]); // recaptchaVerifier intentionally excluded to avoid infinite loop
+    }, [isOpen]);
 
     useEffect(() => {
         if (resendTimer > 0) {
@@ -202,7 +210,7 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
             setPhoneNumber(phoneToUse);
             setConfirmedPhoneNumber(phoneToUse);
 
-            if (USE_WHATSAPP_OTP) {
+            if (isWhatsAppOtpEnabled()) {
                 const sendRes = await fetch('/api/auth/whatsapp-otp/send', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -265,7 +273,7 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                 return;
             }
 
-            if (USE_WHATSAPP_OTP) {
+            if (isWhatsAppOtpEnabled()) {
                 const sendRes = await fetch('/api/auth/whatsapp-otp/send', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -333,7 +341,7 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
             let data: { user: any };
             let verifiedPhone = fullPhoneNumber;
 
-            if (USE_WHATSAPP_OTP) {
+            if (isWhatsAppOtpEnabled()) {
                 const response = await fetch('/api/auth/whatsapp-otp/verify', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -486,7 +494,7 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
         try {
             const fullPhoneNumber = `${countryCode}${phoneNumber}`;
 
-            if (USE_WHATSAPP_OTP) {
+            if (isWhatsAppOtpEnabled()) {
                 const sendRes = await fetch('/api/auth/whatsapp-otp/send', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },

@@ -15,8 +15,10 @@ const BORDER = '#CCCCCC';
 const WHITE = '#FFFFFF';
 
 /** Client-side channel switch — set NEXT_PUBLIC_AUTH_OTP_PROVIDER=firebase to revert to SMS. */
-const USE_WHATSAPP_OTP =
-    (process.env.NEXT_PUBLIC_AUTH_OTP_PROVIDER || 'whatsapp').toLowerCase() !== 'firebase';
+function isWhatsAppOtpEnabled(): boolean {
+    const provider = (process.env.NEXT_PUBLIC_AUTH_OTP_PROVIDER || 'whatsapp').toLowerCase();
+    return provider !== 'firebase';
+}
 
 type Step = 'confirm' | 'otp';
 
@@ -71,7 +73,7 @@ export default function ReportUnlockOtp({
     }, [initialPhoneNumber]);
 
     useEffect(() => {
-        if (USE_WHATSAPP_OTP) return;
+        if (isWhatsAppOtpEnabled()) return;
 
         const initRecaptcha = () => {
             const container = document.getElementById('report-unlock-recaptcha');
@@ -131,7 +133,7 @@ export default function ReportUnlockOtp({
         try {
             const fullPhoneNumber = `${countryCode}${phoneToUse}`;
 
-            if (USE_WHATSAPP_OTP) {
+            if (isWhatsAppOtpEnabled()) {
                 const sendRes = await fetch('/api/auth/whatsapp-otp/send', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -166,7 +168,7 @@ export default function ReportUnlockOtp({
         try {
             const fullPhoneNumber = `${countryCode}${confirmedPhone}`;
 
-            if (USE_WHATSAPP_OTP) {
+            if (isWhatsAppOtpEnabled()) {
                 const sendRes = await fetch('/api/auth/whatsapp-otp/send', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -194,7 +196,7 @@ export default function ReportUnlockOtp({
         try {
             const verifiedPhone = `${countryCode}${confirmedPhone}`;
 
-            if (USE_WHATSAPP_OTP) {
+            if (isWhatsAppOtpEnabled()) {
                 const response = await fetch('/api/auth/whatsapp-otp/unlock-report', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
