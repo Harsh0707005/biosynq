@@ -14,6 +14,10 @@ const LIGHT = '#F4F4F4';
 const BORDER = '#CCCCCC';
 const WHITE = '#FFFFFF';
 
+/** Client-side channel switch — set NEXT_PUBLIC_AUTH_OTP_PROVIDER=firebase to revert to SMS. */
+const USE_WHATSAPP_OTP =
+    (process.env.NEXT_PUBLIC_AUTH_OTP_PROVIDER || 'whatsapp').toLowerCase() !== 'firebase';
+
 type Step = 'confirm' | 'otp';
 
 function digitsOnly(value: string): string {
@@ -67,6 +71,8 @@ export default function ReportUnlockOtp({
     }, [initialPhoneNumber]);
 
     useEffect(() => {
+        if (USE_WHATSAPP_OTP) return;
+
         const initRecaptcha = () => {
             const container = document.getElementById('report-unlock-recaptcha');
             if (!container) {
@@ -123,10 +129,22 @@ export default function ReportUnlockOtp({
         setLoading(true);
         setSendingOTP(true);
         try {
-            const verifier = await ensureVerifier();
             const fullPhoneNumber = `${countryCode}${phoneToUse}`;
-            const confirmation = await sendOTP(fullPhoneNumber, verifier);
-            setConfirmationResult(confirmation);
+
+            if (USE_WHATSAPP_OTP) {
+                const sendRes = await fetch('/api/auth/whatsapp-otp/send', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phoneNumber: fullPhoneNumber }),
+                });
+                const sendData = await sendRes.json().catch(() => ({}));
+                if (!sendRes.ok) throw new Error(sendData.error || 'Failed to send WhatsApp OTP');
+            } else {
+                const verifier = await ensureVerifier();
+                const confirmation = await sendOTP(fullPhoneNumber, verifier);
+                setConfirmationResult(confirmation);
+            }
+
             setPhoneNumber(phoneToUse);
             setConfirmedPhone(phoneToUse);
             setIsEditingPhone(false);
@@ -146,10 +164,22 @@ export default function ReportUnlockOtp({
         setError('');
         setLoading(true);
         try {
-            const verifier = await ensureVerifier();
             const fullPhoneNumber = `${countryCode}${confirmedPhone}`;
-            const confirmation = await sendOTP(fullPhoneNumber, verifier);
-            setConfirmationResult(confirmation);
+
+            if (USE_WHATSAPP_OTP) {
+                const sendRes = await fetch('/api/auth/whatsapp-otp/send', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phoneNumber: fullPhoneNumber }),
+                });
+                const sendData = await sendRes.json().catch(() => ({}));
+                if (!sendRes.ok) throw new Error(sendData.error || 'Failed to resend WhatsApp OTP');
+            } else {
+                const verifier = await ensureVerifier();
+                const confirmation = await sendOTP(fullPhoneNumber, verifier);
+                setConfirmationResult(confirmation);
+            }
+
             setResendTimer(60);
         } catch (err: any) {
             setError(err.message || 'Failed to resend OTP. Please try again.');
@@ -162,30 +192,45 @@ export default function ReportUnlockOtp({
         setError('');
         setLoading(true);
         try {
-            if (!confirmationResult) {
-                throw new Error('No OTP session found. Please request a new code.');
-            }
+            const verifiedPhone = `${countryCode}${confirmedPhone}`;
 
-            const credential = await verifyOTP(confirmationResult, otp);
-            const firebaseUser = credential.user;
-            const verifiedPhone = firebaseUser.phoneNumber || `${countryCode}${confirmedPhone}`;
+            if (USE_WHATSAPP_OTP) {
+                const response = await fetch('/api/auth/whatsapp-otp/unlock-report', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        phoneNumber: verifiedPhone,
+                        code: otp,
+                    }),
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data?.error || 'Failed to unlock report');
+                }
+                if (data?.user) login(data.user);
+            } else {
+                if (!confirmationResult) {
+                    throw new Error('No OTP session found. Please request a new code.');
+                }
 
-            const response = await fetch('/api/auth/unlock-report', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    firebaseUid: firebaseUser.uid,
-                    phoneNumber: verifiedPhone,
-                }),
-            });
+                const credential = await verifyOTP(confirmationResult, otp);
+                const firebaseUser = credential.user;
+                const phone = firebaseUser.phoneNumber || verifiedPhone;
 
-            const data = await response.json();
-            if (!response.ok) {
-                throw new Error(data?.error || 'Failed to unlock report');
-            }
+                const response = await fetch('/api/auth/unlock-report', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        firebaseUid: firebaseUser.uid,
+                        phoneNumber: phone,
+                    }),
+                });
 
-            if (data?.user) {
-                login(data.user);
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data?.error || 'Failed to unlock report');
+                }
+                if (data?.user) login(data.user);
             }
 
             onUnlocked();

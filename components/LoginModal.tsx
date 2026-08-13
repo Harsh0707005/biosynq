@@ -9,6 +9,10 @@ import OTPInput from './OTPInput';
 import CountryCodeDropdown from './CountryCodeDropdown';
 import { X } from 'lucide-react';
 
+/** Client-side channel switch — set NEXT_PUBLIC_AUTH_OTP_PROVIDER=firebase to revert to SMS. */
+const USE_WHATSAPP_OTP =
+    (process.env.NEXT_PUBLIC_AUTH_OTP_PROVIDER || 'whatsapp').toLowerCase() !== 'firebase';
+
 interface LoginModalProps {
     isOpen: boolean;
     onClose: () => void;
@@ -120,32 +124,28 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
     }, [isOpen, initialPhoneNumber]);
 
     useEffect(() => {
-        if (isOpen && !recaptchaVerifier) {
-            // Wait for container to be available in DOM
-            const initRecaptcha = () => {
-                const container = document.getElementById('recaptcha-container');
-                if (container) {
-                    try {
-                        const verifier = initializeRecaptcha('recaptcha-container');
-                        setRecaptchaVerifier(verifier);
-                    } catch (error: any) {
-                        console.error('Error initializing reCAPTCHA:', error);
-                        setError(error.message || 'Failed to initialize reCAPTCHA. Please refresh the page.');
-                    }
-                } else {
-                    // Retry after a short delay if container not found
-                    setTimeout(initRecaptcha, 100);
+        // reCAPTCHA is only needed for Firebase SMS OTP.
+        if (!isOpen || USE_WHATSAPP_OTP || recaptchaVerifier) return;
+
+        const initRecaptcha = () => {
+            const container = document.getElementById('recaptcha-container');
+            if (container) {
+                try {
+                    const verifier = initializeRecaptcha('recaptcha-container');
+                    setRecaptchaVerifier(verifier);
+                } catch (error: any) {
+                    console.error('Error initializing reCAPTCHA:', error);
+                    setError(error.message || 'Failed to initialize reCAPTCHA. Please refresh the page.');
                 }
-            };
+            } else {
+                setTimeout(initRecaptcha, 100);
+            }
+        };
 
-            // Small delay to ensure DOM is ready
-            const timeoutId = setTimeout(initRecaptcha, 100);
+        const timeoutId = setTimeout(initRecaptcha, 100);
 
-            return () => clearTimeout(timeoutId);
-        }
-
-        // Cleanup when modal closes
         return () => {
+            clearTimeout(timeoutId);
             if (!isOpen && recaptchaVerifier) {
                 try {
                     recaptchaVerifier.clear();
@@ -172,22 +172,9 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
         setSendingOTP(true);
 
         try {
-            // Ensure reCAPTCHA is initialized
-            let verifier = recaptchaVerifier;
-            if (!verifier) {
-                const container = document.getElementById('recaptcha-container');
-                if (!container) {
-                    throw new Error('reCAPTCHA container not found');
-                }
-                verifier = initializeRecaptcha('recaptcha-container');
-                setRecaptchaVerifier(verifier);
-                await new Promise(resolve => setTimeout(resolve, 500));
-            }
-            
-            // Use the confirmed phone number (either original or edited)
             const phoneToUse = isEditingPhone ? phoneNumber : confirmedPhoneNumber;
             const fullPhoneNumber = `${countryCode}${phoneToUse}`;
-            
+
             // If phone number was edited, update it in localStorage quiz responses
             if (isEditingPhone && phoneToUse !== confirmedPhoneNumber) {
                 const savedResponses = localStorage.getItem('quiz_responses');
@@ -201,7 +188,7 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                     }
                 }
             }
-            
+
             // Check if phone exists - if not, it's a new registration
             const checkResponse = await fetch('/api/auth/check-phone', {
                 method: 'POST',
@@ -215,17 +202,36 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
             setPhoneNumber(phoneToUse);
             setConfirmedPhoneNumber(phoneToUse);
 
-            const confirmation = await sendOTP(fullPhoneNumber, verifier!);
-            setConfirmationResult(confirmation);
+            if (USE_WHATSAPP_OTP) {
+                const sendRes = await fetch('/api/auth/whatsapp-otp/send', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phoneNumber: fullPhoneNumber }),
+                });
+                const sendData = await sendRes.json().catch(() => ({}));
+                if (!sendRes.ok) throw new Error(sendData.error || 'Failed to send WhatsApp OTP');
+            } else {
+                let verifier = recaptchaVerifier;
+                if (!verifier) {
+                    const container = document.getElementById('recaptcha-container');
+                    if (!container) throw new Error('reCAPTCHA container not found');
+                    verifier = initializeRecaptcha('recaptcha-container');
+                    setRecaptchaVerifier(verifier);
+                    await new Promise((resolve) => setTimeout(resolve, 500));
+                }
+                const confirmation = await sendOTP(fullPhoneNumber, verifier!);
+                setConfirmationResult(confirmation);
+            }
+
             setStep('otp');
             setResendTimer(60);
             setIsEditingPhone(false);
         } catch (error: any) {
             console.error('Error sending OTP:', error);
             setError(error.message || 'Failed to send OTP. Please try again.');
-            setSendingOTP(false);
         } finally {
             setLoading(false);
+            setSendingOTP(false);
         }
     };
 
@@ -235,24 +241,6 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
         setLoading(true);
 
         try {
-            // Ensure reCAPTCHA is initialized
-            let verifier = recaptchaVerifier;
-            if (!verifier) {
-                // Try to initialize if not already done
-                try {
-                    const container = document.getElementById('recaptcha-container');
-                    if (!container) {
-                        throw new Error('reCAPTCHA container not found. Please refresh the page.');
-                    }
-                    verifier = initializeRecaptcha('recaptcha-container');
-                    setRecaptchaVerifier(verifier);
-                    // Wait a bit for reCAPTCHA to be ready
-                    await new Promise(resolve => setTimeout(resolve, 500));
-                } catch (initError: any) {
-                    throw new Error(initError.message || 'Failed to initialize reCAPTCHA. Please refresh the page.');
-                }
-            }
-
             const fullPhoneNumber = `${countryCode}${phoneNumber}`;
 
             // Check if phone number exists in database
@@ -277,11 +265,38 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                 return;
             }
 
-            // Proceed with OTP
-            const confirmation = await sendOTP(fullPhoneNumber, verifier!);
-            setConfirmationResult(confirmation);
+            if (USE_WHATSAPP_OTP) {
+                const sendRes = await fetch('/api/auth/whatsapp-otp/send', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phoneNumber: fullPhoneNumber }),
+                });
+                const sendData = await sendRes.json().catch(() => ({}));
+                if (!sendRes.ok) throw new Error(sendData.error || 'Failed to send WhatsApp OTP');
+            } else {
+                let verifier = recaptchaVerifier;
+                if (!verifier) {
+                    try {
+                        const container = document.getElementById('recaptcha-container');
+                        if (!container) {
+                            throw new Error('reCAPTCHA container not found. Please refresh the page.');
+                        }
+                        verifier = initializeRecaptcha('recaptcha-container');
+                        setRecaptchaVerifier(verifier);
+                        await new Promise((resolve) => setTimeout(resolve, 500));
+                    } catch (initError: any) {
+                        throw new Error(
+                            initError.message ||
+                                'Failed to initialize reCAPTCHA. Please refresh the page.',
+                        );
+                    }
+                }
+                const confirmation = await sendOTP(fullPhoneNumber, verifier!);
+                setConfirmationResult(confirmation);
+            }
+
             setStep('otp');
-            setResendTimer(60); // 60 seconds cooldown
+            setResendTimer(60);
         } catch (error: any) {
             setError(error.message || 'Failed to send OTP. Please try again.');
             console.error('Error sending OTP:', error);
@@ -295,53 +310,76 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
         setLoading(true);
 
         try {
-            if (!confirmationResult) {
-                throw new Error('No confirmation result');
-            }
-
-            // Verify OTP with Firebase
-            const userCredential = await verifyOTP(confirmationResult, otp);
-            const firebaseUser = userCredential.user;
-
-            // Get quiz data from localStorage (used for both name extraction and quiz sync)
+            const fullPhoneNumber = `${countryCode}${phoneNumber}`;
             const savedResponses = localStorage.getItem('quiz_responses');
             const quizCompleted = localStorage.getItem('quiz_completed');
-            
-            // Get name from quiz responses or state (always use quiz name for new registrations)
+
             let finalUserName = userName || name;
             if (savedResponses) {
                 try {
                     const responses = JSON.parse(savedResponses);
                     if (responses.name) {
-                        finalUserName = responses.name; // Always use name from quiz for registration
+                        finalUserName = responses.name;
                     }
                 } catch (error) {
                     console.error('Error parsing quiz responses for name:', error);
                 }
             }
-            
-            // If registering and no name found, use phone number as fallback
+
             if (isRegister && !finalUserName) {
-                finalUserName = firebaseUser.phoneNumber || 'User';
+                finalUserName = fullPhoneNumber || 'User';
             }
 
-            // Create/update user in database and create session
-            const response = await fetch('/api/auth/verify-otp', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    firebaseUid: firebaseUser.uid,
-                    phoneNumber: firebaseUser.phoneNumber,
-                    name: isRegister ? finalUserName : undefined, // Only send name if registering
-                }),
-            });
+            let data: { user: any };
+            let verifiedPhone = fullPhoneNumber;
 
-            if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(errorData.error || 'Failed to create session');
+            if (USE_WHATSAPP_OTP) {
+                const response = await fetch('/api/auth/whatsapp-otp/verify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        phoneNumber: fullPhoneNumber,
+                        code: otp,
+                        name: isRegister ? finalUserName : undefined,
+                    }),
+                });
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => ({}));
+                    throw new Error(errorData.error || 'Failed to verify OTP');
+                }
+                data = await response.json();
+                verifiedPhone = data.user?.phoneNumber || fullPhoneNumber;
+            } else {
+                if (!confirmationResult) {
+                    throw new Error('No confirmation result');
+                }
+
+                const userCredential = await verifyOTP(confirmationResult, otp);
+                const firebaseUser = userCredential.user;
+                verifiedPhone = firebaseUser.phoneNumber || fullPhoneNumber;
+
+                if (isRegister && !(userName || name) && !finalUserName) {
+                    finalUserName = firebaseUser.phoneNumber || 'User';
+                }
+
+                const response = await fetch('/api/auth/verify-otp', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        firebaseUid: firebaseUser.uid,
+                        phoneNumber: verifiedPhone,
+                        name: isRegister ? finalUserName : undefined,
+                    }),
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error || 'Failed to create session');
+                }
+
+                data = await response.json();
             }
 
-            const data = await response.json();
             login(data.user);
 
             // If coming from quiz complete, save quiz data
@@ -377,7 +415,7 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                         try {
                             const reportLink = `${window.location.origin}/api/report/download`;
                             const reportUserName = responses.name || data.user?.name || finalUserName || 'User';
-                            const phoneNum = firebaseUser.phoneNumber || responses.whatsapp || data.user?.phoneNumber;
+                            const phoneNum = verifiedPhone || responses.whatsapp || data.user?.phoneNumber;
                             
                             if (phoneNum) {
                                 await fetch('/api/whatsapp/send-report', {
@@ -446,26 +484,39 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
         setLoading(true);
 
         try {
-            // Ensure reCAPTCHA is initialized
-            let verifier = recaptchaVerifier;
-            if (!verifier) {
-                try {
-                    const container = document.getElementById('recaptcha-container');
-                    if (!container) {
-                        throw new Error('reCAPTCHA container not found. Please refresh the page.');
+            const fullPhoneNumber = `${countryCode}${phoneNumber}`;
+
+            if (USE_WHATSAPP_OTP) {
+                const sendRes = await fetch('/api/auth/whatsapp-otp/send', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phoneNumber: fullPhoneNumber }),
+                });
+                const sendData = await sendRes.json().catch(() => ({}));
+                if (!sendRes.ok) throw new Error(sendData.error || 'Failed to resend WhatsApp OTP');
+            } else {
+                let verifier = recaptchaVerifier;
+                if (!verifier) {
+                    try {
+                        const container = document.getElementById('recaptcha-container');
+                        if (!container) {
+                            throw new Error('reCAPTCHA container not found. Please refresh the page.');
+                        }
+                        verifier = initializeRecaptcha('recaptcha-container');
+                        setRecaptchaVerifier(verifier);
+                        await new Promise((resolve) => setTimeout(resolve, 500));
+                    } catch (initError: any) {
+                        throw new Error(
+                            initError.message ||
+                                'Failed to initialize reCAPTCHA. Please refresh the page.',
+                        );
                     }
-                    verifier = initializeRecaptcha('recaptcha-container');
-                    setRecaptchaVerifier(verifier);
-                    // Wait a bit for reCAPTCHA to be ready
-                    await new Promise(resolve => setTimeout(resolve, 500));
-                } catch (initError: any) {
-                    throw new Error(initError.message || 'Failed to initialize reCAPTCHA. Please refresh the page.');
                 }
+
+                const confirmation = await sendOTP(fullPhoneNumber, verifier!);
+                setConfirmationResult(confirmation);
             }
 
-            const fullPhoneNumber = `${countryCode}${phoneNumber}`;
-            const confirmation = await sendOTP(fullPhoneNumber, verifier!);
-            setConfirmationResult(confirmation);
             setResendTimer(60);
         } catch (error: any) {
             setError(error.message || 'Failed to resend OTP. Please try again.');
