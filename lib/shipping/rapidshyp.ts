@@ -13,6 +13,13 @@ import { buildRapidShypTrackingUrl } from '@/lib/shipping/trackingUrl';
 
 const RAPIDSHYP_WRAPPER_URL = 'https://api.rapidshyp.com/rapidshyp/apis/v1/wrapper';
 const RAPIDSHYP_CREATE_PICKUP_LOCATION_URL = 'https://api.rapidshyp.com/rapidshyp/apis/v1/create/pickup_location';
+/**
+ * B2C Pincode Serviceability / rates.
+ * Docs: https://docs.rapidshyp.com/docs/DocumentationSidebar/Pincode%20Serviceability%20API/%20B2C%20Pincode%20Serviceability
+ * Live path is misspelled `serviceabilty_check` (as in their curl examples); the
+ * correctly-spelled `serviceability_check` returns 404.
+ */
+const RAPIDSHYP_SERVICEABILITY_URL = 'https://api.rapidshyp.com/rapidshyp/apis/v1/serviceabilty_check';
 
 /** Suggested starting values shown (editable) in the ops booking modal — not sent as-is. */
 export const SUGGESTED_PACKAGE = {
@@ -314,4 +321,119 @@ export function pickupLocationErrorFromResponse(result: RapidShypSendResult): st
   // No known field carried the reason — surface the raw body so it's not a dead end.
   const dump = Object.keys(raw).length > 0 ? JSON.stringify(raw) : '(truly empty response body)';
   return `RapidShyp rejected the pickup location (HTTP ${result.httpStatus}): ${dump}`;
+}
+
+export interface RapidShypRateQuote {
+  courierCode: string | null;
+  courierName: string | null;
+  parentCourierName: string | null;
+  freightMode: string | null;
+  /** Total freight in INR (seller shipping charge for this courier). */
+  totalFreightInr: number;
+  edd: string | null;
+}
+
+export interface RapidShypRatesInput {
+  pickupPincode: string;
+  deliveryPincode: string;
+  /** Order value in INR. */
+  totalOrderValue: number;
+  /** Shipment weight in kilograms (API contract). */
+  weightKg: number;
+  /** True for COD; bookings in this app are prepaid so callers usually pass false. */
+  cod?: boolean;
+}
+
+export interface RapidShypRatesResult {
+  ok: boolean;
+  quotes: RapidShypRateQuote[];
+  /** Cheapest quote by totalFreightInr, or null when none. */
+  cheapest: RapidShypRateQuote | null;
+  error?: string;
+  raw?: Record<string, unknown>;
+}
+
+/**
+ * Fetches courier serviceability + freight rates for a pincode pair.
+ * Returns `{ ok: false }` on config/API failure — does not throw for rate-level errors.
+ */
+export async function fetchRapidShypRates(input: RapidShypRatesInput): Promise<RapidShypRatesResult> {
+  const apiKey = process.env.RAPIDSHYP_API_KEY;
+  if (!apiKey) {
+    return { ok: false, quotes: [], cheapest: null, error: 'RAPIDSHYP_API_KEY is not set.' };
+  }
+  if (!/^\d{6}$/.test(input.pickupPincode) || !/^\d{6}$/.test(input.deliveryPincode)) {
+    return { ok: false, quotes: [], cheapest: null, error: 'Pickup and delivery pincodes must be 6 digits.' };
+  }
+  if (!(input.weightKg > 0) || !(input.totalOrderValue >= 0)) {
+    return { ok: false, quotes: [], cheapest: null, error: 'Weight and order value must be valid numbers.' };
+  }
+
+  const body = {
+    Pickup_pincode: input.pickupPincode,
+    Delivery_pincode: input.deliveryPincode,
+    cod: Boolean(input.cod),
+    total_order_value: input.totalOrderValue,
+    weight: input.weightKg,
+  };
+
+  try {
+    const res = await fetch(RAPIDSHYP_SERVICEABILITY_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'rapidshyp-token': apiKey,
+      },
+      body: JSON.stringify(body),
+    });
+    const raw = await parseRapidShypResponse(res);
+    const list = Array.isArray(raw.serviceable_courier_list)
+      ? (raw.serviceable_courier_list as Record<string, unknown>[])
+      : [];
+
+    const quotes: RapidShypRateQuote[] = [];
+    for (const row of list) {
+      const total = Number(row.total_freight);
+      if (!Number.isFinite(total)) continue;
+      quotes.push({
+        courierCode: (row.courier_code as string) ?? null,
+        courierName: (row.courier_name as string) ?? null,
+        parentCourierName: (row.parent_courier_name as string) ?? null,
+        freightMode: (row.freight_mode as string) ?? null,
+        totalFreightInr: total,
+        edd: (row.edd as string) ?? null,
+      });
+    }
+    quotes.sort((a, b) => a.totalFreightInr - b.totalFreightInr);
+
+    const statusOk = res.ok && (raw.status === true || String(raw.status).toLowerCase() === 'true');
+    if (!statusOk && quotes.length === 0) {
+      return {
+        ok: false,
+        quotes: [],
+        cheapest: null,
+        error:
+          (raw.remark as string) ||
+          (raw.remarks as string) ||
+          (raw.message as string) ||
+          `RapidShyp rates unavailable (HTTP ${res.status})`,
+        raw,
+      };
+    }
+
+    return {
+      ok: quotes.length > 0,
+      quotes,
+      cheapest: quotes[0] ?? null,
+      error: quotes.length > 0 ? undefined : 'No serviceable couriers for this route.',
+      raw,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      quotes: [],
+      cheapest: null,
+      error: err instanceof Error ? err.message : 'RapidShyp rates request failed',
+    };
+  }
 }

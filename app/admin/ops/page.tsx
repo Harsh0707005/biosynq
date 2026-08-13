@@ -173,9 +173,58 @@ function fmt(n: number) {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(n);
 }
 
+function fmtCharge(n: number) {
+    return new Intl.NumberFormat('en-IN', {
+        style: 'currency',
+        currency: 'INR',
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    }).format(n);
+}
+
 function fmtDate(s: string | null) {
     if (!s) return '—';
     return new Date(s).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+type ShippingChargeState = {
+    status: 'loading' | 'available' | 'unavailable';
+    chargeInr: number | null;
+    courierName: string | null;
+    courierCount: number;
+    reason: string | null;
+};
+
+function ShippingChargeLine({ charge }: { charge: ShippingChargeState }) {
+    if (charge.status === 'loading') {
+        return (
+            <p className="text-[11px] text-slate-400 flex items-center gap-1.5">
+                <Loader2 size={11} className="animate-spin" />
+                Fetching shipping charge…
+            </p>
+        );
+    }
+    if (charge.status === 'unavailable') {
+        return (
+            <p className="text-[11px] text-slate-400" title={charge.reason ?? undefined}>
+                Shipping charge: <span className="italic">unavailable</span>
+                {charge.reason ? <span className="text-slate-300"> — {charge.reason}</span> : null}
+            </p>
+        );
+    }
+    return (
+        <p className="text-[11px] text-slate-600">
+            Shipping charge:{' '}
+            <span className="font-semibold text-slate-800">{fmtCharge(charge.chargeInr ?? 0)}</span>
+            {charge.courierName ? (
+                <span className="text-slate-400">
+                    {' '}
+                    · cheapest via {charge.courierName}
+                    {charge.courierCount > 1 ? ` (${charge.courierCount} options)` : ''}
+                </span>
+            ) : null}
+        </p>
+    );
 }
 
 // ── Sub-components ────────────────────────────────────────────────────────────
@@ -725,6 +774,20 @@ function OrderDetail({
     const [bookingModalOpen, setBookingModalOpen] = useState(false);
     const [nimbusBookingModalOpen, setNimbusBookingModalOpen] = useState(false);
     const [editingStack, setEditingStack] = useState(false);
+    const [rapidshypCharge, setRapidshypCharge] = useState<ShippingChargeState>({
+        status: 'loading',
+        chargeInr: null,
+        courierName: null,
+        courierCount: 0,
+        reason: null,
+    });
+    const [nimbusCharge, setNimbusCharge] = useState<ShippingChargeState>({
+        status: 'loading',
+        chargeInr: null,
+        courierName: null,
+        courierCount: 0,
+        reason: null,
+    });
 
     const isRebook = Boolean(order.rapidshypShipment || order.rapidshypBookingError);
     const isNimbusRebook = Boolean(order.nimbuspostShipment || order.nimbuspostBookingError);
@@ -759,6 +822,100 @@ function OrderDetail({
             .then((r) => r.json())
             .then((d) => setAllowedNext(d.allowedNext ?? []));
     }, [order.id, order.status]);
+
+    // Estimated shipping charges per courier provider (cheapest serviceable rate).
+    useEffect(() => {
+        if (!['READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED'].includes(order.status)) return;
+
+        let cancelled = false;
+        const mapCharge = (data: {
+            available?: boolean;
+            chargeInr?: number | null;
+            courierName?: string | null;
+            courierCount?: number;
+            unavailableReason?: string | null;
+        }): ShippingChargeState => {
+            if (data.available && typeof data.chargeInr === 'number') {
+                return {
+                    status: 'available',
+                    chargeInr: data.chargeInr,
+                    courierName: data.courierName ?? null,
+                    courierCount: data.courierCount ?? 0,
+                    reason: null,
+                };
+            }
+            return {
+                status: 'unavailable',
+                chargeInr: null,
+                courierName: null,
+                courierCount: 0,
+                reason: data.unavailableReason ?? 'Shipping charge unavailable',
+            };
+        };
+
+        setRapidshypCharge((s) => ({ ...s, status: 'loading' }));
+        setNimbusCharge((s) => ({ ...s, status: 'loading' }));
+
+        fetch(`/api/admin/ops/orders/${order.id}/rapidshyp/rates`)
+            .then(async (r) => {
+                const data = await r.json().catch(() => ({}));
+                if (cancelled) return;
+                if (!r.ok) {
+                    setRapidshypCharge({
+                        status: 'unavailable',
+                        chargeInr: null,
+                        courierName: null,
+                        courierCount: 0,
+                        reason: (data as { error?: string }).error ?? 'Shipping charge unavailable',
+                    });
+                    return;
+                }
+                setRapidshypCharge(mapCharge(data));
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setRapidshypCharge({
+                        status: 'unavailable',
+                        chargeInr: null,
+                        courierName: null,
+                        courierCount: 0,
+                        reason: 'Shipping charge unavailable',
+                    });
+                }
+            });
+
+        fetch(`/api/admin/ops/orders/${order.id}/nimbuspost/rates`)
+            .then(async (r) => {
+                const data = await r.json().catch(() => ({}));
+                if (cancelled) return;
+                if (!r.ok) {
+                    setNimbusCharge({
+                        status: 'unavailable',
+                        chargeInr: null,
+                        courierName: null,
+                        courierCount: 0,
+                        reason: (data as { error?: string }).error ?? 'Shipping charge unavailable',
+                    });
+                    return;
+                }
+                setNimbusCharge(mapCharge(data));
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setNimbusCharge({
+                        status: 'unavailable',
+                        chargeInr: null,
+                        courierName: null,
+                        courierCount: 0,
+                        reason: 'Shipping charge unavailable',
+                    });
+                }
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [order.id, order.status, order.shippingPincode, order.shippingAddress]);
 
     const save = async () => {
         setSaving(true);
@@ -1004,6 +1161,7 @@ function OrderDetail({
                             {/* RapidShyp */}
                             <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 space-y-2">
                                 <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">RapidShyp</p>
+                                <ShippingChargeLine charge={rapidshypCharge} />
                                 {order.rapidshypShipment ? (
                                     <div className="space-y-1.5">
                                         <div className="flex items-center gap-1.5 text-emerald-700">
@@ -1086,6 +1244,7 @@ function OrderDetail({
                             {/* NimbusPost */}
                             <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 space-y-2">
                                 <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">NimbusPost</p>
+                                <ShippingChargeLine charge={nimbusCharge} />
                                 {order.nimbuspostShipment ? (
                                     <div className="space-y-1.5">
                                         <div className="flex items-center gap-1.5 text-emerald-700">

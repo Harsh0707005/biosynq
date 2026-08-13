@@ -14,6 +14,8 @@ import { buildNimbusPostTrackingUrl } from '@/lib/shipping/trackingUrl';
 const NIMBUSPOST_BASE_URL = 'https://api-v2.nimbuspost.com';
 const NIMBUSPOST_SHIPMENTS_URL = `${NIMBUSPOST_BASE_URL}/v2/shipments`;
 const NIMBUSPOST_WAREHOUSES_URL = `${NIMBUSPOST_BASE_URL}/v2/warehouses`;
+/** Rate + serviceability. Docs: https://api-v2.nimbuspost.com/docs/reference/v2 (POST /v2/serviceability). */
+const NIMBUSPOST_SERVICEABILITY_URL = `${NIMBUSPOST_BASE_URL}/v2/serviceability`;
 
 /** Suggested starting values shown (editable) in the ops booking modal — not sent as-is. */
 export const SUGGESTED_PACKAGE = {
@@ -291,4 +293,165 @@ export async function listNimbusPostWarehouses(): Promise<NimbusPostWarehouse[]>
     });
   }
   return results;
+}
+
+/** Extracts a 6-digit pincode from a NimbusPost warehouse address object. */
+export function pincodeFromWarehouseAddress(address: Record<string, unknown> | null | undefined): string | null {
+  if (!address) return null;
+  const raw = address.pincode ?? address.pinCode ?? address.pin_code;
+  if (raw == null) return null;
+  const digits = String(raw).replace(/\D/g, '');
+  const six = digits.length >= 6 ? digits.slice(0, 6) : digits;
+  return /^\d{6}$/.test(six) ? six : null;
+}
+
+export interface NimbusPostRateQuote {
+  courierId: string | null;
+  courierCode: string | null;
+  courierName: string | null;
+  courierType: string | null;
+  tatDays: number | null;
+  /** Total charge in INR (paise / 100). GST-exclusive per NimbusPost docs. */
+  totalInr: number;
+  shippingChargesInr: number | null;
+  codChargesInr: number | null;
+}
+
+export interface NimbusPostRatesInput {
+  pickupPincode: string;
+  deliveryPincode: string;
+  paymentMode?: 'prepaid' | 'cod';
+  /** Dead weight in grams (serviceability contract — differs from order-create kg). */
+  packageWeightGrams: number;
+  packageLengthCm: number;
+  packageWidthCm: number;
+  packageHeightCm: number;
+  /** Order value in INR — converted to paise for the API. Required in practice even for prepaid. */
+  orderValueInr: number;
+}
+
+export interface NimbusPostRatesResult {
+  ok: boolean;
+  quotes: NimbusPostRateQuote[];
+  cheapest: NimbusPostRateQuote | null;
+  error?: string;
+  raw?: Record<string, unknown>;
+}
+
+function paiseToInr(paise: unknown): number | null {
+  if (typeof paise !== 'number' || !Number.isFinite(paise)) return null;
+  return paise / 100;
+}
+
+function quoteFromCourierRow(row: Record<string, unknown>): NimbusPostRateQuote | null {
+  const result = asRecord(row.result);
+  if (!result) return null;
+
+  const totalPaise =
+    (typeof result.totalPaise === 'number' ? result.totalPaise : null) ??
+    (typeof asRecord(result.forward)?.totalPaise === 'number'
+      ? (asRecord(result.forward)!.totalPaise as number)
+      : null);
+  const totalInr = paiseToInr(totalPaise);
+  if (totalInr == null) return null;
+
+  return {
+    courierId: (row.courierId as string) ?? null,
+    courierCode: (row.courierCode as string) ?? null,
+    courierName: (row.courierName as string) ?? (row.courierDisplayName as string) ?? null,
+    courierType: (row.courierType as string) ?? null,
+    tatDays: typeof row.tatDays === 'number' ? row.tatDays : null,
+    totalInr,
+    shippingChargesInr: paiseToInr(result.shippingChargesPaise),
+    codChargesInr: paiseToInr(result.codChargesPaise),
+  };
+}
+
+/**
+ * Fetches courier rates + serviceability for a pincode pair via Partner API v2.
+ * Returns `{ ok: false }` on failure — does not throw for rate-level errors.
+ */
+export async function fetchNimbusPostRates(input: NimbusPostRatesInput): Promise<NimbusPostRatesResult> {
+  try {
+    // authHeaders throws NimbusPostConfigError if keys are missing
+    const headers = authHeaders();
+
+    if (!/^\d{6}$/.test(input.pickupPincode) || !/^\d{6}$/.test(input.deliveryPincode)) {
+      return { ok: false, quotes: [], cheapest: null, error: 'Pickup and delivery pincodes must be 6 digits.' };
+    }
+    if (
+      !(input.packageWeightGrams > 0) ||
+      !(input.packageLengthCm > 0) ||
+      !(input.packageWidthCm > 0) ||
+      !(input.packageHeightCm > 0)
+    ) {
+      return { ok: false, quotes: [], cheapest: null, error: 'Package weight and dimensions must be greater than 0.' };
+    }
+
+    const orderValuePaise = Math.round(Math.max(0, input.orderValueInr) * 100);
+    const body = {
+      pickupPincode: input.pickupPincode,
+      deliveryPincode: input.deliveryPincode,
+      paymentMode: input.paymentMode ?? 'prepaid',
+      packages: [
+        {
+          weight: input.packageWeightGrams,
+          length: input.packageLengthCm,
+          width: input.packageWidthCm,
+          height: input.packageHeightCm,
+        },
+      ],
+      // Docs mark this COD-only; the live API also requires a valid number for prepaid.
+      orderValuePaise,
+    };
+
+    const res = await fetch(NIMBUSPOST_SERVICEABILITY_URL, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+    });
+    const raw = await parseJsonResponse(res);
+    if (!res.ok || raw.success === false) {
+      const err = asRecord(raw.error);
+      return {
+        ok: false,
+        quotes: [],
+        cheapest: null,
+        error:
+          (err?.detail as string) ||
+          (raw.message as string) ||
+          `NimbusPost rates unavailable (HTTP ${res.status})`,
+        raw,
+      };
+    }
+
+    const data = asRecord(raw.data);
+    const available = Array.isArray(data?.available) ? (data!.available as unknown[]) : [];
+    const quotes: NimbusPostRateQuote[] = [];
+    for (const row of available) {
+      const r = asRecord(row);
+      if (!r) continue;
+      const quote = quoteFromCourierRow(r);
+      if (quote) quotes.push(quote);
+    }
+    quotes.sort((a, b) => a.totalInr - b.totalInr);
+
+    return {
+      ok: quotes.length > 0,
+      quotes,
+      cheapest: quotes[0] ?? null,
+      error: quotes.length > 0 ? undefined : 'No serviceable couriers for this route.',
+      raw,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      quotes: [],
+      cheapest: null,
+      error:
+        err instanceof NimbusPostConfigError || err instanceof Error
+          ? err.message
+          : 'NimbusPost rates request failed',
+    };
+  }
 }
