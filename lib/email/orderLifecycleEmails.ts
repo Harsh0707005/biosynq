@@ -48,6 +48,8 @@ export interface OrderEmailContext {
   amount?: number | null;
   currency?: string | null;
   trackingNumber?: string | null;
+  /** Clickable provider tracking page URL (RapidShyp / NimbusPost). */
+  trackingUrl?: string | null;
   shippingAddress?: string | null;
   /** Supplement names the customer paid for (mandatory + selected optional). */
   supplements?: string[];
@@ -81,11 +83,22 @@ function metaRow(label: string, value: string): string {
   </tr>`;
 }
 
+function metaLinkRow(label: string, href: string, linkText = 'Track shipment'): string {
+  const { rule, muted, orange } = EMAIL_BRAND;
+  return `<tr>
+    <td style="padding:8px 0;border-bottom:1px solid ${rule};font-family:'DM Sans',Helvetica,Arial,sans-serif;font-size:12px;color:${muted};width:38%;">${escapeHtml(label)}</td>
+    <td style="padding:8px 0;border-bottom:1px solid ${rule};font-family:'DM Sans',Helvetica,Arial,sans-serif;font-size:13px;font-weight:600;text-align:right;">
+      <a href="${escapeHtml(href)}" style="color:${orange};text-decoration:underline;">${escapeHtml(linkText)}</a>
+    </td>
+  </tr>`;
+}
+
 function orderDetailsBlock(ctx: OrderEmailContext): string {
   const rows: string[] = [];
   if (ctx.uvOrderId) rows.push(metaRow('Order', ctx.uvOrderId));
   if (ctx.amount != null) rows.push(metaRow('Amount', fmtMoney(ctx.amount, ctx.currency ?? 'INR')));
-  if (ctx.trackingNumber) rows.push(metaRow('Tracking', ctx.trackingNumber));
+  if (ctx.trackingNumber) rows.push(metaRow('Tracking number', ctx.trackingNumber));
+  if (ctx.trackingUrl) rows.push(metaLinkRow('Tracking link', ctx.trackingUrl));
   if (!rows.length && !(ctx.supplements && ctx.supplements.length)) return '';
 
   let html = '';
@@ -165,10 +178,13 @@ function stageCopy(ctx: OrderEmailContext): StageCopy | null {
           ctx.trackingNumber
             ? `Tracking number: ${ctx.trackingNumber}. Keep this handy to follow your delivery.`
             : 'Tracking details will appear in your dashboard when available.',
+          ctx.trackingUrl
+            ? `Track your shipment here: ${ctx.trackingUrl}`
+            : '',
           ctx.shippingAddress
             ? `Shipping to: ${ctx.shippingAddress}`
             : 'We’re delivering to the address you confirmed at checkout.',
-        ],
+        ].filter(Boolean),
       };
     case 'DELIVERED':
       return {
@@ -216,7 +232,8 @@ function buildBodies(ctx: OrderEmailContext, copy: StageCopy): { html: string; t
     '',
     ctx.uvOrderId ? `Order: ${ctx.uvOrderId}` : null,
     ctx.amount != null ? `Amount: ${fmtMoney(ctx.amount, ctx.currency ?? 'INR')}` : null,
-    ctx.trackingNumber ? `Tracking: ${ctx.trackingNumber}` : null,
+    ctx.trackingNumber ? `Tracking number: ${ctx.trackingNumber}` : null,
+    ctx.trackingUrl ? `Tracking link: ${ctx.trackingUrl}` : null,
     ctx.supplements && ctx.supplements.length
       ? `Your kit includes: ${ctx.supplements.join(', ')}`
       : null,
@@ -278,6 +295,7 @@ export async function notifyUserOrderStatusEmail(input: {
   amount?: number | null;
   currency?: string | null;
   trackingNumber?: string | null;
+  trackingUrl?: string | null;
   shippingAddress?: string | null;
   userName?: string | null;
   userEmail?: string | null;
@@ -293,6 +311,7 @@ export async function notifyUserOrderStatusEmail(input: {
   let amount = input.amount ?? null;
   let currency = input.currency ?? 'INR';
   let trackingNumber = input.trackingNumber ?? null;
+  let trackingUrl = input.trackingUrl ?? null;
   let shippingAddress = input.shippingAddress ?? null;
   let supplements = input.supplements;
 
@@ -310,6 +329,10 @@ export async function notifyUserOrderStatusEmail(input: {
       amount = amount ?? order.amount;
       currency = currency || order.currency;
       trackingNumber = trackingNumber ?? order.trackingNumber;
+      if (!trackingUrl) {
+        const { resolveOrderTrackingUrl } = await import('@/lib/shipping/trackingUrl');
+        trackingUrl = resolveOrderTrackingUrl(order);
+      }
       // Combine the structured parts for display — supersedes the plain shippingAddress
       // callers pass in, since we've just fetched the fuller record ourselves.
       shippingAddress =
@@ -347,6 +370,7 @@ export async function notifyUserOrderStatusEmail(input: {
     amount,
     currency,
     trackingNumber,
+    trackingUrl,
     shippingAddress,
     supplements,
     userId: input.userId,

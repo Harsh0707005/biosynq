@@ -445,13 +445,16 @@ export async function sendPhase3PaymentConfirmed(userId: string, orderId?: strin
  *   Your personalized kit has shipped.
  *
  *   Order: {{2}}
- *   Tracking: {{3}}
+ *   Tracking number: {{3}}
  *
- *   Tap below to open your dashboard.
+ *   Tap Track shipment below for live tracking, or open your dashboard.
  *
- * CTA button (URL):
- *   Label: "View dashboard"
- *   URL:   https://uveraa.com/api/auth/whatsapp-link/{{1}}
+ * CTA buttons (URL):
+ *   0 — "Track shipment"
+ *       URL: https://uveraa.com/api/track/{{1}}
+ *       (dynamic suffix = AWB or order id → redirects to RapidShyp / NimbusPost)
+ *   1 — "View dashboard"
+ *       URL: https://uveraa.com/api/auth/whatsapp-link/{{1}}
  */
 const USER_ORDER_SHIPPED_TEMPLATE_NAME = 'user_order_shipped';
 const USER_ORDER_SHIPPED_TEMPLATE_LANGUAGE = 'en';
@@ -501,18 +504,29 @@ export async function sendUserOrderShipped(userId: string, orderId: string): Pro
 
         const order = await prisma.order.findUnique({
             where: { id: orderId },
-            select: { id: true, uvOrderId: true, trackingNumber: true },
+            select: {
+                id: true,
+                uvOrderId: true,
+                trackingNumber: true,
+                rapidshypShipment: true,
+                nimbuspostShipment: true,
+            },
         });
         if (!order) {
             log('order_missing', { userId, orderId, event: 'user_order_shipped' });
             return;
         }
 
+        const { resolveOrderTrackingUrl } = await import('@/lib/shipping/trackingUrl');
+        const trackingUrl = resolveOrderTrackingUrl(order);
+
         const firstName = (ctx.name.split(/\s+/)[0] || ctx.name || 'there').trim();
         const orderLabel = order.uvOrderId || order.id;
         const trackingLabel = order.trackingNumber?.trim()
             ? order.trackingNumber.trim()
             : 'We will share tracking soon';
+        // Dynamic URL button suffix for /api/track/{{1}} — prefer AWB, else order id.
+        const trackButtonSuffix = order.trackingNumber?.trim() || order.id;
 
         const token = await generateMagicLink(ctx.waPhoneNumber, ctx.conversationId);
 
@@ -534,6 +548,12 @@ export async function sendUserOrderShipped(userId: string, orderId: string): Pro
                     type: 'button',
                     sub_type: 'url',
                     index: '0',
+                    parameters: [{ type: 'text', text: trackButtonSuffix }],
+                },
+                {
+                    type: 'button',
+                    sub_type: 'url',
+                    index: '1',
                     parameters: [{ type: 'text', text: `${token}?to=dashboard` }],
                 },
             ],
@@ -547,8 +567,9 @@ export async function sendUserOrderShipped(userId: string, orderId: string): Pro
             orderId,
             uvOrderId: order.uvOrderId,
             trackingNumber: order.trackingNumber,
+            trackingUrl,
         });
-        log('sent', { event: 'user_order_shipped', userId, orderId, orderLabel });
+        log('sent', { event: 'user_order_shipped', userId, orderId, orderLabel, trackingUrl });
     } catch (err) {
         logAppError('whatsapp.phase3.user_order_shipped', err, { userId, orderId });
     }

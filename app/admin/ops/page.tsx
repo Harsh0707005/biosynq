@@ -66,6 +66,7 @@ interface OpsOrder {
         parentCourierName: string | null;
         labelURL: string | null;
         manifestURL: string | null;
+        trackingURL?: string | null;
         paymentMethod: string | null;
         collectableAmount: number | null;
         previousShipmentId?: string | null;
@@ -1044,6 +1045,19 @@ function OrderDetail({
                                                     className="text-[11px] font-semibold text-teal-700 hover:underline"
                                                 >
                                                     Manifest →
+                                                </a>
+                                            )}
+                                            {(order.rapidshypShipment.trackingURL || order.rapidshypShipment.awb) && (
+                                                <a
+                                                    href={
+                                                        order.rapidshypShipment.trackingURL ||
+                                                        `https://app.rapidshyp.com/t/${encodeURIComponent(order.rapidshypShipment.awb!)}`
+                                                    }
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="text-[11px] font-semibold text-teal-700 hover:underline"
+                                                >
+                                                    Track →
                                                 </a>
                                             )}
                                         </div>

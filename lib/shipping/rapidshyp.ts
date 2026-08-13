@@ -9,6 +9,8 @@
  * confirmation preview of exactly what will be sent before an admin books it.
  */
 
+import { buildRapidShypTrackingUrl } from '@/lib/shipping/trackingUrl';
+
 const RAPIDSHYP_WRAPPER_URL = 'https://api.rapidshyp.com/rapidshyp/apis/v1/wrapper';
 const RAPIDSHYP_CREATE_PICKUP_LOCATION_URL = 'https://api.rapidshyp.com/rapidshyp/apis/v1/create/pickup_location';
 
@@ -66,6 +68,8 @@ export interface RapidShypShipment {
   parentCourierName: string | null;
   labelURL: string | null;
   manifestURL: string | null;
+  /** Buyer-facing tracking page — constructed as https://app.rapidshyp.com/t/{AWB}. */
+  trackingURL: string | null;
   paymentMethod: string | null;
   collectableAmount: number | null;
 }
@@ -197,14 +201,16 @@ export async function sendRapidShypRequest(body: RapidShypRequestBody): Promise<
 export function parseShipmentFromResponse(raw: Record<string, unknown>): RapidShypShipment | null {
   const rawShipment = Array.isArray(raw.shipment) ? (raw.shipment[0] as Record<string, unknown>) : null;
   if (!rawShipment) return null;
+  const awb = (rawShipment.awb as string) ?? null;
   return {
     shipmentId: (rawShipment.shipmentId as string) ?? null,
     awbGenerated: Boolean(rawShipment.awbGenerated),
-    awb: (rawShipment.awb as string) ?? null,
+    awb,
     courierName: (rawShipment.courierName as string) ?? null,
     parentCourierName: (rawShipment.parentCourierName as string) ?? null,
     labelURL: (rawShipment.labelURL as string) ?? null,
     manifestURL: (rawShipment.manifestURL as string) ?? null,
+    trackingURL: awb ? buildRapidShypTrackingUrl(awb) : null,
     paymentMethod: (rawShipment.paymentMethod as string) ?? null,
     collectableAmount: (rawShipment.collectableAmount as number) ?? null,
   };

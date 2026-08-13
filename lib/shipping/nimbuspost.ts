@@ -9,6 +9,8 @@
  * confirmation preview of exactly what will be sent before an admin books it.
  */
 
+import { buildNimbusPostTrackingUrl } from '@/lib/shipping/trackingUrl';
+
 const NIMBUSPOST_BASE_URL = 'https://api-v2.nimbuspost.com';
 const NIMBUSPOST_SHIPMENTS_URL = `${NIMBUSPOST_BASE_URL}/v2/shipments`;
 const NIMBUSPOST_WAREHOUSES_URL = `${NIMBUSPOST_BASE_URL}/v2/warehouses`;
@@ -227,6 +229,10 @@ export function parseShipmentFromResponse(raw: Record<string, unknown>): NimbusP
   const awb = (booking.awb as string) ?? null;
   if (!awb && !order) return null;
 
+  const apiTrackingURL = (booking.tracking_url as string) ?? null;
+  const apiTrackingShortURL = (booking.tracking_short_url as string) ?? null;
+  const fallbackTrackingURL = awb ? buildNimbusPostTrackingUrl(awb) : null;
+
   return {
     orderId: ((booking.order_id as string) ?? (order?.order_id as string) ?? null),
     awb,
@@ -234,8 +240,8 @@ export function parseShipmentFromResponse(raw: Record<string, unknown>): NimbusP
     courierCode: (booking.courier_code as string) ?? null,
     courierName: (booking.courier_name as string) ?? null,
     labelURL: (booking.label_url as string) ?? null,
-    trackingURL: (booking.tracking_url as string) ?? null,
-    trackingShortURL: (booking.tracking_short_url as string) ?? null,
+    trackingURL: apiTrackingURL || fallbackTrackingURL,
+    trackingShortURL: apiTrackingShortURL,
     orderStatus: (booking.order_status as string) ?? (order?.order_status as string) ?? null,
     priceTotal: typeof price?.total === 'number' ? price.total : null,
   };
