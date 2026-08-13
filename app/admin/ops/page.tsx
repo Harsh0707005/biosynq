@@ -195,6 +195,76 @@ type ShippingChargeState = {
     reason: string | null;
 };
 
+type CourierOption = {
+    id: string;
+    courierName: string | null;
+    parentCourierName?: string | null;
+    courierCode?: string | null;
+    chargeInr: number;
+    edd?: string | null;
+    tatDays?: number | null;
+    freightMode?: string | null;
+};
+
+function CourierSelector({
+    quotes,
+    cheapestId,
+    selectedId,
+    onChange,
+    loading,
+    unavailableReason,
+}: {
+    quotes: CourierOption[];
+    cheapestId: string | null;
+    selectedId: string;
+    onChange: (id: string) => void;
+    loading: boolean;
+    unavailableReason: string | null;
+}) {
+    return (
+        <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                Courier <span className="font-normal normal-case tracking-normal text-slate-400">(optional — defaults to cheapest)</span>
+            </p>
+            {loading ? (
+                <p className="text-[11px] text-slate-400 flex items-center gap-1.5">
+                    <Loader2 size={11} className="animate-spin" />
+                    Loading courier rates…
+                </p>
+            ) : quotes.length === 0 ? (
+                <p className="text-[11px] text-slate-400">
+                    No courier rates available
+                    {unavailableReason ? ` — ${unavailableReason}` : ''}. Booking will use the provider&apos;s default allocation.
+                </p>
+            ) : (
+                <select
+                    value={selectedId}
+                    onChange={(e) => onChange(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-400 bg-white"
+                >
+                    {quotes.map((q) => {
+                        const isCheapest = cheapestId != null && q.id === cheapestId;
+                        const label = [
+                            q.courierName || q.courierCode || q.id,
+                            q.freightMode ? `(${q.freightMode})` : null,
+                            q.edd ? `EDD ${q.edd}` : q.tatDays != null ? `${q.tatDays}d` : null,
+                            `· ${fmtCharge(q.chargeInr)}`,
+                            isCheapest ? '· cheapest' : null,
+                        ]
+                            .filter(Boolean)
+                            .join(' ');
+                        return (
+                            <option key={q.id} value={q.id}>
+                                {label}
+                            </option>
+                        );
+                    })}
+                </select>
+            )}
+        </div>
+    );
+}
+
 function ShippingChargeLine({ charge }: { charge: ShippingChargeState }) {
     if (charge.status === 'loading') {
         return (
@@ -1455,6 +1525,11 @@ function RapidShypBookingModal({
     const [booking, setBooking] = useState(false);
     const [bookError, setBookError] = useState('');
     const [pkgForm, setPkgForm] = useState({ packageWeight: '', packageLength: '', packageBreadth: '', packageHeight: '' });
+    const [courierQuotes, setCourierQuotes] = useState<CourierOption[]>([]);
+    const [cheapestCourierId, setCheapestCourierId] = useState<string | null>(null);
+    const [selectedCourierId, setSelectedCourierId] = useState('');
+    const [courierRatesLoading, setCourierRatesLoading] = useState(false);
+    const [courierRatesReason, setCourierRatesReason] = useState<string | null>(null);
 
     useEffect(() => {
         let cancelled = false;
@@ -1490,6 +1565,56 @@ function RapidShypBookingModal({
     };
     const pkgValid = Object.values(pkgValues).every((v) => Number.isFinite(v) && v > 0);
 
+    // Refresh courier options when package dims change; keep selection if still valid, else cheapest.
+    useEffect(() => {
+        if (!pkgValid) {
+            setCourierQuotes([]);
+            setCheapestCourierId(null);
+            setSelectedCourierId('');
+            setCourierRatesReason(null);
+            return;
+        }
+        let cancelled = false;
+        const t = setTimeout(() => {
+            setCourierRatesLoading(true);
+            const qs = new URLSearchParams({
+                packageWeight: String(pkgValues.packageWeight),
+                packageLength: String(pkgValues.packageLength),
+                packageBreadth: String(pkgValues.packageBreadth),
+                packageHeight: String(pkgValues.packageHeight),
+            });
+            fetch(`/api/admin/ops/orders/${orderId}/rapidshyp/rates?${qs}`)
+                .then(async (res) => {
+                    const data = await res.json().catch(() => ({}));
+                    if (cancelled) return;
+                    const quotes = Array.isArray(data.quotes) ? (data.quotes as CourierOption[]) : [];
+                    const cheapestId = typeof data.cheapestId === 'string' ? data.cheapestId : quotes[0]?.id ?? null;
+                    setCourierQuotes(quotes);
+                    setCheapestCourierId(cheapestId);
+                    setCourierRatesReason(data.unavailableReason ?? null);
+                    setSelectedCourierId((prev) => {
+                        if (prev && quotes.some((q) => q.id === prev)) return prev;
+                        return cheapestId ?? '';
+                    });
+                })
+                .catch(() => {
+                    if (!cancelled) {
+                        setCourierQuotes([]);
+                        setCheapestCourierId(null);
+                        setCourierRatesReason('Shipping charge unavailable');
+                    }
+                })
+                .finally(() => {
+                    if (!cancelled) setCourierRatesLoading(false);
+                });
+        }, 350);
+        return () => {
+            cancelled = true;
+            clearTimeout(t);
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch on typed package fields
+    }, [orderId, pkgForm.packageWeight, pkgForm.packageLength, pkgForm.packageBreadth, pkgForm.packageHeight, pkgValid]);
+
     const confirm = async (e?: React.FormEvent | React.MouseEvent) => {
         e?.preventDefault();
         e?.stopPropagation();
@@ -1508,7 +1633,10 @@ function RapidShypBookingModal({
             const res = await fetch(endpoint, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(pkgValues),
+                body: JSON.stringify({
+                    ...pkgValues,
+                    courierCode: selectedCourierId || undefined,
+                }),
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(data.error ?? (mode === 'rebook' ? 'Rebook failed' : 'Booking failed'));
@@ -1530,6 +1658,7 @@ function RapidShypBookingModal({
 
     const addr = requestBody?.shippingAddress as Record<string, unknown> | undefined;
     const items = (requestBody?.orderItems as Array<Record<string, unknown>> | undefined) ?? [];
+    const selectedCourier = courierQuotes.find((q) => q.id === selectedCourierId) ?? null;
 
     return (
         <div
@@ -1586,6 +1715,15 @@ function RapidShypBookingModal({
                                         ['Payment method', requestBody?.paymentMethod],
                                         ['Order value', requestBody?.totalOrderValue != null ? fmt(Number(requestBody.totalOrderValue)) : '—'],
                                         ['Pickup location', requestBody?.pickupAddressName],
+                                        [
+                                            'Courier',
+                                            selectedCourier
+                                                ? `${selectedCourier.courierName ?? selectedCourier.id}${
+                                                    selectedCourierId === cheapestCourierId ? ' (cheapest)' : ''
+                                                  } · ${fmtCharge(selectedCourier.chargeInr)}`
+                                                : selectedCourierId || 'Provider default',
+                                        ],
+                                        ['courier_code', selectedCourierId || '—'],
                                     ].map(([k, v]) => (
                                         <div key={k as string} className="flex justify-between gap-3 px-3 py-2 text-xs">
                                             <span className="text-slate-400 shrink-0">{String(k)}</span>
@@ -1674,6 +1812,15 @@ function RapidShypBookingModal({
                                     </div>
                                 </div>
 
+                                <CourierSelector
+                                    quotes={courierQuotes}
+                                    cheapestId={cheapestCourierId}
+                                    selectedId={selectedCourierId}
+                                    onChange={setSelectedCourierId}
+                                    loading={courierRatesLoading}
+                                    unavailableReason={courierRatesReason}
+                                />
+
                                 {bookError && <p className="text-xs text-red-600">{bookError}</p>}
                             </>
                         )}
@@ -1727,6 +1874,11 @@ function NimbusPostBookingModal({
     const [booking, setBooking] = useState(false);
     const [bookError, setBookError] = useState('');
     const [pkgForm, setPkgForm] = useState({ packageWeight: '', packageLength: '', packageBreadth: '', packageHeight: '' });
+    const [courierQuotes, setCourierQuotes] = useState<CourierOption[]>([]);
+    const [cheapestCourierId, setCheapestCourierId] = useState<string | null>(null);
+    const [selectedCourierId, setSelectedCourierId] = useState('');
+    const [courierRatesLoading, setCourierRatesLoading] = useState(false);
+    const [courierRatesReason, setCourierRatesReason] = useState<string | null>(null);
 
     useEffect(() => {
         let cancelled = false;
@@ -1762,6 +1914,55 @@ function NimbusPostBookingModal({
     };
     const pkgValid = Object.values(pkgValues).every((v) => Number.isFinite(v) && v > 0);
 
+    useEffect(() => {
+        if (!pkgValid) {
+            setCourierQuotes([]);
+            setCheapestCourierId(null);
+            setSelectedCourierId('');
+            setCourierRatesReason(null);
+            return;
+        }
+        let cancelled = false;
+        const t = setTimeout(() => {
+            setCourierRatesLoading(true);
+            const qs = new URLSearchParams({
+                packageWeight: String(pkgValues.packageWeight),
+                packageLength: String(pkgValues.packageLength),
+                packageBreadth: String(pkgValues.packageBreadth),
+                packageHeight: String(pkgValues.packageHeight),
+            });
+            fetch(`/api/admin/ops/orders/${orderId}/nimbuspost/rates?${qs}`)
+                .then(async (res) => {
+                    const data = await res.json().catch(() => ({}));
+                    if (cancelled) return;
+                    const quotes = Array.isArray(data.quotes) ? (data.quotes as CourierOption[]) : [];
+                    const cheapestId = typeof data.cheapestId === 'string' ? data.cheapestId : quotes[0]?.id ?? null;
+                    setCourierQuotes(quotes);
+                    setCheapestCourierId(cheapestId);
+                    setCourierRatesReason(data.unavailableReason ?? null);
+                    setSelectedCourierId((prev) => {
+                        if (prev && quotes.some((q) => q.id === prev)) return prev;
+                        return cheapestId ?? '';
+                    });
+                })
+                .catch(() => {
+                    if (!cancelled) {
+                        setCourierQuotes([]);
+                        setCheapestCourierId(null);
+                        setCourierRatesReason('Shipping charge unavailable');
+                    }
+                })
+                .finally(() => {
+                    if (!cancelled) setCourierRatesLoading(false);
+                });
+        }, 350);
+        return () => {
+            cancelled = true;
+            clearTimeout(t);
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch on typed package fields
+    }, [orderId, pkgForm.packageWeight, pkgForm.packageLength, pkgForm.packageBreadth, pkgForm.packageHeight, pkgValid]);
+
     const confirm = async (e?: React.FormEvent | React.MouseEvent) => {
         e?.preventDefault();
         e?.stopPropagation();
@@ -1780,7 +1981,10 @@ function NimbusPostBookingModal({
             const res = await fetch(endpoint, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(pkgValues),
+                body: JSON.stringify({
+                    ...pkgValues,
+                    courierId: selectedCourierId || undefined,
+                }),
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(data.error ?? (mode === 'rebook' ? 'Rebook failed' : 'Booking failed'));
@@ -1802,6 +2006,7 @@ function NimbusPostBookingModal({
 
     const addr = requestBody?.shipping_address as Record<string, unknown> | undefined;
     const items = (requestBody?.items as Array<Record<string, unknown>> | undefined) ?? [];
+    const selectedCourier = courierQuotes.find((q) => q.id === selectedCourierId) ?? null;
 
     return (
         <div
@@ -1854,6 +2059,15 @@ function NimbusPostBookingModal({
                                         ['Order type', requestBody?.order_type],
                                         ['Payment mode', requestBody?.payment_mode],
                                         ['Warehouse', requestBody?.warehouse_id],
+                                        [
+                                            'Courier',
+                                            selectedCourier
+                                                ? `${selectedCourier.courierName ?? selectedCourier.id}${
+                                                    selectedCourierId === cheapestCourierId ? ' (cheapest)' : ''
+                                                  } · ${fmtCharge(selectedCourier.chargeInr)}`
+                                                : selectedCourierId || 'Provider default',
+                                        ],
+                                        ['courier_id', selectedCourierId || '—'],
                                     ].map(([k, v]) => (
                                         <div key={k as string} className="flex justify-between gap-3 px-3 py-2 text-xs">
                                             <span className="text-slate-400 shrink-0">{String(k)}</span>
@@ -1944,6 +2158,15 @@ function NimbusPostBookingModal({
                                         </div>
                                     </div>
                                 </div>
+
+                                <CourierSelector
+                                    quotes={courierQuotes}
+                                    cheapestId={cheapestCourierId}
+                                    selectedId={selectedCourierId}
+                                    onChange={setSelectedCourierId}
+                                    loading={courierRatesLoading}
+                                    unavailableReason={courierRatesReason}
+                                />
 
                                 {bookError && <p className="text-xs text-red-600">{bookError}</p>}
                             </>

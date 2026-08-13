@@ -1,13 +1,25 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSession } from '@/lib/auth/adminSession';
 import { getRapidShypShippingCharge } from '@/lib/ops/shippingRates';
 
-/** Estimated RapidShyp shipping charge (cheapest serviceable courier) for an ops order. */
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+function positiveQueryNumber(v: string | null): number | undefined {
+  if (v == null || v === '') return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+/** Estimated RapidShyp shipping charge + courier options for an ops order. */
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const admin = await getAdminSession();
   if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const { id } = await params;
-  const charge = await getRapidShypShippingCharge(id);
+  const sp = req.nextUrl.searchParams;
+  const charge = await getRapidShypShippingCharge(id, {
+    packageWeight: positiveQueryNumber(sp.get('packageWeight')),
+    packageLength: positiveQueryNumber(sp.get('packageLength')),
+    packageBreadth: positiveQueryNumber(sp.get('packageBreadth')),
+    packageHeight: positiveQueryNumber(sp.get('packageHeight')),
+  });
   return NextResponse.json(charge);
 }

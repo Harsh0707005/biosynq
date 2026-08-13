@@ -7,6 +7,12 @@ function isPositiveNumber(v: unknown): v is number {
     return typeof v === 'number' && Number.isFinite(v) && v > 0;
 }
 
+function optionalCourierId(v: unknown): string | null {
+    if (typeof v !== 'string') return null;
+    const trimmed = v.trim();
+    return trimmed || null;
+}
+
 /**
  * Rebooks a NimbusPost courier for an order that already has a prior booking attempt.
  * Uses a unique order_number suffix so NimbusPost accepts the new booking.
@@ -17,7 +23,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const { id } = await params;
     const body = await req.json().catch(() => ({}));
-    const { packageWeight, packageLength, packageBreadth, packageHeight } = body;
+    const { packageWeight, packageLength, packageBreadth, packageHeight, courierId } = body;
 
     if (
         !isPositiveNumber(packageWeight) ||
@@ -32,12 +38,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     try {
-        const result = await triggerNimbusPostRebook(id, {
-            packageWeight,
-            packageLength,
-            packageBreadth,
-            packageHeight,
-        });
+        const result = await triggerNimbusPostRebook(
+            id,
+            {
+                packageWeight,
+                packageLength,
+                packageBreadth,
+                packageHeight,
+            },
+            { courierId: optionalCourierId(courierId) },
+        );
 
         if (!result.success) {
             const status = result.error?.includes('NIMBUSPOST_API') ? 503 : 502;

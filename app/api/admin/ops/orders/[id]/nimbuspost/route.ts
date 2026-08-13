@@ -6,6 +6,12 @@ function isPositiveNumber(v: unknown): v is number {
     return typeof v === 'number' && Number.isFinite(v) && v > 0;
 }
 
+function optionalCourierId(v: unknown): string | null {
+    if (typeof v !== 'string') return null;
+    const trimmed = v.trim();
+    return trimmed || null;
+}
+
 /** Books a NimbusPost courier for an order via POST /v2/shipments (create + book). */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
     const admin = await getAdminSession();
@@ -13,7 +19,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const { id } = await params;
     const body = await req.json().catch(() => ({}));
-    const { packageWeight, packageLength, packageBreadth, packageHeight } = body;
+    const { packageWeight, packageLength, packageBreadth, packageHeight, courierId } = body;
 
     if (
         !isPositiveNumber(packageWeight) ||
@@ -27,7 +33,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         );
     }
 
-    const result = await triggerNimbusPostBooking(id, { packageWeight, packageLength, packageBreadth, packageHeight });
+    const result = await triggerNimbusPostBooking(
+        id,
+        { packageWeight, packageLength, packageBreadth, packageHeight },
+        { courierId: optionalCourierId(courierId) },
+    );
 
     if (!result.success) {
         return NextResponse.json({ error: result.error, order: result.order }, { status: 502 });

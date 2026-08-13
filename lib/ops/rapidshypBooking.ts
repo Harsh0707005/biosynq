@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma/db';
 import { getLatestThyrocareAddress } from '@/lib/ops/thyrocareAddress';
 import { parsePaidStackSnapshot } from '@/lib/ops/paidStackSnapshot';
+import { getRapidShypShippingCharge } from '@/lib/ops/shippingRates';
 import {
   buildRapidShypRequestBody,
   sendRapidShypRequest,
@@ -114,6 +115,7 @@ async function resolveBookingInput(
   orderId: string,
   packageDetails: RapidShypPackageDetails = SUGGESTED_PACKAGE,
   sellerOrderIdOverride?: string,
+  courierCode?: string | null,
 ): Promise<ResolvedBooking> {
   const order = await loadOrderForBooking(orderId);
   if (!order) return { ok: false, error: `Order ${orderId} not found` };
@@ -169,8 +171,27 @@ async function resolveBookingInput(
       shippingAddressLine2: addressLine2,
       items: buildOrderItems(stack),
       packageDetails,
+      courierCode: courierCode?.trim() || null,
     },
   };
+}
+
+/**
+ * Resolves the courier_code to pin on booking.
+ * Prefer an explicit admin choice; otherwise default to the cheapest serviceable rate.
+ */
+export async function resolveRapidShypCourierCode(
+  orderId: string,
+  packageDetails: RapidShypPackageDetails,
+  explicitCourierCode?: string | null,
+): Promise<{ courierCode: string | null; error?: string }> {
+  const explicit = explicitCourierCode?.trim() || null;
+  if (explicit) return { courierCode: explicit };
+
+  const rates = await getRapidShypShippingCharge(orderId, packageDetails);
+  if (rates.cheapestId) return { courierCode: rates.cheapestId };
+  // Rates unavailable — still allow booking; RapidShyp will apply dashboard rules.
+  return { courierCode: null, error: rates.unavailableReason ?? undefined };
 }
 
 export interface RapidShypPreview {
@@ -250,10 +271,14 @@ async function logAttempt(params: {
  * Every attempt (including ones that fail before reaching RapidShyp, e.g. missing
  * pincode) is written to RapidShypBookingLog. Never throws — failures are stored on the
  * order as `rapidshypBookingError` so ops can see and retry.
+ *
+ * Optional `courierCode` pins a courier (serviceability `courier_code`). When omitted,
+ * defaults to the cheapest serviceable courier for this route/package.
  */
 export async function triggerRapidShypBooking(
   orderId: string,
   packageDetails: RapidShypPackageDetails,
+  options: { courierCode?: string | null } = {},
 ): Promise<RapidShypBookingOutcome> {
   const fail = async (message: string, requestBody: RapidShypRequestBody | null = null, responseBody: Record<string, unknown> | null = null, httpStatus: number | null = null) => {
     await logAttempt({ orderId, requestBody, responseBody, httpStatus, success: false, errorMessage: message });
@@ -264,7 +289,9 @@ export async function triggerRapidShypBooking(
     return { success: false, error: message, order: updated };
   };
 
-  const resolved = await resolveBookingInput(orderId, packageDetails);
+  const { courierCode } = await resolveRapidShypCourierCode(orderId, packageDetails, options.courierCode);
+
+  const resolved = await resolveBookingInput(orderId, packageDetails, undefined, courierCode);
   if (!resolved.ok) return fail(resolved.error);
 
   let requestBody: RapidShypRequestBody;
@@ -327,6 +354,7 @@ export async function triggerRapidShypBooking(
 export async function triggerRapidShypRebook(
   orderId: string,
   packageDetails: RapidShypPackageDetails,
+  options: { courierCode?: string | null } = {},
 ): Promise<RapidShypBookingOutcome> {
   const fail = async (
     message: string,
@@ -360,7 +388,9 @@ export async function triggerRapidShypRebook(
   const baseSellerId = existing.uvOrderId ?? existing.id;
   const sellerOrderId = buildRebookSellerOrderId(baseSellerId, rebookAttempt);
 
-  const resolved = await resolveBookingInput(orderId, packageDetails, sellerOrderId);
+  const { courierCode } = await resolveRapidShypCourierCode(orderId, packageDetails, options.courierCode);
+
+  const resolved = await resolveBookingInput(orderId, packageDetails, sellerOrderId, courierCode);
   if (!resolved.ok) return fail(resolved.error);
 
   let requestBody: RapidShypRequestBody;

@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma/db';
 import { getLatestThyrocareAddress } from '@/lib/ops/thyrocareAddress';
 import { parsePaidStackSnapshot } from '@/lib/ops/paidStackSnapshot';
+import { getNimbusPostShippingCharge } from '@/lib/ops/shippingRates';
 import {
   buildNimbusPostRequestBody,
   sendNimbusPostShipmentRequest,
@@ -107,6 +108,7 @@ async function resolveBookingInput(
   orderId: string,
   packageDetails: NimbusPostPackageDetails = SUGGESTED_PACKAGE,
   orderNumberOverride?: string,
+  courierId?: string | null,
 ): Promise<ResolvedBooking> {
   const order = await loadOrderForBooking(orderId);
   if (!order) return { ok: false, error: `Order ${orderId} not found` };
@@ -163,8 +165,26 @@ async function resolveBookingInput(
       shippingState: order.shippingState ?? undefined,
       items: buildOrderItems(stack, order.amount),
       packageDetails,
+      courierId: courierId?.trim() || null,
     },
   };
+}
+
+/**
+ * Resolves the courier_id to pin on booking.
+ * Prefer an explicit admin choice; otherwise default to the cheapest serviceable rate.
+ */
+export async function resolveNimbusPostCourierId(
+  orderId: string,
+  packageDetails: NimbusPostPackageDetails,
+  explicitCourierId?: string | null,
+): Promise<{ courierId: string | null; error?: string }> {
+  const explicit = explicitCourierId?.trim() || null;
+  if (explicit) return { courierId: explicit };
+
+  const rates = await getNimbusPostShippingCharge(orderId, packageDetails);
+  if (rates.cheapestId) return { courierId: rates.cheapestId };
+  return { courierId: null, error: rates.unavailableReason ?? undefined };
 }
 
 export interface NimbusPostPreview {
@@ -235,6 +255,7 @@ async function logAttempt(params: {
 export async function triggerNimbusPostBooking(
   orderId: string,
   packageDetails: NimbusPostPackageDetails,
+  options: { courierId?: string | null } = {},
 ): Promise<NimbusPostBookingOutcome> {
   const fail = async (
     message: string,
@@ -250,7 +271,9 @@ export async function triggerNimbusPostBooking(
     return { success: false, error: message, order: updated };
   };
 
-  const resolved = await resolveBookingInput(orderId, packageDetails);
+  const { courierId } = await resolveNimbusPostCourierId(orderId, packageDetails, options.courierId);
+
+  const resolved = await resolveBookingInput(orderId, packageDetails, undefined, courierId);
   if (!resolved.ok) return fail(resolved.error);
 
   let requestBody: NimbusPostRequestBody;
@@ -306,6 +329,7 @@ export async function triggerNimbusPostBooking(
 export async function triggerNimbusPostRebook(
   orderId: string,
   packageDetails: NimbusPostPackageDetails,
+  options: { courierId?: string | null } = {},
 ): Promise<NimbusPostBookingOutcome> {
   const fail = async (
     message: string,
@@ -339,7 +363,9 @@ export async function triggerNimbusPostRebook(
   const baseSellerId = existing.uvOrderId ?? existing.id;
   const orderNumber = buildRebookOrderNumber(baseSellerId, rebookAttempt);
 
-  const resolved = await resolveBookingInput(orderId, packageDetails, orderNumber);
+  const { courierId } = await resolveNimbusPostCourierId(orderId, packageDetails, options.courierId);
+
+  const resolved = await resolveBookingInput(orderId, packageDetails, orderNumber, courierId);
   if (!resolved.ok) return fail(resolved.error);
 
   let requestBody: NimbusPostRequestBody;

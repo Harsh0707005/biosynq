@@ -57,6 +57,11 @@ export interface NimbusPostBookingInput {
   shippingEmail?: string;
   items: NimbusPostOrderItem[];
   packageDetails: NimbusPostPackageDetails;
+  /**
+   * Optional NimbusPost `courier_id` from POST /v2/serviceability (`data.available[].courierId`).
+   * Docs: POST /v2/shipments honours a pinned `courier_id`; omit to auto-allocate top-ranked.
+   */
+  courierId?: string | null;
 }
 
 /** The exact JSON body sent to POST /v2/shipments. */
@@ -174,7 +179,7 @@ export function buildNimbusPostRequestBody(input: NimbusPostBookingInput): Nimbu
   if (input.shippingState) shippingAddress.state = input.shippingState;
   if (input.shippingEmail) shippingAddress.email = input.shippingEmail;
 
-  return {
+  const body: NimbusPostRequestBody = {
     order_number: input.orderNumber,
     order_type: 'b2c',
     payment_mode: 'prepaid',
@@ -193,6 +198,13 @@ export function buildNimbusPostRequestBody(input: NimbusPostBookingInput): Nimbu
       height: pkg.packageHeight,
     },
   };
+
+  const courierId = input.courierId?.trim();
+  if (courierId) {
+    body.courier_id = courierId;
+  }
+
+  return body;
 }
 
 /**

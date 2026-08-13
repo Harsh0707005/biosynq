@@ -20,12 +20,29 @@ import {
   type NimbusPostRateQuote,
 } from '@/lib/shipping/nimbuspost';
 
+/** One serviceable courier option for the Ops courier selector. */
+export interface ShippingCourierOption {
+  /** Provider pin id: RapidShyp `courier_code` or NimbusPost `courierId`. */
+  id: string;
+  courierName: string | null;
+  parentCourierName?: string | null;
+  courierCode?: string | null;
+  chargeInr: number;
+  edd?: string | null;
+  tatDays?: number | null;
+  freightMode?: string | null;
+}
+
 export interface ShippingChargeDisplay {
   available: boolean;
   /** Estimated seller shipping charge in INR (cheapest serviceable courier). */
   chargeInr: number | null;
   courierName: string | null;
   courierCount: number;
+  /** Cheapest option id (same as quotes[0].id when available). */
+  cheapestId: string | null;
+  /** All serviceable couriers sorted cheapest-first. */
+  quotes: ShippingCourierOption[];
   pickupPincode: string | null;
   deliveryPincode: string | null;
   /** Package assumptions used for the quote. */
@@ -37,6 +54,13 @@ export interface ShippingChargeDisplay {
   };
   /** Human reason when unavailable — safe to show in UI. */
   unavailableReason: string | null;
+}
+
+export interface ShippingRatesPackageOverride {
+  packageWeight?: number;
+  packageLength?: number;
+  packageBreadth?: number;
+  packageHeight?: number;
 }
 
 async function resolveDeliveryPincode(order: {
@@ -62,6 +86,8 @@ function emptyCharge(
     chargeInr: null,
     courierName: null,
     courierCount: 0,
+    cheapestId: null,
+    quotes: [],
     pickupPincode: partial.pickupPincode ?? null,
     deliveryPincode: partial.deliveryPincode ?? null,
     package: partial.package ?? {
@@ -87,21 +113,62 @@ async function loadOrderBasics(orderId: string) {
   });
 }
 
-function fromRapidShypQuote(q: RapidShypRateQuote): Pick<ShippingChargeDisplay, 'chargeInr' | 'courierName'> {
-  return { chargeInr: q.totalFreightInr, courierName: q.courierName };
+function resolvePackage(
+  defaults: { packageWeight: number; packageLength: number; packageBreadth: number; packageHeight: number },
+  override?: ShippingRatesPackageOverride,
+) {
+  const weightGrams = override?.packageWeight && override.packageWeight > 0
+    ? override.packageWeight
+    : defaults.packageWeight;
+  const lengthCm = override?.packageLength && override.packageLength > 0
+    ? override.packageLength
+    : defaults.packageLength;
+  const breadthCm = override?.packageBreadth && override.packageBreadth > 0
+    ? override.packageBreadth
+    : defaults.packageBreadth;
+  const heightCm = override?.packageHeight && override.packageHeight > 0
+    ? override.packageHeight
+    : defaults.packageHeight;
+  return { weightGrams, lengthCm, breadthCm, heightCm };
 }
 
-function fromNimbusQuote(q: NimbusPostRateQuote): Pick<ShippingChargeDisplay, 'chargeInr' | 'courierName'> {
-  return { chargeInr: q.totalInr, courierName: q.courierName };
+function fromRapidShypQuote(q: RapidShypRateQuote): ShippingCourierOption | null {
+  const id = q.courierCode?.trim();
+  if (!id) return null;
+  return {
+    id,
+    courierName: q.courierName,
+    parentCourierName: q.parentCourierName,
+    courierCode: q.courierCode,
+    chargeInr: q.totalFreightInr,
+    edd: q.edd,
+    freightMode: q.freightMode,
+  };
+}
+
+function fromNimbusQuote(q: NimbusPostRateQuote): ShippingCourierOption | null {
+  const id = q.courierId?.trim();
+  if (!id) return null;
+  return {
+    id,
+    courierName: q.courierName,
+    courierCode: q.courierCode,
+    chargeInr: q.totalInr,
+    tatDays: q.tatDays,
+  };
 }
 
 /** Estimated RapidShyp shipping charge for an ops order (cheapest serviceable courier). */
-export async function getRapidShypShippingCharge(orderId: string): Promise<ShippingChargeDisplay> {
+export async function getRapidShypShippingCharge(
+  orderId: string,
+  packageOverride?: ShippingRatesPackageOverride,
+): Promise<ShippingChargeDisplay> {
+  const dims = resolvePackage(RAPIDSHYP_PACKAGE, packageOverride);
   const pkg = {
-    weightGrams: RAPIDSHYP_PACKAGE.packageWeight,
-    lengthCm: RAPIDSHYP_PACKAGE.packageLength,
-    breadthCm: RAPIDSHYP_PACKAGE.packageBreadth,
-    heightCm: RAPIDSHYP_PACKAGE.packageHeight,
+    weightGrams: dims.weightGrams,
+    lengthCm: dims.lengthCm,
+    breadthCm: dims.breadthCm,
+    heightCm: dims.heightCm,
   };
 
   const order = await loadOrderBasics(orderId);
@@ -135,7 +202,11 @@ export async function getRapidShypShippingCharge(orderId: string): Promise<Shipp
     cod: false,
   });
 
-  if (!rates.ok || !rates.cheapest) {
+  const quotes = rates.quotes
+    .map(fromRapidShypQuote)
+    .filter((q): q is ShippingCourierOption => q != null);
+
+  if (!rates.ok || quotes.length === 0) {
     return emptyCharge({
       package: pkg,
       pickupPincode,
@@ -144,12 +215,14 @@ export async function getRapidShypShippingCharge(orderId: string): Promise<Shipp
     });
   }
 
-  const { chargeInr, courierName } = fromRapidShypQuote(rates.cheapest);
+  const cheapest = quotes[0];
   return {
     available: true,
-    chargeInr,
-    courierName,
-    courierCount: rates.quotes.length,
+    chargeInr: cheapest.chargeInr,
+    courierName: cheapest.courierName,
+    courierCount: quotes.length,
+    cheapestId: cheapest.id,
+    quotes,
     pickupPincode,
     deliveryPincode,
     package: pkg,
@@ -184,12 +257,16 @@ async function resolveNimbusPickupPincode(warehouseId: string | null | undefined
 }
 
 /** Estimated NimbusPost shipping charge for an ops order (cheapest serviceable courier). */
-export async function getNimbusPostShippingCharge(orderId: string): Promise<ShippingChargeDisplay> {
+export async function getNimbusPostShippingCharge(
+  orderId: string,
+  packageOverride?: ShippingRatesPackageOverride,
+): Promise<ShippingChargeDisplay> {
+  const dims = resolvePackage(NIMBUS_PACKAGE, packageOverride);
   const pkg = {
-    weightGrams: NIMBUS_PACKAGE.packageWeight,
-    lengthCm: NIMBUS_PACKAGE.packageLength,
-    breadthCm: NIMBUS_PACKAGE.packageBreadth,
-    heightCm: NIMBUS_PACKAGE.packageHeight,
+    weightGrams: dims.weightGrams,
+    lengthCm: dims.lengthCm,
+    breadthCm: dims.breadthCm,
+    heightCm: dims.heightCm,
   };
 
   const order = await loadOrderBasics(orderId);
@@ -227,7 +304,11 @@ export async function getNimbusPostShippingCharge(orderId: string): Promise<Ship
     orderValueInr: order.amount,
   });
 
-  if (!rates.ok || !rates.cheapest) {
+  const quotes = rates.quotes
+    .map(fromNimbusQuote)
+    .filter((q): q is ShippingCourierOption => q != null);
+
+  if (!rates.ok || quotes.length === 0) {
     return emptyCharge({
       package: pkg,
       pickupPincode,
@@ -236,12 +317,14 @@ export async function getNimbusPostShippingCharge(orderId: string): Promise<Ship
     });
   }
 
-  const { chargeInr, courierName } = fromNimbusQuote(rates.cheapest);
+  const cheapest = quotes[0];
   return {
     available: true,
-    chargeInr,
-    courierName,
-    courierCount: rates.quotes.length,
+    chargeInr: cheapest.chargeInr,
+    courierName: cheapest.courierName,
+    courierCount: quotes.length,
+    cheapestId: cheapest.id,
+    quotes,
     pickupPincode,
     deliveryPincode,
     package: pkg,

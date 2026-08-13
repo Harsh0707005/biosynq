@@ -62,6 +62,12 @@ export interface RapidShypBookingInput {
   items: RapidShypOrderItem[];
   /** Entered by the admin in the booking confirmation modal for this specific shipment. */
   packageDetails: RapidShypPackageDetails;
+  /**
+   * Optional RapidShyp `courier_code` from serviceability (`serviceable_courier_list[].courier_code`).
+   * Same pin field documented on Assign AWB; the B2C Wrapper forwards it when assigning.
+   * Omit to let RapidShyp apply dashboard courier rules/priority.
+   */
+  courierCode?: string | null;
 }
 
 /** The exact JSON body sent to the RapidShyp wrapper API. */
@@ -151,7 +157,7 @@ export function buildRapidShypRequestBody(input: RapidShypBookingInput): RapidSh
     throw new RapidShypBookingError('Package weight and dimensions must all be greater than 0.');
   }
 
-  return {
+  const body: RapidShypRequestBody = {
     orderId: input.sellerOrderId,
     orderDate: input.orderDate,
     storeName: 'DEFAULT',
@@ -176,6 +182,14 @@ export function buildRapidShypRequestBody(input: RapidShypBookingInput): RapidSh
     })),
     packageDetails: pkg,
   };
+
+  // Pin courier when provided — field name matches Assign AWB / serviceability `courier_code`.
+  const courierCode = input.courierCode?.trim();
+  if (courierCode) {
+    body.courier_code = courierCode;
+  }
+
+  return body;
 }
 
 /**

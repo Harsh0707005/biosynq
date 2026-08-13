@@ -7,6 +7,12 @@ function isPositiveNumber(v: unknown): v is number {
     return typeof v === 'number' && Number.isFinite(v) && v > 0;
 }
 
+function optionalCourierCode(v: unknown): string | null {
+    if (typeof v !== 'string') return null;
+    const trimmed = v.trim();
+    return trimmed || null;
+}
+
 /**
  * Rebooks a RapidShyp courier for an order that already has a prior booking attempt
  * (including when the original RapidShyp shipment was cancelled). Uses a unique seller
@@ -18,7 +24,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const { id } = await params;
     const body = await req.json().catch(() => ({}));
-    const { packageWeight, packageLength, packageBreadth, packageHeight } = body;
+    const { packageWeight, packageLength, packageBreadth, packageHeight, courierCode } = body;
 
     if (
         !isPositiveNumber(packageWeight) ||
@@ -33,12 +39,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     try {
-        const result = await triggerRapidShypRebook(id, {
-            packageWeight,
-            packageLength,
-            packageBreadth,
-            packageHeight,
-        });
+        const result = await triggerRapidShypRebook(
+            id,
+            {
+                packageWeight,
+                packageLength,
+                packageBreadth,
+                packageHeight,
+            },
+            { courierCode: optionalCourierCode(courierCode) },
+        );
 
         if (!result.success) {
             const status = result.error?.includes('RAPIDSHYP_API_KEY') ? 503 : 502;
