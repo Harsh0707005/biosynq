@@ -179,6 +179,7 @@ model Order {
   appliedPromoCode PromoCode?          @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
   rapidshypLogs    RapidShypBookingLog[]
   nimbuspostLogs   NimbusPostBookingLog[]
+  nimbuspostWebhookEvents NimbusPostWebhookEvent[]
   emailLogs        EmailLog[]
 
   @@index([userId, status])
@@ -186,6 +187,8 @@ model Order {
   @@index([status])
   @@index([promoCodeId])
   @@index([isOpened])
+  @@index([trackingNumber])
+  @@index([nimbuspostOrderId])
 }
 
 /// Audit log of every RapidShyp booking attempt (ops-confirmed), success or failure —
@@ -263,6 +266,38 @@ model NimbusPostWarehouseSettings {
   selectedAt    DateTime?
 
   updatedAt DateTime @updatedAt
+}
+
+/// Audit + idempotency log for inbound NimbusPost Partner API v2 webhook deliveries.
+/// Dedupe key is `deliveryId` (= `x-nimbus-delivery` header); deliveries are at-least-once.
+model NimbusPostWebhookEvent {
+  id               String   @id @default(cuid())
+  /// Unique event id from `x-nimbus-delivery` — primary idempotency key.
+  deliveryId       String   @unique
+  /// `x-nimbus-event`: order.created | order.updated | tracking.updated
+  eventType        String
+  /// Raw flat WebhookEventPayload.status (space-separated, e.g. "in transit").
+  nimbusStatus     String?
+  awbNumber        String?
+  orderNumber      String?
+  nimbusOrderId    String?
+  /// Full verified JSON body as received.
+  rawPayload       Json
+  /// Linked Biosync order when we resolved one.
+  orderId          String?
+  order            Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  /// Biosync ops status we mapped to, if any (SHIPPED | DELIVERED).
+  mappedStatus     String?
+  /// processed | ignored_unmapped | ignored_no_forward | ignored_no_order | duplicate | error
+  processingResult String
+  errorMessage     String?
+  createdAt        DateTime @default(now())
+  processedAt      DateTime?
+
+  @@index([awbNumber])
+  @@index([orderId])
+  @@index([createdAt])
+  @@index([processingResult])
 }
 
 model PromoCode {
