@@ -9,6 +9,10 @@ import { sendFaqReplyText } from '@/lib/whatsapp/journey/phase1Messages';
 import { normalizeBookingField } from '@/lib/whatsapp/journey/bookingNormalizer';
 import { generateMagicLink } from '@/lib/whatsapp/journey/magicLink';
 import { isAutomationPausedForConversation, wasLastOutboundFromAdminChat } from '@/lib/whatsapp/adminPresence';
+import {
+    handleMedicineReminderButton,
+    handleWorkoutTimeReply,
+} from '@/lib/whatsapp/medicineReminders/inbound';
 
 export interface IncomingWhatsappMessage {
     from: string;
@@ -297,6 +301,13 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
 
     // Button taps — handled before free-text scanning.
     if (incoming.interactiveReplyId || incoming.interactiveReplyTitle) {
+        const medicineHandled = await handleMedicineReminderButton(
+            incoming,
+            conversationId,
+            waPhoneNumber
+        );
+        if (medicineHandled) return;
+
         const handled = await handleKnownButtonTap(incoming, conversationId, waPhoneNumber);
         if (handled) return;
         // Unrecognized button tap — fall through to keyword scanning using the button title as text.
@@ -314,6 +325,10 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
         }
         return;
     }
+
+    // Medicine reminder workout-time collection (after Template 1 opt-in).
+    const workoutHandled = await handleWorkoutTimeReply(conversationId, waPhoneNumber, text);
+    if (workoutHandled) return;
 
     // Booking flow — takes priority over keyword engine when a booking step is active.
     const bookingCtx = (conversation.context ?? {}) as BookingContext;

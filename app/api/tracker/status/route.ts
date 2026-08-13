@@ -1,33 +1,45 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
+import { getIstClock } from '@/lib/time/ist';
 
-export async function GET(req: NextRequest) {
+export async function GET(_req: NextRequest) {
     try {
         const session = await getSession();
         if (!session?.userId) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        // Check if taken today
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const tomorrow = new Date(today);
-        tomorrow.setDate(tomorrow.getDate() + 1);
+        const istToday = getIstClock().dateKey;
+        const todayStart = new Date(`${istToday}T00:00:00+05:30`);
+        const tomorrowStart = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000);
 
         const logToday = await prisma.supplementLog.findFirst({
             where: {
                 userId: session.userId,
-                takenAt: {
-                    gte: today,
-                    lt: tomorrow,
-                },
+                OR: [
+                    { dateKey: istToday, status: 'taken' },
+                    {
+                        medicineKey: null,
+                        takenAt: { gte: todayStart, lt: tomorrowStart },
+                    },
+                ],
             },
         });
 
-        // Calculate Streak (Simplified: Count consecutive days backwards from today/yesterday)
-        // For MVP, just counting total logs or basic streak logic
-        // Let's do a robust query: find all logs, order by date desc
+        const adherenceToday = await prisma.dailyAdherence.findUnique({
+            where: {
+                userId_dateKey: { userId: session.userId, dateKey: istToday },
+            },
+            select: { status: true, missedKeys: true },
+        });
+
+        const missed = Array.isArray(adherenceToday?.missedKeys)
+            ? adherenceToday!.missedKeys
+            : [];
+        const takenToday =
+            !!logToday || (adherenceToday?.status === 'finalized' && missed.length === 0);
+
         const allLogs = await prisma.supplementLog.findMany({
             where: { userId: session.userId },
             orderBy: { takenAt: 'desc' },
@@ -35,70 +47,72 @@ export async function GET(req: NextRequest) {
 
         let streak = 0;
         if (allLogs.length > 0) {
-            let currentDate = new Date();
-            currentDate.setHours(0, 0, 0, 0);
-
-            // Check if user took today to start streak count, otherwise start from yesterday
-            const hasTakenToday = allLogs.some(log => {
-                const logDate = new Date(log.takenAt);
-                logDate.setHours(0, 0, 0, 0);
-                return logDate.getTime() === currentDate.getTime();
+            let cursorKey = istToday;
+            const hasTakenToday = allLogs.some((log) => {
+                if (log.dateKey) return log.dateKey === istToday && log.status === 'taken';
+                return getIstClock(log.takenAt).dateKey === istToday;
             });
 
-            if (!hasTakenToday) {
-                // If not taken today, check if taken yesterday to maintain streak
-                currentDate.setDate(currentDate.getDate() - 1);
+            if (!hasTakenToday && !takenToday) {
+                const prev = new Date(`${istToday}T12:00:00+05:30`);
+                prev.setTime(prev.getTime() - 24 * 60 * 60 * 1000);
+                cursorKey = getIstClock(prev).dateKey;
             }
 
+            const seenDays = new Set<string>();
             for (const log of allLogs) {
-                const logDate = new Date(log.takenAt);
-                logDate.setHours(0, 0, 0, 0);
-
-                if (logDate.getTime() === currentDate.getTime()) {
+                const key = log.dateKey || getIstClock(log.takenAt).dateKey;
+                if (seenDays.has(key)) continue;
+                if (log.status === 'missed') continue;
+                if (key === cursorKey) {
                     streak++;
-                    currentDate.setDate(currentDate.getDate() - 1); // Move back one day
-                } else if (logDate.getTime() < currentDate.getTime()) {
-                    // Gap found
+                    seenDays.add(key);
+                    const prev = new Date(`${cursorKey}T12:00:00+05:30`);
+                    prev.setTime(prev.getTime() - 24 * 60 * 60 * 1000);
+                    cursorKey = getIstClock(prev).dateKey;
+                } else if (key < cursorKey) {
                     break;
                 }
-                // If multiple entries on same day, ignore duplicates for streak
             }
         }
 
         return NextResponse.json({
-            takenToday: !!logToday,
+            takenToday,
             streak,
         });
-
     } catch (error) {
         console.error('Tracker GET Error:', error);
-        return NextResponse.json({ 
-            error: 'Internal Server Error',
-            details: error instanceof Error ? error.message : 'Unknown error'
-        }, { status: 500 });
+        return NextResponse.json(
+            {
+                error: 'Internal Server Error',
+                details: error instanceof Error ? error.message : 'Unknown error',
+            },
+            { status: 500 }
+        );
     }
 }
 
-export async function POST(req: NextRequest) {
+export async function POST(_req: NextRequest) {
     try {
         const session = await getSession();
         if (!session?.userId) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        // Check if already taken today
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const tomorrow = new Date(today);
-        tomorrow.setDate(tomorrow.getDate() + 1);
+        const istToday = getIstClock().dateKey;
+        const todayStart = new Date(`${istToday}T00:00:00+05:30`);
+        const tomorrowStart = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000);
 
         const existing = await prisma.supplementLog.findFirst({
             where: {
                 userId: session.userId,
-                takenAt: {
-                    gte: today,
-                    lt: tomorrow,
-                },
+                OR: [
+                    { dateKey: istToday, medicineKey: null },
+                    {
+                        medicineKey: null,
+                        takenAt: { gte: todayStart, lt: tomorrowStart },
+                    },
+                ],
             },
         });
 
@@ -109,16 +123,21 @@ export async function POST(req: NextRequest) {
         await prisma.supplementLog.create({
             data: {
                 userId: session.userId,
+                dateKey: istToday,
+                takenAt: todayStart,
+                status: 'taken',
             },
         });
 
         return NextResponse.json({ success: true });
-
     } catch (error) {
         console.error('Tracker POST Error:', error);
-        return NextResponse.json({ 
-            error: 'Internal Server Error',
-            details: error instanceof Error ? error.message : 'Unknown error'
-        }, { status: 500 });
+        return NextResponse.json(
+            {
+                error: 'Internal Server Error',
+                details: error instanceof Error ? error.message : 'Unknown error',
+            },
+            { status: 500 }
+        );
     }
 }

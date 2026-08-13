@@ -1,0 +1,110 @@
+import { prisma } from '@/lib/prisma/db';
+import { getIstClock, isWithinIstWindow, hhmmToMinutes } from '@/lib/time/ist';
+import { logAppError } from '@/lib/logging/appErrorLog';
+import {
+    AFTER_WORKOUT_OFFSET_MINUTES,
+    DAY_END_ADHERENCE_TIME_IST,
+    REMINDER_SLOTS,
+} from '@/lib/whatsapp/medicineReminders/constants';
+import {
+    sendDayEndAdherencePrompt,
+    sendSlotMedicineReminder,
+} from '@/lib/whatsapp/medicineReminders/messages';
+import { finalizePendingAdherenceDefaults } from '@/lib/whatsapp/medicineReminders/adherence';
+
+const log = (tag: string, data?: Record<string, unknown>) =>
+    console.log(`[whatsapp:medicineReminders:tick:${tag}]`, JSON.stringify(data ?? {}));
+
+function addMinutesToHHMM(hhmm: string, addMinutes: number): string | null {
+    const base = hhmmToMinutes(hhmm);
+    if (base === null) return null;
+    const total = (base + addMinutes + 24 * 60) % (24 * 60);
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+/**
+ * Timed medicine reminders (Template 2) + end-of-day adherence (Template 3).
+ * All windows evaluated in Asia/Kolkata. Safe to call every 15 minutes.
+ */
+export async function runMedicineRemindersTick(
+    now: Date = new Date()
+): Promise<{ processed: number; actions: string[] }> {
+    const actions: string[] = [];
+    const clock = getIstClock(now);
+
+    // Roll forward any pending end-of-day replies from prior IST days.
+    try {
+        const finalized = await finalizePendingAdherenceDefaults(now);
+        if (finalized > 0) {
+            actions.push(`finalize_defaults:${finalized}`);
+            log('finalized_defaults', { count: finalized, today: clock.dateKey });
+        }
+    } catch (err) {
+        logAppError('whatsapp.medicineReminders.tick.finalize', err);
+    }
+
+    const users = await prisma.user.findMany({
+        where: {
+            remindersEnabled: true,
+            day1StartDate: { not: null, lte: now },
+        },
+        select: {
+            id: true,
+            workoutTime: true,
+            day1StartDate: true,
+        },
+    });
+
+    if (users.length === 0) {
+        log('no_opted_in_users', { dateKey: clock.dateKey, ist: `${clock.hour}:${clock.minute}` });
+        return { processed: 0, actions };
+    }
+
+    log('processing', {
+        count: users.length,
+        dateKey: clock.dateKey,
+        istMinutes: clock.minutesSinceMidnight,
+    });
+
+    for (const user of users) {
+        try {
+            for (const slot of REMINDER_SLOTS) {
+                let targetHHMM: string | null = slot.fixedTimeIst;
+                if (slot.usesWorkoutTime) {
+                    if (!user.workoutTime || hhmmToMinutes(user.workoutTime) === null) {
+                        continue;
+                    }
+                    if (slot.slotId === 'POST_WORKOUT') {
+                        targetHHMM = addMinutesToHHMM(user.workoutTime, AFTER_WORKOUT_OFFSET_MINUTES);
+                    } else {
+                        targetHHMM = user.workoutTime;
+                    }
+                }
+                if (!targetHHMM || !isWithinIstWindow(targetHHMM, 15, now)) continue;
+
+                const sent = await sendSlotMedicineReminder(
+                    user.id,
+                    slot.slotLabel,
+                    slot.slotId,
+                    clock.dateKey
+                );
+                if (sent) {
+                    actions.push(`slot:${slot.slotId}:${user.id.slice(-6)}`);
+                }
+            }
+
+            if (isWithinIstWindow(DAY_END_ADHERENCE_TIME_IST, 15, now)) {
+                const sent = await sendDayEndAdherencePrompt(user.id, clock.dateKey);
+                if (sent) {
+                    actions.push(`day_end:${user.id.slice(-6)}`);
+                }
+            }
+        } catch (err) {
+            logAppError('whatsapp.medicineReminders.tick.user', err, { userId: user.id });
+        }
+    }
+
+    return { processed: users.length, actions };
+}

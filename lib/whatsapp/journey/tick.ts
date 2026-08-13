@@ -3,12 +3,13 @@ import { runFoundersFollowUpTrigger } from '@/lib/whatsapp/journey/triggers/foun
 import { runPhase2Tick } from '@/lib/whatsapp/journey/phase2Tick';
 import { runPhase3Tick } from '@/lib/whatsapp/journey/phase3Tick';
 import { runMonth1EndingTick } from '@/lib/whatsapp/journey/month1EndingTick';
+import { runMedicineRemindersTick } from '@/lib/whatsapp/medicineReminders/tick';
 
 /**
  * Evaluates every due time-based journey trigger across all phases (lead nudges, booking/blood-work
- * reminders, plan-ready/payment follow-ups, Month 1 tracker ending admin alerts). Called from
- * POST /api/admin/whatsapp/automation/run-tick (manual/admin) and POST /api/internal/whatsapp-tick
- * (system cron — see scripts/crontab-uveraa-db-backup.example).
+ * reminders, plan-ready/payment follow-ups, Month 1 tracker ending admin alerts, medicine reminders).
+ * Called from POST /api/admin/whatsapp/automation/run-tick (manual/admin) and POST /api/internal/whatsapp-tick
+ * (system cron — see scripts/cron.txt). All medicine reminder windows use Asia/Kolkata.
  */
 export async function runWhatsAppAutomationTick(): Promise<{
     phase1: { processed: number };
@@ -16,11 +17,13 @@ export async function runWhatsAppAutomationTick(): Promise<{
     phase2: { processed: number; actions: string[] };
     phase3: { processed: number; actions: string[] };
     month1Ending: { processed: number; actions: string[] };
+    medicineReminders: { processed: number; actions: string[] };
 }> {
     const phase1 = await runPhase1Triggers();
     const foundersFollowUp = await runFoundersFollowUpTrigger();
     const phase2 = await runPhase2Tick();
     const phase3 = await runPhase3Tick();
     const month1Ending = await runMonth1EndingTick();
-    return { phase1, foundersFollowUp, phase2, phase3, month1Ending };
+    const medicineReminders = await runMedicineRemindersTick();
+    return { phase1, foundersFollowUp, phase2, phase3, month1Ending, medicineReminders };
 }

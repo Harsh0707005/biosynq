@@ -9,3 +9,6 @@
 0 0 * * * cd /home/ubuntu/uveraa && /usr/bin/env bash -lc 'set -a && [ -f .env ] && . ./.env && set +a && ./scripts/backup-uveraa-db.sh' >> /home/ubuntu/data_backups/backup-cron.log 2>&1
 
 */15 * * * * curl -s -X POST http://localhost:3000/api/internal/whatsapp-tick >> /home/ubuntu/uveraa/logs/cron-whatsapp-tick.log 2>&1
+# medicine reminders (Template 2/3) run inside whatsapp-tick; windows are Asia/Kolkata:
+# 08:00 Empty Stomach, 10:00 After Breakfast, workout-time slots, 21:00 After Dinner,
+# 22:00 Before Bedtime, 22:30 end-of-day adherence. Keep */15 so :00 and :30 fire.

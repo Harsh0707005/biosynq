@@ -7,6 +7,7 @@ import {
 import { hasAutomationEventFired } from '@/lib/whatsapp/journey/automationEvents';
 import { logAppError } from '@/lib/logging/appErrorLog';
 import { isAutomationPausedForConversation } from '@/lib/whatsapp/adminPresence';
+import { getIstClock } from '@/lib/time/ist';
 
 const log = (tag: string, data?: Record<string, unknown>) =>
     console.log(`[whatsapp:phase2:tick:${tag}]`, JSON.stringify(data ?? {}));
@@ -78,7 +79,7 @@ export async function runPhase2Tick(): Promise<{ processed: number; actions: str
 
                 // Morning reminder — fire on appointment day between 7:00–7:59 AM IST.
                 if (isToday(report.appointmentDate)) {
-                    const nowHourIST = new Date(Date.now() + 5.5 * 3_600_000).getUTCHours();
+                    const nowHourIST = getIstClock().hour;
                     if (nowHourIST === 7) {
                         if (!(await hasAutomationEventFired(conv.id, 'phase2_morning_reminder'))) {
                             await sendPhase2MorningReminder(userId);

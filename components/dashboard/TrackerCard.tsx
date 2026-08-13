@@ -12,9 +12,8 @@ interface TrackerCardProps {
 }
 
 function todayIsoDate(): string {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    return d.toISOString().slice(0, 10);
+    // IST calendar date for the date picker max/default (not UTC).
+    return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 }
 
 export default function TrackerCard({ day1StartDate, onDay1Started, highlightStart }: TrackerCardProps) {

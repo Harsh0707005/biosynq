@@ -35,6 +35,11 @@ model User {
   month1EndingD8NotifiedAt DateTime?
   /// When admins were alerted that Month 1 ends in ~5 days (tracker day 25 window).
   month1EndingD5NotifiedAt DateTime?
+  /// WhatsApp medicine reminders opt-in (Template 1: Enable Reminders / Not Now).
+  remindersEnabled       Boolean                 @default(false)
+  reminderOptInAt        DateTime?
+  /// User workout time in IST as "HH:MM" (24h) — used for During/After Workout slots.
+  workoutTime            String?
   /// Admin sidebar: false until any admin opens/views this user row.
   isOpened               Boolean                 @default(false)
   createdAt              DateTime                @default(now())
@@ -48,6 +53,7 @@ model User {
   secondaryQuizResponses SecondaryQuizResponse[]
   consultations          Consultation[]
   supplementLogs         SupplementLog[]
+  dailyAdherence         DailyAdherence[]
   whatsappConversations  WhatsAppConversation[]
   whatsappMessages       WhatsAppMessage[]
   emailLogs              EmailLog[]
@@ -57,6 +63,7 @@ model User {
 
   @@index([uvPatientId])
   @@index([isOpened])
+  @@index([remindersEnabled, day1StartDate])
 }
 
 model Consultation {
@@ -545,10 +552,46 @@ model SupplementLog {
   id      String   @id @default(cuid())
   userId  String
   takenAt DateTime @default(now())
+  /// IST calendar day "YYYY-MM-DD" — set for per-medicine adherence rows.
+  dateKey     String?
+  /// Stable medicine key (e.g. omega_3) — null for legacy whole-day "taken" taps.
+  medicineKey String?
+  /// Optional SKU code from ops master (e.g. UV-OMEGA3-E550_D350).
+  skuCode     String?
+  /// taken | missed
+  status      String   @default("taken")
+  /// Timing slot id when logged from a slot reminder (optional).
+  slotId      String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([userId, dateKey])
+  @@index([userId, medicineKey, dateKey])
+}
+
+/// Per-user per-day WhatsApp end-of-day adherence (Template 3).
+/// Pending until the user selects missed medicines or the next IST day finalizes 100% taken.
+model DailyAdherence {
+  id                    String    @id @default(cuid())
+  userId                String
+  /// IST calendar day "YYYY-MM-DD"
+  dateKey               String
+  /// pending | finalized
+  status                String    @default("pending")
+  /// Scheduled medicine keys for the day (JSON string[]).
+  scheduledKeys         Json      @default("[]")
+  /// Medicine keys the user marked as not taken (JSON string[]).
+  missedKeys            Json      @default("[]")
+  adherencePromptSentAt DateTime?
+  finalizedAt           DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dateKey])
+  @@index([status, dateKey])
 }
 
 model UserAssessment {
