@@ -292,6 +292,7 @@ export interface UserExport {
     createdAt: string;
     journeyStatus?: string;
     journeyStatusLabel?: string;
+    stuckQuestionnaireLabel?: string | null;
     latestOrder: { status: string; amount: number } | null;
     latestBloodReport: { status: string; reportType: string } | null;
     latestIPD: { state: string } | null;

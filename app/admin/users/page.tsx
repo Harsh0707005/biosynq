@@ -23,6 +23,12 @@ interface User {
     createdAt: string;
     journeyStatus?: string;
     journeyStatusLabel?: string;
+    stuckQuestionnairePage?: {
+        title: string;
+        percent: number;
+        started: boolean;
+    } | null;
+    stuckQuestionnaireLabel?: string | null;
     latestOrder: { id: string; status: string; amount: number; createdAt: string } | null;
     latestBloodReport: { id: string; status: string; reportType: string } | null;
     latestIPD: { id: string; state: string; version: number } | null;
@@ -404,6 +410,7 @@ export default function AdminUsersPage() {
                                 <th className="text-left px-5 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">User</th>
                                 <th className="text-left px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Profile</th>
                                 <th className="text-left px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
+                                <th className="text-left px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Q stuck at</th>
                                 <th className="text-left px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Latest Order</th>
                                 <th className="text-left px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Blood Test</th>
                                 <th className="text-left px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Journey</th>
@@ -415,7 +422,7 @@ export default function AdminUsersPage() {
                             {loading ? (
                                 Array.from({ length: 8 }).map((_, i) => (
                                     <tr key={i}>
-                                        {Array.from({ length: 8 }).map((_, j) => (
+                                        {Array.from({ length: 9 }).map((_, j) => (
                                             <td key={j} className="px-5 py-4">
                                                 <div className="h-4 bg-slate-100 rounded animate-pulse" />
                                             </td>
@@ -424,7 +431,7 @@ export default function AdminUsersPage() {
                                 ))
                             ) : users.length === 0 ? (
                                 <tr>
-                                    <td colSpan={8} className="text-center py-16 text-slate-400">
+                                    <td colSpan={9} className="text-center py-16 text-slate-400">
                                         No users found.
                                     </td>
                                 </tr>
@@ -465,6 +472,22 @@ export default function AdminUsersPage() {
                                                     </span>
                                                 )}
                                             </div>
+                                        </td>
+                                        <td className="px-4 py-4 max-w-[11rem]">
+                                            {user.stuckQuestionnairePage ? (
+                                                <div className="min-w-0">
+                                                    <p className="text-xs font-medium text-amber-800 truncate" title={user.stuckQuestionnaireLabel || user.stuckQuestionnairePage.title}>
+                                                        {user.stuckQuestionnairePage.title}
+                                                    </p>
+                                                    {user.stuckQuestionnairePage.started && (
+                                                        <p className="text-[11px] text-slate-400 mt-0.5">
+                                                            {user.stuckQuestionnairePage.percent}% done
+                                                        </p>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                <span className="text-slate-300 text-xs">—</span>
+                                            )}
                                         </td>
                                         <td className="px-4 py-4">
                                             {user.latestOrder ? (

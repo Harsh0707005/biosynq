@@ -9,6 +9,12 @@ import {
     type JourneyStatus,
     JOURNEY_STATUSES,
 } from '@/lib/journey/userJourneyStatus';
+import { getQuestionnaireConfig } from '@/lib/settings/questionnaireConfig';
+import {
+    QUIZ_PROGRESS_QUESTION_ID,
+    deriveStuckQuestionnairePage,
+    formatStuckQuestionnairePage,
+} from '@/lib/quiz/stuckQuestionnairePage';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -62,43 +68,64 @@ export async function GET(req: NextRequest) {
     if (endAt && Number.isFinite(endAt.getTime())) createdAt.lte = endAt;
     if (createdAt.gte || createdAt.lte) where.createdAt = createdAt;
 
-    const users = await prisma.user.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        include: {
-            orders: {
-                orderBy: { createdAt: 'desc' },
-                take: 20,
-                select: { id: true, status: true, amount: true, createdAt: true, uvOrderId: true },
-            },
-            bloodReports: {
-                orderBy: { createdAt: 'desc' },
-                take: 5,
-                select: {
-                    id: true,
-                    status: true,
-                    reportType: true,
-                    fileUrl: true,
-                    results: true,
-                    textualExtract: true,
-                    createdAt: true,
-                    updatedAt: true,
+    const [quizScreens, users] = await Promise.all([
+        getQuestionnaireConfig(),
+        prisma.user.findMany({
+            where,
+            orderBy: { createdAt: 'desc' },
+            include: {
+                orders: {
+                    orderBy: { createdAt: 'desc' },
+                    take: 20,
+                    select: { id: true, status: true, amount: true, createdAt: true, uvOrderId: true },
+                },
+                bloodReports: {
+                    orderBy: { createdAt: 'desc' },
+                    take: 5,
+                    select: {
+                        id: true,
+                        status: true,
+                        reportType: true,
+                        fileUrl: true,
+                        results: true,
+                        textualExtract: true,
+                        createdAt: true,
+                        updatedAt: true,
+                    },
+                },
+                ipds: {
+                    orderBy: { version: 'desc' },
+                    take: 1,
+                    select: {
+                        id: true,
+                        state: true,
+                        version: true,
+                        clinicalEvaluation: true,
+                        labs: true,
+                        updatedAt: true,
+                    },
+                },
+                quizResponses: {
+                    where: {
+                        section: 'lifestyle',
+                        questionId: QUIZ_PROGRESS_QUESTION_ID,
+                    },
+                    take: 1,
+                    select: { answer: true },
+                },
+                _count: {
+                    select: {
+                        quizResponses: {
+                            where: {
+                                section: 'lifestyle',
+                                NOT: { questionId: QUIZ_PROGRESS_QUESTION_ID },
+                            },
+                        },
+                    },
                 },
             },
-            ipds: {
-                orderBy: { version: 'desc' },
-                take: 1,
-                select: {
-                    id: true,
-                    state: true,
-                    version: true,
-                    clinicalEvaluation: true,
-                    labs: true,
-                    updatedAt: true,
-                },
-            },
-        },
-    });
+        }),
+    ]);
 
     const mapped = users.map((u) => {
         const latestIPD = u.ipds[0] || null;
@@ -112,6 +139,13 @@ export async function GET(req: NextRequest) {
             ipd: latestIPD,
         });
 
+        const stuckQuestionnairePage = deriveStuckQuestionnairePage(
+            u.hasCompletedQuiz,
+            u.quizResponses[0]?.answer,
+            quizScreens,
+            u._count.quizResponses > 0,
+        );
+
         return {
             id: u.id,
             name: u.name,
@@ -124,6 +158,8 @@ export async function GET(req: NextRequest) {
             createdAt: u.createdAt,
             journeyStatus,
             journeyStatusLabel: journeyStatusLabel(journeyStatus),
+            stuckQuestionnairePage,
+            stuckQuestionnaireLabel: formatStuckQuestionnairePage(stuckQuestionnairePage),
             latestOrder: u.orders[0]
                 ? {
                       id: u.orders[0].id,
