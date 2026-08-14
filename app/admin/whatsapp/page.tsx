@@ -455,12 +455,12 @@ function ChatMessageBody({
                 );
             case 'audio':
                 return (
-                    <div className="min-w-[220px]">
+                    <div className="w-full min-w-0 max-w-[220px]">
                         <audio
                             src={media.src}
                             controls
                             preload="metadata"
-                            className="w-full"
+                            className="w-full max-w-full"
                             onError={() => setMediaFailed(true)}
                         />
                         <span className={`text-[10px] ${outbound ? 'text-teal-100' : 'text-slate-400'}`}>
@@ -1347,6 +1347,18 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
     useEffect(() => {
         setOpenChatMenu(null);
     }, [activeChatId, chatSearch]);
+
+    // Lock background scroll while the mobile full-screen chat overlay is open.
+    useEffect(() => {
+        if (!activeChatId || typeof window === 'undefined') return;
+        const mq = window.matchMedia('(max-width: 1279px)');
+        if (!mq.matches) return;
+        const prev = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.body.style.overflow = prev;
+        };
+    }, [activeChatId]);
 
     // Auto-mark the active conversation as seen whenever its latest message changes
     useEffect(() => {
@@ -2480,7 +2492,11 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
     }
 
     return (
-        <div className={`space-y-6 max-w-7xl ${activeTab === 'chat' ? 'h-full overflow-hidden' : ''}`}>
+        <div
+            className={`space-y-6 max-w-7xl ${
+                activeTab === 'chat' ? 'h-full overflow-hidden max-xl:space-y-3' : ''
+            } ${activeTab === 'chat' && activeChatId ? 'max-xl:overflow-hidden' : ''}`}
+        >
             {pendingClearConversation && (
                 <div
                     className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]"
@@ -2978,7 +2994,11 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                     </div>
                 </div>
             )}
-            <div className="flex items-center justify-between gap-4 flex-wrap">
+            <div
+                className={`flex items-center justify-between gap-4 flex-wrap ${
+                    activeTab === 'chat' && activeChatId ? 'max-xl:hidden' : ''
+                }`}
+            >
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
                         <MessageCircle size={22} className="text-green-600" />
@@ -3308,7 +3328,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                         </h2>
                         <p className="text-xs text-slate-500 mt-1">
                             Add recipients by uploading a .csv or .xlsx. The file must have a <span className="font-mono text-slate-600">Phone</span> column.
-                            Add extra columns (e.g. <span className="font-mono text-slate-600">Name</span>) to personalize each recipient's template placeholders automatically.
+                            Add extra columns (e.g. <span className="font-mono text-slate-600">Name</span>) to personalize each recipient&apos;s template placeholders automatically.
                         </p>
 
                         <form onSubmit={handleSendTemplate} className="space-y-4 mt-4">
@@ -3567,23 +3587,36 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
 
             {activeTab === 'chat' && (
                 <>
-                <div className="grid grid-cols-1 xl:grid-cols-[360px_1fr] gap-4 h-[calc(100vh-220px)] min-h-[520px] overflow-hidden">
-                    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden min-h-0 flex flex-col">
-                        <div className="p-4 border-b border-slate-100">
+                <div
+                    className={`relative grid grid-cols-1 xl:grid-cols-[360px_1fr] gap-4 overflow-hidden max-xl:min-h-0 xl:min-h-[520px] xl:h-[calc(100vh-220px)] ${
+                        activeChatId
+                            ? 'max-xl:h-[calc(100dvh-8.5rem)]'
+                            : 'max-xl:h-[calc(100dvh-11rem)]'
+                    }`}
+                >
+                    {/* Conversation list — full-width on mobile when no chat is open */}
+                    <div
+                        className={`bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden min-h-0 flex flex-col max-xl:transition-[opacity,transform] max-xl:duration-300 max-xl:ease-out ${
+                            activeChatId
+                                ? 'max-xl:pointer-events-none max-xl:absolute max-xl:inset-0 max-xl:-translate-x-6 max-xl:opacity-0'
+                                : 'max-xl:relative max-xl:translate-x-0 max-xl:opacity-100'
+                        }`}
+                    >
+                        <div className="p-3 sm:p-4 border-b border-slate-100 shrink-0">
                             <div className="flex items-center gap-2">
-                                <div className="relative flex-1">
+                                <div className="relative flex-1 min-w-0">
                                     <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                                     <input
                                         value={chatSearch}
                                         onChange={(e) => setChatSearch(e.target.value)}
                                         placeholder="Search by name or phone"
-                                        className="w-full pl-8 px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400"
+                                        className="w-full pl-8 px-3 py-2.5 sm:py-2 rounded-lg border border-slate-200 text-base sm:text-sm focus:outline-none focus:border-teal-400"
                                     />
                                 </div>
                                 <button
                                     type="button"
                                     onClick={() => setShowUnreadOnly((prev) => !prev)}
-                                    className={`shrink-0 h-9 px-2.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition-colors ${
+                                    className={`shrink-0 h-10 sm:h-9 px-2.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition-colors ${
                                         showUnreadOnly
                                             ? 'border-orange-300 bg-orange-50 text-orange-700'
                                             : 'border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -3604,14 +3637,14 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                 <button
                                     type="button"
                                     onClick={openAddChatModal}
-                                    className="shrink-0 h-9 w-9 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center justify-center"
+                                    className="shrink-0 h-10 w-10 sm:h-9 sm:w-9 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center justify-center"
                                     title="Add users"
                                 >
                                     <Plus size={14} />
                                 </button>
                             </div>
                         </div>
-                        <div className="flex-1 min-h-0 overflow-y-auto">
+                        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
                             {chatLoading ? (
                                 <p className="px-4 py-4 text-sm text-slate-400">Loading chats…</p>
                             ) : sortedChatConversations.length === 0 ? (
@@ -3641,7 +3674,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                                     }));
                                                 }
                                             }}
-                                            className="w-full text-left px-4 py-3 pr-12"
+                                            className="w-full text-left px-4 py-3.5 sm:py-3 pr-12"
                                         >
                                             <div className="flex items-center gap-2">
                                                 <p className={`text-sm flex-1 min-w-0 truncate ${isUnread ? 'font-semibold text-slate-900' : 'font-medium text-slate-800'}`}>
@@ -3651,7 +3684,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                                     <span className="shrink-0 w-2 h-2 rounded-full bg-orange-500" />
                                                 )}
                                             </div>
-                                            <p className={`text-xs mt-0.5 ${isUnread ? 'text-slate-600 font-medium' : 'text-slate-400'}`}>
+                                            <p className={`text-xs mt-0.5 truncate ${isUnread ? 'text-slate-600 font-medium' : 'text-slate-400'}`}>
                                                 {conversation.user?.phoneNumber || conversation.waPhoneNumber}
                                             </p>
                                             {conversation.latestMessage && (
@@ -3672,7 +3705,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                                         : { id: conversation.id, placement: hasRoomBelow ? 'below' : 'above' }
                                                 );
                                             }}
-                                            className="absolute right-3 top-3 h-8 w-8 rounded-full text-slate-400 hover:bg-white hover:text-slate-700 flex items-center justify-center"
+                                            className="absolute right-2 sm:right-3 top-2.5 sm:top-3 h-10 w-10 sm:h-8 sm:w-8 rounded-full text-slate-400 hover:bg-white hover:text-slate-700 flex items-center justify-center"
                                             aria-haspopup="menu"
                                             aria-expanded={openChatMenu?.id === conversation.id}
                                             aria-label="Conversation actions"
@@ -3695,7 +3728,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                                         setOpenChatMenu(null);
                                                         setPendingClearConversation(conversation);
                                                     }}
-                                                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
+                                                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 sm:py-2 text-left text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
                                                 >
                                                     <Trash2 size={14} />
                                                     Clear conversation
@@ -3709,32 +3742,50 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                         </div>
                     </div>
 
-                    <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-0">
+                    {/* Chat window — full-screen takeover on mobile when a conversation is selected */}
+                    <div
+                        className={`bg-white border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-0 max-xl:fixed max-xl:inset-0 max-xl:z-50 max-xl:rounded-none max-xl:border-0 max-xl:pt-[env(safe-area-inset-top)] max-xl:pl-[env(safe-area-inset-left)] max-xl:pr-[env(safe-area-inset-right)] max-xl:transition-transform max-xl:duration-300 max-xl:ease-out xl:relative xl:rounded-2xl xl:border xl:translate-x-0 ${
+                            activeChatId
+                                ? 'max-xl:translate-x-0 max-xl:opacity-100'
+                                : 'max-xl:translate-x-full max-xl:pointer-events-none max-xl:invisible'
+                        }`}
+                    >
                         {activeChatId ? (
                             <>
-                                <div className="px-5 py-3 border-b border-slate-100">
+                                <div className="px-3 sm:px-5 py-3 border-b border-slate-100 shrink-0 bg-white">
                                     <div className="flex items-start justify-between gap-2">
-                                        <div>
-                                            <p className="text-sm font-semibold text-slate-900">{chatHeader?.name || 'Conversation'}</p>
-                                            <p className="text-xs text-slate-400">{chatHeader?.phone || ''}</p>
+                                        <div className="flex items-start gap-1.5 min-w-0 flex-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => setActiveChatId(null)}
+                                                className="xl:hidden shrink-0 -ml-1 mt-0.5 h-10 w-10 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100 active:bg-slate-200 transition-colors"
+                                                aria-label="Back to conversations"
+                                            >
+                                                <ChevronLeft size={22} />
+                                            </button>
+                                            <div className="min-w-0">
+                                                <p className="text-sm font-semibold text-slate-900 truncate">{chatHeader?.name || 'Conversation'}</p>
+                                                <p className="text-xs text-slate-400 truncate">{chatHeader?.phone || ''}</p>
+                                            </div>
                                         </div>
                                         <button
                                             onClick={handleChatExport}
                                             disabled={chatExporting || chatMessages.length === 0}
-                                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                                            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
                                             title="Export chat as PDF"
                                         >
                                             <FileDown size={12} className={chatExporting ? 'animate-bounce' : ''} />
-                                            {chatExporting ? 'Generating…' : 'Export PDF'}
+                                            <span className="hidden sm:inline">{chatExporting ? 'Generating…' : 'Export PDF'}</span>
+                                            <span className="sm:hidden">{chatExporting ? '…' : 'PDF'}</span>
                                         </button>
                                     </div>
                                     {automationPausedForActiveChat && (
-                                        <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1 mt-2 inline-block">
+                                        <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1 mt-2 block sm:inline-block leading-snug">
                                             Automation is paused while this chat is open. Replies to your manual messages also stay silent until automation sends again.
                                         </p>
                                     )}
                                 </div>
-                                <div className="flex-1 min-h-0 p-4 bg-slate-50 space-y-3 overflow-y-auto">
+                                <div className="flex-1 min-h-0 px-3 py-3 sm:p-4 bg-slate-50 space-y-3 overflow-y-auto overflow-x-hidden overscroll-contain">
                                     {chatMessagesLoading ? (
                                         <p className="text-sm text-slate-400">Loading messages…</p>
                                     ) : chatMessages.length === 0 ? (
@@ -3746,7 +3797,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                             return (
                                                 <div
                                                     key={message.id}
-                                                    className={`flex gap-1.5 items-end max-w-[min(85%,28rem)] group ${
+                                                    className={`flex gap-1.5 items-end w-fit max-w-[min(88%,28rem)] group ${
                                                         outbound ? 'ml-auto flex-row-reverse' : 'mr-auto'
                                                     }`}
                                                 >
@@ -3762,7 +3813,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                                                     conversationId: activeChatId,
                                                                 });
                                                             }}
-                                                            className="shrink-0 mb-1 h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-opacity"
+                                                            className="shrink-0 mb-1 h-9 w-9 sm:h-8 sm:w-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
                                                         >
                                                             <Trash2 size={16} />
                                                         </button>
@@ -3773,7 +3824,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                                         </div>
                                                     )}
                                                     <div
-                                                        className={`min-w-0 rounded-xl px-3 py-2 text-sm transition-all duration-200 ease-out ${
+                                                        className={`min-w-0 max-w-full break-words rounded-xl px-3 py-2 text-sm transition-all duration-200 ease-out ${
                                                             outbound
                                                                 ? 'bg-teal-500 text-white'
                                                                 : 'bg-white text-slate-800 border border-slate-200'
@@ -3821,13 +3872,16 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                     )}
                                     <div ref={messagesEndRef} />
                                 </div>
-                                <form onSubmit={handleSendChatMessage} className="px-4 py-3 border-t border-slate-100 bg-white">
-                                    <div className="flex items-center gap-1 mb-1.5">
+                                <form
+                                    onSubmit={handleSendChatMessage}
+                                    className="px-3 sm:px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:py-3 border-t border-slate-100 bg-white shrink-0"
+                                >
+                                    <div className="flex items-center gap-0.5 sm:gap-1 mb-1.5">
                                         <button
                                             type="button"
                                             onClick={() => applyChatDraftFormatting('*')}
                                             title="Bold"
-                                            className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                                            className="h-9 w-9 sm:h-auto sm:w-auto p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors flex items-center justify-center"
                                         >
                                             <Bold size={14} />
                                         </button>
@@ -3835,7 +3889,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                             type="button"
                                             onClick={() => applyChatDraftFormatting('_')}
                                             title="Italic"
-                                            className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                                            className="h-9 w-9 sm:h-auto sm:w-auto p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors flex items-center justify-center"
                                         >
                                             <Italic size={14} />
                                         </button>
@@ -3843,7 +3897,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                             type="button"
                                             onClick={() => applyChatDraftFormatting('~')}
                                             title="Strikethrough"
-                                            className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                                            className="h-9 w-9 sm:h-auto sm:w-auto p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors flex items-center justify-center"
                                         >
                                             <Strikethrough size={14} />
                                         </button>
@@ -3851,11 +3905,11 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                             type="button"
                                             onClick={() => applyChatDraftFormatting('```')}
                                             title="Monospace"
-                                            className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                                            className="h-9 w-9 sm:h-auto sm:w-auto p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors flex items-center justify-center"
                                         >
                                             <Code size={14} />
                                         </button>
-                                        <span className="text-[10px] text-slate-300 ml-1">Enter to send · Shift+Enter for a new line</span>
+                                        <span className="hidden sm:inline text-[10px] text-slate-300 ml-1">Enter to send · Shift+Enter for a new line</span>
                                     </div>
                                     {chatAttachment && (
                                         <div className="mb-2 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2">
@@ -3864,10 +3918,10 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                                 <img
                                                     src={chatAttachment.previewUrl}
                                                     alt="Attachment preview"
-                                                    className="h-12 w-12 rounded object-cover bg-white"
+                                                    className="h-12 w-12 rounded object-cover bg-white shrink-0"
                                                 />
                                             ) : (
-                                                <div className="flex h-12 w-12 items-center justify-center rounded bg-white border border-slate-200">
+                                                <div className="flex h-12 w-12 items-center justify-center rounded bg-white border border-slate-200 shrink-0">
                                                     <FileText size={18} className="text-slate-500" />
                                                 </div>
                                             )}
@@ -3884,7 +3938,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                                 type="button"
                                                 onClick={clearChatAttachment}
                                                 disabled={chatSending}
-                                                className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 disabled:opacity-50"
+                                                className="h-9 w-9 p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 disabled:opacity-50 flex items-center justify-center shrink-0"
                                                 aria-label="Remove attachment"
                                             >
                                                 <X size={14} />
@@ -3904,9 +3958,9 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                             onClick={() => chatAttachInputRef.current?.click()}
                                             disabled={chatSending}
                                             title="Attach image or PDF"
-                                            className="p-2 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-700 hover:bg-slate-50 disabled:opacity-50 shrink-0"
+                                            className="h-11 w-11 sm:h-auto sm:w-auto p-2.5 sm:p-2 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-700 hover:bg-slate-50 disabled:opacity-50 shrink-0 flex items-center justify-center"
                                         >
-                                            <Paperclip size={16} />
+                                            <Paperclip size={18} className="sm:w-4 sm:h-4" />
                                         </button>
                                         <textarea
                                             ref={chatDraftRef}
@@ -3920,21 +3974,29 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                             }
                                             rows={2}
                                             maxLength={1024}
-                                            className="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-sm focus:outline-none focus:border-teal-400 resize-y min-h-[56px] max-h-40"
+                                            className="flex-1 min-w-0 px-3 py-2.5 sm:py-2 rounded-lg border border-slate-200 text-base sm:text-sm focus:outline-none focus:border-teal-400 resize-none sm:resize-y min-h-[44px] sm:min-h-[56px] max-h-32 sm:max-h-40"
                                         />
                                         <button
                                             type="submit"
                                             disabled={chatSending || (!chatDraft.trim() && !chatAttachment)}
-                                            className="px-4 py-2 rounded-lg bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 disabled:opacity-50 transition-all duration-150 shrink-0"
+                                            className="h-11 min-w-[44px] sm:h-auto sm:min-w-0 px-3.5 sm:px-4 py-2 rounded-lg bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 disabled:opacity-50 transition-all duration-150 shrink-0 flex items-center justify-center gap-1.5"
+                                            aria-label="Send message"
                                         >
-                                            {chatSending ? 'Sending…' : 'Send'}
+                                            {chatSending ? (
+                                                <Loader2 size={18} className="animate-spin" />
+                                            ) : (
+                                                <>
+                                                    <Send size={16} className="sm:hidden" />
+                                                    <span className="hidden sm:inline">Send</span>
+                                                </>
+                                            )}
                                         </button>
                                     </div>
-                                    {chatSendError && <p className="text-xs text-red-600 mt-2">{chatSendError}</p>}
+                                    {chatSendError && <p className="text-xs text-red-600 mt-2 break-words">{chatSendError}</p>}
                                 </form>
                             </>
                         ) : (
-                            <div className="flex-1 flex items-center justify-center text-sm text-slate-400">
+                            <div className="flex-1 flex items-center justify-center text-sm text-slate-400 px-4 text-center">
                                 Select a conversation to view chat history.
                             </div>
                         )}
