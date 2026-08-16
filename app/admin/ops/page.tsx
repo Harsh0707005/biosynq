@@ -1395,11 +1395,6 @@ function OrderDetail({
                                 />
                                 <DocRow
                                     orderId={order.id}
-                                    type="supplement-summary"
-                                    suffix={order.uvOrderId ?? order.id}
-                                />
-                                <DocRow
-                                    orderId={order.id}
                                     type="outer-box-sticker"
                                     suffix={order.uvPatientId ?? order.user.uvPatientId ?? order.id}
                                 />
