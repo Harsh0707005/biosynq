@@ -5,7 +5,9 @@ import { getAdminSession } from '@/lib/auth/adminSession';
 import { getOrderOpsContext } from '@/lib/ops/getOrderOpsContext';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { buildPackingWorkbook, buildPickingWorkbook } from '@/lib/ops/excelPickPackSheets';
+import { buildBoxInsertData } from '@/lib/ops/boxInsertData';
 import { buildOuterBoxStickerData } from '@/lib/ops/outerBoxStickerData';
+import { BoxInsertDocument } from '@/lib/pdf/BoxInsertDocument';
 import { OuterBoxStickerDocument } from '@/lib/pdf/OuterBoxStickerDocument';
 import { ensureUvPatientId } from '@/lib/patient/allocateUvPatientId';
 import { getStickerAsset, parseOrderStickerAssets } from '@/lib/ops/stickerAssets';
@@ -92,6 +94,19 @@ export async function GET(
         zip.file(`UVERAA_OuterBox_Sticker_${safePatientId}.pdf`, outerBuf);
     } else {
         notes.push('Outer box sticker: no supplement stack available.');
+    }
+
+    const boxInsertData = buildBoxInsertData({
+        customerName: ctx.user.name,
+        planMonth: ctx.planMonth,
+        mandatory: ctx.stack.mandatory,
+        optional: ctx.stack.optional,
+    });
+    if (boxInsertData) {
+        const boxInsertBuf = await renderToBuffer(<BoxInsertDocument data={boxInsertData} />);
+        zip.file(`UVERAA_Box_Insert_${safeOrderId}.pdf`, boxInsertBuf);
+    } else {
+        notes.push('Box insert: no supplement stack available.');
     }
 
     const stickerAssets = parseOrderStickerAssets(order.stickerAssets);

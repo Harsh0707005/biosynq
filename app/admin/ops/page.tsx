@@ -571,6 +571,7 @@ function stickerStatusLabel(s: StickerAssetStatus | undefined): string {
 type DocType =
     | 'pick-sheet'
     | 'supplement-summary'
+    | 'box-insert'
     | 'outer-box-sticker'
     | 'delivery-sticker'
     | 'packing-sheet-excel'
@@ -579,6 +580,7 @@ type DocType =
 const DOC_META: Record<DocType, { label: string; description: string; ext: 'pdf' | 'xlsx'; prefix: string }> = {
     'pick-sheet':           { label: 'Pick sheet',           description: 'Ingredient-level pick list for warehouse.',                  ext: 'pdf',  prefix: 'UVERAA_Pick_Sheet' },
     'supplement-summary':   { label: 'Supplement summary',   description: 'Full per-SKU schedule with timing and duration.',            ext: 'pdf',  prefix: 'UVERAA_Supplement_Summary' },
+    'box-insert':           { label: 'Box insert',           description: 'A5 daily protocol card for inside the kit box.',             ext: 'pdf',  prefix: 'UVERAA_Box_Insert' },
     'outer-box-sticker':    { label: 'Outer box sticker',    description: '75×100 mm label for the shipping box.',                      ext: 'pdf',  prefix: 'UVERAA_OuterBox_Sticker' },
     'delivery-sticker':     { label: 'Delivery sticker',     description: '75×100 mm shipping label with customer & delivery details.', ext: 'pdf',  prefix: 'UVERAA_Delivery_Sticker' },
     'packing-sheet-excel':  { label: 'Packing sheet',        description: 'Excel packing checklist for warehouse.',                     ext: 'xlsx', prefix: 'UVERAA_Packing_Sheet' },
@@ -685,7 +687,7 @@ function DownloadAllButton({ orderId, suffix }: { orderId: string; suffix: strin
                 {busy ? 'Zipping…' : 'Download all (.zip)'}
             </button>
             <p className="text-[10px] text-slate-400 leading-relaxed">
-                Picking sheet, packing sheet, outer box sticker, sachet stickers, health report & blood report — bundled in one zip.
+                Picking sheet, packing sheet, box insert, outer box sticker, sachet stickers, health report & blood report — bundled in one zip.
             </p>
             {error && <p className="text-[10px] text-red-600">{error}</p>}
         </div>
@@ -1391,6 +1393,11 @@ function OrderDetail({
                             <div className="flex flex-col gap-2">
                                 <DownloadAllButton
                                     orderId={order.id}
+                                    suffix={order.uvOrderId ?? order.id}
+                                />
+                                <DocRow
+                                    orderId={order.id}
+                                    type="box-insert"
                                     suffix={order.uvOrderId ?? order.id}
                                 />
                                 <DocRow
