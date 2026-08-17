@@ -455,14 +455,8 @@ export default function DoctorReportView({
     const [saving, setSaving] = useState(false);
     const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null);
     const [skuOptions, setSkuOptions] = useState<SkuOption[]>([]);
+    const [doctorDefaults, setDoctorDefaults] = useState<{ name: string; registrationNumber?: string | null } | null>(null);
     const isDecisionLocked = Boolean(actionState?.approved || actionState?.escalated);
-
-    useEffect(() => {
-        const apply = () => setIsMobile(window.innerWidth < 768);
-        apply();
-        window.addEventListener('resize', apply);
-        return () => window.removeEventListener('resize', apply);
-    }, []);
 
     useEffect(() => {
         setDraft(
@@ -480,9 +474,46 @@ export default function DoctorReportView({
                 labs: data.labs,
                 doctorNote: data.doctorNote,
                 doctorReportOverrides: data.doctorReportOverrides,
+                doctorDefaults: doctorDefaults ?? undefined,
             }),
         );
     }, [data.id, data.updatedAt]);
+
+    useEffect(() => {
+        if (!doctorDefaults) return;
+        setDraft((d) => ({
+            ...d,
+            signOff: {
+                ...d.signOff,
+                reviewedBy: d.signOff.reviewedBy || doctorDefaults.name,
+                registrationNo: d.signOff.registrationNo || doctorDefaults.registrationNumber || '',
+            },
+        }));
+    }, [doctorDefaults]);
+
+    useEffect(() => {
+        const apply = () => setIsMobile(window.innerWidth < 768);
+        apply();
+        window.addEventListener('resize', apply);
+        return () => window.removeEventListener('resize', apply);
+    }, []);
+
+    useEffect(() => {
+        let mounted = true;
+        fetch('/api/doctor/auth')
+            .then(r => r.json())
+            .then(d => {
+                if (!mounted || !d?.authenticated || !d?.doctor) return;
+                setDoctorDefaults({
+                    name: d.doctor.name,
+                    registrationNumber: d.doctor.registrationNumber ?? null,
+                });
+            })
+            .catch(() => {
+                if (mounted) setDoctorDefaults(null);
+            });
+        return () => { mounted = false; };
+    }, []);
 
     useEffect(() => {
         let mounted = true;

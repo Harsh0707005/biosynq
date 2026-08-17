@@ -29,7 +29,7 @@ export async function getAuthenticatedDoctor() {
 
     const doctor = await prisma.doctor.findUnique({
         where: { id: doctorId },
-        select: { id: true, email: true, name: true, passwordHash: true, isActive: true },
+        select: { id: true, email: true, name: true, registrationNumber: true, passwordHash: true, isActive: true },
     });
     if (!doctor || !doctor.isActive) return null;
 

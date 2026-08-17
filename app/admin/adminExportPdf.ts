@@ -473,6 +473,7 @@ export interface DoctorExport {
     name: string;
     email: string;
     phone: string | null;
+    registrationNumber: string | null;
     isActive: boolean;
     createdAt: string;
 }
@@ -482,15 +483,16 @@ export function exportDoctorsPdf(doctors: DoctorExport[]): void {
     sectionBadge(ctx, `All Doctors (${doctors.length})`);
     tbl(
         ctx,
-        [['Name', 'Email', 'Phone', 'Status', 'Created']],
+        [['Name', 'Email', 'Phone', 'Reg. No.', 'Status', 'Created']],
         doctors.map((d) => [
             d.name,
             d.email,
             d.phone || '—',
+            d.registrationNumber || '—',
             d.isActive ? 'Active' : 'Inactive',
             fmtDt(d.createdAt),
         ]),
-        [36, 56, 26, 18, 42],
+        [30, 48, 24, 22, 16, 38],
     );
     const fileName = `doctors-${new Date().toISOString().slice(0, 10)}.pdf`;
     addFooters(ctx, fileName);

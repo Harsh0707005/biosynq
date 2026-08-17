@@ -30,6 +30,7 @@ export async function GET() {
             name: true,
             email: true,
             phone: true,
+            registrationNumber: true,
             isActive: true,
             createdAt: true,
         },
@@ -52,6 +53,8 @@ export async function POST(req: NextRequest) {
         const password = typeof body?.password === 'string' ? body.password : '';
         const email = emailRaw.toLowerCase();
         const phoneDigits = typeof body?.phone === 'string' ? body.phone.trim() : '';
+        const registrationNumber =
+            typeof body?.registrationNumber === 'string' ? body.registrationNumber.trim() : '';
 
         if (!name || !email || !password) {
             return NextResponse.json({ error: 'name, email and password are required' }, { status: 400 });
@@ -77,6 +80,7 @@ export async function POST(req: NextRequest) {
                 name,
                 email,
                 phone: phoneDigits ? `+91${phoneDigits}` : null,
+                registrationNumber: registrationNumber || null,
                 passwordHash,
             },
             select: {
@@ -84,6 +88,7 @@ export async function POST(req: NextRequest) {
                 name: true,
                 email: true,
                 phone: true,
+                registrationNumber: true,
                 isActive: true,
                 createdAt: true,
             },

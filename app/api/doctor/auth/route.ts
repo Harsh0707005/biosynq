@@ -52,7 +52,12 @@ export async function GET() {
     }
     return NextResponse.json({
         authenticated: true,
-        doctor: { id: doctor.id, name: doctor.name, email: doctor.email },
+        doctor: {
+            id: doctor.id,
+            name: doctor.name,
+            email: doctor.email,
+            registrationNumber: doctor.registrationNumber,
+        },
     });
 }
 

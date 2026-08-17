@@ -67,6 +67,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
             }
         }
 
+        if (typeof body.registrationNumber === 'string') {
+            const registrationNumber = body.registrationNumber.trim();
+            updateData.registrationNumber = registrationNumber || null;
+        }
+
         if (Object.keys(updateData).length === 0) {
             return NextResponse.json({ error: 'No fields to update' }, { status: 400 });
         }
@@ -74,7 +79,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         const doctor = await prisma.doctor.update({
             where: { id },
             data: updateData,
-            select: { id: true, name: true, email: true, phone: true, isActive: true, createdAt: true },
+            select: { id: true, name: true, email: true, phone: true, registrationNumber: true, isActive: true, createdAt: true },
         });
 
         return NextResponse.json({ success: true, doctor });

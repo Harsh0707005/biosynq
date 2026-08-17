@@ -744,14 +744,16 @@ model IPDChangeLog {
 }
 
 model Doctor {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  phone        String?
-  passwordHash String
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id                   String   @id @default(cuid())
+  name                 String
+  email                String   @unique
+  phone                String?
+  /// Medical council / state registration number (MCI / State Council Reg. No.)
+  registrationNumber   String?
+  passwordHash         String
+  isActive             Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 }
 
 /// OpenAI uploaded artifacts (rulebooks, master docs, skills, etc.) tracked in the DB.

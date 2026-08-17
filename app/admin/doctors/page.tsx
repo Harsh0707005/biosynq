@@ -9,6 +9,7 @@ interface DoctorItem {
     name: string;
     email: string;
     phone: string | null;
+    registrationNumber: string | null;
     isActive: boolean;
     createdAt: string;
 }
@@ -39,6 +40,7 @@ export default function AdminDoctorsPage() {
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [phone, setPhone] = useState('');
+    const [registrationNumber, setRegistrationNumber] = useState('');
     const [password, setPassword] = useState('');
 
     // Modal state
@@ -50,6 +52,7 @@ export default function AdminDoctorsPage() {
     const [editName, setEditName] = useState('');
     const [editEmail, setEditEmail] = useState('');
     const [editPhone, setEditPhone] = useState('');
+    const [editRegistrationNumber, setEditRegistrationNumber] = useState('');
     const [editIsActive, setEditIsActive] = useState(true);
 
     // Password form fields
@@ -89,6 +92,7 @@ export default function AdminDoctorsPage() {
         setEditName(doctor.name);
         setEditEmail(doctor.email);
         setEditPhone(doctor.phone ? doctor.phone.replace('+91', '') : '');
+        setEditRegistrationNumber(doctor.registrationNumber ?? '');
         setEditIsActive(doctor.isActive);
         setModalError(null);
         setModal({ type: 'edit', doctor });
@@ -120,7 +124,7 @@ export default function AdminDoctorsPage() {
             const res = await fetch('/api/admin/doctors', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name, email, phone, password }),
+                body: JSON.stringify({ name, email, phone, registrationNumber, password }),
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data?.error || 'Failed to add doctor');
@@ -128,6 +132,7 @@ export default function AdminDoctorsPage() {
             setName('');
             setEmail('');
             setPhone('');
+            setRegistrationNumber('');
             setPassword('');
             await fetchDoctors();
         } catch (err) {
@@ -145,7 +150,13 @@ export default function AdminDoctorsPage() {
             const res = await fetch(`/api/admin/doctors/${modal.doctor.id}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: editName, email: editEmail, phone: editPhone, isActive: editIsActive }),
+                body: JSON.stringify({
+                    name: editName,
+                    email: editEmail,
+                    phone: editPhone,
+                    registrationNumber: editRegistrationNumber,
+                    isActive: editIsActive,
+                }),
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data?.error || 'Failed to update doctor');
@@ -280,6 +291,16 @@ export default function AdminDoctorsPage() {
                     </div>
 
                     <div className="space-y-1">
+                        <label className="text-xs text-slate-500 font-medium">Registration Number</label>
+                        <input
+                            value={registrationNumber}
+                            onChange={(e) => setRegistrationNumber(e.target.value)}
+                            className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10"
+                            placeholder="MCI / State Council Reg. No."
+                        />
+                    </div>
+
+                    <div className="space-y-1">
                         <label className="text-xs text-slate-500 font-medium">Password</label>
                         <input
                             type="password"
@@ -327,6 +348,9 @@ export default function AdminDoctorsPage() {
                                         </div>
                                         <p className="text-xs text-slate-500 mt-0.5 truncate">{doctor.email}</p>
                                         {doctor.phone && <p className="text-xs text-slate-500 mt-0.5">{doctor.phone}</p>}
+                                        {doctor.registrationNumber && (
+                                            <p className="text-xs text-slate-500 mt-0.5">Reg. No.: {doctor.registrationNumber}</p>
+                                        )}
                                         <p className="text-xs text-slate-400 mt-0.5">Created: {formatDate(doctor.createdAt)}</p>
                                     </div>
                                     <div className="flex items-center gap-1 flex-shrink-0">
@@ -413,6 +437,15 @@ export default function AdminDoctorsPage() {
                                                 placeholder="10-digit number"
                                             />
                                         </div>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="text-xs text-slate-500 font-medium">Registration Number</label>
+                                        <input
+                                            value={editRegistrationNumber}
+                                            onChange={(e) => setEditRegistrationNumber(e.target.value)}
+                                            className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10"
+                                            placeholder="MCI / State Council Reg. No."
+                                        />
                                     </div>
                                     <label className="flex items-center gap-2.5 cursor-pointer select-none">
                                         <div

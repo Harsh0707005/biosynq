@@ -37,7 +37,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
     const doctor = await prisma.doctor.findUnique({
         where: { id },
-        select: { id: true, name: true, email: true, phone: true, isActive: true, createdAt: true },
+        select: { id: true, name: true, email: true, phone: true, registrationNumber: true, isActive: true, createdAt: true },
     });
     if (!doctor) {
         return NextResponse.json({ error: 'Doctor not found' }, { status: 404 });

@@ -16,6 +16,11 @@ export type DoctorReportSourceData = {
     labs: unknown;
     doctorNote: string | null;
     doctorReportOverrides?: unknown;
+    /** Logged-in doctor profile — used to prefill sign-off when no saved draft values exist */
+    doctorDefaults?: {
+        name: string;
+        registrationNumber?: string | null;
+    };
 };
 
 function asObj(v: unknown): Record<string, unknown> | null {
@@ -190,8 +195,8 @@ export function buildDoctorReportDraft(data: DoctorReportSourceData): DoctorRepo
         domainScores: domainScoresMap,
         labClinicalNotes,
         signOff: {
-            reviewedBy: '',
-            registrationNo: '',
+            reviewedBy: data.doctorDefaults?.name ?? '',
+            registrationNo: data.doctorDefaults?.registrationNumber ?? '',
             dateOfReview: '',
             signature: '',
         },
@@ -216,7 +221,14 @@ export function buildDoctorReportDraft(data: DoctorReportSourceData): DoctorRepo
         bodyScore: saved.bodyScore !== undefined ? saved.bodyScore : base.bodyScore,
         domainScores: { ...base.domainScores, ...(saved.domainScores ?? {}) },
         labClinicalNotes: { ...base.labClinicalNotes, ...saved.labClinicalNotes },
-        signOff: { ...base.signOff, ...saved.signOff },
+        signOff: {
+            ...base.signOff,
+            ...(saved.signOff ?? {}),
+            reviewedBy: saved.signOff?.reviewedBy || base.signOff.reviewedBy,
+            registrationNo: saved.signOff?.registrationNo || base.signOff.registrationNo,
+            dateOfReview: saved.signOff?.dateOfReview || base.signOff.dateOfReview,
+            signature: saved.signOff?.signature || base.signOff.signature,
+        },
         modRows: saved.modRows?.length === 3 ? saved.modRows : base.modRows.map((r, i) => ({ ...r, ...(saved.modRows?.[i] ?? {}) })),
         customStackRows: Array.isArray(saved.customStackRows) ? saved.customStackRows.map((row) => ({
             sku: sv((row as Record<string, unknown>)?.sku, ''),
