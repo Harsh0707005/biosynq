@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
+import { useState, useEffect, useCallback, useRef, Suspense, type Dispatch, type SetStateAction } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
     Package, Search, ChevronDown, ChevronUp, RefreshCw,
@@ -324,7 +324,7 @@ function StackSection({ stack }: {
     const unconfirmed = stack.optionalUnconfirmed === true;
     return (
         <div className="space-y-3">
-            {stack.mandatory.length > 0 && (
+            {stack.mandatory.length > 0 ? (
                 <div>
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
                         Core ({stack.mandatory.length})
@@ -343,6 +343,17 @@ function StackSection({ stack }: {
                             </div>
                         ))}
                     </div>
+                </div>
+            ) : (
+                <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                        Core (0)
+                    </p>
+                    <p className="text-xs text-slate-400 italic">
+                        {stack.fromPaidSnapshot
+                            ? 'No core supplements in this paid stack.'
+                            : 'No core supplements in this IPD.'}
+                    </p>
                 </div>
             )}
             {stack.optional.length > 0 ? (
@@ -395,6 +406,7 @@ interface StackPoolResponse {
     mandatory: StackItem[];
     allOptional: StackItem[];
     selectedOptionalSkuCodes: string[];
+    selectedMandatorySkuCodes: string[];
 }
 
 interface StackSaveResponse {
@@ -415,7 +427,8 @@ function StackEditor({
     onToast: (msg: string, type?: 'success' | 'error') => void;
 }) {
     const [pool, setPool] = useState<StackPoolResponse | null>(null);
-    const [selected, setSelected] = useState<Set<string>>(new Set());
+    const [selectedOptional, setSelectedOptional] = useState<Set<string>>(new Set());
+    const [selectedMandatory, setSelectedMandatory] = useState<Set<string>>(new Set());
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
@@ -430,7 +443,8 @@ function StackEditor({
                 if (!res.ok) throw new Error(data.error ?? 'Could not load supplement stack');
                 if (cancelled) return;
                 setPool(data);
-                setSelected(new Set(data.selectedOptionalSkuCodes ?? []));
+                setSelectedOptional(new Set(data.selectedOptionalSkuCodes ?? []));
+                setSelectedMandatory(new Set(data.selectedMandatorySkuCodes ?? []));
             })
             .catch((e) => {
                 if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load supplement stack');
@@ -443,8 +457,8 @@ function StackEditor({
         };
     }, [orderId]);
 
-    const toggle = (skuCode: string) => {
-        setSelected((prev) => {
+    const toggleIn = (setter: Dispatch<SetStateAction<Set<string>>>) => (skuCode: string) => {
+        setter((prev) => {
             const next = new Set(prev);
             if (next.has(skuCode)) next.delete(skuCode);
             else next.add(skuCode);
@@ -459,7 +473,10 @@ function StackEditor({
             const res = await fetch(`/api/admin/ops/orders/${orderId}/stack`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ selectedOptionalSkuCodes: [...selected] }),
+                body: JSON.stringify({
+                    selectedOptionalSkuCodes: [...selectedOptional],
+                    selectedMandatorySkuCodes: [...selectedMandatory],
+                }),
             });
             const data = await res.json();
             if (!res.ok) throw new Error(data.error ?? 'Save failed');
@@ -481,54 +498,63 @@ function StackEditor({
     }
     if (!pool) return null;
 
+    const renderToggleRow = (item: StackItem, checked: boolean, onToggle: () => void) => (
+        <label
+            key={item.skuCode}
+            className={`flex gap-2 items-start text-xs rounded-lg px-3 py-2 border cursor-pointer ${
+                checked ? 'bg-white border-teal-300' : 'bg-slate-50 border-slate-200'
+            }`}
+        >
+            <input
+                type="checkbox"
+                checked={checked}
+                onChange={onToggle}
+                className="mt-0.5"
+            />
+            <div className="min-w-0">
+                <span className="font-semibold text-slate-800">{item.name}</span>
+                {item.dosagePerDay && <span className="text-emerald-700 font-medium ml-2">{item.dosagePerDay}</span>}
+                {item.durationWeeks && <span className="text-slate-400 ml-1">{item.durationWeeks}w</span>}
+                {item.subText && <p className="text-slate-500 mt-0.5">{item.subText}</p>}
+            </div>
+        </label>
+    );
+
     return (
         <div className="space-y-3 rounded-lg border border-teal-200 bg-teal-50/40 p-3">
-            {pool.mandatory.length > 0 && (
-                <div>
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                        Core (fixed, {pool.mandatory.length})
-                    </p>
-                    <div className="space-y-1">
-                        {pool.mandatory.map((item, i) => (
-                            <div key={i} className="text-xs rounded-lg bg-white border border-slate-200 px-3 py-1.5 text-slate-600">
-                                {item.name}
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
             <div>
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
-                    Optional add-ons — check to include ({selected.size}/{pool.allOptional.length})
+                    Core — uncheck to remove ({selectedMandatory.size}/{pool.mandatory.length})
+                </p>
+                {pool.mandatory.length === 0 ? (
+                    <p className="text-xs text-slate-400 italic">No core supplements in this IPD.</p>
+                ) : (
+                    <div className="space-y-1">
+                        {pool.mandatory.map((item) =>
+                            renderToggleRow(
+                                item,
+                                selectedMandatory.has(item.skuCode),
+                                () => toggleIn(setSelectedMandatory)(item.skuCode),
+                            ),
+                        )}
+                    </div>
+                )}
+            </div>
+            <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Optional add-ons — check to include ({selectedOptional.size}/{pool.allOptional.length})
                 </p>
                 {pool.allOptional.length === 0 ? (
                     <p className="text-xs text-slate-400 italic">No optional add-ons in this IPD.</p>
                 ) : (
                     <div className="space-y-1">
-                        {pool.allOptional.map((item) => {
-                            const checked = selected.has(item.skuCode);
-                            return (
-                                <label
-                                    key={item.skuCode}
-                                    className={`flex gap-2 items-start text-xs rounded-lg px-3 py-2 border cursor-pointer ${
-                                        checked ? 'bg-white border-teal-300' : 'bg-slate-50 border-slate-200'
-                                    }`}
-                                >
-                                    <input
-                                        type="checkbox"
-                                        checked={checked}
-                                        onChange={() => toggle(item.skuCode)}
-                                        className="mt-0.5"
-                                    />
-                                    <div className="min-w-0">
-                                        <span className="font-semibold text-slate-800">{item.name}</span>
-                                        {item.dosagePerDay && <span className="text-emerald-700 font-medium ml-2">{item.dosagePerDay}</span>}
-                                        {item.durationWeeks && <span className="text-slate-400 ml-1">{item.durationWeeks}w</span>}
-                                        {item.subText && <p className="text-slate-500 mt-0.5">{item.subText}</p>}
-                                    </div>
-                                </label>
-                            );
-                        })}
+                        {pool.allOptional.map((item) =>
+                            renderToggleRow(
+                                item,
+                                selectedOptional.has(item.skuCode),
+                                () => toggleIn(setSelectedOptional)(item.skuCode),
+                            ),
+                        )}
                     </div>
                 )}
             </div>
@@ -552,7 +578,7 @@ function StackEditor({
                 </button>
             </div>
             <p className="text-[10px] text-slate-400">
-                Saving recalculates the paid stack and resets cached sachet stickers — regenerate them afterwards. Pick sheet, packing sheet, and other warehouse PDFs pick up the change automatically.
+                Saving recalculates the paid stack (core and add-ons) and resets cached sachet stickers — regenerate them afterwards. Pick sheet, packing sheet, and other warehouse PDFs pick up the change automatically.
             </p>
         </div>
     );
@@ -1448,7 +1474,7 @@ function OrderDetail({
                                     onClick={() => setEditingStack(true)}
                                     className="text-[11px] font-semibold text-teal-700 hover:text-teal-800"
                                 >
-                                    Edit add-ons
+                                    Edit stack
                                 </button>
                             )}
                         </div>

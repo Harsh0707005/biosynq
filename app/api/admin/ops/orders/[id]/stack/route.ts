@@ -20,7 +20,7 @@ function isStackItem(value: unknown): value is Record<string, unknown> {
 }
 
 /** Full mandatory + optional pool from the user's latest released IPD (the doctor-approved
- *  plan) — this is the catalog ops is allowed to pick optional add-ons from, regardless of
+ *  plan) — this is the catalog ops is allowed to include or remove items from, regardless of
  *  what the customer actually selected/paid for at checkout. */
 async function loadIpdStackPool(userId: string): Promise<{
     mandatory: OpsStackItem[];
@@ -76,11 +76,15 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     const enriched = enrichStack({ mandatory: pool.mandatory, optional: pool.allOptional });
 
     const paid = parsePaidStackSnapshot(order.paidStackSnapshot);
+    const allMandatoryCodes = enriched.mandatory
+        .map((item) => String(item.skuCode ?? ''))
+        .filter(Boolean);
 
     return NextResponse.json({
         mandatory: withSubText(enriched.mandatory, skuMaster),
         allOptional: withSubText(enriched.optional, skuMaster),
         selectedOptionalSkuCodes: paid?.selectedOptionalSkuCodes ?? [],
+        selectedMandatorySkuCodes: paid?.selectedMandatorySkuCodes ?? allMandatoryCodes,
     });
 }
 
@@ -98,9 +102,15 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         return NextResponse.json({ error: 'selectedOptionalSkuCodes must be an array' }, { status: 400 });
     }
 
+    // Optional for backwards compatibility: omit = keep every IPD core item.
+    const rawMandatory = body?.selectedMandatorySkuCodes;
+    const selectedMandatorySkuCodes: string[] | null = Array.isArray(rawMandatory)
+        ? rawMandatory.map((c: unknown) => String(c))
+        : null;
+
     const order = await prisma.order.findUnique({
         where: { id },
-        select: { userId: true, opsNotes: true, stickerAssets: true },
+        select: { userId: true, opsNotes: true, stickerAssets: true, paidStackSnapshot: true },
     });
     if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
 
@@ -109,25 +119,42 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         return NextResponse.json({ error: 'No approved IPD stack found for this user' }, { status: 400 });
     }
 
-    const validCodes = new Set(pool.allOptional.map((item) => String(item.skuCode ?? '')));
-    const unknownCodes = selectedOptionalSkuCodes.filter((code) => !validCodes.has(code));
-    if (unknownCodes.length > 0) {
+    const validOptionalCodes = new Set(pool.allOptional.map((item) => String(item.skuCode ?? '')));
+    const unknownOptional = selectedOptionalSkuCodes.filter((code) => !validOptionalCodes.has(code));
+    if (unknownOptional.length > 0) {
         return NextResponse.json(
-            { error: `Unknown optional SKU code(s): ${unknownCodes.join(', ')}` },
+            { error: `Unknown optional SKU code(s): ${unknownOptional.join(', ')}` },
             { status: 400 },
         );
+    }
+
+    const validMandatoryCodes = new Set(pool.mandatory.map((item) => String(item.skuCode ?? '')));
+    if (selectedMandatorySkuCodes) {
+        const unknownMandatory = selectedMandatorySkuCodes.filter((code) => !validMandatoryCodes.has(code));
+        if (unknownMandatory.length > 0) {
+            return NextResponse.json(
+                { error: `Unknown mandatory SKU code(s): ${unknownMandatory.join(', ')}` },
+                { status: 400 },
+            );
+        }
     }
 
     await ensureSkuMasterLoaded();
     const skuMaster = getSkuMaster();
 
-    const selectedSet = new Set(selectedOptionalSkuCodes);
-    const optional = pool.allOptional.filter((item) => selectedSet.has(String(item.skuCode ?? '')));
+    const selectedOptionalSet = new Set(selectedOptionalSkuCodes);
+    const optional = pool.allOptional.filter((item) => selectedOptionalSet.has(String(item.skuCode ?? '')));
+
+    const resolvedMandatoryCodes = selectedMandatorySkuCodes
+        ?? pool.mandatory.map((item) => String(item.skuCode ?? '')).filter(Boolean);
+    const selectedMandatorySet = new Set(resolvedMandatoryCodes);
+    const mandatory = pool.mandatory.filter((item) => selectedMandatorySet.has(String(item.skuCode ?? '')));
 
     const snapshot = buildPaidStackSnapshot({
-        mandatory: pool.mandatory,
+        mandatory,
         optional,
         selectedOptionalSkuCodes,
+        selectedMandatorySkuCodes: resolvedMandatoryCodes,
     });
 
     // Sachet stickers are pre-rendered once and cached in S3 (see stickerGenerationWorker) —
@@ -143,9 +170,35 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         s3Key: null,
     });
 
-    const noteLine = `[${new Date().toISOString()}] Ops adjusted optional add-ons -> ${
-        optional.length > 0 ? optional.map((i) => i.name ?? i.skuCode).join(', ') : 'none'
-    }`;
+    const itemLabel = (item: OpsStackItem) => String(item.name ?? item.skuCode ?? '').trim() || 'unknown';
+    const labelsFor = (items: OpsStackItem[]) =>
+        items.length > 0 ? items.map(itemLabel).join(', ') : 'none';
+
+    const prev = parsePaidStackSnapshot(order.paidStackSnapshot);
+    const prevMandatoryCodes = new Set(
+        prev?.selectedMandatorySkuCodes
+            ?? prev?.mandatory.map((item) => String(item.skuCode ?? '')).filter(Boolean)
+            ?? pool.mandatory.map((item) => String(item.skuCode ?? '')).filter(Boolean),
+    );
+    const prevOptionalCodes = new Set(prev?.selectedOptionalSkuCodes ?? []);
+    const removedCore = pool.mandatory.filter((item) => {
+        const code = String(item.skuCode ?? '');
+        return prevMandatoryCodes.has(code) && !selectedMandatorySet.has(code);
+    });
+    const includedCore = mandatory;
+    const removedAddons = pool.allOptional.filter((item) => {
+        const code = String(item.skuCode ?? '');
+        return prevOptionalCodes.has(code) && !selectedOptionalSet.has(code);
+    });
+    const includedAddons = optional;
+
+    const noteParts = [
+        `included core: ${labelsFor(includedCore)}`,
+        ...(removedCore.length > 0 ? [`removed core: ${labelsFor(removedCore)}`] : []),
+        `included add-ons: ${labelsFor(includedAddons)}`,
+        ...(removedAddons.length > 0 ? [`removed add-ons: ${labelsFor(removedAddons)}`] : []),
+    ];
+    const noteLine = `[${new Date().toISOString()}] Ops adjusted stack — ${noteParts.join('; ')}`;
     const opsNotes = order.opsNotes ? `${order.opsNotes}\n${noteLine}` : noteLine;
 
     const updated = await prisma.order.update({

@@ -8,6 +8,9 @@ export interface PaidStackSnapshot {
     mandatory: OpsStackItem[];
     optional: OpsStackItem[];
     selectedOptionalSkuCodes: string[];
+    /** SKU codes from the IPD core list that remain in this paid stack. Absent on
+     *  pre-ops-edit snapshots — treat as “all stored mandatory items”. */
+    selectedMandatorySkuCodes: string[];
     kitDays: number;
     savedAt: string;
 }
@@ -24,10 +27,15 @@ export function kitDaysFromStackItems(items: OpsStackItem[]): number {
     return Math.min(Math.max(1, ...days), MAX_STACK_DURATION_DAYS);
 }
 
+function skuCodesOf(items: OpsStackItem[]): string[] {
+    return items.map((i) => String(i.skuCode ?? '')).filter(Boolean);
+}
+
 export function buildPaidStackSnapshot(input: {
     mandatory: OpsStackItem[];
     optional: OpsStackItem[];
     selectedOptionalSkuCodes: string[];
+    selectedMandatorySkuCodes?: string[];
 }): PaidStackSnapshot {
     const enriched = enrichStack({
         mandatory: input.mandatory,
@@ -40,6 +48,7 @@ export function buildPaidStackSnapshot(input: {
         mandatory,
         optional,
         selectedOptionalSkuCodes: input.selectedOptionalSkuCodes,
+        selectedMandatorySkuCodes: input.selectedMandatorySkuCodes ?? skuCodesOf(mandatory),
         kitDays,
         savedAt: new Date().toISOString(),
     };
@@ -48,20 +57,41 @@ export function buildPaidStackSnapshot(input: {
 export function parsePaidStackSnapshot(raw: unknown): PaidStackSnapshot | null {
     if (!raw || typeof raw !== 'object') return null;
     const o = raw as Record<string, unknown>;
-    const mandatory = Array.isArray(o.mandatory)
+    const storedMandatory = Array.isArray(o.mandatory)
         ? (o.mandatory as unknown[]).filter(isStackItem)
         : [];
     const allOptional = Array.isArray(o.optional)
         ? (o.optional as unknown[]).filter(isStackItem)
         : [];
-    if (mandatory.length === 0) return null;
 
-    // If selectedOptionalSkuCodes is explicitly stored, filter the optional list to only
-    // those the user actually selected and paid for. If the field is absent (old snapshots),
-    // include all stored optional items for backward compatibility.
+    // If selected*SkuCodes is explicitly stored, filter to only those codes. If the
+    // field is absent (old snapshots), include all stored items for backward compatibility.
     const selectedOptionalSkuCodes = Array.isArray(o.selectedOptionalSkuCodes)
         ? (o.selectedOptionalSkuCodes as string[])
         : null;
+    const selectedMandatorySkuCodes = Array.isArray(o.selectedMandatorySkuCodes)
+        ? (o.selectedMandatorySkuCodes as string[])
+        : null;
+
+    // Legacy snapshots always had at least one mandatory item. Ops can now persist an
+    // empty core list; treat that as valid when the field is present or optionals remain.
+    if (
+        storedMandatory.length === 0 &&
+        allOptional.length === 0 &&
+        selectedMandatorySkuCodes === null
+    ) {
+        return null;
+    }
+
+    const mandatorySet = selectedMandatorySkuCodes !== null
+        ? new Set(selectedMandatorySkuCodes)
+        : null;
+    const mandatory = mandatorySet !== null
+        ? storedMandatory.filter((item) =>
+              mandatorySet.has(String((item as Record<string, unknown>).skuCode ?? '')),
+          )
+        : storedMandatory;
+
     const selectedSet = selectedOptionalSkuCodes !== null
         ? new Set(selectedOptionalSkuCodes)
         : null;
@@ -77,7 +107,8 @@ export function parsePaidStackSnapshot(raw: unknown): PaidStackSnapshot | null {
     return {
         mandatory: enriched.mandatory,
         optional: enriched.optional,
-        selectedOptionalSkuCodes: selectedOptionalSkuCodes ?? enriched.optional.map((i) => String(i.skuCode ?? '')),
+        selectedOptionalSkuCodes: selectedOptionalSkuCodes ?? skuCodesOf(enriched.optional),
+        selectedMandatorySkuCodes: selectedMandatorySkuCodes ?? skuCodesOf(enriched.mandatory),
         kitDays,
         savedAt: typeof o.savedAt === 'string' ? o.savedAt : new Date().toISOString(),
     };
