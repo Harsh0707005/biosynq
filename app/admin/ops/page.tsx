@@ -713,7 +713,7 @@ function DownloadAllButton({ orderId, suffix }: { orderId: string; suffix: strin
                 {busy ? 'Zipping…' : 'Download all (.zip)'}
             </button>
             <p className="text-[10px] text-slate-400 leading-relaxed">
-                Picking sheet, packing sheet, box insert, outer box sticker, sachet stickers, health report & blood report — bundled in one zip.
+                Warehouse pack zip: Box Insert (health report, Thyrocare blood report if booked, box insert), Stickers (outer box + sachet), Ops Use (picking + packing sheets).
             </p>
             {error && <p className="text-[10px] text-red-600">{error}</p>}
         </div>
