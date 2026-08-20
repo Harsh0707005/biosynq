@@ -20,7 +20,8 @@ export async function GET(
 
     const data = buildBoxInsertData({
         customerName: ctx.user.name,
-        planMonth: ctx.planMonth,
+        orderId: ctx.order.uvOrderId,
+        orderDate: ctx.order.createdAt,
         mandatory: ctx.stack.mandatory,
         optional: ctx.stack.optional,
     });

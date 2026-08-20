@@ -606,7 +606,7 @@ type DocType =
 const DOC_META: Record<DocType, { label: string; description: string; ext: 'pdf' | 'xlsx'; prefix: string }> = {
     'pick-sheet':           { label: 'Pick sheet',           description: 'Ingredient-level pick list for warehouse.',                  ext: 'pdf',  prefix: 'UVERAA_Pick_Sheet' },
     'supplement-summary':   { label: 'Supplement summary',   description: 'Full per-SKU schedule with timing and duration.',            ext: 'pdf',  prefix: 'UVERAA_Supplement_Summary' },
-    'box-insert':           { label: 'Box insert',           description: 'A5 daily protocol card for inside the kit box.',             ext: 'pdf',  prefix: 'UVERAA_Box_Insert' },
+    'box-insert':           { label: 'Box insert',           description: 'A4 supplement kit reference card for inside the kit box.',   ext: 'pdf',  prefix: 'UVERAA_Box_Insert' },
     'outer-box-sticker':    { label: 'Outer box sticker',    description: '75×100 mm label for the shipping box.',                      ext: 'pdf',  prefix: 'UVERAA_OuterBox_Sticker' },
     'delivery-sticker':     { label: 'Delivery sticker',     description: '75×100 mm shipping label with customer & delivery details.', ext: 'pdf',  prefix: 'UVERAA_Delivery_Sticker' },
     'packing-sheet-excel':  { label: 'Packing sheet',        description: 'Excel packing checklist for warehouse.',                     ext: 'xlsx', prefix: 'UVERAA_Packing_Sheet' },

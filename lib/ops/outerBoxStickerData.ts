@@ -19,7 +19,7 @@ export interface OuterBoxStickerData {
     mfgDateLabel: string;
 }
 
-const DEFAULT_ADDITIVES =
+export const DEFAULT_ADDITIVES =
     'Starch, Dicalcium Phosphate, Polyvinylpyrrolidone K30 (INS 1201), Silicon Dioxide, Purified Talc, Magnesium Stearate (INS 470iii), Magnesium Hydroxide (INS 528), Lactose, HPMC, Gelatin, Glycerin, Mixed Tocopherols, Purified Water, Sodium Benzoate (INS 211), Sodium Metabisulphite (INS 223), Nisin (INS 234)';
 
 /** Parenthetical form label on the outer box sticker — exact Excel Type column. */
@@ -27,7 +27,7 @@ export function outerBoxFormLabel(sku: SkuEntry): string {
     return (sku.pillType || '').trim();
 }
 
-function ingredientDeclaration(sku: SkuEntry): string {
+export function ingredientDeclaration(sku: SkuEntry): string {
     const raw = sku.internalName.trim();
     if (!raw) return sku.displayName;
 
@@ -56,7 +56,7 @@ function ingredientDeclaration(sku: SkuEntry): string {
         .trim();
 }
 
-function buildAllergenAdvisory(lines: { sku: SkuEntry; form: string }[]): string {
+export function buildAllergenAdvisory(lines: { sku: SkuEntry; form: string }[]): string {
     const allergens = new Set<string>();
 
     for (const { sku, form } of lines) {
