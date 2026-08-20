@@ -1,5 +1,6 @@
 import { renderToBuffer } from '@react-pdf/renderer';
 import { getOrderOpsContext } from '@/lib/ops/getOrderOpsContext';
+import { ensureIngredientMasterLoaded } from '@/lib/ops/ingredientMasterLoader';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { buildPackingWorkbook, buildPickingWorkbook } from '@/lib/ops/excelPickPackSheets';
 import { buildBoxInsertData } from '@/lib/ops/boxInsertData';
@@ -24,7 +25,7 @@ export type WarehousePackZipResult =
     | { ok: false; status: number; error: string };
 
 export async function buildWarehousePackZipForOrder(orderId: string): Promise<WarehousePackZipResult> {
-    await ensureSkuMasterLoaded();
+    await Promise.all([ensureSkuMasterLoaded(), ensureIngredientMasterLoaded()]);
 
     const ctx = await getOrderOpsContext(orderId);
     if (!ctx) return { ok: false, status: 404, error: 'Order not found' };

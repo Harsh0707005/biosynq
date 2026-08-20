@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import JSZip from 'jszip';
 import { renderToBuffer } from '@react-pdf/renderer';
+import { ensureIngredientMasterLoaded } from '@/lib/ops/ingredientMasterLoader';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { buildPackingWorkbook, buildPickingWorkbook } from '@/lib/ops/excelPickPackSheets';
 import { buildBoxInsertData } from '@/lib/ops/boxInsertData';
@@ -47,7 +48,7 @@ function zipTree(zip: JSZip): { dirs: string[]; files: string[] } {
 
 describe('warehouse pack zip layout', () => {
     before(async () => {
-        await ensureSkuMasterLoaded();
+        await Promise.all([ensureSkuMasterLoaded(), ensureIngredientMasterLoaded()]);
     });
 
     it('names the parent folder from the UV order id', () => {

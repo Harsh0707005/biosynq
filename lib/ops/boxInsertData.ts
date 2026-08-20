@@ -9,6 +9,8 @@ import {
     DEFAULT_ADDITIVES,
     ingredientDeclaration,
 } from '@/lib/ops/outerBoxStickerData';
+import { getIngredientMaster } from '@/lib/ops/ingredientMasterLoader';
+import type { IngredientMasterEntry } from '@/lib/ops/ingredientMasterTypes';
 import { stickerColorLabel, stickerFormLabel } from '@/lib/ops/stickerSkuDisplay';
 import { TIMING_SLOT_USER_LABELS } from '@/lib/ops/stickerSlotLabels';
 import { TIMING_SLOT_ORDER } from '@/lib/ops/skuOpsMetaCore';
@@ -83,6 +85,69 @@ function lookForLabel(sku: SkuEntry | undefined, form: string): string {
     return color || type || form;
 }
 
+function lookForFromIngredient(entry: IngredientMasterEntry): {
+    pillColor: string;
+    pillType: string;
+    lookFor: string;
+} {
+    const pillColor = entry.color.trim();
+    const pillType = entry.type.trim();
+    const lookFor =
+        pillColor && pillType ? `${pillColor} · ${pillType}` : pillColor || pillType;
+    return { pillColor, pillType, lookFor };
+}
+
+function displayFromIngredient(entry: IngredientMasterEntry): { name: string; support: string } {
+    return {
+        name: entry.userDisplayName.trim() || entry.internalSkuName.trim(),
+        support: entry.subText.trim(),
+    };
+}
+
+function resolveSupplementPresentation(
+    skuCode: string,
+    sku: SkuEntry | undefined,
+    lineForm: string,
+    lineSupplement: string,
+    ingredientMaster: Record<string, IngredientMasterEntry>,
+): {
+    name: string;
+    support: string;
+    lookFor: string;
+    pillColor: string;
+    pillType: string;
+    ingredients: string;
+} {
+    const ingredient = ingredientMaster[skuCode];
+    if (ingredient) {
+        const { name, support } = displayFromIngredient(ingredient);
+        const { pillColor, pillType, lookFor } = lookForFromIngredient(ingredient);
+        return {
+            name,
+            support,
+            lookFor,
+            pillColor,
+            pillType,
+            ingredients:
+                ingredient.ingredients.trim() ||
+                (sku ? ingredientDeclaration(sku) : lineSupplement),
+        };
+    }
+
+    const { name, support } = splitSkuDisplay(sku, lineSupplement);
+    const pillColor = sku ? stickerColorLabel(sku) : '';
+    const pillType = sku ? stickerFormLabel(sku) : lineForm;
+
+    return {
+        name,
+        support,
+        lookFor: lookForLabel(sku, lineForm),
+        pillColor,
+        pillType,
+        ingredients: sku ? ingredientDeclaration(sku) : lineSupplement,
+    };
+}
+
 function dosageLabel(): string {
     return 'Daily';
 }
@@ -102,6 +167,7 @@ export function buildBoxInsertData(input: {
     if (pickLines.length === 0) return null;
 
     const master = getSkuMaster();
+    const ingredientMaster = getIngredientMaster();
     const allItems = [...input.mandatory, ...input.optional];
     const resolved: { sku: SkuEntry; form: string }[] = [];
 
@@ -110,21 +176,25 @@ export function buildBoxInsertData(input: {
         const rawItem = allItems.find((item) => String(item.skuCode ?? '') === line.skuCode);
         if (sku) resolved.push({ sku, form: skuPickForm(sku) });
 
-        const { name, support } = splitSkuDisplay(sku, line.supplement);
-        const pillColor = sku ? stickerColorLabel(sku) : '';
-        const pillType = sku ? stickerFormLabel(sku) : line.form;
+        const presentation = resolveSupplementPresentation(
+            line.skuCode,
+            sku,
+            line.form,
+            line.supplement,
+            ingredientMaster,
+        );
 
         return {
             index: i + 1,
-            name,
-            supportLabel: support,
-            supportLabelUpper: support.toUpperCase(),
-            lookFor: lookForLabel(sku, line.form),
-            pillColor,
-            pillType,
+            name: presentation.name,
+            supportLabel: presentation.support,
+            supportLabelUpper: presentation.support.toUpperCase(),
+            lookFor: presentation.lookFor,
+            pillColor: presentation.pillColor,
+            pillType: presentation.pillType,
             dosage: dosageLabel(),
             timingLabel: TIMING_SLOT_USER_LABELS[line.timingSlot],
-            ingredients: sku ? ingredientDeclaration(sku) : line.supplement,
+            ingredients: presentation.ingredients,
         };
     });
 
@@ -136,12 +206,18 @@ export function buildBoxInsertData(input: {
 
         const rows: BoxInsertScheduleRow[] = inSlot.map((line) => {
             const sku = master[line.skuCode];
-            const { name, support } = splitSkuDisplay(sku, line.supplement);
+            const presentation = resolveSupplementPresentation(
+                line.skuCode,
+                sku,
+                line.form,
+                line.supplement,
+                ingredientMaster,
+            );
             return {
                 index: indexBySku.get(line.skuCode) ?? 0,
-                name,
-                supportLabel: support,
-                lookFor: lookForLabel(sku, line.form),
+                name: presentation.name,
+                supportLabel: presentation.support,
+                lookFor: presentation.lookFor,
                 dosage: dosageLabel(),
             };
         });

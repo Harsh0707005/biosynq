@@ -3,6 +3,7 @@ import { renderToStream } from '@react-pdf/renderer';
 import { getAdminSession } from '@/lib/auth/adminSession';
 import { getOrderOpsContext } from '@/lib/ops/getOrderOpsContext';
 import { buildBoxInsertData } from '@/lib/ops/boxInsertData';
+import { ensureIngredientMasterLoaded } from '@/lib/ops/ingredientMasterLoader';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { BoxInsertDocument } from '@/lib/pdf/BoxInsertDocument';
 
@@ -14,7 +15,7 @@ export async function GET(
     if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { id } = await params;
-    await ensureSkuMasterLoaded();
+    await Promise.all([ensureSkuMasterLoaded(), ensureIngredientMasterLoaded()]);
     const ctx = await getOrderOpsContext(id);
     if (!ctx) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
 

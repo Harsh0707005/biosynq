@@ -823,6 +823,29 @@ model AnthropicFile {
   @@index([anthropicCreatedAt])
 }
 
+/// Ops reference files stored on disk + S3 — never sent to LLMs.
+enum ReferenceFileType {
+  INGREDIENT_MASTER_LIST
+}
+
+model ReferenceFile {
+  id String @id @default(cuid())
+
+  fileType ReferenceFileType
+
+  name String
+
+  bytes Int?
+
+  s3Key String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([fileType])
+  @@index([createdAt])
+}
+
 model Faq {
   id        String   @id @default(cuid())
   question  String

@@ -25,6 +25,12 @@ type FileTypeValue =
     | 'DOCTOR_REPORT_SKILL'
     | 'WHATSAPP_SALES_RULEBOOK';
 
+type ReferenceFileTypeValue = 'INGREDIENT_MASTER_LIST';
+
+type UploadCategory = 'llm' | 'reference';
+
+type AnyFileTypeValue = FileTypeValue | ReferenceFileTypeValue;
+
 interface DbOpenAiFile {
     id: string;
     openaiFileId: string;
@@ -53,24 +59,44 @@ interface DbAnthropicFile {
 }
 
 interface FileTypeOption {
-    value: FileTypeValue;
+    value: AnyFileTypeValue;
     label: string;
+    category: UploadCategory;
 }
 
-const FILE_TYPE_OPTIONS: FileTypeOption[] = [
-    { value: 'QUESTIONNAIRE_SCORING_MAP', label: 'Questionnaire Scoring Map' },
-    { value: 'BODY_SCORE_ENGINE', label: 'Body Score Engine' },
-    { value: 'LAB_RULEBOOK', label: 'Lab Rulebook' },
-    { value: 'CLINICAL_RULEBOOK', label: 'Clinical Rulebook' },
-    { value: 'PRICING_RULEBOOK', label: 'Pricing Rulebook' },
-    { value: 'DIETARY_RULEBOOK', label: 'Dietary Rulebook' },
-    { value: 'SKU_MASTER_LIST', label: 'SKU Master List' },
-    { value: 'MASTER_QUESTIONNAIRE', label: 'Master Questionnaire' },
-    { value: 'REPORTING_GOVERNANCE', label: 'Reporting Governance' },
-    { value: 'IPD_REPORT_SKILL', label: 'IPD Report Skill' },
-    { value: 'DOCTOR_REPORT_SKILL', label: 'Doctor Report Skill' },
-    { value: 'WHATSAPP_SALES_RULEBOOK', label: 'WhatsApp Sales Rulebook' },
+const LLM_FILE_TYPE_OPTIONS: FileTypeOption[] = [
+    { value: 'QUESTIONNAIRE_SCORING_MAP', label: 'Questionnaire Scoring Map', category: 'llm' },
+    { value: 'BODY_SCORE_ENGINE', label: 'Body Score Engine', category: 'llm' },
+    { value: 'LAB_RULEBOOK', label: 'Lab Rulebook', category: 'llm' },
+    { value: 'CLINICAL_RULEBOOK', label: 'Clinical Rulebook', category: 'llm' },
+    { value: 'PRICING_RULEBOOK', label: 'Pricing Rulebook', category: 'llm' },
+    { value: 'DIETARY_RULEBOOK', label: 'Dietary Rulebook', category: 'llm' },
+    { value: 'SKU_MASTER_LIST', label: 'SKU Master List', category: 'llm' },
+    { value: 'MASTER_QUESTIONNAIRE', label: 'Master Questionnaire', category: 'llm' },
+    { value: 'REPORTING_GOVERNANCE', label: 'Reporting Governance', category: 'llm' },
+    { value: 'IPD_REPORT_SKILL', label: 'IPD Report Skill', category: 'llm' },
+    { value: 'DOCTOR_REPORT_SKILL', label: 'Doctor Report Skill', category: 'llm' },
+    { value: 'WHATSAPP_SALES_RULEBOOK', label: 'WhatsApp Sales Rulebook', category: 'llm' },
 ];
+
+const REFERENCE_FILE_TYPE_OPTIONS: FileTypeOption[] = [
+    { value: 'INGREDIENT_MASTER_LIST', label: 'Ingredient Master List', category: 'reference' },
+];
+
+const FILE_TYPE_OPTIONS: FileTypeOption[] = [
+    ...LLM_FILE_TYPE_OPTIONS,
+    ...REFERENCE_FILE_TYPE_OPTIONS,
+];
+
+interface DbReferenceFile {
+    id: string;
+    name: string;
+    fileType: ReferenceFileTypeValue;
+    bytes: number | null;
+    s3Key: string | null;
+    s3DownloadAvailable: boolean;
+    createdAt: string;
+}
 
 function formatBytes(bytes: number | null | undefined): string {
     if (!Number.isFinite(bytes) || (bytes ?? 0) < 0) return '0 B';
@@ -96,8 +122,12 @@ function formatDate(isoOrNull: string | null | undefined): string {
     });
 }
 
-function fileTypeLabel(value: FileTypeValue): string {
+function fileTypeLabel(value: AnyFileTypeValue): string {
     return FILE_TYPE_OPTIONS.find((o) => o.value === value)?.label ?? value;
+}
+
+function uploadCategoryForType(value: AnyFileTypeValue): UploadCategory {
+    return FILE_TYPE_OPTIONS.find((o) => o.value === value)?.category ?? 'llm';
 }
 
 // ─── Unified file entry ───────────────────────────────────────────────────────
@@ -105,10 +135,10 @@ function fileTypeLabel(value: FileTypeValue): string {
 interface UnifiedFile {
     key: string;
     dbId: string;
-    provider: 'openai' | 'anthropic';
+    provider: 'openai' | 'anthropic' | 'reference';
     fileId: string;
     name: string;
-    fileType: FileTypeValue;
+    fileType: AnyFileTypeValue;
     bytes: number | null;
     providerCreatedAt: string | null;
     status: string | null;
@@ -151,11 +181,35 @@ function toUnifiedAnthropic(f: DbAnthropicFile): UnifiedFile {
     };
 }
 
-function ProviderBadge({ provider }: { provider: 'openai' | 'anthropic' }) {
+function toUnifiedReference(f: DbReferenceFile): UnifiedFile {
+    return {
+        key: `reference-${f.id}`,
+        dbId: f.id,
+        provider: 'reference',
+        fileId: f.id,
+        name: f.name,
+        fileType: f.fileType,
+        bytes: f.bytes,
+        providerCreatedAt: f.createdAt,
+        status: null,
+        s3Key: f.s3Key,
+        s3DownloadAvailable: f.s3DownloadAvailable,
+        createdAt: f.createdAt,
+    };
+}
+
+function ProviderBadge({ provider }: { provider: UnifiedFile['provider'] }) {
     if (provider === 'openai') {
         return (
             <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-green-50 text-green-700 border border-green-100 shrink-0">
                 OpenAI
+            </span>
+        );
+    }
+    if (provider === 'reference') {
+        return (
+            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
+                Reference
             </span>
         );
     }
@@ -172,12 +226,12 @@ export default function AdminOpenAiFilesPage() {
     const [allFiles, setAllFiles] = useState<UnifiedFile[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [expandedType, setExpandedType] = useState<FileTypeValue | null>(null);
+    const [expandedType, setExpandedType] = useState<AnyFileTypeValue | null>(null);
 
     const [uploading, setUploading] = useState(false);
     const [uploadError, setUploadError] = useState<string | null>(null);
     const [uploadMessage, setUploadMessage] = useState<string | null>(null);
-    const [selectedType, setSelectedType] = useState<FileTypeValue>(FILE_TYPE_OPTIONS[0]!.value);
+    const [selectedType, setSelectedType] = useState<AnyFileTypeValue>(FILE_TYPE_OPTIONS[0]!.value);
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [fileInputResetKey, setFileInputResetKey] = useState(0);
     const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
@@ -187,20 +241,27 @@ export default function AdminOpenAiFilesPage() {
         setError(null);
         try {
             const qs = sync ? '?sync=1' : '';
-            const [resOai, resAnt] = await Promise.all([
+            const [resOai, resAnt, resRef] = await Promise.all([
                 fetch(`/api/admin/openai-files${qs}`),
                 fetch(`/api/admin/anthropic-files${qs}`),
+                fetch('/api/admin/reference-files'),
             ]);
 
-            const [dataOai, dataAnt] = await Promise.all([resOai.json(), resAnt.json()]);
+            const [dataOai, dataAnt, dataRef] = await Promise.all([
+                resOai.json(),
+                resAnt.json(),
+                resRef.json(),
+            ]);
 
             if (!resOai.ok) throw new Error(dataOai?.error || 'Failed to load OpenAI files');
             if (!resAnt.ok) throw new Error(dataAnt?.error || 'Failed to load Anthropic files');
+            if (!resRef.ok) throw new Error(dataRef?.error || 'Failed to load reference files');
 
             const openaiFiles = ((dataOai.files || []) as DbOpenAiFile[]).map(toUnifiedOpenAi);
             const anthropicFiles = ((dataAnt.files || []) as DbAnthropicFile[]).map(toUnifiedAnthropic);
+            const referenceFiles = ((dataRef.files || []) as DbReferenceFile[]).map(toUnifiedReference);
 
-            setAllFiles([...openaiFiles, ...anthropicFiles]);
+            setAllFiles([...openaiFiles, ...anthropicFiles, ...referenceFiles]);
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to load files');
             setAllFiles([]);
@@ -215,7 +276,7 @@ export default function AdminOpenAiFilesPage() {
 
     // Group by fileType, sorted by latest
     const groups = useMemo(() => {
-        const map = new Map<FileTypeValue, UnifiedFile[]>();
+        const map = new Map<AnyFileTypeValue, UnifiedFile[]>();
         for (const f of allFiles) {
             const arr = map.get(f.fileType) ?? [];
             arr.push(f);
@@ -236,6 +297,8 @@ export default function AdminOpenAiFilesPage() {
         return result;
     }, [allFiles]);
 
+    const selectedUploadCategory = uploadCategoryForType(selectedType);
+
     async function handleUpload() {
         setUploading(true);
         setUploadError(null);
@@ -248,15 +311,28 @@ export default function AdminOpenAiFilesPage() {
             fd.append('fileType', selectedType);
             fd.append('file', selectedFile);
 
-            const res = await fetch('/api/admin/openai-files/upload', { method: 'POST', body: fd });
+            const uploadUrl =
+                selectedUploadCategory === 'reference'
+                    ? '/api/admin/reference-files/upload'
+                    : '/api/admin/openai-files/upload';
+
+            const res = await fetch(uploadUrl, { method: 'POST', body: fd });
             const data = await res.json();
             if (!res.ok) throw new Error(data?.error || 'Upload failed');
 
-            setUploadMessage(
-                data.s3Key
-                    ? 'Uploaded to OpenAI, Anthropic, and S3.'
-                    : 'Uploaded to OpenAI and Anthropic (S3 backup skipped).',
-            );
+            if (selectedUploadCategory === 'reference') {
+                setUploadMessage(
+                    data.s3Key
+                        ? `Stored on server and S3 (${data.rowCount ?? 0} ingredient rows). Not sent to any LLM.`
+                        : `Stored on server (${data.rowCount ?? 0} ingredient rows). S3 backup skipped.`,
+                );
+            } else {
+                setUploadMessage(
+                    data.s3Key
+                        ? 'Uploaded to OpenAI, Anthropic, and S3.'
+                        : 'Uploaded to OpenAI and Anthropic (S3 backup skipped).',
+                );
+            }
             setSelectedFile(null);
             setFileInputResetKey((k) => k + 1);
             await fetchAll();
@@ -314,7 +390,11 @@ export default function AdminOpenAiFilesPage() {
                     <div className="flex items-start justify-between gap-4">
                         <div>
                             <h2 className="text-sm font-semibold text-slate-900">Upload</h2>
-                            <p className="text-xs text-slate-500 mt-1">Uploads to both OpenAI and Anthropic</p>
+                            <p className="text-xs text-slate-500 mt-1">
+                                {selectedUploadCategory === 'reference'
+                                    ? 'Reference files are stored on the server and S3 only — never sent to LLMs'
+                                    : 'Uploads to both OpenAI and Anthropic'}
+                            </p>
                         </div>
                         <Upload size={18} className="text-teal-500" />
                     </div>
@@ -335,7 +415,7 @@ export default function AdminOpenAiFilesPage() {
                             <label className="text-xs text-slate-500 font-medium">File type</label>
                             <Dropdown
                                 value={selectedType}
-                                onChange={(value) => setSelectedType(value as FileTypeValue)}
+                                onChange={(value) => setSelectedType(value as AnyFileTypeValue)}
                                 options={FILE_TYPE_OPTIONS}
                                 className={uploading ? 'pointer-events-none opacity-60' : 'w-full'}
                             />
@@ -385,6 +465,7 @@ export default function AdminOpenAiFilesPage() {
                                 const label = fileTypeLabel(g.fileType);
                                 const oaiCount = g.items.filter(f => f.provider === 'openai').length;
                                 const antCount = g.items.filter(f => f.provider === 'anthropic').length;
+                                const refCount = g.items.filter(f => f.provider === 'reference').length;
                                 return (
                                     <div key={g.fileType} className="border border-slate-100 rounded-xl overflow-hidden">
                                         <button
@@ -403,6 +484,11 @@ export default function AdminOpenAiFilesPage() {
                                                     {antCount > 0 && (
                                                         <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-100">
                                                             Anthropic ×{antCount}
+                                                        </span>
+                                                    )}
+                                                    {refCount > 0 && (
+                                                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                                                            Reference ×{refCount}
                                                         </span>
                                                     )}
                                                 </div>

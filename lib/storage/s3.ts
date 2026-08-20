@@ -69,10 +69,14 @@ export function buildRulebookKey(fileType: string, versionId: string, filename: 
     return `rulebooks/${fileType}/versions/${versionId}/${sanitizeFilename(filename)}`;
 }
 
+export function buildReferenceFileKey(fileType: string, versionId: string, filename: string): string {
+    return `reference-files/${fileType}/versions/${versionId}/${sanitizeFilename(filename)}`;
+}
+
 export function isStoredS3Key(fileUrl: string | null | undefined): boolean {
     if (!fileUrl) return false;
     if (fileUrl.startsWith('http://') || fileUrl.startsWith('https://')) return false;
-    return fileUrl.startsWith('blood-reports/') || fileUrl.startsWith('rulebooks/');
+    return fileUrl.startsWith('blood-reports/') || fileUrl.startsWith('rulebooks/') || fileUrl.startsWith('reference-files/');
 }
 
 export async function uploadToS3(params: {
