@@ -611,46 +611,16 @@ function SchedulePage({ data }: { data: BoxInsertData }) {
     );
 }
 
-function IngredientsPage({
-    data,
-    items,
-    showIntro,
-}: {
-    data: BoxInsertData;
-    items: BoxInsertSupplementItem[];
-    showIntro?: boolean;
-}) {
+function IngredientsSection({ data }: { data: BoxInsertData }) {
     return (
         <Page size={BOX_INSERT_PAGE_SIZE} style={shared.page}>
             <PageHeader />
-            {showIntro ? (
-                <>
-                    <Text style={styles.sectionTitle}>What&apos;s Inside Each Capsule</Text>
-                    <Text style={styles.sectionSubtitle}>
-                        Full ingredient composition for every supplement in your kit, exactly as
-                        sourced and manufactured.
-                    </Text>
-                </>
-            ) : null}
-            {items.map((item) => (
-                <IngredientBlock key={item.index} item={item} />
-            ))}
-            <PageFooter data={data} />
-        </Page>
-    );
-}
-
-function ClosingPage({
-    data,
-    items,
-}: {
-    data: BoxInsertData;
-    items: BoxInsertSupplementItem[];
-}) {
-    return (
-        <Page size={BOX_INSERT_PAGE_SIZE} style={shared.page}>
-            <PageHeader />
-            {items.map((item) => (
+            <Text style={styles.sectionTitle}>What&apos;s Inside Each Capsule</Text>
+            <Text style={styles.sectionSubtitle}>
+                Full ingredient composition for every supplement in your kit, exactly as sourced
+                and manufactured.
+            </Text>
+            {data.supplements.map((item) => (
                 <IngredientBlock key={item.index} item={item} />
             ))}
             <GoodToKnowSection data={data} />
@@ -660,15 +630,11 @@ function ClosingPage({
 }
 
 export function BoxInsertDocument({ data }: { data: BoxInsertData }) {
-    const firstBatch = data.supplements.slice(0, 9);
-    const restBatch = data.supplements.slice(9);
-
     return (
         <Document title="Uveraa — Supplement Kit Card" author="Uveraa">
             <CoverPage data={data} />
             <SchedulePage data={data} />
-            <IngredientsPage data={data} items={firstBatch} showIntro />
-            <ClosingPage data={data} items={restBatch} />
+            <IngredientsSection data={data} />
         </Document>
     );
 }
