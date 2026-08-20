@@ -315,8 +315,6 @@ const styles = StyleSheet.create({
         width: 8,
         height: 8,
         borderRadius: 4,
-        borderWidth: 0.75,
-        borderColor: INK_FAINT,
     },
     metaLookFor: {
         fontSize: 7.5,
@@ -427,7 +425,7 @@ function PillDot({ colorLabel }: { colorLabel: string }) {
             style={[
                 styles.pillDot,
                 { backgroundColor: hex },
-                isWhite ? { borderColor: INK_FAINT, borderWidth: 0.75 } : { borderWidth: 0 },
+                ...(isWhite ? [{ borderColor: INK_FAINT, borderWidth: 0.75 }] : []),
             ]}
         />
     );
