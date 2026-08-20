@@ -377,6 +377,7 @@ export async function GET(req: NextRequest) {
             dispatchedAt: order.dispatchedAt,
             deliveryDate: order.deliveryDate,
             uvOrderId: order.uvOrderId ?? null,
+            day1ConfirmedAt: order.day1ConfirmedAt ?? null,
         }));
 
         // Kit pricing — read from IPD stored pricing (source of truth).

@@ -6,6 +6,7 @@ import Image from 'next/image';
 import TrackerCard from '@/components/dashboard/TrackerCard';
 import KitPaymentButton from '@/components/dashboard/KitPaymentButton';
 import PlanReviewModal from '@/components/dashboard/PlanReviewModal';
+import { isMonth2ReviewEligible } from '@/lib/payment/month2Eligibility';
 
 export interface UserDashboardData {
     userName: string;
@@ -477,11 +478,11 @@ export default function UserDashboardLayout({
             ].includes(o.status),
         );
         const dispatched = kitOrders.some((o: any) =>
-            ['dispatched', 'SHIPPED', 'DELIVERED', 'ACTIVE'].includes(o.status)
+            ['dispatched', 'SHIPPED', 'DELIVERED', 'delivered'].includes(o.status)
         );
-        const delivered = kitOrders.some((o: any) =>
-            ['delivered', 'DELIVERED', 'ACTIVE'].includes(o.status)
-        );
+        // Only the real delivered ops/legacy states — never SHIPPED, ACTIVE, or
+        // inferred from tracking/deliveryDate without status DELIVERED.
+        const delivered = kitOrders.some((o: any) => o.status === 'DELIVERED' || o.status === 'delivered');
         const planActive = delivered && planConfirmed;
 
         const steps = [
@@ -518,6 +519,16 @@ export default function UserDashboardLayout({
     const month1Paid = paidKitCount >= 1;
     const month2Paid = paidKitCount >= 2;
 
+    const month2ReviewEligible = useMemo(
+        () =>
+            isMonth2ReviewEligible({
+                paidKitCount,
+                day1ConfirmedAts: orders.map((o: { day1ConfirmedAt?: string | null }) => o.day1ConfirmedAt ?? null),
+                day1StartDate,
+            }),
+        [paidKitCount, orders, day1StartDate],
+    );
+
     const showKitPayment = useMemo(() => {
         const questionnaireDone = Object.keys(data.quizResponses || {}).length > 0;
         const planConfirmed = !!report;
@@ -535,8 +546,11 @@ export default function UserDashboardLayout({
             typeof onPaymentSuccess === 'function' &&
             !!data.ipdStack;
 
-        // Month 1 unpaid or Month 2 renewal (exactly one paid kit so far).
-        return baseReady && paidKitCount < 2;
+        // Month 1 unpaid, or Month 2 only after Day 1 + 25 days.
+        if (!baseReady) return false;
+        if (paidKitCount === 0) return true;
+        if (paidKitCount === 1) return month2ReviewEligible;
+        return false;
     }, [
         data.quizResponses,
         data.ipdStack,
@@ -546,6 +560,7 @@ export default function UserDashboardLayout({
         kitAmount,
         onPaymentSuccess,
         paidKitCount,
+        month2ReviewEligible,
     ]);
 
     const paymentCycleMonth: 1 | 2 = month1Paid && !month2Paid ? 2 : 1;

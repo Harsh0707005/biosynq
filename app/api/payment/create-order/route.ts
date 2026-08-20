@@ -11,6 +11,7 @@ import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import { buildPaidStackSnapshotForCheckout } from '@/lib/payment/persistPaidOrder';
 import { computeKitCheckoutTotals } from '@/lib/pricing/kitCheckoutPricing';
 import { countPaidKitOrders, getFoundersDiscountAmount } from '@/lib/payment/foundersDiscount';
+import { isMonth2ReviewEligible } from '@/lib/payment/month2Eligibility';
 import type { Prisma } from '@prisma/client';
 
 const AMOUNT_TOLERANCE_INR = 5; // slightly wider tolerance for rounding with optional selections
@@ -59,6 +60,29 @@ export async function POST(req: NextRequest) {
         let authorizedAmount = requested;
         let foundersDiscountAmount = 0;
         const paidKitCount = await countPaidKitOrders(session.userId);
+        if (paidKitCount === 1) {
+            const day1 = await prisma.user.findUnique({
+                where: { id: session.userId },
+                select: {
+                    day1StartDate: true,
+                    orders: { select: { day1ConfirmedAt: true } },
+                },
+            });
+            if (
+                !isMonth2ReviewEligible({
+                    paidKitCount,
+                    day1ConfirmedAts: (day1?.orders ?? []).map((o) => o.day1ConfirmedAt),
+                    day1StartDate: day1?.day1StartDate ?? null,
+                })
+            ) {
+                return NextResponse.json(
+                    {
+                        error: 'Month 2 checkout opens 25 days after you confirm Day 1 of your current cycle.',
+                    },
+                    { status: 400 },
+                );
+            }
+        }
         try {
             // If the user made optional selections, recalculate price from those exact SKUs
             if (Array.isArray(selectedOptionalSkuCodes)) {
