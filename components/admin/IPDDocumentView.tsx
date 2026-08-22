@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useMemo, useState, useEffect, useCallback } from 'react';
-import { Download, Edit3, X, Save } from 'lucide-react';
+import { Download, Edit3, X, Save, Trash2 } from 'lucide-react';
 import { formatQuestionnaireValue } from '@/lib/quiz/formatAnswer';
 import { extractQuestionnaireProfile } from '@/lib/quiz/questionnaireProfile';
 import { mergeLlmPricingWithDynamicBreakdown, BUILT_IN_FALLBACK, calcGrossMargin } from '@/lib/pricing/dynamicPricingCore';
@@ -397,11 +397,13 @@ export default function IPDDocumentView({
     const [isSavingOverride, setIsSavingOverride] = useState(false);
     const [savedOverride, setSavedOverride] = useState<Record<string, unknown> | null>(null);
 
-    // Stack frequency editing (sec 07-08) — allowed in any IPD state, incl. post-release
+    // Stack editing (sec 07-08) — frequency + mandatory removal; allowed in any IPD state
     const [stackEditMode, setStackEditMode] = useState(false);
     const [freqDraft, setFreqDraft] = useState<Record<string, string>>({});
     const [isSavingFreq, setIsSavingFreq] = useState(false);
+    const [isRemovingMandatory, setIsRemovingMandatory] = useState(false);
     const [savedStack, setSavedStack] = useState<Record<string, unknown> | null>(null);
+    const [savedPricing, setSavedPricing] = useState<Record<string, unknown> | null>(null);
 
     // ── Parse all data ──────────────────────────────────────────────────────────
     const ce = asObj(ipd.clinicalEvaluation);
@@ -428,7 +430,7 @@ export default function IPDDocumentView({
     const liveOv = pricingEditMode ? parseDraftToOverride(overrideDraft) : null;
 
     const pricing = useMemo(() => {
-        const rawPricing = asObj(previewOverrides?.pricing ?? ipd.pricing);
+        const rawPricing = asObj(previewOverrides?.pricing ?? savedPricing ?? ipd.pricing);
         const storedOv = asObj(rawPricing?._adminOverride) ?? {};
         // live draft > saved override > stored in IPD
         const effectiveOv = liveOv ?? savedOverride ?? storedOv;
@@ -497,7 +499,7 @@ export default function IPDDocumentView({
         }
 
         return merged;
-    }, [ipd.pricing, previewOverrides?.pricing, mandatory, optional, stackDisplayRows.length, skuMaster, savedOverride, activeCfg, liveOv]);
+    }, [ipd.pricing, previewOverrides?.pricing, savedPricing, mandatory, optional, stackDisplayRows.length, skuMaster, savedOverride, activeCfg, liveOv]);
     const resetAdv = asObj(pricing?.resetAdvantage);
     const skuPricingLines = useMemo(() => {
         if (stackDisplayRows.length === 0 || !skuMaster) return [];
@@ -524,9 +526,9 @@ export default function IPDDocumentView({
 
     // ── Per-IPD pricing override helpers ─────────────────────────────────────
     const storedAdminOverride = useMemo<Record<string, unknown>>(() => {
-        const rawPricing = asObj(previewOverrides?.pricing ?? ipd.pricing);
+        const rawPricing = asObj(previewOverrides?.pricing ?? savedPricing ?? ipd.pricing);
         return asObj(rawPricing?._adminOverride) ?? {};
-    }, [ipd.pricing, previewOverrides?.pricing]);
+    }, [ipd.pricing, previewOverrides?.pricing, savedPricing]);
 
     const activeAdminOverride = liveOv ?? savedOverride ?? storedAdminOverride;
     const hasActiveOverrides = Object.values(activeAdminOverride).some(
@@ -647,6 +649,47 @@ export default function IPDDocumentView({
             setIsSavingFreq(false);
         }
     }, [freqDraft, ipd.id]);
+
+    const removeMandatorySku = useCallback(async (skuCode: string, displayName: string) => {
+        const code = skuCode.trim();
+        if (!code || isRemovingMandatory) return;
+        const ok = confirm(
+            `Remove mandatory supplement "${displayName || code}"?\n\nThis also reduces the kit payable total by that SKU's Uveraa price (same reduction as when a user deselects a supplement at checkout), and syncs unshipped ops orders.`,
+        );
+        if (!ok) return;
+        setIsRemovingMandatory(true);
+        try {
+            const res = await fetch(`/api/admin/ipd/${ipd.id}/remove-mandatory`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ skuCodes: [code] }),
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok) throw new Error((data as { error?: string } | null)?.error ?? 'Remove failed');
+            const result = data as {
+                stack?: Record<string, unknown>;
+                pricing?: Record<string, unknown>;
+                priceReduction?: { previousFinalMRP: number; newFinalMRP: number; reduction: number };
+                ordersUpdated?: number;
+                stickersRegenerating?: number;
+            };
+            if (result.stack) setSavedStack(result.stack);
+            if (result.pricing) setSavedPricing(result.pricing);
+            setFreqDraft((d) => {
+                const next = { ...d };
+                delete next[`mandatory:${code}`];
+                return next;
+            });
+            const pr = result.priceReduction;
+            alert(
+                `Removed ${displayName || code}.\nKit MRP ₹${pr?.previousFinalMRP ?? '—'} → ₹${pr?.newFinalMRP ?? '—'} (−₹${Math.round(pr?.reduction ?? 0)}).\n${result.ordersUpdated ?? 0} ops order(s) synced, ${result.stickersRegenerating ?? 0} sticker set(s) regenerating.`,
+            );
+        } catch (e) {
+            alert(e instanceof Error ? e.message : 'Failed to remove mandatory supplement. Please try again.');
+        } finally {
+            setIsRemovingMandatory(false);
+        }
+    }, [ipd.id, isRemovingMandatory]);
 
     const setDraftField = useCallback((key: keyof PricingOverrideDraft, value: string) => {
         setOverrideDraft((d) => ({ ...d, [key]: value }));
@@ -998,7 +1041,7 @@ ${innerHTML}
                                                     onClick={() => { setFreqDraft({}); setStackEditMode(true); }}
                                                     style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '2px 8px', background: 'rgba(0,0,0,0.25)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)', borderRadius: '3px', fontFamily: 'monospace', fontSize: '7.5px', fontWeight: 700, letterSpacing: '0.08em', cursor: 'pointer', textTransform: 'uppercase' }}
                                                 >
-                                                    <Edit3 size={9} /> Edit Frequency
+                                                    <Edit3 size={9} /> Edit Stack
                                                 </button>
                                             )}
                                             {adminMode && stackEditMode && (
@@ -1013,7 +1056,7 @@ ${innerHTML}
                                     }
                                 />
                                 {stackDisplayRows.length > 0 ? (
-                                    <Table headers={['Supplement', 'Dosage', 'Qty', 'Frequency', 'Duration', 'Trigger']}>
+                                    <Table headers={adminMode && stackEditMode ? ['Supplement', 'Dosage', 'Qty', 'Frequency', 'Duration', 'Trigger', ''] : ['Supplement', 'Dosage', 'Qty', 'Frequency', 'Duration', 'Trigger']}>
                                         {stackDisplayRows.map((row, i) => {
                                             const enriched = enrichStackItem(row.raw, skuMaster);
                                             const so = enriched as Record<string, unknown>;
@@ -1073,6 +1116,23 @@ ${innerHTML}
                                                     </TD>
                                                     <TD>{dur}</TD>
                                                     <TD><Flag type={triggerType} text={trigger.length > 40 ? trigger.substring(0, 38) + '…' : trigger} /></TD>
+                                                    {adminMode && stackEditMode && (
+                                                        <TD>
+                                                            {row.tier === 'mandatory' && skuCode && skuCode !== '—' ? (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => removeMandatorySku(skuCode, name)}
+                                                                    disabled={isRemovingMandatory || isSavingFreq}
+                                                                    title="Remove mandatory supplement and reduce kit price"
+                                                                    style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', padding: '3px 7px', background: RED_L, color: RED, border: `1px solid ${RED}`, borderRadius: '3px', fontFamily: 'monospace', fontSize: '8px', fontWeight: 700, letterSpacing: '0.06em', cursor: isRemovingMandatory || isSavingFreq ? 'not-allowed' : 'pointer', textTransform: 'uppercase', opacity: isRemovingMandatory || isSavingFreq ? 0.55 : 1 }}
+                                                                >
+                                                                    <Trash2 size={10} /> Remove
+                                                                </button>
+                                                            ) : (
+                                                                <span style={{ fontFamily: 'monospace', fontSize: '8px', color: INK_XS }}>—</span>
+                                                            )}
+                                                        </TD>
+                                                    )}
                                                 </TR>
                                             );
                                         })}
@@ -1097,7 +1157,7 @@ ${innerHTML}
                                             Cancel
                                         </button>
                                         <span style={{ fontFamily: 'monospace', fontSize: '8px', color: AMBER, letterSpacing: '0.04em' }}>
-                                            Editable in any state. Saving syncs unshipped ops orders & regenerates sachet stickers; outer-box / pick / packing sheets update on next download.
+                                            Edit frequency or remove mandatory SKUs. Removals cut kit MRP by that SKU&apos;s Uveraa add-on price (same as user checkout deselect). Saving frequency syncs unshipped ops orders &amp; regenerates sachet stickers.
                                         </span>
                                     </div>
                                 )}

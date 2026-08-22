@@ -23,8 +23,17 @@ export type { StackSkuTier, SkuPricingLine } from './skuPricingTypes';
  * amount times this multiplier — independent of what else is in the stack. Used at
  * checkout (preview-price, create-order) and anywhere the kit price is previewed
  * (e.g. the dashboard "from ₹X" summary) so the numbers always agree.
+ *
+ * Same formula applies when an admin removes a mandatory SKU from an IPD: the payable
+ * total is reduced by this flat Uveraa add-on price for that SKU (mirrors user
+ * deselect of an optional at Review & Pay).
  */
 export const OPTIONAL_ADDON_MULTIPLIER = 1.6;
+
+/** Flat checkout reduction for one SKU — identical to deselecting an optional add-on. */
+export function flatUveraaAddonPrice(uveraaAmount: number): number {
+  return uveraaAmount * OPTIONAL_ADDON_MULTIPLIER;
+}
 
 /** Core kit SKUs used for patient-facing stack tables and base kit pricing (excludes optional add-ons). */
 export function stackItemsFromMandatory(mandatory: unknown[]): DynamicStackItem[] {

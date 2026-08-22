@@ -15,7 +15,7 @@ import { calculateDynamicPricing } from './dynamicPricing';
 import type { DynamicStackItem } from './dynamicStackTypes';
 import type { SkuEntry } from './skuMasterTypes';
 import type { SkuPricingLine } from './skuPricingTypes';
-import { buildSkuPricingLinesFromStack, OPTIONAL_ADDON_MULTIPLIER } from './skuPricingLines';
+import { buildSkuPricingLinesFromStack, flatUveraaAddonPrice } from './skuPricingLines';
 
 export interface KitCheckoutTotals {
     /** Whole-stack anchor price (IPD-stored finalMRP, or a recalculated fallback for old IPDs). */
@@ -56,7 +56,7 @@ export function computeKitCheckoutTotals(
         const code = String(item.skuCode || '');
         const line = optionalLineByCode.get(code);
         if (!line) continue;
-        const addon = line.uveraaAmount * OPTIONAL_ADDON_MULTIPLIER;
+        const addon = flatUveraaAddonPrice(line.uveraaAmount);
         totalOptionalAddon += addon;
         if (selectedOptionalSkuCodes.includes(code)) {
             selectedOptionalAddon += addon;
