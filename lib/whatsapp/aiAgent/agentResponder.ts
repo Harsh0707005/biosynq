@@ -25,7 +25,7 @@ import {
 const log = (tag: string, data?: Record<string, unknown>) =>
     console.log(`[whatsapp:aiAgent]`, JSON.stringify({ tag, ...(data ?? {}) }, null, 2));
 
-const GRACEFUL_FALLBACK =
+export const GRACEFUL_FALLBACK =
     "Got your message! 👋 Our team has been notified and will get back to you shortly.";
 
 const MAX_USER_MESSAGE_CHARS = 2000;

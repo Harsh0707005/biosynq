@@ -13,7 +13,7 @@ import {
     handleMedicineReminderButton,
     handleWorkoutTimeReply,
 } from '@/lib/whatsapp/medicineReminders/inbound';
-import { handleWithAiAgent, isAiAgentEnabled } from '@/lib/whatsapp/aiAgent';
+import { handleWithAiAgent, isAiAgentEnabled, GRACEFUL_FALLBACK } from '@/lib/whatsapp/aiAgent';
 
 export interface IncomingWhatsappMessage {
     from: string;
@@ -361,8 +361,7 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
         log('no_match', { conversationId, text });
     }
 
-    // AI support agent — one reply path. On success it sends the reply; on cannot-answer /
-    // error / disabled we fall through to the canned keyword reply (or graceful + inbox flag).
+    // AI support agent — one reply path. On success it sends the reply.
     if (isAiAgentEnabled()) {
         const agentResult = await handleWithAiAgent({
             conversationId,
@@ -380,15 +379,23 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
             }
             return;
         }
+
+        // Agent was enabled but could NOT answer (cannot-answer / parse failure / error /
+        // timeout / no provider) — spec requires the graceful deferral + inbox flag here,
+        // even when a keyword rule matched. The canned rule reply is never sent in this path
+        // (only one reply goes out), and the keyword rule still served as LLM context.
+        log('ai_agent_fallback', { conversationId, reason: 'agent_cannot_answer' });
+        await Promise.all([
+            sendWhatsAppTextMessage(waPhoneNumber, GRACEFUL_FALLBACK),
+            createInboxItem({ conversationId, reason: 'ai_agent_cannot_answer', priority: 'HIGH' }),
+        ]);
+        return;
     }
 
-    // Fallback: keyword canned reply, or graceful message + inbox flag when unmatched.
+    // Legacy fallback (agent disabled): keyword canned reply, or graceful + inbox flag when unmatched.
     if (!matchedRule) {
         await Promise.all([
-            sendWhatsAppTextMessage(
-                waPhoneNumber,
-                "Got your message! 👋 Our team has been notified and will get back to you shortly."
-            ),
+            sendWhatsAppTextMessage(waPhoneNumber, GRACEFUL_FALLBACK),
             createInboxItem({ conversationId, reason: 'no_keyword_match', priority: 'HIGH' }),
         ]);
         return;
