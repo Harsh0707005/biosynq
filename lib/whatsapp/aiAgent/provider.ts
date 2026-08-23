@@ -24,7 +24,9 @@ export type AgentProvider = {
     complete: (input: AgentCompleteInput) => Promise<AgentCompleteResult>;
 };
 
-const DEFAULT_OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-5-mini-2025-08-07';
+// Same default as IPD / reports / WhatsApp helpers: OPENAI_FINAL_MODEL, then OPENAI_MODEL.
+const DEFAULT_OPENAI_MODEL =
+    process.env.OPENAI_FINAL_MODEL || process.env.OPENAI_MODEL || 'gpt-5-mini-2025-08-07';
 const DEFAULT_ANTHROPIC_MODEL = 'claude-haiku-4-5-20251001';
 const DEFAULT_TIMEOUT_MS = 15_000;
 
@@ -87,10 +89,11 @@ async function completeOpenAi(input: AgentCompleteInput): Promise<AgentCompleteR
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${apiKey}`,
             },
+            // Do not send max_tokens — gpt-5* models reject it (use the same
+            // chat/completions shape as lib/whatsapp/openai.ts and IPD callers).
             body: JSON.stringify({
                 model: resolveOpenAiModel(),
                 messages,
-                ...(input.maxTokens != null ? { max_tokens: input.maxTokens } : {}),
             }),
             signal: controller.signal,
         });
