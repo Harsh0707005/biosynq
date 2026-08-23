@@ -1,6 +1,6 @@
 /**
  * Model-agnostic LLM layer for the WhatsApp AI support agent.
- * Switch provider/model via AI_AGENT_PROVIDER / AI_AGENT_MODEL / AI_AGENT_API_KEY — no code changes.
+ * Switch provider/model via WHATSAPP_AGENT / AI_AGENT_MODEL — keys reuse OPENAI_API_KEY / ANTHROPIC_API_KEY.
  */
 
 export type AgentChatMessage = {
@@ -40,15 +40,18 @@ export function isAiAgentEnabled(): boolean {
 }
 
 function resolveProviderId(): string {
-    return (process.env.AI_AGENT_PROVIDER || 'openai').trim().toLowerCase();
+    const raw = (process.env.WHATSAPP_AGENT || 'openai').trim().toLowerCase();
+    // 'anthropic' is accepted as an alias for 'claude'
+    if (raw === 'anthropic') return 'claude';
+    return raw;
 }
 
 function resolveOpenAiKey(): string | undefined {
-    return process.env.AI_AGENT_API_KEY?.trim() || process.env.OPENAI_API_KEY?.trim() || undefined;
+    return process.env.OPENAI_API_KEY?.trim() || undefined;
 }
 
 function resolveAnthropicKey(): string | undefined {
-    return process.env.AI_AGENT_API_KEY?.trim() || process.env.ANTHROPIC_API_KEY?.trim() || undefined;
+    return process.env.ANTHROPIC_API_KEY?.trim() || undefined;
 }
 
 function resolveOpenAiModel(): string {
@@ -62,7 +65,7 @@ function resolveAnthropicModel(): string {
 async function completeOpenAi(input: AgentCompleteInput): Promise<AgentCompleteResult> {
     const apiKey = resolveOpenAiKey();
     if (!apiKey) {
-        throw new Error('OpenAI API key missing (AI_AGENT_API_KEY or OPENAI_API_KEY)');
+        throw new Error('OpenAI API key missing (OPENAI_API_KEY)');
     }
 
     const timeoutMs = input.timeoutMs ?? getAgentTimeoutMs();
@@ -111,7 +114,7 @@ async function completeOpenAi(input: AgentCompleteInput): Promise<AgentCompleteR
 async function completeAnthropic(input: AgentCompleteInput): Promise<AgentCompleteResult> {
     const apiKey = resolveAnthropicKey();
     if (!apiKey) {
-        throw new Error('Anthropic API key missing (AI_AGENT_API_KEY or ANTHROPIC_API_KEY)');
+        throw new Error('Anthropic API key missing (ANTHROPIC_API_KEY)');
     }
 
     const timeoutMs = input.timeoutMs ?? getAgentTimeoutMs();
@@ -168,7 +171,7 @@ async function completeAnthropic(input: AgentCompleteInput): Promise<AgentComple
 
 const PROVIDERS: Record<string, AgentProvider> = {
     openai: { id: 'openai', complete: completeOpenAi },
-    anthropic: { id: 'anthropic', complete: completeAnthropic },
+    claude: { id: 'claude', complete: completeAnthropic },
 };
 
 /**
@@ -180,7 +183,7 @@ export function getAgentProvider(): AgentProvider | null {
     const provider = PROVIDERS[id];
     if (!provider) {
         console.error(
-            `[whatsapp:aiAgent] Unknown AI_AGENT_PROVIDER="${id}" — agent disabled. Known: ${Object.keys(PROVIDERS).join(', ')}`
+            `[whatsapp:aiAgent] Unknown WHATSAPP_AGENT="${id}" — agent disabled. Known: openai, claude (alias: anthropic)`
         );
         return null;
     }
