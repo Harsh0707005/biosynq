@@ -13,6 +13,7 @@ import {
     handleMedicineReminderButton,
     handleWorkoutTimeReply,
 } from '@/lib/whatsapp/medicineReminders/inbound';
+import { handleWithAiAgent, isAiAgentEnabled } from '@/lib/whatsapp/aiAgent';
 
 export interface IncomingWhatsappMessage {
     from: string;
@@ -347,9 +348,42 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
 
     log('keyword_scan', { conversationId, text });
     const result = await evaluateIncomingMessage({ conversationId, text });
+    const matchedRule = result.matched ? result.rule : null;
 
-    if (!result.matched) {
+    if (matchedRule) {
+        log('rule_matched', {
+            conversationId,
+            ruleKey: matchedRule.key,
+            category: matchedRule.category,
+            escalationPriority: matchedRule.escalationPriority,
+        });
+    } else {
         log('no_match', { conversationId, text });
+    }
+
+    // AI support agent — one reply path. On success it sends the reply; on cannot-answer /
+    // error / disabled we fall through to the canned keyword reply (or graceful + inbox flag).
+    if (isAiAgentEnabled()) {
+        const agentResult = await handleWithAiAgent({
+            conversationId,
+            waPhoneNumber,
+            text,
+            matchedRule,
+        });
+        if (agentResult.handled) {
+            if (matchedRule?.category === 'ESCALATION' && !matchedRule.noHumanFlag) {
+                await createInboxItem({
+                    conversationId,
+                    reason: matchedRule.key,
+                    priority: 'NORMAL',
+                });
+            }
+            return;
+        }
+    }
+
+    // Fallback: keyword canned reply, or graceful message + inbox flag when unmatched.
+    if (!matchedRule) {
         await Promise.all([
             sendWhatsAppTextMessage(
                 waPhoneNumber,
@@ -360,24 +394,24 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
         return;
     }
 
-    const { rule } = result;
-    log('rule_matched', { conversationId, ruleKey: rule.key, category: rule.category, escalationPriority: rule.escalationPriority });
-
-    const qrButtons = (Array.isArray(rule.quickReplyButtons) ? rule.quickReplyButtons : [])
+    const qrButtons = (Array.isArray(matchedRule.quickReplyButtons) ? matchedRule.quickReplyButtons : [])
         .filter((b): b is { title: string } => typeof (b as { title?: unknown })?.title === 'string')
         .slice(0, 3)
-        .map((b) => ({ id: b.title.toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 256), title: b.title.slice(0, 20) }));
+        .map((b) => ({
+            id: b.title.toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 256),
+            title: b.title.slice(0, 20),
+        }));
 
     if (qrButtons.length > 0) {
-        await sendWhatsAppReplyButtons(waPhoneNumber, rule.replyText, qrButtons);
+        await sendWhatsAppReplyButtons(waPhoneNumber, matchedRule.replyText, qrButtons);
     } else {
-        await sendWhatsAppTextMessage(waPhoneNumber, rule.replyText);
+        await sendWhatsAppTextMessage(waPhoneNumber, matchedRule.replyText);
     }
 
-    if (rule.category === 'ESCALATION' && !rule.noHumanFlag) {
+    if (matchedRule.category === 'ESCALATION' && !matchedRule.noHumanFlag) {
         await createInboxItem({
             conversationId,
-            reason: rule.key,
+            reason: matchedRule.key,
             priority: 'NORMAL',
         });
     }
