@@ -2,15 +2,41 @@
 
 import { useState } from 'react';
 import { ArrowRight, Phone } from 'lucide-react';
+import {
+    addIstCalendarDays,
+    getIstClock,
+    isBookingDateBlockedByNextDayCutoff,
+} from '@/lib/time/ist';
 
 export default function ConsultationBooking({ onNext, initialData }: { onNext: () => void, initialData?: any }) {
     const [date, setDate] = useState(initialData?.preferredDate || '');
     const [time, setTime] = useState(initialData?.preferredTime || '');
     const [loading, setLoading] = useState(false);
 
+    const now = new Date();
+    const minDate = getIstClock(now).dateKey;
+    const tomorrowKey = addIstCalendarDays(minDate, 1);
+    const blockedTomorrow = isBookingDateBlockedByNextDayCutoff(tomorrowKey, now)
+        ? tomorrowKey
+        : null;
+
+    const handleDateChange = (value: string) => {
+        if (value && isBookingDateBlockedByNextDayCutoff(value)) {
+            alert('Bookings for tomorrow are closed after 10:00 PM IST. Please choose another date.');
+            setDate('');
+            return;
+        }
+        setDate(value);
+    };
+
     const handleBook = async () => {
         if (!date || !time) {
             alert('Please select date and time');
+            return;
+        }
+        if (isBookingDateBlockedByNextDayCutoff(date)) {
+            alert('Bookings for tomorrow are closed after 10:00 PM IST. Please choose another date.');
+            setDate('');
             return;
         }
         setLoading(true);
@@ -59,14 +85,19 @@ export default function ConsultationBooking({ onNext, initialData }: { onNext: (
                     <label className="block text-sm font-semibold mb-2 text-left" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>Preferred Date</label>
                     <input
                         type="date"
-                        min={new Date().toISOString().split('T')[0]}
+                        min={minDate}
                         className="w-full p-3 mb-4 focus:outline-none"
                         style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
                         onFocus={(e) => (e.currentTarget.style.borderColor = '#FF4800')}
                         onBlur={(e) => (e.currentTarget.style.borderColor = '#CCC')}
                         value={date}
-                        onChange={(e) => setDate(e.target.value)}
+                        onChange={(e) => handleDateChange(e.target.value)}
                     />
+                    {blockedTomorrow ? (
+                        <p className="text-left text-xs mb-4" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>
+                            After 10:00 PM IST, tomorrow ({blockedTomorrow}) is not available.
+                        </p>
+                    ) : null}
 
                     <label className="block text-sm font-semibold mb-2 text-left" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>Preferred Time</label>
                     <select

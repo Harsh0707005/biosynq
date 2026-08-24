@@ -89,6 +89,55 @@ export function previousIstDateKey(now: Date = new Date()): string {
 }
 
 /**
+ * After this IST clock time, the entire next IST calendar day is closed for booking.
+ * 22:00 IST = 10:00 PM Asia/Kolkata.
+ */
+export const BOOKING_NEXT_DAY_CUTOFF_HHMM_IST = '22:00';
+
+/** Shift an IST YYYY-MM-DD by whole calendar days (IST has no DST). */
+export function addIstCalendarDays(dateKey: string, days: number): string {
+    const noonUtcMs = Date.parse(`${dateKey}T12:00:00+05:30`) + days * 24 * 60 * 60 * 1000;
+    if (!Number.isFinite(noonUtcMs)) return dateKey;
+    return getIstClock(new Date(noonUtcMs)).dateKey;
+}
+
+/** Tomorrow's IST dateKey relative to `now`. */
+export function nextIstDateKey(now: Date = new Date()): string {
+    return addIstCalendarDays(getIstClock(now).dateKey, 1);
+}
+
+/**
+ * True when `slotDateKey` (YYYY-MM-DD in IST) is tomorrow and current IST time is at/past 22:00.
+ * Today and any day after tomorrow are never blocked by this rule.
+ * Evaluated against `now` at call time — do not cache across requests.
+ */
+export function isBookingDateBlockedByNextDayCutoff(
+    slotDateKey: string,
+    now: Date = new Date()
+): boolean {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(slotDateKey)) return false;
+    const cutoff = hhmmToMinutes(BOOKING_NEXT_DAY_CUTOFF_HHMM_IST);
+    if (cutoff === null) return false;
+    const clock = getIstClock(now);
+    if (clock.minutesSinceMidnight < cutoff) return false;
+    return slotDateKey === nextIstDateKey(now);
+}
+
+/**
+ * Parse a booking date string into an IST YYYY-MM-DD key.
+ * Accepts ISO dates and common free-form forms (e.g. "20 June 2026").
+ */
+export function parseBookingDateToIstKey(input: string): string | null {
+    const raw = input.trim();
+    if (!raw) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+    // Anchor at IST noon so the calendar day does not flip near UTC midnight.
+    const parsed = Date.parse(`${raw} 12:00:00 GMT+0530`);
+    if (!Number.isFinite(parsed)) return null;
+    return getIstClock(new Date(parsed)).dateKey;
+}
+
+/**
  * Parse free-form workout time replies into "HH:MM" 24h IST.
  * Accepts: "6pm", "18:00", "6:30 PM", "1830", etc.
  */

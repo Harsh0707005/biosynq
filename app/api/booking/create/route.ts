@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { notifyAdminsBloodTestScheduled } from '@/lib/whatsapp/journey/adminMessages';
+import {
+    isBookingDateBlockedByNextDayCutoff,
+    parseBookingDateToIstKey,
+} from '@/lib/time/ist';
 
 export async function POST(req: NextRequest) {
     try {
@@ -30,25 +34,40 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
         }
 
+        const slotDateKey = parseBookingDateToIstKey(String(date));
+        if (!slotDateKey) {
+            return NextResponse.json({ error: 'Invalid date' }, { status: 400 });
+        }
+        // After 22:00 IST, the entire next IST calendar day is closed for booking.
+        if (isBookingDateBlockedByNextDayCutoff(slotDateKey)) {
+            return NextResponse.json(
+                {
+                    error:
+                        'Bookings for tomorrow are closed after 10:00 PM IST. Please choose another date.',
+                },
+                { status: 400 },
+            );
+        }
+
         const resolvedPaymentType =
             paymentType === 'postpaid' ? 'postpaid' : 'prepaid';
 
         // Create a proper Date object combining date and time
         // Assuming date is YYYY-MM-DD and time is HH:MM
 
-        console.log('Received booking request:', { date, time });
+        console.log('Received booking request:', { date: slotDateKey, time });
 
         let scheduledDateTime;
         try {
             // time format: "07:00 AM - 08:00 AM"
             // Extract start time: "07:00 AM"
             const startTime = time.split(' - ')[0];
-            const dateTimeString = `${date} ${startTime}`;
+            const dateTimeString = `${slotDateKey} ${startTime}`;
             scheduledDateTime = new Date(dateTimeString);
 
             if (isNaN(scheduledDateTime.getTime())) {
                 // Fallback if that format fails
-                scheduledDateTime = new Date(`${date}T09:00:00`);
+                scheduledDateTime = new Date(`${slotDateKey}T09:00:00`);
             }
             if (isNaN(scheduledDateTime.getTime())) {
                 throw new Error('Invalid timestamp');
@@ -64,7 +83,7 @@ export async function POST(req: NextRequest) {
         const notes = [
             'Website booking',
             `Address: ${String(address).trim()}`,
-            `Requested date: ${date}`,
+            `Requested date: ${slotDateKey}`,
             `Requested time: ${time}`,
         ].join('\n');
 
@@ -83,7 +102,7 @@ export async function POST(req: NextRequest) {
                 collectionCity: typeof city === 'string' && city.trim() ? city.trim() : null,
                 collectionState: typeof state === 'string' && state.trim() ? state.trim() : null,
                 collectionPincode: typeof pincode === 'string' && pincode.trim() ? pincode.trim() : null,
-                requestedDate: date,
+                requestedDate: slotDateKey,
                 requestedTime: time,
             }
         });
@@ -107,7 +126,7 @@ export async function POST(req: NextRequest) {
             userId: session.userId,
             patientName: user?.name || 'Unknown patient',
             patientPhone: user?.phoneNumber || user?.whatsappNumber || null,
-            date,
+            date: slotDateKey,
             time,
             address: fullAddress,
             paymentType: resolvedPaymentType === 'postpaid' ? 'Pay on collection' : 'Prepaid',
@@ -120,7 +139,7 @@ export async function POST(req: NextRequest) {
             success: true,
             appointmentId: mockAppointmentId,
             status: 'scheduled',
-            scheduledFor: `${date} at ${time}`,
+            scheduledFor: `${slotDateKey} at ${time}`,
             provider: 'Thyrocare (Mock)',
             message: 'Home collection scheduled successfully'
         });

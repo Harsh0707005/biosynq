@@ -8,6 +8,11 @@ import { useAuth } from '@/contexts/AuthContext';
 import Select, { type SelectOption } from '@/components/inputs/Select';
 import { Calendar, CheckCircle2, ChevronLeft, ChevronRight, CloudUpload, FlaskConical, ShieldCheck } from 'lucide-react';
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
+import {
+  addIstCalendarDays,
+  getIstClock,
+  isBookingDateBlockedByNextDayCutoff,
+} from '@/lib/time/ist';
 
 type Mode = 'choose' | 'upload' | 'schedule' | 'success';
 const DEFAULT_THYROCARE_BOOKING_PRICE_INR = 1200;
@@ -23,6 +28,7 @@ declare global {
 }
 
 function toIsoDateOnly(d: Date): string {
+  // Civil YYYY-MM-DD for calendar cells (local construction); slot availability uses IST helpers.
   const yyyy = d.getFullYear();
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
@@ -34,12 +40,14 @@ function formatDateLabel(d: Date): string {
     weekday: 'short',
     day: '2-digit',
     month: 'short',
+    timeZone: 'Asia/Kolkata',
   });
 }
 
 function parseIsoDateOnly(iso: string): Date | null {
   if (!iso) return null;
-  const d = new Date(`${iso}T00:00:00`);
+  // Noon IST so the calendar day is stable across UTC offsets.
+  const d = new Date(`${iso}T12:00:00+05:30`);
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
@@ -126,11 +134,13 @@ function FunnelBloodReportContent({ forcedInitialMode }: { forcedInitialMode?: M
   const DATE_OPTIONS: SelectOption[] = (() => {
     const out: SelectOption[] = [];
     const now = new Date();
-    now.setHours(0, 0, 0, 0);
+    const todayKey = getIstClock(now).dateKey;
     for (let i = 0; i < 14; i++) {
-      const d = new Date(now);
-      d.setDate(now.getDate() + i);
-      out.push({ value: toIsoDateOnly(d), label: formatDateLabel(d) });
+      const key = addIstCalendarDays(todayKey, i);
+      // After 22:00 IST, hide every slot on the next IST calendar day.
+      if (isBookingDateBlockedByNextDayCutoff(key, now)) continue;
+      const d = new Date(`${key}T12:00:00+05:30`);
+      out.push({ value: key, label: formatDateLabel(d) });
     }
     return out;
   })();
@@ -156,6 +166,22 @@ function FunnelBloodReportContent({ forcedInitialMode }: { forcedInitialMode?: M
     if (authLoading) return;
     if (!user) router.push('/');
   }, [user, router, authLoading]);
+
+  // Drop a previously selected date if the 22:00 IST next-day cutoff now blocks it.
+  useEffect(() => {
+    if (!date) return;
+    const now = new Date();
+    const todayKey = getIstClock(now).dateKey;
+    const maxKey = addIstCalendarDays(todayKey, 13);
+    if (
+      isBookingDateBlockedByNextDayCutoff(date, now) ||
+      date < todayKey ||
+      date > maxKey
+    ) {
+      setDate('');
+      setTime('');
+    }
+  }, [date]);
 
   // Semantic thank-you URL for Meta ads tracking — paid vs pay-at-collection are distinct.
   useEffect(() => {

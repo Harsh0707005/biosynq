@@ -14,6 +14,10 @@ import {
     handleWorkoutTimeReply,
 } from '@/lib/whatsapp/medicineReminders/inbound';
 import { handleWithAiAgent, isAiAgentEnabled, GRACEFUL_FALLBACK } from '@/lib/whatsapp/aiAgent';
+import {
+    isBookingDateBlockedByNextDayCutoff,
+    parseBookingDateToIstKey,
+} from '@/lib/time/ist';
 
 export interface IncomingWhatsappMessage {
     from: string;
@@ -173,6 +177,20 @@ async function handleBookingStep(
         if (!result.valid) {
             await sendWhatsAppTextMessage(waPhoneNumber, result.hint);
             log('booking_validation_failed', { conversationId, step, input: text, hint: result.hint });
+            return true;
+        }
+        const slotDateKey = parseBookingDateToIstKey(result.normalized);
+        if (slotDateKey && isBookingDateBlockedByNextDayCutoff(slotDateKey)) {
+            const hint =
+                'Bookings for tomorrow are closed after 10:00 PM IST. Please choose another date (e.g. day after tomorrow).';
+            await sendWhatsAppTextMessage(waPhoneNumber, hint);
+            log('booking_validation_failed', {
+                conversationId,
+                step,
+                input: text,
+                hint,
+                reason: 'next_day_cutoff',
+            });
             return true;
         }
         const updatedCtx: BookingContext = { ...ctx, bookingDate: result.normalized, bookingStep: 'time' };

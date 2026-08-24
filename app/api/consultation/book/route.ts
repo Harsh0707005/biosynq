@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { CONSULTATION_PENDING_STATUSES } from '@/lib/consultation/status';
+import {
+    isBookingDateBlockedByNextDayCutoff,
+    parseBookingDateToIstKey,
+} from '@/lib/time/ist';
 
 export async function POST(req: NextRequest) {
     try {
@@ -33,13 +37,31 @@ export async function POST(req: NextRequest) {
         const preferredTime = typeof body.preferredTime === 'string' ? body.preferredTime : undefined;
 
         let preferredDateVal: Date | null = null;
-        if (preferredDate && preferredTime) {
-            preferredDateVal = new Date(`${preferredDate}T${preferredTime}:00`);
+        let slotDateKey: string | null = null;
+        if (preferredDate) {
+            slotDateKey = parseBookingDateToIstKey(preferredDate);
+            if (!slotDateKey) {
+                return NextResponse.json({ error: 'Invalid date' }, { status: 400 });
+            }
+            // After 22:00 IST, the entire next IST calendar day is closed for booking.
+            if (isBookingDateBlockedByNextDayCutoff(slotDateKey)) {
+                return NextResponse.json(
+                    {
+                        error:
+                            'Bookings for tomorrow are closed after 10:00 PM IST. Please choose another date.',
+                    },
+                    { status: 400 },
+                );
+            }
+        }
+
+        if (slotDateKey && preferredTime) {
+            preferredDateVal = new Date(`${slotDateKey}T${preferredTime}:00+05:30`);
             if (Number.isNaN(preferredDateVal.getTime())) {
                 return NextResponse.json({ error: 'Invalid date or time' }, { status: 400 });
             }
-        } else if (preferredDate) {
-            preferredDateVal = new Date(preferredDate);
+        } else if (slotDateKey) {
+            preferredDateVal = new Date(`${slotDateKey}T12:00:00+05:30`);
             if (Number.isNaN(preferredDateVal.getTime())) {
                 return NextResponse.json({ error: 'Invalid date' }, { status: 400 });
             }
