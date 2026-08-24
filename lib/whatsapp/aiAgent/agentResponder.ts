@@ -14,7 +14,7 @@ import {
     sendWhatsAppImageMessage,
     sendWhatsAppTextMessage,
 } from '@/lib/whatsapp/sendWhatsapp';
-import { buildAgentContext } from '@/lib/whatsapp/aiAgent/contextBuilder';
+import { buildAgentContext, PRE_RELEASE_STILL_REVIEWING_REPLY } from '@/lib/whatsapp/aiAgent/contextBuilder';
 import {
     getAgentProvider,
     getAgentTimeoutMs,
@@ -239,6 +239,8 @@ export async function handleWithAiAgent(input: {
             conversationId: input.conversationId,
             provider: provider.id,
             hasLinkedUser: ctx.hasLinkedUser,
+            resultsReleased: ctx.resultsReleased,
+            journeyStatus: ctx.journeyStatus,
             matchedRuleKey: input.matchedRule?.key ?? null,
         });
 
@@ -258,6 +260,22 @@ export async function handleWithAiAgent(input: {
         if (!decision.canAnswer) {
             log('cannot_answer', { conversationId: input.conversationId });
             return { handled: false };
+        }
+
+        // Pre-release: never run user-scoped actions; send still-reviewing copy if the model asked for one.
+        if (!ctx.resultsReleased && decision.action) {
+            log('pre_release_action_blocked', {
+                conversationId: input.conversationId,
+                action: decision.action,
+                journeyStatus: ctx.journeyStatus,
+            });
+            await sendWhatsAppTextMessage(
+                input.waPhoneNumber,
+                PRE_RELEASE_STILL_REVIEWING_REPLY,
+                false,
+                { source: 'AUTOMATION' }
+            );
+            return { handled: true };
         }
 
         // --- Actions (user-scoped writes / media) ---
@@ -293,7 +311,9 @@ export async function handleWithAiAgent(input: {
                 ? "Done! I've updated your Day 1 start date. ✅"
                 : decision.action === 'send_report'
                   ? "I've sent your latest blood report. 📄"
-                  : '');
+                  : !ctx.resultsReleased
+                    ? PRE_RELEASE_STILL_REVIEWING_REPLY
+                    : '');
 
         if (!replyText) {
             log('empty_reply', { conversationId: input.conversationId });
@@ -304,6 +324,7 @@ export async function handleWithAiAgent(input: {
         log('replied', {
             conversationId: input.conversationId,
             action: decision.action ?? null,
+            resultsReleased: ctx.resultsReleased,
             replyLen: replyText.length,
         });
         return { handled: true };

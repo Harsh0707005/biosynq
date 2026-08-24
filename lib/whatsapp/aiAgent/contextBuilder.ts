@@ -1,16 +1,26 @@
 /**
  * Builds LLM system prompt + user-scoped context for the WhatsApp AI support agent.
  * STRICT whitelist: only this conversation's user data. Never IPD, pricing, or clinical values.
+ * Pre-release users (journey not yet RELEASED_TO_USER+) get zero user-specific data.
  */
 
 import type { WhatsAppFaqRule } from '@prisma/client';
 import { prisma } from '@/lib/prisma/db';
+import {
+    deriveJourneyStatusForUser,
+    isJourneyReleasedToUser,
+    type JourneyStatus,
+} from '@/lib/journey/userJourneyStatus';
 import { getIstClock } from '@/lib/time/ist';
 
 const MAX_RELATED_RULES = 6;
 const MAX_HISTORY_MESSAGES = 6;
 const MAX_ORDERS = 5;
 const MAX_REPORTS = 5;
+
+/** Canonical still-reviewing copy for pre-release WhatsApp users. */
+export const PRE_RELEASE_STILL_REVIEWING_REPLY =
+    "Our clinical team is still reviewing your report. Once it's approved and released, you'll receive a dashboard link and full access to your results.";
 
 export type RuleContextSnippet = {
     key: string;
@@ -26,6 +36,12 @@ export type AgentBuiltContext = {
     userPrompt: string;
     hasLinkedUser: boolean;
     userId: string | null;
+    /**
+     * False when a linked user exists but journey status is still pre-release
+     * (before Release tab / RELEASED_TO_USER). True when released, or when no user is linked.
+     */
+    resultsReleased: boolean;
+    journeyStatus: JourneyStatus | null;
 };
 
 const asStringArray = (value: unknown): string[] =>
@@ -82,6 +98,67 @@ export async function collectRelatedRules(
 function formatIsoDate(value: Date | null | undefined): string | null {
     if (!value) return null;
     return getIstClock(value).dateKey;
+}
+
+/**
+ * Resolve journey status for the WhatsApp-linked user (same derivation as admin panels).
+ * Used as the release gate before any user-scoped agent context is loaded.
+ */
+async function loadJourneyReleaseGate(userId: string): Promise<{
+    exists: boolean;
+    status: JourneyStatus;
+    released: boolean;
+} | null> {
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+            hasCompletedQuiz: true,
+            updatedAt: true,
+            day1StartDate: true,
+            orders: {
+                select: { status: true, uvOrderId: true, createdAt: true },
+            },
+            bloodReports: {
+                orderBy: { createdAt: 'desc' },
+                select: {
+                    status: true,
+                    reportType: true,
+                    fileUrl: true,
+                    results: true,
+                    textualExtract: true,
+                    createdAt: true,
+                    updatedAt: true,
+                },
+            },
+            ipds: {
+                orderBy: { version: 'desc' },
+                take: 1,
+                select: {
+                    state: true,
+                    clinicalEvaluation: true,
+                    labs: true,
+                    updatedAt: true,
+                },
+            },
+        },
+    });
+
+    if (!user) return null;
+
+    const status = deriveJourneyStatusForUser({
+        hasCompletedQuiz: user.hasCompletedQuiz,
+        updatedAt: user.updatedAt,
+        day1StartDate: user.day1StartDate,
+        orders: user.orders,
+        bloodReports: user.bloodReports,
+        ipd: user.ipds[0] ?? null,
+    });
+
+    return {
+        exists: true,
+        status,
+        released: isJourneyReleasedToUser(status),
+    };
 }
 
 async function loadUserScopedData(userId: string) {
@@ -174,14 +251,45 @@ async function loadConversationHistory(conversationId: string) {
     }));
 }
 
-function buildSystemPrompt(hasLinkedUser: boolean): string {
+function buildSystemPrompt(opts: {
+    hasLinkedUser: boolean;
+    resultsReleased: boolean;
+}): string {
     const todayIst = getIstClock().dateKey;
-    return [
+    const base = [
         'You are Uveraa\'s WhatsApp customer-support assistant (brand: Uveraa / Biosync).',
         'Tone: warm, concise, helpful. Keep replies short (2–4 lines). Light emojis are OK when natural.',
         `Today's date in IST (Asia/Kolkata) is ${todayIst}. Format dates for users in a friendly way.`,
         '',
         'You answer END-USER support questions only. Never perform admin-panel actions.',
+    ];
+
+    if (opts.hasLinkedUser && !opts.resultsReleased) {
+        return [
+            ...base,
+            '',
+            'PRE-RELEASE MODE (clinical review in progress):',
+            '- This WhatsApp number is linked to an account, but their report has NOT been released yet.',
+            '- You have ZERO user-specific data: no blood reports, orders, day-1 date, reminders, or files.',
+            '- Never invent, imply, or reveal that any personal data exists or is being withheld.',
+            '- Actions set_day1 and send_report are forbidden — always set action:null and actionData:null.',
+            '- For short greetings (hi/hello): reply briefly and warmly; ask how you can help.',
+            `- For ANY question about their results, report, blood work, status, orders, dashboard, plan, day-1, or reminders: canAnswer:true and reply with (or a brief natural paraphrase of): "${PRE_RELEASE_STILL_REVIEWING_REPLY}"`,
+            '- Keyword FAQ rules in context may still be used for general product questions unrelated to their personal results.',
+            '- canAnswer:false only for unrelated requests you truly cannot help with.',
+            '',
+            'STRICT RULES:',
+            '- Reply ONLY with valid JSON (no markdown fences):',
+            '  {"canAnswer":boolean,"reply":string,"action":null,"actionData":null}',
+            '- Never invent data. Only use the provided context.',
+            '- Never discuss IPD, pricing rules, internal/admin data, or other users.',
+            '- Stay consistent with admin-configured keyword rules in context — prefer their replyText when relevant.',
+            '- When canAnswer:false, still put a short warm reply string (inbound handler may replace it).',
+        ].join('\n');
+    }
+
+    return [
+        ...base,
         'Capabilities you may fulfill via actions:',
         '1) Schedule questions — use bloodReports / orders context (appointmentDate, requestedDate, status).',
         '2) set_day1 — mark the user\'s Day-1 / reminder start date. Accept natural language ("today", "yesterday", dates);',
@@ -198,7 +306,7 @@ function buildSystemPrompt(hasLinkedUser: boolean): string {
         '- For short greetings (hi/hello), reply briefly and ask how you can help.',
         '- If you lack data, the request is ambiguous, or you cannot fulfill it → canAnswer:false.',
         '- When canAnswer:false, still put a short warm reply string (inbound handler may replace it).',
-        hasLinkedUser
+        opts.hasLinkedUser
             ? '- A linked user profile is available in context; use only that user\'s data.'
             : '- No linked user account for this WhatsApp number — you cannot look up personal data (orders/schedules/reports/day-1). Set canAnswer:false for personal lookups.',
     ].join('\n');
@@ -215,28 +323,36 @@ export async function buildAgentContext(input: {
     });
 
     const userId = conversation?.userId ?? null;
+    const releaseGate = userId ? await loadJourneyReleaseGate(userId) : null;
+    const hasLinkedUser = Boolean(userId && releaseGate?.exists);
+    // No linked user → treat as "released" vacuously (actions already blocked by missing userId).
+    const resultsReleased = !hasLinkedUser || Boolean(releaseGate?.released);
+    const journeyStatus = releaseGate?.status ?? null;
+
     const [relatedRules, history, userData] = await Promise.all([
         collectRelatedRules(input.userMessage, input.matchedRule),
         loadConversationHistory(input.conversationId),
-        userId ? loadUserScopedData(userId) : Promise.resolve(null),
+        // Only load personal whitelist data after release; pre-release gets zero user payload.
+        userId && resultsReleased ? loadUserScopedData(userId) : Promise.resolve(null),
     ]);
 
     const contextPayload = {
         todayIst: getIstClock().dateKey,
-        hasLinkedUser: Boolean(userId && userData),
-        // Intentionally omit raw userId from the prompt surface to reduce leakage risk;
-        // identity is scoped server-side via conversation.userId.
-        user: userData
-            ? {
-                  name: userData.name,
-                  day1StartDate: userData.day1StartDate,
-                  remindersEnabled: userData.remindersEnabled,
-                  workoutTime: userData.workoutTime,
-                  accountCreatedAt: userData.accountCreatedAt,
-                  orders: userData.orders,
-                  bloodReports: userData.bloodReports,
-              }
-            : null,
+        hasLinkedUser,
+        resultsReleased,
+        // Intentionally omit raw userId / journeyStatus from the prompt surface.
+        user:
+            resultsReleased && userData
+                ? {
+                      name: userData.name,
+                      day1StartDate: userData.day1StartDate,
+                      remindersEnabled: userData.remindersEnabled,
+                      workoutTime: userData.workoutTime,
+                      accountCreatedAt: userData.accountCreatedAt,
+                      orders: userData.orders,
+                      bloodReports: userData.bloodReports,
+                  }
+                : null,
         keywordRules: relatedRules.map((r) => ({
             key: r.key,
             category: r.category,
@@ -258,9 +374,11 @@ export async function buildAgentContext(input: {
     ].join('\n');
 
     return {
-        systemPrompt: buildSystemPrompt(Boolean(userId && userData)),
+        systemPrompt: buildSystemPrompt({ hasLinkedUser, resultsReleased }),
         userPrompt,
-        hasLinkedUser: Boolean(userId && userData),
-        userId: userData?.id ?? null,
+        hasLinkedUser,
+        userId: hasLinkedUser ? userId : null,
+        resultsReleased,
+        journeyStatus,
     };
 }

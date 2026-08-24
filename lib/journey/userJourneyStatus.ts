@@ -348,3 +348,22 @@ export function journeyStatusColor(status: string): string {
         'bg-slate-100 text-slate-600 border-slate-200'
     );
 }
+
+/**
+ * Journey statuses at or past admin "Release to User" (Release tab = RELEASED_TO_USER).
+ * Later ops/onboarding stages imply the report was already released.
+ * Pre-release (not in this set): LEADS … DOCTOR_APPROVED, plus DEACTIVATE.
+ */
+export const RELEASED_JOURNEY_STATUSES = new Set<JourneyStatus>([
+    'RELEASED_TO_USER',
+    'ONBOARDED',
+    'OPS_IN_PROGRESS',
+    'DISPATCHED',
+    'MONTH_1_ACTIVE',
+    'MONTH_2_ACTIVE',
+]);
+
+/** True when the user has been released (Release tab / post-release journey stages). */
+export function isJourneyReleasedToUser(status: JourneyStatus): boolean {
+    return RELEASED_JOURNEY_STATUSES.has(status);
+}
