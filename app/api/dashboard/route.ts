@@ -10,6 +10,7 @@ import {
 } from '@/lib/pricing/skuMaster';
 import { stackToDynamicItems } from '@/lib/pricing/resolveStackPricing';
 import { computeKitCheckoutTotals } from '@/lib/pricing/kitCheckoutPricing';
+import { getEffectiveFinalMrp } from '@/lib/pricing/adminOverride';
 import { resolveStoredFileUrl } from '@/lib/storage/resolveFileUrl';
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 import { parsePaidStackSnapshot } from '@/lib/ops/paidStackSnapshot';
@@ -248,12 +249,7 @@ export async function GET(req: NextRequest) {
                 // derive core = finalMRP − all optional add-ons, so "core + add-ons" always sums
                 // back to finalMRP — same formula used at checkout (see kitCheckoutPricing.ts).
                 const storedP = latestApprovedIpd.pricing as Record<string, any> | null;
-                const storedFinalMRP: number | null =
-                    typeof storedP?.finalMRP === 'number' && storedP.finalMRP > 0
-                        ? storedP.finalMRP
-                        : typeof storedP?.price === 'number' && storedP.price > 0
-                          ? storedP.price
-                          : null;
+                const storedFinalMRP = getEffectiveFinalMrp(storedP);
                 const storedConfig = storedP?.pricingConfig as Parameters<typeof computeKitCheckoutTotals>[5];
 
                 try {
@@ -390,12 +386,7 @@ export async function GET(req: NextRequest) {
         } = { amount: null, tier: null, currency: 'INR' };
         try {
             const storedPricing = latestApprovedIpd?.pricing as Record<string, any> | null;
-            const storedFinalMRP: number | null =
-                typeof storedPricing?.finalMRP === 'number' && storedPricing.finalMRP > 0
-                    ? storedPricing.finalMRP
-                    : typeof storedPricing?.price === 'number' && storedPricing.price > 0
-                      ? storedPricing.price
-                      : null;
+            const storedFinalMRP = getEffectiveFinalMrp(storedPricing);
 
             if (storedFinalMRP) {
                 const storedTier = storedPricing?.finalTier;

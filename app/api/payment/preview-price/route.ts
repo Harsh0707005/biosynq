@@ -6,6 +6,7 @@ import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import type { DynamicStackItem } from '@/lib/pricing/dynamicPricing';
 import { applyPromoCodeToAmount } from '@/lib/payment/promoCodes';
 import { computeKitCheckoutTotals } from '@/lib/pricing/kitCheckoutPricing';
+import { getEffectiveFinalMrp } from '@/lib/pricing/adminOverride';
 import { countPaidKitOrders, getFoundersDiscountAmount } from '@/lib/payment/foundersDiscount';
 
 function isDynamicStackItem(value: unknown): value is DynamicStackItem {
@@ -71,12 +72,7 @@ export async function POST(req: NextRequest) {
     const storedConfig = (storedP?.pricingConfig ?? undefined) as Parameters<
         typeof computeKitCheckoutTotals
     >[5];
-    const storedFinalMRP: number | null =
-        typeof storedP?.finalMRP === 'number' && storedP.finalMRP > 0
-            ? storedP.finalMRP
-            : typeof storedP?.price === 'number' && storedP.price > 0
-              ? storedP.price
-              : null;
+    const storedFinalMRP = getEffectiveFinalMrp(storedP);
 
     const selectedCodes = selectedOptional.map((item) => String(item.skuCode || ''));
     const totals = computeKitCheckoutTotals(

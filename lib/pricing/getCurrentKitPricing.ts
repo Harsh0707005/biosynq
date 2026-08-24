@@ -4,6 +4,7 @@ import { calculateDynamicPricing } from '@/lib/pricing/dynamicPricing';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import { stackToDynamicItems } from '@/lib/pricing/resolveStackPricing';
+import { getEffectiveFinalMrp } from '@/lib/pricing/adminOverride';
 
 export type CurrentKitPricing = {
     price: number;
@@ -112,12 +113,7 @@ export async function getCurrentKitPricing(userId: string): Promise<CurrentKitPr
             const storedConfig = storedPricing?.pricingConfig as Parameters<typeof calculateDynamicPricing>[2] | undefined;
             const dyn = calculateDynamicPricing(dynamicItems, master, storedConfig);
             // Prefer the price stored in the IPD; fall back to the recalculated value for old IPDs.
-            const storedFinalMRP =
-                typeof storedPricing?.finalMRP === 'number' && storedPricing.finalMRP > 0
-                    ? storedPricing.finalMRP
-                    : typeof storedPricing?.price === 'number' && storedPricing.price > 0
-                      ? storedPricing.price
-                      : null;
+            const storedFinalMRP = getEffectiveFinalMrp(storedPricing);
             const tier =
                 storedPricing?.finalTier &&
                 ['Baseline', 'Priority', 'Complex', 'Critical'].includes(storedPricing.finalTier)
