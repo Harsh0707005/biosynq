@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, TicketPercent, FileDown } from 'lucide-react';
+import { RefreshCw, TicketPercent, FileDown, Pencil, Trash2, X, Check } from 'lucide-react';
 import Dropdown, { type DropdownOption } from '@/components/admin/Dropdown';
 
 interface PromoCodeItem {
@@ -12,6 +12,10 @@ interface PromoCodeItem {
   isActive: boolean;
   createdAt: string;
 }
+
+type Modal =
+  | { type: 'edit'; promo: PromoCodeItem }
+  | { type: 'delete'; promo: PromoCodeItem };
 
 const PROMO_TYPE_OPTIONS: DropdownOption[] = [
   { value: 'PERCENT', label: 'Percent based' },
@@ -39,6 +43,15 @@ export default function AdminPromoCodesPage() {
   const [type, setType] = useState<'PERCENT' | 'FIXED'>('PERCENT');
   const [value, setValue] = useState('');
   const [exporting, setExporting] = useState(false);
+
+  const [modal, setModal] = useState<Modal | null>(null);
+  const [modalLoading, setModalLoading] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+
+  const [editCode, setEditCode] = useState('');
+  const [editType, setEditType] = useState<'PERCENT' | 'FIXED'>('PERCENT');
+  const [editValue, setEditValue] = useState('');
+  const [editIsActive, setEditIsActive] = useState(true);
 
   async function handleExport() {
     if (exporting) return;
@@ -71,6 +84,26 @@ export default function AdminPromoCodesPage() {
     fetchPromoCodes();
   }, [fetchPromoCodes]);
 
+  function openEdit(promo: PromoCodeItem) {
+    setEditCode(promo.code);
+    setEditType(promo.type);
+    setEditValue(String(promo.value));
+    setEditIsActive(promo.isActive);
+    setModalError(null);
+    setModal({ type: 'edit', promo });
+  }
+
+  function openDelete(promo: PromoCodeItem) {
+    setModalError(null);
+    setModal({ type: 'delete', promo });
+  }
+
+  function closeModal() {
+    setModal(null);
+    setModalError(null);
+    setModalLoading(false);
+  }
+
   async function handleCreatePromoCode(e: React.FormEvent) {
     e.preventDefault();
     setCreating(true);
@@ -100,6 +133,51 @@ export default function AdminPromoCodesPage() {
       setError(err instanceof Error ? err.message : 'Failed to create promo code');
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function handleEditSave() {
+    if (modal?.type !== 'edit') return;
+    setModalLoading(true);
+    setModalError(null);
+    try {
+      const res = await fetch(`/api/admin/promo-codes/${modal.promo.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: editCode,
+          type: editType,
+          value: Number(editValue),
+          isActive: editIsActive,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || 'Failed to update promo code');
+      setMessage('Promo code updated successfully.');
+      closeModal();
+      await fetchPromoCodes();
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Failed to update promo code');
+    } finally {
+      setModalLoading(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (modal?.type !== 'delete') return;
+    setModalLoading(true);
+    setModalError(null);
+    try {
+      const res = await fetch(`/api/admin/promo-codes/${modal.promo.id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || 'Failed to delete promo code');
+      setMessage('Promo code deactivated. Past orders that used it are unchanged.');
+      closeModal();
+      await fetchPromoCodes();
+    } catch (err) {
+      setModalError(err instanceof Error ? err.message : 'Failed to delete promo code');
+    } finally {
+      setModalLoading(false);
     }
   }
 
@@ -215,31 +293,191 @@ export default function AdminPromoCodesPage() {
           ) : (
             <div className="space-y-2">
               {promoCodes.map((promo) => (
-                <div key={promo.id} className="p-3 rounded-xl border border-slate-100">
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="text-sm font-semibold text-slate-900">{promo.code}</p>
-                    <span
-                      className={`text-[10px] font-bold px-2 py-1 rounded-full ${
-                        promo.isActive
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {promo.isActive ? 'ACTIVE' : 'INACTIVE'}
-                    </span>
+                <div key={promo.id} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-100">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-semibold text-slate-900 truncate">{promo.code}</p>
+                      <span
+                        className={`flex-shrink-0 text-[10px] font-bold px-2 py-1 rounded-full ${
+                          promo.isActive
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-slate-100 text-slate-500'
+                        }`}
+                      >
+                        {promo.isActive ? 'ACTIVE' : 'INACTIVE'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {promo.type === 'PERCENT'
+                        ? `${promo.value}% off`
+                        : `INR ${promo.value.toLocaleString('en-IN')} off`}
+                    </p>
+                    <p className="text-xs text-slate-400 mt-1">Created: {formatDate(promo.createdAt)}</p>
                   </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {promo.type === 'PERCENT'
-                      ? `${promo.value}% off`
-                      : `INR ${promo.value.toLocaleString('en-IN')} off`}
-                  </p>
-                  <p className="text-xs text-slate-400 mt-1">Created: {formatDate(promo.createdAt)}</p>
+                  <div className="flex items-center gap-1 flex-shrink-0">
+                    <button
+                      onClick={() => openEdit(promo)}
+                      title="Edit promo code"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-teal-600 hover:bg-teal-50 transition-colors"
+                    >
+                      <Pencil size={13} />
+                    </button>
+                    <button
+                      onClick={() => openDelete(promo)}
+                      title="Deactivate promo code"
+                      disabled={!promo.isActive}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:text-slate-400 disabled:hover:bg-transparent"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
           )}
         </div>
       </div>
+
+      {modal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 backdrop-blur-sm"
+          onClick={closeModal}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-xl border border-slate-100 w-full max-w-sm p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {modal.type === 'edit' && (
+              <>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900">Edit Promo Code</h3>
+                    <p className="text-xs text-slate-400 mt-0.5">{modal.promo.code}</p>
+                  </div>
+                  <button
+                    onClick={closeModal}
+                    className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-50"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                {modalError && (
+                  <p className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+                    {modalError}
+                  </p>
+                )}
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <label className="text-xs text-slate-500 font-medium">Code</label>
+                    <input
+                      value={editCode}
+                      onChange={(e) => setEditCode(e.target.value.toUpperCase())}
+                      className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10"
+                      placeholder="WELCOME10"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs text-slate-500 font-medium">Type</label>
+                    <Dropdown
+                      value={editType}
+                      onChange={(next) => setEditType(next as 'PERCENT' | 'FIXED')}
+                      options={PROMO_TYPE_OPTIONS}
+                      placeholder="Select promo type"
+                      className="w-full"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs text-slate-500 font-medium">
+                      Value {editType === 'PERCENT' ? '(%)' : '(INR)'}
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max={editType === 'PERCENT' ? 100 : undefined}
+                      step="0.01"
+                      value={editValue}
+                      onChange={(e) => setEditValue(e.target.value)}
+                      className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10"
+                      placeholder={editType === 'PERCENT' ? '10' : '500'}
+                    />
+                  </div>
+                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                    <div
+                      onClick={() => setEditIsActive(!editIsActive)}
+                      className={`relative rounded-full transition-colors ${editIsActive ? 'bg-teal-500' : 'bg-slate-200'}`}
+                      style={{ width: '2rem', height: '1.125rem' }}
+                    >
+                      <div
+                        className={`absolute top-0.5 w-3.5 h-3.5 rounded-full bg-white shadow transition-transform ${
+                          editIsActive ? 'translate-x-3.5' : 'translate-x-0.5'
+                        }`}
+                      />
+                    </div>
+                    <span className="text-xs text-slate-600 font-medium">
+                      {editIsActive ? 'Active' : 'Inactive'}
+                    </span>
+                  </label>
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <button
+                    onClick={closeModal}
+                    className="flex-1 px-4 py-2 text-sm text-slate-600 border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleEditSave}
+                    disabled={modalLoading}
+                    className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium bg-teal-500 hover:bg-teal-600 text-white rounded-xl transition-colors disabled:opacity-50"
+                  >
+                    <Check size={13} />
+                    {modalLoading ? 'Saving...' : 'Save'}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {modal.type === 'delete' && (
+              <>
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-slate-900">Deactivate Promo Code</h3>
+                  <button
+                    onClick={closeModal}
+                    className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-50"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <p className="text-sm text-slate-600">
+                  Deactivate <span className="font-semibold text-slate-900">{modal.promo.code}</span>?
+                  It will stop working for new checkouts. Past orders that used it stay unchanged.
+                </p>
+                {modalError && (
+                  <p className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+                    {modalError}
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  <button
+                    onClick={closeModal}
+                    className="flex-1 px-4 py-2 text-sm text-slate-600 border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleDelete}
+                    disabled={modalLoading}
+                    className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2 text-sm font-medium bg-red-500 hover:bg-red-600 text-white rounded-xl transition-colors disabled:opacity-50"
+                  >
+                    <Trash2 size={13} />
+                    {modalLoading ? 'Deactivating...' : 'Deactivate'}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
