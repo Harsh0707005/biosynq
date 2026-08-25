@@ -84,6 +84,10 @@ export async function GET(req: NextRequest) {
             detail: string;
             updatedAt: string | null;
             reportUrl: string | null;
+            canReschedule?: boolean;
+            requestedDate?: string | null;
+            requestedTime?: string | null;
+            collectionAddress?: string | null;
         } = {
             locked: false,
             variant: null,
@@ -138,6 +142,10 @@ export async function GET(req: NextRequest) {
                 reportUrl: thyrocareLatest.fileUrl
                     ? await resolveStoredFileUrl(thyrocareLatest.fileUrl).catch(() => null)
                     : null,
+                canReschedule: st === 'scheduled',
+                requestedDate: thyrocareLatest.requestedDate,
+                requestedTime: thyrocareLatest.requestedTime,
+                collectionAddress: thyrocareLatest.collectionAddress,
             };
         }
 

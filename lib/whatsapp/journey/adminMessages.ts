@@ -58,6 +58,33 @@ const ADMIN_BLOOD_BOOKING_TEMPLATE_NAME = 'admin_schedule_bw_notification';
 const ADMIN_BLOOD_BOOKING_TEMPLATE_LANGUAGE = 'en';
 
 /**
+ * Meta template: `admin_bw_updated_notification` (language: en_US)
+ *
+ * Body:
+ *   Blood test appointment updated.
+ *
+ *   Patient: {{1}}
+ *   Phone: {{2}}
+ *   Previous date: {{3}}
+ *   Previous slot: {{4}}
+ *   New date: {{5}}
+ *   New slot: {{6}}
+ *   Address: {{7}}
+ *
+ *   Tap below to open this patient's IPD.
+ *
+ * CTA button (URL):
+ *   Label: "Open IPD"
+ *   URL:   https://uveraa.com/admin/ipds/by-user/{{1}}
+ *
+ * API params:
+ *   body {{1}}..{{7}} → patient name, phone, old date, old slot, new date, new slot, address
+ *   button {{1}}      → user id
+ */
+const ADMIN_BLOOD_UPDATED_TEMPLATE_NAME = 'admin_bw_updated_notification';
+const ADMIN_BLOOD_UPDATED_TEMPLATE_LANGUAGE = 'en_US';
+
+/**
  * Meta template: `admin_bw_uploaded_notification` (language: en)
  *
  * Body:
@@ -330,6 +357,77 @@ export async function notifyAdminsBloodTestScheduled(
         ]);
     } catch (err) {
         logAppError('admin.notify_blood_test_scheduled', err, { userId: details.userId });
+    }
+}
+
+export interface BloodTestUpdateDetails {
+    userId: string;
+    patientName: string;
+    patientPhone: string | null;
+    oldDate: string;
+    oldTime: string;
+    newDate: string;
+    newTime: string;
+    address: string;
+}
+
+async function sendAdminBloodUpdatedWhatsApp(
+    phone: string,
+    details: BloodTestUpdateDetails,
+): Promise<void> {
+    await sendWhatsAppTemplateMessage(phone, {
+        templateName: ADMIN_BLOOD_UPDATED_TEMPLATE_NAME,
+        languageCode: ADMIN_BLOOD_UPDATED_TEMPLATE_LANGUAGE,
+        bypassAutomationPause: true,
+        components: [
+            {
+                type: 'body',
+                parameters: [
+                    { type: 'text', text: templateParam(details.patientName, 'Unknown patient') },
+                    { type: 'text', text: templateParam(details.patientPhone) },
+                    { type: 'text', text: templateParam(details.oldDate) },
+                    { type: 'text', text: templateParam(details.oldTime) },
+                    { type: 'text', text: templateParam(details.newDate) },
+                    { type: 'text', text: templateParam(details.newTime) },
+                    { type: 'text', text: templateParam(details.address) },
+                ],
+            },
+            {
+                type: 'button',
+                sub_type: 'url',
+                index: '0',
+                parameters: [{ type: 'text', text: details.userId }],
+            },
+        ],
+    });
+}
+
+/**
+ * Notify configured admin phones (WhatsApp) when a user reschedules a Thyrocare
+ * home collection. Fire-and-forget safe — never throws to the caller.
+ */
+export async function notifyAdminsBloodTestUpdated(
+    details: BloodTestUpdateDetails,
+): Promise<void> {
+    try {
+        const { phones } = await loadAdminRecipients();
+        if (phones.length === 0) {
+            console.log('[admin-notify] no recipients configured — skipping');
+            return;
+        }
+
+        await Promise.allSettled(
+            phones.map((phone) =>
+                sendAdminBloodUpdatedWhatsApp(phone, details).catch((err) => {
+                    logAppError('whatsapp.admin.blood_test_updated', err, {
+                        phone,
+                        userId: details.userId,
+                    });
+                }),
+            ),
+        );
+    } catch (err) {
+        logAppError('admin.notify_blood_test_updated', err, { userId: details.userId });
     }
 }
 

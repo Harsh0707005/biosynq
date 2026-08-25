@@ -26,3 +26,20 @@ export function parseBookingNotes(notes: string | null | undefined): ParsedBooki
         requestedTime: readField('Requested time:'),
     };
 }
+
+/** Rebuild BloodReport.notes after a reschedule while preserving source/address lines. */
+export function rebuildBookingNotes(
+    existingNotes: string | null | undefined,
+    newDate: string,
+    newTime: string,
+): string {
+    const parsed = parseBookingNotes(existingNotes);
+    return [
+        parsed.source ?? 'Website booking',
+        parsed.address ? `Address: ${parsed.address}` : null,
+        `Requested date: ${newDate}`,
+        `Requested time: ${newTime}`,
+    ]
+        .filter(Boolean)
+        .join('\n');
+}

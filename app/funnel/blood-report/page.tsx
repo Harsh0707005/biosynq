@@ -14,7 +14,7 @@ import {
   isBookingDateBlockedByNextDayCutoff,
 } from '@/lib/time/ist';
 
-type Mode = 'choose' | 'upload' | 'schedule' | 'success';
+type Mode = 'choose' | 'upload' | 'schedule' | 'manage' | 'success';
 const DEFAULT_THYROCARE_BOOKING_PRICE_INR = 1200;
 const DASHBOARD_PAPER = '#f7f4ee';
 const DASHBOARD_RULE = '#e4e0d8';
@@ -77,7 +77,12 @@ function FunnelBloodReportContent({ forcedInitialMode }: { forcedInitialMode?: M
     headline: string;
     detail: string;
     updatedAt: string | null;
+    canReschedule?: boolean;
+    requestedDate?: string | null;
+    requestedTime?: string | null;
+    collectionAddress?: string | null;
   } | null>(null);
+  const [updateSuccess, setUpdateSuccess] = useState('');
 
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
@@ -208,11 +213,20 @@ function FunnelBloodReportContent({ forcedInitialMode }: { forcedInitialMode?: M
         const data = await res.json();
         if (cancelled) return;
         if (data.bloodLab?.locked) {
+          const lab = data.bloodLab;
           setExistingLab({
-            headline: data.bloodLab.headline,
-            detail: data.bloodLab.detail,
-            updatedAt: data.bloodLab.updatedAt ?? null,
+            headline: lab.headline,
+            detail: lab.detail,
+            updatedAt: lab.updatedAt ?? null,
+            canReschedule: Boolean(lab.canReschedule),
+            requestedDate: lab.requestedDate ?? null,
+            requestedTime: lab.requestedTime ?? null,
+            collectionAddress: lab.collectionAddress ?? null,
           });
+          if (lab.canReschedule) {
+            if (lab.requestedDate) setDate(lab.requestedDate);
+            if (lab.requestedTime) setTime(lab.requestedTime);
+          }
         }
       } catch {
         /* ignore */
@@ -402,6 +416,44 @@ function FunnelBloodReportContent({ forcedInitialMode }: { forcedInitialMode?: M
     }
   };
 
+  const handleUpdateBooking = async () => {
+    setErrorMessage('');
+    setUpdateSuccess('');
+    if (!date || !time) {
+      setErrorMessage('Please choose a date and time.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const resp = await fetch('/api/booking/update', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date, time }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data?.error || 'Could not update your appointment. Please try again.');
+      }
+      const slotLabel = selectedDateObj ? formatDateLabel(selectedDateObj) : date;
+      setUpdateSuccess(`Your home collection is now scheduled for ${slotLabel} (${time}).`);
+      setExistingLab((prev) =>
+        prev
+          ? {
+              ...prev,
+              requestedDate: date,
+              requestedTime: time,
+              detail: `Preferred slot: ${slotLabel} · ${time}`,
+              updatedAt: new Date().toISOString(),
+            }
+          : prev,
+      );
+    } catch (e: unknown) {
+      setErrorMessage(e instanceof Error ? e.message : 'Could not update your appointment.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSchedule = async () => {
     setErrorMessage('');
     if (!date || !time || !addressComplete) {
@@ -499,7 +551,7 @@ function FunnelBloodReportContent({ forcedInitialMode }: { forcedInitialMode?: M
     );
   }
 
-  if (existingLab) {
+  if (existingLab && !existingLab.canReschedule) {
     return (
       <div className="min-h-screen" style={{ background: DASHBOARD_PAPER }}>
         <Header currentPage="dashboard" showLogin={false} />
@@ -535,6 +587,187 @@ function FunnelBloodReportContent({ forcedInitialMode }: { forcedInitialMode?: M
             >
               Back to dashboard
             </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (existingLab?.canReschedule) {
+    const currentDateLabel = existingLab.requestedDate
+      ? formatDateLabel(parseIsoDateOnly(existingLab.requestedDate) ?? new Date())
+      : '—';
+
+    return (
+      <div className="min-h-screen" style={{ background: DASHBOARD_PAPER }}>
+        <Header currentPage="dashboard" showLogin={false} />
+        <div className="container mx-auto px-4 sm:px-6 pt-24 md:pt-28 pb-10 min-h-[calc(100vh-80px)] flex items-center justify-center">
+          <div
+            className="rounded-3xl shadow-xl p-6 md:p-10 w-full max-w-3xl"
+            style={{ background: DASHBOARD_CARD, border: `1px solid ${DASHBOARD_RULE}` }}
+          >
+            <div className="mb-6 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => router.push(backHref)}
+                className="text-sm font-medium text-slate-600 hover:text-slate-900 flex items-center gap-1.5"
+              >
+                <span aria-hidden>←</span> {backLabel}
+              </button>
+              <div className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold" style={{ borderColor: '#cfe0d6', background: '#edf7f2', color: FOREST }}>
+                <Calendar size={14} />
+                Scheduled test
+              </div>
+            </div>
+
+            <div className="text-center max-w-xl mx-auto">
+              <h1 className="text-2xl md:text-3xl font-bold text-slate-900">{existingLab.headline}</h1>
+              <p className="text-slate-600 mt-2 text-sm leading-relaxed">{existingLab.detail}</p>
+            </div>
+
+            <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 px-5 py-4 text-sm text-slate-700 space-y-2">
+              <p>
+                <span className="font-semibold text-slate-900">Current slot:</span>{' '}
+                {currentDateLabel}
+                {existingLab.requestedTime ? ` · ${existingLab.requestedTime}` : ''}
+              </p>
+              {existingLab.collectionAddress ? (
+                <p>
+                  <span className="font-semibold text-slate-900">Collection address:</span>{' '}
+                  {existingLab.collectionAddress}
+                </p>
+              ) : null}
+            </div>
+
+            {errorMessage ? (
+              <div className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-rose-700 text-sm">
+                {errorMessage}
+              </div>
+            ) : null}
+
+            {updateSuccess ? (
+              <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-800 text-sm">
+                {updateSuccess}
+              </div>
+            ) : null}
+
+            <div className="mt-6">
+              <p className="text-sm font-semibold text-slate-800 mb-4">Change date or time</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-5">
+                <div className="relative">
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    New date <span className="text-rose-500">*</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setCalendarOpen((v) => !v)}
+                    className="w-full rounded-xl border border-slate-200 px-4 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-cyan-400 text-left flex items-center justify-between"
+                  >
+                    <span className={date ? 'text-slate-900' : 'text-slate-400'}>
+                      {selectedDateObj ? formatDateLabel(selectedDateObj) : 'Select date'}
+                    </span>
+                    <Calendar size={16} className="text-slate-500" />
+                  </button>
+                  {calendarOpen ? (
+                    <div className="absolute z-20 mt-2 w-full sm:w-[320px] rounded-2xl border border-slate-200 bg-white shadow-xl p-3">
+                      <div className="flex items-center justify-between mb-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCalendarMonth((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1))
+                          }
+                          className="h-8 w-8 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center justify-center"
+                        >
+                          <ChevronLeft size={16} />
+                        </button>
+                        <div className="text-sm font-semibold text-slate-800">
+                          {calendarMonth.toLocaleDateString('en-IN', {
+                            month: 'long',
+                            year: 'numeric',
+                          })}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCalendarMonth((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1))
+                          }
+                          className="h-8 w-8 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 flex items-center justify-center"
+                        >
+                          <ChevronRight size={16} />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-7 gap-1 mb-1">
+                        {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => (
+                          <div key={d} className="text-[11px] text-slate-500 text-center py-1">
+                            {d}
+                          </div>
+                        ))}
+                      </div>
+                      <div className="grid grid-cols-7 gap-1">
+                        {calendarDays.map((d) => {
+                          const iso = toIsoDateOnly(d);
+                          const isCurrentMonth = d.getMonth() === calendarMonth.getMonth();
+                          const isAllowed = allowedDateSet.has(iso);
+                          const isSelected = date === iso;
+                          return (
+                            <button
+                              key={iso}
+                              type="button"
+                              disabled={!isAllowed}
+                              onClick={() => {
+                                if (!isAllowed) return;
+                                setDate(iso);
+                                setCalendarOpen(false);
+                              }}
+                              className={`h-9 rounded-lg text-sm transition ${
+                                isSelected
+                                  ? 'bg-teal-600 text-white'
+                                  : isAllowed
+                                    ? 'text-slate-700 hover:bg-teal-50'
+                                    : 'text-slate-300 cursor-not-allowed'
+                              } ${!isCurrentMonth ? 'opacity-50' : ''}`}
+                            >
+                              {d.getDate()}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    New time <span className="text-rose-500">*</span>
+                  </label>
+                  <Select
+                    value={time}
+                    onChange={setTime}
+                    options={TIME_OPTIONS}
+                    placeholder="Select"
+                    buttonClassName="w-full"
+                  />
+                </div>
+              </div>
+              <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
+                <button
+                  type="button"
+                  onClick={handleUpdateBooking}
+                  disabled={loading || !date || !time}
+                  className="px-8 py-3 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition disabled:opacity-40 disabled:cursor-not-allowed"
+                  style={{ background: FOREST }}
+                >
+                  {loading ? 'Updating…' : 'Update appointment'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => router.push('/dashboard')}
+                  className="px-8 py-3 rounded-xl font-bold border-2 transition"
+                  style={{ borderColor: FOREST, color: FOREST, background: 'white' }}
+                >
+                  Back to dashboard
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
