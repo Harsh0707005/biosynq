@@ -613,6 +613,9 @@ const DOC_META: Record<DocType, { label: string; description: string; ext: 'pdf'
     'picking-sheet-excel':  { label: 'Picking sheet',        description: 'Excel picking sheet grouped by SKU.',                        ext: 'xlsx', prefix: 'UVERAA_Picking_Sheet' },
 };
 
+// Delivery sticker temporarily hidden per Harsh's request (Aug 2026).
+const SHOW_DELIVERY_STICKER = false;
+
 function DocRow({
     orderId,
     type,
@@ -1431,11 +1434,13 @@ function OrderDetail({
                                     type="outer-box-sticker"
                                     suffix={order.uvPatientId ?? order.user.uvPatientId ?? order.id}
                                 />
-                                <DocRow
-                                    orderId={order.id}
-                                    type="delivery-sticker"
-                                    suffix={order.uvPatientId ?? order.user.uvPatientId ?? order.id}
-                                />
+                                {SHOW_DELIVERY_STICKER && (
+                                    <DocRow
+                                        orderId={order.id}
+                                        type="delivery-sticker"
+                                        suffix={order.uvPatientId ?? order.user.uvPatientId ?? order.id}
+                                    />
+                                )}
                                 <DocRow
                                     orderId={order.id}
                                     type="packing-sheet-excel"
