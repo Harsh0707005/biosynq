@@ -537,7 +537,7 @@ model BloodReport {
   userId     String
   reportType String // 'uploaded', 'thyrocare'
   fileUrl    String?
-  status     String // 'pending', 'scheduled', 'sample_collected', 'processing', 'completed', 'analyzed'
+  status     String // 'pending', 'scheduled', 'sample_collected', 'processing', 'completed', 'analyzed', 'cancelled'
 
   // Thyrocare specific
   appointmentId       String?

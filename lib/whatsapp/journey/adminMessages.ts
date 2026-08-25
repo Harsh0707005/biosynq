@@ -85,6 +85,31 @@ const ADMIN_BLOOD_UPDATED_TEMPLATE_NAME = 'admin_bw_updated_notification';
 const ADMIN_BLOOD_UPDATED_TEMPLATE_LANGUAGE = 'en_US';
 
 /**
+ * Meta template: `admin_bw_cancelled_notification` (language: en_US)
+ *
+ * Body:
+ *   A patient cancelled their Thyrocare home collection.
+ *
+ *   Patient: {{1}}
+ *   Phone: {{2}}
+ *   Scheduled date: {{3}}
+ *   Scheduled slot: {{4}}
+ *   Address: {{5}}
+ *
+ *   Tap below to open this patient's IPD.
+ *
+ * CTA button (URL):
+ *   Label: "Open IPD"
+ *   URL:   https://uveraa.com/admin/ipds/by-user/{{1}}
+ *
+ * API params:
+ *   body {{1}}..{{5}} → patient name, phone, previously scheduled date, slot, address
+ *   button {{1}}      → user id
+ */
+const ADMIN_BLOOD_CANCELLED_TEMPLATE_NAME = 'admin_bw_cancelled_notification';
+const ADMIN_BLOOD_CANCELLED_TEMPLATE_LANGUAGE = 'en_US';
+
+/**
  * Meta template: `admin_bw_uploaded_notification` (language: en)
  *
  * Body:
@@ -428,6 +453,73 @@ export async function notifyAdminsBloodTestUpdated(
         );
     } catch (err) {
         logAppError('admin.notify_blood_test_updated', err, { userId: details.userId });
+    }
+}
+
+export interface BloodTestCancelDetails {
+    userId: string;
+    patientName: string;
+    patientPhone: string | null;
+    date: string;
+    time: string;
+    address: string;
+}
+
+async function sendAdminBloodCancelledWhatsApp(
+    phone: string,
+    details: BloodTestCancelDetails,
+): Promise<void> {
+    await sendWhatsAppTemplateMessage(phone, {
+        templateName: ADMIN_BLOOD_CANCELLED_TEMPLATE_NAME,
+        languageCode: ADMIN_BLOOD_CANCELLED_TEMPLATE_LANGUAGE,
+        bypassAutomationPause: true,
+        components: [
+            {
+                type: 'body',
+                parameters: [
+                    { type: 'text', text: templateParam(details.patientName, 'Unknown patient') },
+                    { type: 'text', text: templateParam(details.patientPhone) },
+                    { type: 'text', text: templateParam(details.date) },
+                    { type: 'text', text: templateParam(details.time) },
+                    { type: 'text', text: templateParam(details.address) },
+                ],
+            },
+            {
+                type: 'button',
+                sub_type: 'url',
+                index: '0',
+                parameters: [{ type: 'text', text: details.userId }],
+            },
+        ],
+    });
+}
+
+/**
+ * Notify configured admin phones (WhatsApp) when a user cancels a Thyrocare
+ * home collection. Fire-and-forget safe — never throws to the caller.
+ */
+export async function notifyAdminsBloodTestCancelled(
+    details: BloodTestCancelDetails,
+): Promise<void> {
+    try {
+        const { phones } = await loadAdminRecipients();
+        if (phones.length === 0) {
+            console.log('[admin-notify] no recipients configured — skipping');
+            return;
+        }
+
+        await Promise.allSettled(
+            phones.map((phone) =>
+                sendAdminBloodCancelledWhatsApp(phone, details).catch((err) => {
+                    logAppError('whatsapp.admin.blood_test_cancelled', err, {
+                        phone,
+                        userId: details.userId,
+                    });
+                }),
+            ),
+        );
+    } catch (err) {
+        logAppError('admin.notify_blood_test_cancelled', err, { userId: details.userId });
     }
 }
 

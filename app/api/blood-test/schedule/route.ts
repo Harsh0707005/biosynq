@@ -12,7 +12,10 @@ export async function POST(req: NextRequest) {
         const existingAny = await prisma.bloodReport.findFirst({
             where: {
                 userId: session.userId,
-                OR: [{ reportType: 'uploaded' }, { reportType: 'thyrocare' }],
+                OR: [
+                    { reportType: 'uploaded' },
+                    { reportType: 'thyrocare', status: { not: 'cancelled' } },
+                ],
             },
         });
         if (existingAny) {

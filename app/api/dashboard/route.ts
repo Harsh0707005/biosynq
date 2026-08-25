@@ -62,8 +62,12 @@ export async function GET(req: NextRequest) {
         // 1. Blood reports — latest row + lab submission lock (upload or Thyrocare request)
         const bloodRows = user.bloodReports;
         const uploadedReport = bloodRows.find((r) => r.reportType === 'uploaded');
-        const thyrocareLatest = bloodRows.find((r) => r.reportType === 'thyrocare');
-        const latest = bloodRows[0] ?? null;
+        const thyrocareLatest = bloodRows.find(
+            (r) => r.reportType === 'thyrocare' && r.status !== 'cancelled',
+        );
+        const latest =
+            bloodRows.find((r) => !(r.reportType === 'thyrocare' && r.status === 'cancelled')) ??
+            null;
 
         let bloodTestStatus = 'pending';
         let bloodTestDate: string | null = null;
