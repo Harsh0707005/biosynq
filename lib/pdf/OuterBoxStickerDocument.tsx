@@ -3,7 +3,6 @@ import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
 import type { OuterBoxStickerData } from '@/lib/ops/outerBoxStickerData';
 import {
     OUTER_BOX_PAGE_SIZE,
-    OUTER_FOREST,
     OUTER_INK,
     OUTER_MUTED,
     OUTER_RULE,
@@ -11,116 +10,95 @@ import {
 
 const styles = StyleSheet.create({
     page: {
-        paddingTop: 7,
-        paddingBottom: 5,
-        paddingHorizontal: 7,
+        paddingTop: 8,
+        paddingBottom: 6,
+        paddingHorizontal: 8,
         fontFamily: 'Helvetica',
-        fontSize: 4.5,
+        fontSize: 5,
         color: OUTER_INK,
         flexDirection: 'column',
+        justifyContent: 'flex-start',
     },
-    topRow: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'flex-start',
-        marginBottom: 4,
-    },
-    customerBlock: {
-        flex: 1,
-    },
-    header: {
-        alignItems: 'flex-end',
-    },
-    brand: {
-        fontSize: 8,
-        fontWeight: 'bold',
-        letterSpacing: 2,
-        color: OUTER_FOREST,
-        marginBottom: 1,
-    },
-    kitType: {
-        fontSize: 3.5,
-        color: OUTER_MUTED,
-    },
-    customerName: {
-        fontSize: 6.5,
-        fontWeight: 'bold',
-        marginBottom: 1,
-    },
-    planMonth: {
-        fontSize: 4.5,
-        color: OUTER_MUTED,
-        marginBottom: 1,
+    headerBlock: {
+        marginBottom: 6,
+        paddingBottom: 4,
+        borderBottomWidth: 0.5,
+        borderBottomColor: OUTER_RULE,
     },
     kitId: {
-        fontSize: 4.5,
+        fontSize: 7,
         fontWeight: 'bold',
+        marginBottom: 2,
+    },
+    planMonth: {
+        fontSize: 5,
+        color: OUTER_MUTED,
     },
     sectionTitle: {
-        fontSize: 4,
+        fontSize: 4.5,
         fontWeight: 'bold',
         letterSpacing: 0.4,
-        marginBottom: 2.5,
+        marginBottom: 3.5,
         textTransform: 'uppercase',
     },
     ingredientBlock: {
-        marginBottom: 2,
+        marginBottom: 3,
     },
     ingredientTitleRow: {
         flexDirection: 'row',
         alignItems: 'baseline',
         flexWrap: 'wrap',
-        marginBottom: 0.5,
+        marginBottom: 1,
     },
     ingredientTitle: {
-        fontSize: 4.5,
+        fontSize: 5,
         fontWeight: 'bold',
     },
     ingredientForm: {
-        fontSize: 4,
+        fontSize: 4.5,
         color: OUTER_MUTED,
-        marginLeft: 1.5,
+        marginLeft: 2,
     },
     ingredientText: {
-        fontSize: 4,
-        lineHeight: 1.2,
+        fontSize: 4.5,
+        lineHeight: 1.25,
     },
     additivesBlock: {
-        marginTop: 2.5,
-        marginBottom: 2.5,
+        marginTop: 4,
+        marginBottom: 4,
     },
     sectionLabel: {
-        fontSize: 4,
+        fontSize: 4.5,
         fontWeight: 'bold',
-        marginBottom: 1,
+        marginBottom: 1.5,
     },
     bodyText: {
-        fontSize: 4,
-        lineHeight: 1.2,
+        fontSize: 4.5,
+        lineHeight: 1.25,
     },
     allergenBlock: {
-        marginBottom: 2.5,
+        marginBottom: 4,
     },
     footerTable: {
-        marginTop: 'auto',
+        marginTop: 4,
         borderTopWidth: 0.5,
         borderTopColor: OUTER_RULE,
-        paddingTop: 3,
+        paddingTop: 4,
     },
     footerRow: {
         flexDirection: 'row',
     },
     footerCell: {
         flex: 1,
-        marginRight: 3,
+        marginRight: 4,
     },
     footerLabel: {
-        fontSize: 3.5,
+        fontSize: 4,
         fontWeight: 'bold',
         marginBottom: 4,
     },
     footerValue: {
-        fontSize: 4,
+        fontSize: 4.5,
         marginBottom: 1,
     },
     footerLine: {
@@ -133,16 +111,9 @@ export function OuterBoxStickerDocument({ data }: { data: OuterBoxStickerData })
     return (
         <Document>
             <Page size={OUTER_BOX_PAGE_SIZE} style={styles.page}>
-                <View style={styles.topRow}>
-                    <View style={styles.customerBlock}>
-                        <Text style={styles.customerName}>{data.customerName}</Text>
-                        <Text style={styles.planMonth}>{data.planMonthLabel}</Text>
-                        <Text style={styles.kitId}>Kit ID: {data.kitId}</Text>
-                    </View>
-                    <View style={styles.header}>
-                        <Text style={styles.brand}>UVERAA</Text>
-                        <Text style={styles.kitType}>Personalized Health Supplement Kit</Text>
-                    </View>
+                <View style={styles.headerBlock}>
+                    <Text style={styles.kitId}>Kit ID: {data.kitId}</Text>
+                    <Text style={styles.planMonth}>{data.planMonthLabel}</Text>
                 </View>
 
                 <Text style={styles.sectionTitle}>
