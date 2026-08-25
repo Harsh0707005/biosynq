@@ -6,7 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import UserDashboardLayout, { type UserDashboardData } from '@/components/dashboard/UserDashboardLayout';
 
 export default function DashboardPage() {
-    const { user, logout, loading: authLoading } = useAuth();
+    const { user, logout, login, loading: authLoading } = useAuth();
     const router = useRouter();
     const [data, setData] = useState<UserDashboardData | null>(null);
     const [loading, setLoading] = useState(true);
@@ -105,6 +105,12 @@ export default function DashboardPage() {
             }}
             onConsultationBooked={() => fetchDashboardData({ silent: true })}
             onDay1Started={() => fetchDashboardData({ silent: true })}
+            onPhoneChanged={async (phoneNumber) => {
+                if (user) {
+                    login({ ...user, phoneNumber });
+                }
+                await fetchDashboardData({ silent: true });
+            }}
         />
     );
 }

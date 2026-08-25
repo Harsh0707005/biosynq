@@ -29,9 +29,11 @@ export const generateOtpCode = (): string => {
     return padOtp(randomInt(min, max));
 };
 
+export type AuthOtpPurpose = 'signup' | 'login' | 'phone_change';
+
 export const createOtpForPhone = async (options: {
     phoneNumber: string;
-    purpose: 'signup' | 'login';
+    purpose: AuthOtpPurpose;
     conversationId?: string;
 }) => {
     const code = generateOtpCode();
@@ -57,13 +59,15 @@ export const verifyOtpForPhone = async (options: {
     phoneNumber: string;
     code: string;
     conversationId?: string;
+    purposes?: AuthOtpPurpose[];
 }) => {
+    const purposes = options.purposes ?? (['signup', 'login'] as AuthOtpPurpose[]);
     const latestOtp = await prisma.authOtp.findFirst({
         where: {
             phoneNumber: options.phoneNumber,
             verifiedAt: null,
             purpose: {
-                in: ['signup', 'login'],
+                in: purposes,
             },
         },
         orderBy: {

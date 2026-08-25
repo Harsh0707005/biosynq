@@ -6,6 +6,7 @@ import Image from 'next/image';
 import TrackerCard from '@/components/dashboard/TrackerCard';
 import KitPaymentButton from '@/components/dashboard/KitPaymentButton';
 import PlanReviewModal from '@/components/dashboard/PlanReviewModal';
+import ChangePhoneModal from '@/components/dashboard/ChangePhoneModal';
 import { isMonth2ReviewEligible } from '@/lib/payment/month2Eligibility';
 
 export interface UserDashboardData {
@@ -306,12 +307,14 @@ export default function UserDashboardLayout({
     onPaymentSuccess,
     onConsultationBooked,
     onDay1Started,
+    onPhoneChanged,
 }: {
     data: UserDashboardData;
     onLogout: () => void;
     onPaymentSuccess?: () => void;
     onConsultationBooked?: () => void | Promise<void>;
     onDay1Started?: () => void | Promise<void>;
+    onPhoneChanged?: (phoneNumber: string) => void | Promise<void>;
 }) {
     const [tab, setTab] = useState<TabId>(() => {
         if (typeof window !== 'undefined') {
@@ -331,6 +334,8 @@ export default function UserDashboardLayout({
     const [faqOpen, setFaqOpen] = useState<string | null>(null);
     const [paymentSuccessModal, setPaymentSuccessModal] = useState(false);
     const [showPlanModal, setShowPlanModal] = useState(false);
+    const [showChangePhoneModal, setShowChangePhoneModal] = useState(false);
+    const [displayPhoneNumber, setDisplayPhoneNumber] = useState(data.phoneNumber ?? '');
     // WhatsApp payment CTAs: pay=1 Month 1, pay=2 Month 2 (see whatsapp-link route).
     const [payDeepLink, setPayDeepLink] = useState<'1' | '2' | null>(() => {
         if (typeof window === 'undefined') return null;
@@ -352,6 +357,10 @@ export default function UserDashboardLayout({
     const bloodLab = data.bloodLab;
     const kitAmount = data.kitPayment?.amount ?? null;
     const kitTier = data.kitPayment?.tier ?? null;
+
+    useEffect(() => {
+        setDisplayPhoneNumber(data.phoneNumber ?? '');
+    }, [data.phoneNumber]);
 
     useEffect(() => {
         window.history.replaceState(null, '', `#${tab}`);
@@ -1507,17 +1516,35 @@ export default function UserDashboardLayout({
                                     ['Primary goal', data.quizResponses?.primary_goal || data.quizResponses?.goals?.primary || data.quizResponses?.primaryGoal || '—'],
                                     ['Diet type', data.quizResponses?.dietType || data.quizResponses?.diet || data.quizResponses?.dietaryPreference || data.secondaryResponses?.diet?.dietType || '—'],
                                     ['Activity', data.quizResponses?.dailyActivityLevel || data.quizResponses?.activityLevel || data.quizResponses?.occupation || data.quizResponses?.activity || data.secondaryResponses?.activity?.activityLevel || '—'],
-                                    ['Mobile', data.phoneNumber || '—'],
                                 ].map(([k, v]) => (
                                     <div
                                         key={k as string}
-                                        className="flex justify-between gap-4 px-4 py-3 border-b last:border-b-0 text-sm"
+                                        className="flex justify-between gap-4 px-4 py-3 border-b text-sm"
                                         style={{ borderColor: RULE }}
                                     >
                                         <span className="text-[#8a8a84]">{k}</span>
                                         <span className="font-medium text-ink text-right truncate max-w-[55%]">{v}</span>
                                     </div>
                                 ))}
+                                <div
+                                    className="flex justify-between gap-4 px-4 py-3 text-sm"
+                                    style={{ borderColor: RULE }}
+                                >
+                                    <span className="text-[#8a8a84]">Mobile</span>
+                                    <div className="flex flex-col items-end gap-1 min-w-0 max-w-[55%]">
+                                        <span className="font-medium text-ink text-right truncate w-full">
+                                            {displayPhoneNumber || '—'}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowChangePhoneModal(true)}
+                                            className="text-[11px] font-semibold hover:underline shrink-0"
+                                            style={{ color: ORANGE }}
+                                        >
+                                            Change phone number
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
 
                             {showKitPayment && data.ipdStack ? (
@@ -1807,6 +1834,18 @@ export default function UserDashboardLayout({
                             setPaymentSuccessModal(false);
                             onPaymentSuccess?.();
                         }, 2800);
+                    }}
+                />
+            )}
+
+            {showChangePhoneModal && (
+                <ChangePhoneModal
+                    currentPhoneNumber={displayPhoneNumber}
+                    onClose={() => setShowChangePhoneModal(false)}
+                    onSuccess={async (phoneNumber) => {
+                        setDisplayPhoneNumber(phoneNumber);
+                        setShowChangePhoneModal(false);
+                        await onPhoneChanged?.(phoneNumber);
                     }}
                 />
             )}
