@@ -10,6 +10,10 @@ import {
     sendPhase2SampleCollected,
     sendPhase2ResultsReceived,
 } from '@/lib/whatsapp/journey/phase2Messages';
+import { notifyAdminsBloodTestCancelled } from '@/lib/whatsapp/journey/adminMessages';
+
+/** Statuses that are no longer an active/schedulable booking. */
+const TERMINAL_BLOOD_STATUSES = new Set(['cancelled', 'completed', 'analyzed']);
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -136,6 +140,63 @@ export async function PATCH(req: NextRequest) {
 
     if (!reportId) {
         return NextResponse.json({ error: 'reportId is required' }, { status: 400 });
+    }
+
+    // Soft-cancel a Thyrocare booking (same semantics as /api/booking/cancel) and
+    // notify admins via admin_bw_cancelled_notification.
+    if (status === 'cancelled') {
+        const existing = await prisma.bloodReport.findUnique({
+            where: { id: reportId },
+            include: {
+                user: {
+                    select: { id: true, name: true, phoneNumber: true, whatsappNumber: true },
+                },
+            },
+        });
+
+        if (!existing) {
+            return NextResponse.json({ error: 'Report not found' }, { status: 404 });
+        }
+        if (existing.reportType !== 'thyrocare') {
+            return NextResponse.json(
+                { error: 'Only Thyrocare bookings can be cancelled.' },
+                { status: 400 },
+            );
+        }
+        if (TERMINAL_BLOOD_STATUSES.has(existing.status)) {
+            return NextResponse.json(
+                { error: `Cannot cancel a booking in status '${existing.status}'.` },
+                { status: 400 },
+            );
+        }
+
+        const cancelledDate = existing.requestedDate ?? '';
+        const cancelledTime = existing.requestedTime ?? '';
+        const parsedNotes = parseBookingNotes(existing.notes);
+        const addressParts = [
+            existing.collectionAddress ?? parsedNotes.address,
+            existing.collectionMainAddress,
+            existing.collectionCity,
+            existing.collectionState,
+            existing.collectionPincode,
+        ].filter((part): part is string => typeof part === 'string' && part.trim().length > 0);
+
+        const report = await prisma.bloodReport.update({
+            where: { id: reportId },
+            data: { status: 'cancelled', isOpened: true },
+            select: { id: true, status: true, userId: true },
+        });
+
+        void notifyAdminsBloodTestCancelled({
+            userId: existing.userId,
+            patientName: existing.user.name || 'Unknown patient',
+            patientPhone: existing.user.phoneNumber || existing.user.whatsappNumber || null,
+            date: cancelledDate || '—',
+            time: cancelledTime || '—',
+            address: addressParts.join(', ') || '—',
+        });
+
+        return NextResponse.json({ success: true, status: report.status });
     }
 
     const updateData: Record<string, unknown> = { isOpened: true };

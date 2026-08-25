@@ -42,6 +42,7 @@ const STATUS_COLORS: Record<string, string> = {
     processing: 'bg-slate-100 text-slate-700 border-slate-200',
     completed: 'bg-green-100 text-green-700 border-green-200',
     analyzed: 'bg-teal-100 text-teal-700 border-teal-200',
+    cancelled: 'bg-rose-100 text-rose-700 border-rose-200',
 };
 
 const NEXT_STATUSES: Record<string, string[]> = {
@@ -51,7 +52,11 @@ const NEXT_STATUSES: Record<string, string[]> = {
     processing: ['completed'],
     completed: ['analyzed'],
     analyzed: [],
+    cancelled: [],
 };
+
+/** Active/schedulable Thyrocare bookings that admins can soft-cancel. */
+const CANCELLABLE_STATUSES = new Set(['pending', 'scheduled', 'sample_collected', 'processing']);
 
 const STATUS_OPTIONS = [
     { value: '', label: 'All statuses' },
@@ -61,6 +66,7 @@ const STATUS_OPTIONS = [
     { value: 'processing', label: 'Processing' },
     { value: 'completed', label: 'Completed' },
     { value: 'analyzed', label: 'Analyzed' },
+    { value: 'cancelled', label: 'Cancelled' },
 ];
 
 function fmt(date: string | null) {
@@ -243,6 +249,7 @@ export default function AdminBloodTestsPage() {
     const [searchInput, setSearchInput] = useState('');
     const [loading, setLoading] = useState(true);
     const [updatingId, setUpdatingId] = useState<string | null>(null);
+    const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
     const [waModal, setWaModal] = useState<{ name: string; phone: string } | null>(null);
     const [exporting, setExporting] = useState(false);
     const [thyrocarePriceInr, setThyrocarePriceInr] = useState(1200);
@@ -318,17 +325,30 @@ export default function AdminBloodTestsPage() {
 
     async function updateStatus(reportId: string, newStatus: string) {
         setUpdatingId(reportId);
-        await fetch('/api/admin/blood-tests', {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ reportId, status: newStatus }),
-        });
-        setReports((prev) =>
-            prev.map((r) => (r.id === reportId ? { ...r, isOpened: true } : r)),
-        );
-        requestAdminBadgesRefresh();
-        await fetchReports();
-        setUpdatingId(null);
+        try {
+            const res = await fetch('/api/admin/blood-tests', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ reportId, status: newStatus }),
+            });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                alert(err.error || 'Failed to update status');
+                return;
+            }
+            setReports((prev) =>
+                prev.map((r) => (r.id === reportId ? { ...r, isOpened: true } : r)),
+            );
+            requestAdminBadgesRefresh();
+            await fetchReports();
+        } finally {
+            setUpdatingId(null);
+            setConfirmCancelId(null);
+        }
+    }
+
+    async function cancelBooking(reportId: string) {
+        await updateStatus(reportId, 'cancelled');
     }
 
     async function setAppointmentDate(reportId: string, date: string) {
@@ -602,6 +622,35 @@ export default function AdminBloodTestsPage() {
                                                         {updatingId === r.id ? '…' : `→ ${next.replace(/_/g, ' ')}`}
                                                     </button>
                                                 ))}
+                                                {r.reportType === 'thyrocare' && CANCELLABLE_STATUSES.has(r.status) && (
+                                                    confirmCancelId === r.id ? (
+                                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                                            <button
+                                                                onClick={() => cancelBooking(r.id)}
+                                                                disabled={updatingId === r.id}
+                                                                className="px-2.5 py-1 text-xs font-medium bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded-lg transition-colors whitespace-nowrap"
+                                                            >
+                                                                {updatingId === r.id ? 'Cancelling…' : 'Confirm cancel'}
+                                                            </button>
+                                                            <button
+                                                                onClick={() => setConfirmCancelId(null)}
+                                                                disabled={updatingId === r.id}
+                                                                className="px-2.5 py-1 text-xs font-medium text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
+                                                            >
+                                                                Keep
+                                                            </button>
+                                                        </div>
+                                                    ) : (
+                                                        <button
+                                                            onClick={() => setConfirmCancelId(r.id)}
+                                                            disabled={updatingId === r.id}
+                                                            className="px-2.5 py-1 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
+                                                            title="Cancel this Thyrocare booking"
+                                                        >
+                                                            Cancel booking
+                                                        </button>
+                                                    )
+                                                )}
                                                 {r.reportType === 'thyrocare' && (
                                                     <UploadReportCell report={r} onRefresh={fetchReports} />
                                                 )}
