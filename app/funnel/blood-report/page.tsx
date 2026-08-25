@@ -83,8 +83,6 @@ function FunnelBloodReportContent({ forcedInitialMode }: { forcedInitialMode?: M
     collectionAddress?: string | null;
   } | null>(null);
   const [updateSuccess, setUpdateSuccess] = useState('');
-  const [confirmCancel, setConfirmCancel] = useState(false);
-  const [appointmentCancelled, setAppointmentCancelled] = useState(false);
 
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
@@ -456,27 +454,6 @@ function FunnelBloodReportContent({ forcedInitialMode }: { forcedInitialMode?: M
     }
   };
 
-  const handleCancelBooking = async () => {
-    setErrorMessage('');
-    setUpdateSuccess('');
-    setLoading(true);
-    try {
-      const resp = await fetch('/api/booking/cancel', { method: 'POST' });
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        throw new Error(data?.error || 'Could not cancel your appointment. Please try again.');
-      }
-      setConfirmCancel(false);
-      setAppointmentCancelled(true);
-      setExistingLab(null);
-    } catch (e: unknown) {
-      setErrorMessage(e instanceof Error ? e.message : 'Could not cancel your appointment.');
-      setConfirmCancel(false);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleSchedule = async () => {
     setErrorMessage('');
     if (!date || !time || !addressComplete) {
@@ -569,54 +546,6 @@ function FunnelBloodReportContent({ forcedInitialMode }: { forcedInitialMode?: M
         <Header currentPage="dashboard" showLogin={false} />
         <div className="flex-1 flex items-center justify-center pt-24">
           <div className="w-10 h-10 border-2 border-teal-500 border-t-transparent rounded-full animate-spin" />
-        </div>
-      </div>
-    );
-  }
-
-  if (appointmentCancelled) {
-    return (
-      <div className="min-h-screen" style={{ background: DASHBOARD_PAPER }}>
-        <Header currentPage="dashboard" showLogin={false} />
-        <div className="container mx-auto px-4 sm:px-6 pt-24 md:pt-28 pb-10 min-h-[calc(100vh-80px)] flex items-center justify-center">
-          <div
-            className="rounded-3xl shadow-xl p-6 md:p-10 w-full max-w-xl text-center"
-            style={{ background: DASHBOARD_CARD, border: `1px solid ${DASHBOARD_RULE}` }}
-          >
-            <div className="mx-auto mb-4 h-12 w-12 rounded-2xl bg-slate-100 text-slate-600 flex items-center justify-center">
-              <CheckCircle2 size={24} />
-            </div>
-            <h1 className="text-xl md:text-2xl font-bold text-slate-900">
-              Your appointment has been cancelled
-            </h1>
-            <p className="text-slate-600 mt-3 text-sm leading-relaxed">
-              Your Thyrocare home collection is no longer scheduled. You can book a new slot anytime.
-            </p>
-            <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
-              <button
-                type="button"
-                onClick={() => {
-                  setAppointmentCancelled(false);
-                  setMode('schedule');
-                  setDate('');
-                  setTime('');
-                  setErrorMessage('');
-                }}
-                className="w-full sm:w-auto px-8 py-3 rounded-xl text-white font-semibold transition"
-                style={{ background: FOREST }}
-              >
-                Book a new appointment
-              </button>
-              <button
-                type="button"
-                onClick={() => router.push('/dashboard')}
-                className="w-full sm:w-auto px-8 py-3 rounded-xl font-semibold border-2 transition"
-                style={{ borderColor: FOREST, color: FOREST, background: 'white' }}
-              >
-                Back to dashboard
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     );
@@ -827,7 +756,7 @@ function FunnelBloodReportContent({ forcedInitialMode }: { forcedInitialMode?: M
                   className="px-8 py-3 text-white rounded-xl font-bold shadow-lg hover:shadow-xl transition disabled:opacity-40 disabled:cursor-not-allowed"
                   style={{ background: FOREST }}
                 >
-                  {loading && !confirmCancel ? 'Updating…' : 'Update appointment'}
+                  {loading ? 'Updating…' : 'Update appointment'}
                 </button>
                 <button
                   type="button"
@@ -838,50 +767,6 @@ function FunnelBloodReportContent({ forcedInitialMode }: { forcedInitialMode?: M
                   Back to dashboard
                 </button>
               </div>
-            </div>
-
-            <div className="mt-8 pt-6 border-t border-slate-200">
-              <p className="text-sm font-semibold text-slate-800 mb-2">Cancel appointment</p>
-              <p className="text-xs text-slate-500 mb-4">
-                This will cancel your scheduled home collection. You can book again later if needed.
-              </p>
-              {confirmCancel ? (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-4 space-y-3">
-                  <p className="text-sm text-rose-800 font-medium">
-                    Are you sure you want to cancel this appointment?
-                  </p>
-                  <div className="flex flex-col sm:flex-row gap-3">
-                    <button
-                      type="button"
-                      onClick={handleCancelBooking}
-                      disabled={loading}
-                      className="px-6 py-2.5 rounded-xl text-white font-semibold bg-rose-600 hover:bg-rose-700 transition disabled:opacity-40"
-                    >
-                      {loading ? 'Cancelling…' : 'Yes, cancel appointment'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmCancel(false)}
-                      disabled={loading}
-                      className="px-6 py-2.5 rounded-xl font-semibold border border-slate-300 text-slate-700 bg-white hover:bg-slate-50 transition disabled:opacity-40"
-                    >
-                      Keep appointment
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setErrorMessage('');
-                    setConfirmCancel(true);
-                  }}
-                  disabled={loading}
-                  className="px-6 py-2.5 rounded-xl font-semibold border border-rose-200 text-rose-700 bg-white hover:bg-rose-50 transition disabled:opacity-40"
-                >
-                  Cancel appointment
-                </button>
-              )}
             </div>
           </div>
         </div>
