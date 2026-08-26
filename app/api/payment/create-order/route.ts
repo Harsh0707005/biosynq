@@ -147,6 +147,7 @@ export async function POST(req: NextRequest) {
                 return NextResponse.json(
                     {
                         error: 'Amount does not match your personalized kit price. Please refresh and try again.',
+                        code: 'AMOUNT_MISMATCH',
                         expectedAmount: authorizedAmount,
                     },
                     { status: 400 },

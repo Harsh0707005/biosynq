@@ -64,6 +64,9 @@ function fmt(n: number) {
     }).format(n);
 }
 
+/** Mirror of the server-side tolerance — a price within this of the displayed amount counts as unchanged. */
+const AMOUNT_CHANGE_TOLERANCE_INR = 5;
+
 export default function PlanReviewModal({
     ipdStack,
     userName,
@@ -138,28 +141,28 @@ export default function PlanReviewModal({
         };
     }, [formPincode]);
 
+    const fetchPriceData = useCallback(async (codes: string[], promoCodeArg: string): Promise<PriceData> => {
+        const res = await fetch('/api/payment/preview-price', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ selectedOptionalSkuCodes: codes, promoCode: promoCodeArg }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error((data as { error?: string })?.error || 'Could not refresh price.');
+        return data as PriceData;
+    }, []);
+
     const fetchPrice = useCallback(async (codes: string[], promoCodeArg: string) => {
         setLoadingPrice(true);
         setPayError('');
         try {
-            const res = await fetch('/api/payment/preview-price', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ selectedOptionalSkuCodes: codes, promoCode: promoCodeArg }),
-            });
-            if (res.ok) {
-                const data = await res.json();
-                setPriceData(data);
-            } else {
-                const data = await res.json().catch(() => ({}));
-                setPayError(data?.error || 'Could not apply promo code.');
-            }
-        } catch {
-            /* ignore — show stale price */
+            setPriceData(await fetchPriceData(codes, promoCodeArg));
+        } catch (e) {
+            setPayError(e instanceof Error ? e.message : 'Could not apply promo code.');
         } finally {
             setLoadingPrice(false);
         }
-    }, []);
+    }, [fetchPriceData]);
 
     useEffect(() => {
         fetchPrice([...selected], '');
@@ -199,14 +202,32 @@ export default function PlanReviewModal({
         setPaying(true);
 
         try {
-            const res = await fetch('/api/payment/create-order', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    amount: priceData.totalPrice,
+            const codes = [...selected];
+            const promo = promoCode.trim().toUpperCase();
+            const displayedPayable = priceData.payablePrice;
+
+            // Always price from the CURRENT selection + typed promo right before paying, so the
+            // submitted amount can never be stale (an add-on toggled within the debounce window,
+            // or the SKU master/IPD changing between opening the sheet and paying).
+            const fresh = await fetchPriceData(codes, promo);
+            setPriceData(fresh);
+
+            // Never silently charge a different amount than what the user saw: if the fresh
+            // authoritative price moved, update the display and ask them to confirm once more.
+            if (Math.abs(fresh.payablePrice - displayedPayable) > AMOUNT_CHANGE_TOLERANCE_INR) {
+                setPayError(
+                    `Your kit price was updated to ${fmt(fresh.payablePrice)}. Please tap Continue to payment again.`,
+                );
+                setPaying(false);
+                return;
+            }
+
+            const makeBody = (amount: number) =>
+                JSON.stringify({
+                    amount,
                     currency: 'INR',
-                    selectedOptionalSkuCodes: [...selected],
-                    promoCode,
+                    selectedOptionalSkuCodes: codes,
+                    promoCode: promo,
                     email: formEmail.trim(),
                     shippingName: formName.trim(),
                     shippingPhone: formPhone.trim(),
@@ -214,9 +235,37 @@ export default function PlanReviewModal({
                     shippingCity: formCity.trim(),
                     shippingState: formState.trim(),
                     shippingPincode: formPincode.trim(),
-                }),
+                });
+
+            let res = await fetch('/api/payment/create-order', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: makeBody(fresh.totalPrice),
             });
-            const orderData = await res.json();
+            let orderData = await res.json().catch(() => ({}));
+
+            // Transient mismatch: the authoritative price moved between our refresh and the order
+            // call. Re-fetch to update the display, then retry ONCE with the server's own expected
+            // amount (the server only ever charges its own computed price, so this can't charge a
+            // wrong amount).
+            if (
+                !res.ok &&
+                orderData &&
+                (orderData.code === 'AMOUNT_MISMATCH' || String(orderData.error ?? '').includes('Amount does not match'))
+            ) {
+                try {
+                    setPriceData(await fetchPriceData(codes, promo));
+                } catch {
+                    /* keep current price */
+                }
+                res = await fetch('/api/payment/create-order', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: makeBody(Number(orderData.expectedAmount)),
+                });
+                orderData = await res.json().catch(() => ({}));
+            }
+
             if (!res.ok) throw new Error(orderData.error || 'Could not start payment');
 
             if (orderData.isMock) {
