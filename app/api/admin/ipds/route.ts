@@ -53,6 +53,8 @@ export async function GET(req: NextRequest) {
     const search = searchParams.get('search') || '';
     // Tab filters: admin_approval = awaiting admin approve-for-doctor; release = released to user
     const tab = searchParams.get('tab') || 'all';
+    // Blood-report source: uploaded (user self-upload) vs scheduled (Thyrocare booking)
+    const bloodSource = searchParams.get('bloodSource') || 'all';
 
     const userWhere = search
         ? { OR: [{ name: { contains: search, mode: 'insensitive' as const } }, { phoneNumber: { contains: search } }] }
@@ -139,6 +141,16 @@ export async function GET(req: NextRequest) {
     const enriched = latestIpds.map((ipd) => {
         const adminApproval = getAdminApproval(ipd.clinicalEvaluation);
         const hasBloodWork = hasBloodWorkPresent(ipd.user.bloodReports, ipd.labs);
+        const latestActiveBlood = ipd.user.bloodReports.find(
+            (br) => !(br.reportType === 'thyrocare' && br.status === 'cancelled'),
+        );
+        // BloodReport.reportType: 'uploaded' = self-upload; 'thyrocare' = scheduled home collection
+        const bloodReportSource: 'uploaded' | 'scheduled' | null =
+            latestActiveBlood?.reportType === 'uploaded'
+                ? 'uploaded'
+                : latestActiveBlood?.reportType === 'thyrocare'
+                  ? 'scheduled'
+                  : null;
         const userKitOrders = kitOrders(ipd.user.orders);
         const journeyStatus = deriveJourneyStatusForUser({
             hasCompletedQuiz: ipd.user.hasCompletedQuiz,
@@ -148,7 +160,14 @@ export async function GET(req: NextRequest) {
             bloodReports: ipd.user.bloodReports,
             ipd,
         });
-        return { ipd, adminApproval, journeyStatus, hasPaidOrder: userKitOrders.length > 0, hasBloodWork };
+        return {
+            ipd,
+            adminApproval,
+            journeyStatus,
+            hasPaidOrder: userKitOrders.length > 0,
+            hasBloodWork,
+            bloodReportSource,
+        };
     });
 
     const isJourneyFilter = stateFilter && (JOURNEY_STATUSES as readonly string[]).includes(stateFilter);
@@ -167,6 +186,10 @@ export async function GET(req: NextRequest) {
         filteredIpds = filteredIpds.filter((row) => row.journeyStatus === 'RELEASED_TO_USER');
     }
 
+    if (bloodSource === 'uploaded' || bloodSource === 'scheduled') {
+        filteredIpds = filteredIpds.filter((row) => row.bloodReportSource === bloodSource);
+    }
+
     const total = filteredIpds.length;
     const pagedIpds = filteredIpds.slice(skip, skip + limit);
 
@@ -174,7 +197,7 @@ export async function GET(req: NextRequest) {
     const activeJobsByIpdId = new Map(activeJobs.filter(j => j.ipdId).map(j => [j.ipdId!, j]));
 
     return NextResponse.json({
-        ipds: pagedIpds.map(({ ipd, adminApproval, journeyStatus, hasPaidOrder, hasBloodWork }) => {
+        ipds: pagedIpds.map(({ ipd, adminApproval, journeyStatus, hasPaidOrder, hasBloodWork, bloodReportSource }) => {
             const jobByIpd = activeJobsByIpdId.get(ipd.id);
             const jobByUser = activeJobsByUserId.get(ipd.userId);
             const job = jobByIpd ?? jobByUser ?? null;
@@ -189,6 +212,7 @@ export async function GET(req: NextRequest) {
                 journeyStatusLabel: journeyStatusLabel(journeyStatus),
                 hasPaidOrder,
                 hasBloodWork,
+                bloodReportSource,
                 foundersDiscount: ipd.foundersDiscount,
                 reportType: ipd.reportType,
                 isOpened: ipd.isOpened,
