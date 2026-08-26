@@ -5,7 +5,13 @@ import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import Header from '@/components/Header';
 import { useAuth } from '@/contexts/AuthContext';
-import { CheckCircle } from 'lucide-react';
+import Select, { type SelectOption } from '@/components/inputs/Select';
+import { Calendar, CheckCircle, ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+  addIstCalendarDays,
+  getIstClock,
+  isBookingDateBlockedByNextDayCutoff,
+} from '@/lib/time/ist';
 
 type Status = 'waiting' | 'ready';
 
@@ -21,6 +27,36 @@ const FLOAT_ELEMENTS: { emoji: string; className: string; delay: string; size: s
   { emoji: '🔬', className: 'bottom-[10%] right-[5%]', delay: '3s', size: 'text-[45px]' },
   { emoji: '⚗️', className: 'top-1/2 left-[10%]', delay: '5s', size: 'text-3xl' },
 ];
+
+const TIME_OPTIONS: SelectOption[] = [
+  { value: '07:00 AM - 08:00 AM', label: '07:00 AM - 08:00 AM' },
+  { value: '08:00 AM - 09:00 AM', label: '08:00 AM - 09:00 AM' },
+  { value: '09:00 AM - 10:00 AM', label: '09:00 AM - 10:00 AM' },
+  { value: '10:00 AM - 11:00 AM', label: '10:00 AM - 11:00 AM' },
+  { value: '11:00 AM - 12:00 PM', label: '11:00 AM - 12:00 PM' },
+];
+
+function toIsoDateOnly(d: Date): string {
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function formatDateLabel(d: Date): string {
+  return d.toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    timeZone: 'Asia/Kolkata',
+  });
+}
+
+function parseIsoDateOnly(iso: string): Date | null {
+  if (!iso) return null;
+  const d = new Date(`${iso}T12:00:00+05:30`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
 
 function hasBloodWorkDone(data: {
   bloodLab?: { locked?: boolean } | null;
@@ -41,8 +77,55 @@ export default function Funnel48hPage() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const [status, setStatus] = useState<Status>('waiting');
-  const [bloodLab, setBloodLab] = useState<{ headline: string; detail: string } | null>(null);
+  const [bloodLab, setBloodLab] = useState<{
+    headline: string;
+    detail: string;
+    canReschedule?: boolean;
+    requestedDate?: string | null;
+    requestedTime?: string | null;
+  } | null>(null);
   const [gateReady, setGateReady] = useState(false);
+
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('');
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [calendarMonth, setCalendarMonth] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
+  const [updateLoading, setUpdateLoading] = useState(false);
+  const [updateError, setUpdateError] = useState('');
+  const [updateSuccess, setUpdateSuccess] = useState('');
+
+  const DATE_OPTIONS: SelectOption[] = (() => {
+    const out: SelectOption[] = [];
+    const now = new Date();
+    const todayKey = getIstClock(now).dateKey;
+    for (let i = 0; i < 14; i++) {
+      const key = addIstCalendarDays(todayKey, i);
+      if (isBookingDateBlockedByNextDayCutoff(key, now)) continue;
+      const d = new Date(`${key}T12:00:00+05:30`);
+      out.push({ value: key, label: formatDateLabel(d) });
+    }
+    return out;
+  })();
+  const allowedDateSet = new Set(DATE_OPTIONS.map((opt) => opt.value));
+  const selectedDateObj = parseIsoDateOnly(date);
+
+  const calendarDays = (() => {
+    const year = calendarMonth.getFullYear();
+    const month = calendarMonth.getMonth();
+    const firstDay = new Date(year, month, 1);
+    const startWeekday = firstDay.getDay();
+    const start = new Date(year, month, 1 - startWeekday);
+    const days: Date[] = [];
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(start);
+      d.setDate(start.getDate() + i);
+      days.push(d);
+    }
+    return days;
+  })();
 
   const checkStatus = async () => {
     try {
@@ -55,6 +138,26 @@ export default function Funnel48hPage() {
       }
     } catch {
       // Silent fail on poll
+    }
+  };
+
+  const applyBloodLabFromDashboard = (lab: {
+    headline?: string;
+    detail?: string;
+    canReschedule?: boolean;
+    requestedDate?: string | null;
+    requestedTime?: string | null;
+  }) => {
+    setBloodLab({
+      headline: lab.headline || '',
+      detail: lab.detail || '',
+      canReschedule: Boolean(lab.canReschedule),
+      requestedDate: lab.requestedDate ?? null,
+      requestedTime: lab.requestedTime ?? null,
+    });
+    if (lab.canReschedule) {
+      if (lab.requestedDate) setDate(lab.requestedDate);
+      if (lab.requestedTime) setTime(lab.requestedTime);
     }
   };
 
@@ -89,8 +192,8 @@ export default function Funnel48hPage() {
           return;
         }
 
-        if (data?.bloodLab?.locked) {
-          setBloodLab({ headline: data.bloodLab.headline, detail: data.bloodLab.detail });
+        if (data?.bloodLab?.locked && !cancelled) {
+          applyBloodLabFromDashboard(data.bloodLab);
         }
       } catch {
         // Stay on page if gate check fails after auth
@@ -106,6 +209,72 @@ export default function Funnel48hPage() {
       clearInterval(interval);
     };
   }, [user, authLoading, router]);
+
+  // Drop a previously selected date if the 22:00 IST next-day cutoff now blocks it.
+  useEffect(() => {
+    if (!date) return;
+    const now = new Date();
+    const todayKey = getIstClock(now).dateKey;
+    const maxKey = addIstCalendarDays(todayKey, 13);
+    if (
+      isBookingDateBlockedByNextDayCutoff(date, now) ||
+      date < todayKey ||
+      date > maxKey
+    ) {
+      setDate('');
+      setTime('');
+    }
+  }, [date]);
+
+  const handleUpdateBooking = async () => {
+    setUpdateError('');
+    setUpdateSuccess('');
+    if (!date || !time) {
+      setUpdateError('Please choose a date and time.');
+      return;
+    }
+    setUpdateLoading(true);
+    try {
+      const resp = await fetch('/api/booking/update', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date, time }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data?.error || 'Could not update your appointment. Please try again.');
+      }
+      const slotLabel = selectedDateObj ? formatDateLabel(selectedDateObj) : date;
+      setUpdateSuccess(`Your home collection is now scheduled for ${slotLabel} (${time}).`);
+      setBloodLab((prev) =>
+        prev
+          ? {
+              ...prev,
+              requestedDate: date,
+              requestedTime: time,
+              detail: `Preferred slot: ${slotLabel} · ${time}`,
+            }
+          : prev,
+      );
+
+      // Refresh dashboard data so the timeline card stays in sync with the server.
+      try {
+        const refresh = await fetch('/api/dashboard');
+        if (refresh.ok) {
+          const refreshed = await refresh.json();
+          if (refreshed?.bloodLab?.locked) {
+            applyBloodLabFromDashboard(refreshed.bloodLab);
+          }
+        }
+      } catch {
+        /* local state already updated */
+      }
+    } catch (e: unknown) {
+      setUpdateError(e instanceof Error ? e.message : 'Could not update your appointment.');
+    } finally {
+      setUpdateLoading(false);
+    }
+  };
 
   if (authLoading || !user || !gateReady) {
     return (
@@ -238,6 +407,140 @@ export default function Funnel48hPage() {
                   ))}
                 </div>
               </div>
+
+              {/* Update appointment */}
+              {bloodLab?.canReschedule ? (
+                <div className="mb-10 bg-white rounded-[10px] px-5 py-6 shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
+                  <div className="text-[11px] uppercase tracking-[1.5px] font-bold mb-2" style={{ color: ORANGE }}>
+                    Update appointment
+                  </div>
+                  <p className="text-xs text-[#666] leading-relaxed mb-5">
+                    Need a different slot? Pick a new date and time below. Your current preferred slot is shown in the timeline above.
+                  </p>
+
+                  {updateError ? (
+                    <div className="mb-4 rounded-[10px] border border-rose-200 bg-rose-50 px-4 py-3 text-rose-700 text-sm">
+                      {updateError}
+                    </div>
+                  ) : null}
+
+                  {updateSuccess ? (
+                    <div className="mb-4 rounded-[10px] border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-800 text-sm">
+                      {updateSuccess}
+                    </div>
+                  ) : null}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5">
+                    <div className="relative">
+                      <label className="block text-sm font-medium mb-1" style={{ color: BLACK }}>
+                        New date <span style={{ color: ORANGE }}>*</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setCalendarOpen((v) => !v)}
+                        className="w-full rounded-[10px] border border-[#E5E5E5] px-4 py-3 bg-white focus:outline-none focus:ring-2 focus:ring-[#FF4800]/40 text-left flex items-center justify-between"
+                      >
+                        <span className={date ? 'text-[#111]' : 'text-[#999]'}>
+                          {selectedDateObj ? formatDateLabel(selectedDateObj) : 'Select date'}
+                        </span>
+                        <Calendar size={16} className="text-[#999]" />
+                      </button>
+                      {calendarOpen ? (
+                        <div className="absolute z-20 mt-2 w-full sm:w-[320px] rounded-[10px] border border-[#E5E5E5] bg-white shadow-xl p-3">
+                          <div className="flex items-center justify-between mb-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCalendarMonth((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1))
+                              }
+                              className="h-8 w-8 rounded-[8px] border border-[#E5E5E5] text-[#666] hover:bg-[#FAF8F4] flex items-center justify-center"
+                            >
+                              <ChevronLeft size={16} />
+                            </button>
+                            <div className="text-sm font-semibold" style={{ color: BLACK }}>
+                              {calendarMonth.toLocaleDateString('en-IN', {
+                                month: 'long',
+                                year: 'numeric',
+                              })}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCalendarMonth((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1))
+                              }
+                              className="h-8 w-8 rounded-[8px] border border-[#E5E5E5] text-[#666] hover:bg-[#FAF8F4] flex items-center justify-center"
+                            >
+                              <ChevronRight size={16} />
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-7 gap-1 mb-1">
+                            {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => (
+                              <div key={d} className="text-[11px] text-[#999] text-center py-1">
+                                {d}
+                              </div>
+                            ))}
+                          </div>
+                          <div className="grid grid-cols-7 gap-1">
+                            {calendarDays.map((d) => {
+                              const iso = toIsoDateOnly(d);
+                              const isCurrentMonth = d.getMonth() === calendarMonth.getMonth();
+                              const isAllowed = allowedDateSet.has(iso);
+                              const isSelected = date === iso;
+                              return (
+                                <button
+                                  key={iso}
+                                  type="button"
+                                  disabled={!isAllowed}
+                                  onClick={() => {
+                                    if (!isAllowed) return;
+                                    setDate(iso);
+                                    setCalendarOpen(false);
+                                  }}
+                                  className={`h-9 rounded-[8px] text-sm transition ${
+                                    isSelected
+                                      ? 'text-white'
+                                      : isAllowed
+                                        ? 'text-[#333] hover:bg-[#FFF5F0]'
+                                        : 'text-[#CCC] cursor-not-allowed'
+                                  } ${!isCurrentMonth ? 'opacity-50' : ''}`}
+                                  style={isSelected ? { background: ORANGE } : undefined}
+                                >
+                                  {d.getDate()}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium mb-1" style={{ color: BLACK }}>
+                        New time <span style={{ color: ORANGE }}>*</span>
+                      </label>
+                      <Select
+                        value={time}
+                        onChange={setTime}
+                        options={TIME_OPTIONS}
+                        placeholder="Select"
+                        buttonClassName="w-full rounded-[10px]"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleUpdateBooking}
+                    disabled={updateLoading || !date || !time}
+                    className="mt-6 w-full rounded-[10px] py-3.5 px-8 text-[13px] font-semibold uppercase tracking-wide text-white transition hover:-translate-y-0.5 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0"
+                    style={{
+                      background: `linear-gradient(135deg, ${ORANGE}, #E63F00)`,
+                      boxShadow: '0 8px 20px rgba(255,72,0,0.25)',
+                    }}
+                  >
+                    {updateLoading ? 'Updating…' : 'Update appointment'}
+                  </button>
+                </div>
+              ) : null}
 
               {/* CTA buttons */}
               <div className="flex flex-col gap-3 mb-8">
