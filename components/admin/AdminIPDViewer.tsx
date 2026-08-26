@@ -402,6 +402,8 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
     const [lastUserMessage, setLastUserMessage] = useState<string | null>(null);
     const [approveLoading, setApproveLoading] = useState(false);
     const [approveMsg, setApproveMsg] = useState<{ ok: boolean; text: string } | null>(null);
+    const [releasing, setReleasing] = useState(false);
+    const [releaseConfirm, setReleaseConfirm] = useState<{ foundersDiscount: boolean } | null>(null);
     const [bloodUploadLoading, setBloodUploadLoading] = useState(false);
     const [bloodUploadMsg, setBloodUploadMsg] = useState<{ ok: boolean; text: string } | null>(null);
     const [healthReportHtml, setHealthReportHtml] = useState<string | null>(null);
@@ -492,6 +494,36 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
             setApproveMsg({ ok: false, text: 'Network error during approval' });
         } finally {
             setApproveLoading(false);
+        }
+    }
+
+    async function handleReleaseToUser(foundersDiscount: boolean) {
+        if (!ipd || releasing) return;
+        setReleaseConfirm(null);
+        setReleasing(true);
+        setApproveMsg(null);
+        try {
+            const res = await fetch(`/api/admin/ipd/${ipdId}/approve`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'release_to_user', foundersDiscount }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                setApproveMsg({ ok: false, text: data.error || 'Failed to release IPD to user' });
+                return;
+            }
+            setApproveMsg({
+                ok: true,
+                text: foundersDiscount
+                    ? 'Released to user with Founders Benefit applied.'
+                    : 'Released to user.',
+            });
+            await fetchIPD();
+        } catch {
+            setApproveMsg({ ok: false, text: 'Network error during release' });
+        } finally {
+            setReleasing(false);
         }
     }
 
@@ -890,6 +922,45 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
 
             {waOpen && <WhatsAppModal userName={ipd.userName} userPhone={ipd.userPhone} onClose={() => setWaOpen(false)} />}
 
+            {releaseConfirm && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+                    <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-sm mx-4 p-6 space-y-5">
+                        <div>
+                            <h2 className="text-base font-semibold text-slate-900">Release to user</h2>
+                            <p className="text-sm text-slate-500 mt-1">Confirm release options before making the plan visible to the user.</p>
+                        </div>
+                        <label className="flex items-start gap-3 cursor-pointer select-none p-3 rounded-xl border border-slate-200 hover:bg-amber-50 hover:border-amber-300 transition-colors">
+                            <input
+                                type="checkbox"
+                                checked={releaseConfirm.foundersDiscount}
+                                onChange={e => setReleaseConfirm(c => c ? { ...c, foundersDiscount: e.target.checked } : c)}
+                                className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-amber-500"
+                            />
+                            <div>
+                                <p className="text-sm font-medium text-slate-800">Apply Founders Benefit</p>
+                                <p className="text-xs text-slate-500 mt-0.5">Subtracts <span className="font-semibold text-amber-700">₹1,000</span> from the total kit price for this user.</p>
+                            </div>
+                        </label>
+                        <div className="flex gap-2 pt-1">
+                            <button
+                                type="button"
+                                onClick={() => setReleaseConfirm(null)}
+                                className="flex-1 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleReleaseToUser(releaseConfirm.foundersDiscount)}
+                                className="flex-1 py-2 text-sm font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-xl transition-colors"
+                            >
+                                Confirm Release
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {chatError && (
                 <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm border bg-red-50 border-red-100 text-red-600">
                     <AlertTriangle size={13} />
@@ -947,6 +1018,20 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                         >
                             {approveLoading ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
                             Approve for doctor review
+                        </button>
+                    )}
+                    {ipd.state === 'DOCTOR_APPROVED' && (
+                        <button
+                            type="button"
+                            onClick={() => setReleaseConfirm({ foundersDiscount: false })}
+                            disabled={releasing || isGenerating}
+                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-teal-300 text-sm font-medium text-teal-700 bg-teal-50 hover:bg-teal-100 hover:border-teal-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {releasing ? (
+                                <><Loader2 size={13} className="animate-spin" />Releasing…</>
+                            ) : (
+                                'Release to User'
+                            )}
                         </button>
                     )}
                     <button onClick={() => setWaOpen(true)} className="p-2 rounded-xl border border-slate-200 text-slate-400 hover:text-green-600 hover:bg-green-50 transition-colors">
