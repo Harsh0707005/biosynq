@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, ChevronRight, ExternalLink, RefreshCw, TestTube, Calendar, MessageCircle, Upload, Send, FileDown } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, RefreshCw, TestTube, Calendar, MessageCircle, Upload, Send, FileDown, Copy, Check } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
 import { markAdminItemOpened, requestAdminBadgesRefresh } from '@/lib/admin/markOpenedClient';
@@ -140,6 +140,36 @@ function AppointmentCell({ report, onSave }: { report: BloodTestReport; onSave: 
                 <span className="text-slate-300 group-hover:text-teal-500">+ Set date & time</span>
             )}
             <Calendar size={11} className="opacity-0 group-hover:opacity-100 transition-opacity text-teal-500" />
+        </button>
+    );
+}
+
+function AddressCopyButton({ text }: { text: string }) {
+    const [copied, setCopied] = useState(false);
+    return (
+        <button
+            type="button"
+            onClick={async (e) => {
+                e.stopPropagation();
+                try {
+                    await navigator.clipboard.writeText(text);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1500);
+                } catch {
+                    // Clipboard may be unavailable in insecure contexts
+                }
+            }}
+            className="inline-flex items-center gap-1 shrink-0 px-1.5 py-0.5 text-[11px] font-medium text-slate-500 hover:text-teal-700 hover:bg-teal-50 border border-transparent hover:border-teal-100 rounded-md transition-colors"
+            title="Copy address"
+        >
+            {copied ? (
+                <>
+                    <Check size={11} className="text-teal-600" />
+                    <span className="text-teal-600">Copied</span>
+                </>
+            ) : (
+                <Copy size={11} />
+            )}
         </button>
     );
 }
@@ -579,22 +609,28 @@ export default function AdminBloodTestsPage() {
                                                 )}
                                             </div>
                                         </td>
-                                        <td className="px-4 py-3.5">
+                                        <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
                                             {r.collectionAddress ? (
-                                                <div className="max-w-[260px]">
-                                                    <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
-                                                        {r.collectionAddress}
-                                                    </p>
-                                                    {(r.requestedDate || r.requestedTime) && (
-                                                        <p className="text-[11px] text-slate-400 mt-1">
-                                                            {[r.requestedDate, r.requestedTime].filter(Boolean).join(' · ')}
+                                                <div className="max-w-[260px] flex items-start gap-1.5">
+                                                    <div className="min-w-0 flex-1">
+                                                        <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                                                            {r.collectionAddress}
                                                         </p>
-                                                    )}
+                                                        {(r.requestedDate || r.requestedTime) && (
+                                                            <p className="text-[11px] text-slate-400 mt-1">
+                                                                {[r.requestedDate, r.requestedTime].filter(Boolean).join(' · ')}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                    <AddressCopyButton text={r.collectionAddress} />
                                                 </div>
                                             ) : r.notes ? (
-                                                <p className="text-xs text-slate-500 max-w-[260px] whitespace-pre-line leading-relaxed">
-                                                    {r.notes}
-                                                </p>
+                                                <div className="max-w-[260px] flex items-start gap-1.5">
+                                                    <p className="text-xs text-slate-500 min-w-0 flex-1 whitespace-pre-line leading-relaxed">
+                                                        {r.notes}
+                                                    </p>
+                                                    <AddressCopyButton text={r.notes} />
+                                                </div>
                                             ) : (
                                                 <span className="text-xs text-slate-300">—</span>
                                             )}
