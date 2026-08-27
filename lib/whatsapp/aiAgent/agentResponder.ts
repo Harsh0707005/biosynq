@@ -19,6 +19,7 @@ import {
     getAgentProvider,
     getAgentTimeoutMs,
     isAiAgentEnabled,
+    isAiAgentAllowedPhone,
     parseJsonSafely,
 } from '@/lib/whatsapp/aiAgent/provider';
 
@@ -215,6 +216,11 @@ export async function handleWithAiAgent(input: {
 }): Promise<AiAgentHandleResult> {
     if (!isAiAgentEnabled()) {
         log('disabled', { conversationId: input.conversationId });
+        return { handled: false };
+    }
+
+    if (!isAiAgentAllowedPhone(input.waPhoneNumber)) {
+        log('skipped_allowlist', { conversationId: input.conversationId });
         return { handled: false };
     }
 

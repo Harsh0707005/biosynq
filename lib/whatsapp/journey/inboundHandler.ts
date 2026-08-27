@@ -13,7 +13,12 @@ import {
     handleMedicineReminderButton,
     handleWorkoutTimeReply,
 } from '@/lib/whatsapp/medicineReminders/inbound';
-import { handleWithAiAgent, isAiAgentEnabled, GRACEFUL_FALLBACK } from '@/lib/whatsapp/aiAgent';
+import {
+    handleWithAiAgent,
+    isAiAgentEnabled,
+    isAiAgentAllowedPhone,
+    GRACEFUL_FALLBACK,
+} from '@/lib/whatsapp/aiAgent';
 import {
     isBookingDateBlockedByNextDayCutoff,
     parseBookingDateToIstKey,
@@ -379,8 +384,14 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
         log('no_match', { conversationId, text });
     }
 
-    // AI support agent — one reply path. On success it sends the reply.
-    if (isAiAgentEnabled()) {
+    // AI support agent — allowlisted phones only.
+    // Everyone else: stay silent (no keyword/canned reply). A human replies from admin chat.
+    const agentForThisPhone = isAiAgentEnabled() && isAiAgentAllowedPhone(waPhoneNumber);
+    if (isAiAgentEnabled() && !agentForThisPhone) {
+        log('auto_reply_suppressed', { conversationId, reason: 'phone_not_allowlisted' });
+        return;
+    }
+    if (agentForThisPhone) {
         const agentResult = await handleWithAiAgent({
             conversationId,
             waPhoneNumber,
@@ -410,7 +421,7 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
         return;
     }
 
-    // Legacy fallback (agent disabled): keyword canned reply, or graceful + inbox flag when unmatched.
+    // Keyword / canned reply only when the AI agent is fully disabled.
     if (!matchedRule) {
         await Promise.all([
             sendWhatsAppTextMessage(waPhoneNumber, GRACEFUL_FALLBACK),

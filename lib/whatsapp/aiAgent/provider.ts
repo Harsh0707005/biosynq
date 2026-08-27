@@ -3,6 +3,8 @@
  * Switch provider/model via WHATSAPP_AGENT / AI_AGENT_MODEL — keys reuse OPENAI_API_KEY / ANTHROPIC_API_KEY.
  */
 
+import { extractDigits, normalizePhoneToE164 } from '@/lib/whatsapp/phone';
+
 export type AgentChatMessage = {
     role: 'system' | 'user' | 'assistant';
     content: string;
@@ -39,6 +41,45 @@ export function getAgentTimeoutMs(): number {
 
 export function isAiAgentEnabled(): boolean {
     return process.env.AI_AGENT_ENABLED !== 'false';
+}
+
+/** Pre-release testers only. Override with AI_AGENT_ALLOWED_PHONES (comma-separated). */
+const DEFAULT_AI_AGENT_ALLOWED_PHONES = [
+    '+919714881000',
+    '+919753444464',
+    '+917721856852',
+];
+
+function allowedPhoneKeys(): Set<string> {
+    const raw = process.env.AI_AGENT_ALLOWED_PHONES?.trim();
+    const list = raw
+        ? raw.split(/[,;\s]+/).map((s) => s.trim()).filter(Boolean)
+        : DEFAULT_AI_AGENT_ALLOWED_PHONES;
+
+    const keys = new Set<string>();
+    for (const item of list) {
+        const e164 = normalizePhoneToE164(item);
+        const digits = extractDigits(item);
+        if (e164) keys.add(e164);
+        if (digits) {
+            keys.add(digits);
+            if (digits.length === 12 && digits.startsWith('91')) keys.add(digits.slice(2));
+            if (digits.length === 10) keys.add(`91${digits}`);
+        }
+    }
+    return keys;
+}
+
+export function isAiAgentAllowedPhone(phone: string): boolean {
+    const digits = extractDigits(phone);
+    if (!digits) return false;
+    const keys = allowedPhoneKeys();
+    const e164 = normalizePhoneToE164(phone);
+    if (e164 && keys.has(e164)) return true;
+    if (keys.has(digits)) return true;
+    if (digits.length === 12 && digits.startsWith('91') && keys.has(digits.slice(2))) return true;
+    if (digits.length === 10 && keys.has(`91${digits}`)) return true;
+    return false;
 }
 
 function resolveProviderId(): string {
