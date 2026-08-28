@@ -59,6 +59,10 @@ const PAYMENT_TEMPLATE_DETAILED_NAME = 'payment_template_detailed';
 // opens Month 2 Review & Pay via magic link `?to=month2`. Not automated.
 const USER_MONTH2_READY_TEMPLATE_NAME = 'user_month2_ready';
 
+// user_mark_day1 — admin-only "start Day 1" nudge. Body {{1}} = first name; URL button
+// logs the user in and opens the kit tracker (`?to=day1`). Not automated.
+const USER_MARK_DAY1_TEMPLATE_NAME = 'user_mark_day1';
+
 // sequence_message3_pending_questionnaire ships one dynamic URL button (index 0 "Get me
 // started") running the generic smart waterfall (`?to=smart`) — logs the recipient in and
 // resumes wherever they actually are, not just the questionnaire. Normally sent by sendRB
@@ -220,6 +224,38 @@ async function withMonth2ReadyComponents(
     };
 }
 
+async function withMarkDay1Components(
+    to: string
+): Promise<{ conversationId: string; components?: TemplateComponent[]; error?: string }> {
+    const { id: conversationId, waPhoneNumber, userId } = await getOrCreateConversationByPhone(to);
+    if (!userId) {
+        return { conversationId, error: 'No Uveraa account is linked to this number' };
+    }
+
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { name: true },
+    });
+    const firstName = ((user?.name ?? 'there').split(/\s+/)[0] || 'there').trim();
+    const token = await generateMagicLink(waPhoneNumber, conversationId);
+
+    return {
+        conversationId,
+        components: [
+            {
+                type: 'body',
+                parameters: [{ type: 'text', text: firstName }],
+            },
+            {
+                type: 'button',
+                sub_type: 'url',
+                index: '0',
+                parameters: [{ type: 'text', text: `${token}?to=day1` }],
+            },
+        ],
+    };
+}
+
 function formatSendError(err: unknown): string {
     if (err == null) return 'unknown';
     if (typeof err === 'string') return err;
@@ -291,6 +327,7 @@ export async function POST(req: NextRequest) {
     const needsStartQuestionnaireButton = templateName === START_QUESTIONNAIRE_BUTTON_TEMPLATE_NAME;
     const needsPaymentDetailedComponents = templateName === PAYMENT_TEMPLATE_DETAILED_NAME;
     const needsMonth2ReadyComponents = templateName === USER_MONTH2_READY_TEMPLATE_NAME;
+    const needsMarkDay1Components = templateName === USER_MARK_DAY1_TEMPLATE_NAME;
 
     for (const item of sendList) {
         let components = Array.isArray(item.components) ? item.components : undefined;
@@ -326,6 +363,14 @@ export async function POST(req: NextRequest) {
             components = built.components;
         } else if (needsMonth2ReadyComponents) {
             const built = await withMonth2ReadyComponents(item.to);
+            conversationId = built.conversationId;
+            if (!built.components) {
+                results.push({ to: item.to, success: false, error: built.error, conversationId });
+                continue;
+            }
+            components = built.components;
+        } else if (needsMarkDay1Components) {
+            const built = await withMarkDay1Components(item.to);
             conversationId = built.conversationId;
             if (!built.components) {
                 results.push({ to: item.to, success: false, error: built.error, conversationId });
