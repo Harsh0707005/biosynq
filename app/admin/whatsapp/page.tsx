@@ -39,6 +39,7 @@ const CHAT_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const CHAT_DOCUMENT_MIME_TYPES = new Set(['application/pdf']);
 const CHAT_IMAGE_MAX_BYTES = 5 * 1024 * 1024; // WhatsApp Cloud API image limit
 const CHAT_DOCUMENT_MAX_BYTES = 50 * 1024 * 1024; // Matches admin media upload cap
+const TEMPLATES_LIST_PAGE_SIZE = 40;
 
 type ChatAttachmentDraft = {
     file: File;
@@ -1108,6 +1109,8 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
     const [userResults, setUserResults] = useState<AdminUserLite[]>([]);
     const [showRecipientSuggestions, setShowRecipientSuggestions] = useState(false);
     const [selectedTemplateId, setSelectedTemplateId] = useState('');
+    const [templatesVisibleCount, setTemplatesVisibleCount] = useState(TEMPLATES_LIST_PAGE_SIZE);
+    const templatesLoadMoreRef = useRef<HTMLTableRowElement>(null);
     const [templateValues, setTemplateValues] = useState<Record<string, string>>({});
     const [headerMediaLink, setHeaderMediaLink] = useState('');
     const [sendLoading, setSendLoading] = useState(false);
@@ -1743,6 +1746,33 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
         return [...templates].sort((a, b) => a.name.localeCompare(b.name));
     }, [templates]);
 
+    useEffect(() => {
+        setTemplatesVisibleCount(TEMPLATES_LIST_PAGE_SIZE);
+    }, [templates]);
+
+    const visibleTemplates = useMemo(
+        () => sortedTemplates.slice(0, templatesVisibleCount),
+        [sortedTemplates, templatesVisibleCount]
+    );
+    const hasMoreTemplates = templatesVisibleCount < sortedTemplates.length;
+
+    useEffect(() => {
+        if (activeTab !== 'templates' || !hasMoreTemplates) return;
+        const el = templatesLoadMoreRef.current;
+        if (!el) return;
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (!entries.some((e) => e.isIntersecting)) return;
+                setTemplatesVisibleCount((count) =>
+                    Math.min(count + TEMPLATES_LIST_PAGE_SIZE, sortedTemplates.length)
+                );
+            },
+            { root: null, rootMargin: '240px 0px', threshold: 0 }
+        );
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [activeTab, hasMoreTemplates, sortedTemplates.length, templatesVisibleCount]);
+
     const conversationLastActivityAt = useCallback((conversation: ChatConversationItem) => {
         const raw =
             conversation.lastMessageAt ||
@@ -1772,7 +1802,11 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
         [chatConversations, isConversationUnread],
     );
     const templateOptions = useMemo(
-        () => sortedTemplates.map((t) => ({ value: t.id, label: `${t.name} (${t.status})` })),
+        () =>
+            sortedTemplates.map((t) => ({
+                value: t.id,
+                label: `${t.name} · ${t.language} (${t.status})`,
+            })),
         [sortedTemplates]
     );
     const selectedTemplate = useMemo(
@@ -3343,6 +3377,8 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                     onChange={setSelectedTemplateId}
                                     options={templateOptions}
                                     placeholder="Choose template"
+                                    searchable
+                                    searchPlaceholder="Search templates…"
                                 />
                             </div>
 
@@ -4236,6 +4272,10 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                 ) : sortedTemplates.length === 0 ? (
                     <div className="px-5 py-8 text-sm text-slate-400">No templates found.</div>
                 ) : (
+                    <>
+                    <div className="px-5 py-2.5 border-b border-slate-100 text-xs text-slate-500">
+                        Showing {visibleTemplates.length} of {sortedTemplates.length} templates
+                    </div>
                     <div className="overflow-x-auto">
                         <table className="w-full text-sm">
                             <thead>
@@ -4251,7 +4291,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-50">
-                                {sortedTemplates.map((template) => (
+                                {visibleTemplates.map((template) => (
                                     <tr key={template.id} className="hover:bg-slate-50/60">
                                         <td className="px-5 py-3 font-medium text-slate-800">{template.name}</td>
                                         <td className="px-4 py-3">
@@ -4292,9 +4332,20 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                         </td>
                                     </tr>
                                 ))}
+                                {hasMoreTemplates && (
+                                    <tr ref={templatesLoadMoreRef}>
+                                        <td colSpan={6} className="px-5 py-4 text-center text-xs text-slate-400">
+                                            <span className="inline-flex items-center gap-1.5">
+                                                <Loader2 size={12} className="animate-spin" />
+                                                Loading more…
+                                            </span>
+                                        </td>
+                                    </tr>
+                                )}
                             </tbody>
                         </table>
                     </div>
+                    </>
                 )}
             </div>
             )}

@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, Check } from 'lucide-react';
+import { ChevronDown, Check, Search } from 'lucide-react';
 
 export interface DropdownOption {
     value: string;
@@ -16,6 +16,9 @@ interface DropdownProps {
     placeholder?: string;
     className?: string;
     disabled?: boolean;
+    /** When true, shows a filter input and filters options by label as you type. */
+    searchable?: boolean;
+    searchPlaceholder?: string;
 }
 
 export default function Dropdown({
@@ -25,10 +28,14 @@ export default function Dropdown({
     placeholder = 'Select…',
     className = '',
     disabled = false,
+    searchable = false,
+    searchPlaceholder = 'Search…',
 }: DropdownProps) {
     const [open, setOpen] = useState(false);
+    const [query, setQuery] = useState('');
     const triggerRef = useRef<HTMLButtonElement>(null);
     const menuRef = useRef<HTMLDivElement>(null);
+    const searchRef = useRef<HTMLInputElement>(null);
     const [menuPos, setMenuPos] = useState({ top: 0, left: 0, width: 0 });
 
     const updatePosition = () => {
@@ -50,6 +57,18 @@ export default function Dropdown({
     }, [open, disabled]);
 
     useEffect(() => {
+        if (!open) {
+            setQuery('');
+            return;
+        }
+        if (searchable) {
+            // Focus after portal mounts
+            const t = window.setTimeout(() => searchRef.current?.focus(), 0);
+            return () => window.clearTimeout(t);
+        }
+    }, [open, searchable]);
+
+    useEffect(() => {
         if (!open) return;
         function onClickOutside(e: MouseEvent) {
             const t = e.target as Node;
@@ -67,6 +86,12 @@ export default function Dropdown({
 
     const selected = options.find((o) => o.value === value);
 
+    const filteredOptions = useMemo(() => {
+        if (!searchable || !query.trim()) return options;
+        const q = query.trim().toLowerCase();
+        return options.filter((o) => o.label.toLowerCase().includes(q));
+    }, [options, query, searchable]);
+
     const menu =
         open &&
         !disabled &&
@@ -74,29 +99,62 @@ export default function Dropdown({
         createPortal(
             <div
                 ref={menuRef}
-                className="fixed z-[200] bg-white border border-slate-200 rounded-xl shadow-lg overflow-y-auto py-0.5 max-h-[min(400px,80vh)]"
+                className="fixed z-[200] bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden flex flex-col max-h-[min(400px,80vh)]"
                 style={{
                     top: menuPos.top,
                     left: menuPos.left,
                     minWidth: Math.max(menuPos.width, 160),
                 }}
             >
-                {options.map((opt) => (
-                    <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => {
-                            onChange(opt.value);
-                            setOpen(false);
-                        }}
-                        className={`flex items-center gap-2 w-full px-3 py-2 text-sm text-left hover:bg-slate-50 transition-colors ${
-                            opt.value === value ? 'text-teal-700 bg-teal-50/50' : 'text-slate-700'
-                        }`}
-                    >
-                        <span className="flex-1">{opt.label}</span>
-                        {opt.value === value && <Check size={13} className="text-teal-500 shrink-0" />}
-                    </button>
-                ))}
+                {searchable && (
+                    <div className="sticky top-0 z-10 bg-white border-b border-slate-100 px-2 py-1.5">
+                        <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-slate-50 border border-slate-100">
+                            <Search size={13} className="text-slate-400 shrink-0" />
+                            <input
+                                ref={searchRef}
+                                type="text"
+                                value={query}
+                                onChange={(e) => setQuery(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Escape') {
+                                        e.stopPropagation();
+                                        setOpen(false);
+                                    }
+                                    if (e.key === 'Enter' && filteredOptions.length === 1) {
+                                        e.preventDefault();
+                                        onChange(filteredOptions[0].value);
+                                        setOpen(false);
+                                    }
+                                }}
+                                placeholder={searchPlaceholder}
+                                className="flex-1 min-w-0 bg-transparent text-sm text-slate-700 placeholder:text-slate-400 outline-none"
+                                aria-label={searchPlaceholder}
+                            />
+                        </div>
+                    </div>
+                )}
+                <div className="overflow-y-auto py-0.5 flex-1 min-h-0">
+                    {filteredOptions.length === 0 ? (
+                        <div className="px-3 py-2.5 text-sm text-slate-400">No matches</div>
+                    ) : (
+                        filteredOptions.map((opt) => (
+                            <button
+                                key={opt.value}
+                                type="button"
+                                onClick={() => {
+                                    onChange(opt.value);
+                                    setOpen(false);
+                                }}
+                                className={`flex items-center gap-2 w-full px-3 py-2 text-sm text-left hover:bg-slate-50 transition-colors ${
+                                    opt.value === value ? 'text-teal-700 bg-teal-50/50' : 'text-slate-700'
+                                }`}
+                            >
+                                <span className="flex-1 truncate">{opt.label}</span>
+                                {opt.value === value && <Check size={13} className="text-teal-500 shrink-0" />}
+                            </button>
+                        ))
+                    )}
+                </div>
             </div>,
             document.body,
         );

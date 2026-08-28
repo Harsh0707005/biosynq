@@ -87,6 +87,10 @@ function normalizeTemplate(item: MetaTemplateRaw): WhatsAppTemplateSummary {
     };
 }
 
+/** Meta Graph defaults to a short first page; follow paging.next until exhausted. */
+const LIST_TEMPLATES_PAGE_LIMIT = 100;
+const LIST_TEMPLATES_MAX_PAGES = 50;
+
 export async function listWhatsAppTemplates(): Promise<{
     success: boolean;
     templates?: WhatsAppTemplateSummary[];
@@ -108,21 +112,37 @@ export async function listWhatsAppTemplates(): Promise<{
     }
 
     try {
-        const response = await fetch(buildTemplatesUrl(), {
-            method: 'GET',
-            headers: {
-                Authorization: `Bearer ${process.env.WHATSAPP_ACCESS_TOKEN}`,
-                'Content-Type': 'application/json',
-            },
-            cache: 'no-store',
-        });
+        const headers = {
+            Authorization: `Bearer ${process.env.WHATSAPP_ACCESS_TOKEN}`,
+            'Content-Type': 'application/json',
+        };
+        const fields = 'id,name,language,category,status,previous_category,components';
+        let nextUrl: string | null =
+            `${buildTemplatesUrl()}?limit=${LIST_TEMPLATES_PAGE_LIMIT}&fields=${encodeURIComponent(fields)}`;
+        const templates: WhatsAppTemplateSummary[] = [];
+        let pages = 0;
 
-        const data = await response.json();
-        if (!response.ok) {
-            return { success: false, error: data };
+        while (nextUrl && pages < LIST_TEMPLATES_MAX_PAGES) {
+            pages += 1;
+            const response = await fetch(nextUrl, {
+                method: 'GET',
+                headers,
+                cache: 'no-store',
+            });
+
+            const data = await response.json();
+            if (!response.ok) {
+                return { success: false, error: data };
+            }
+
+            if (Array.isArray(data?.data)) {
+                templates.push(...data.data.map(normalizeTemplate));
+            }
+
+            const pagingNext = data?.paging?.next;
+            nextUrl = typeof pagingNext === 'string' && pagingNext.length > 0 ? pagingNext : null;
         }
 
-        const templates = Array.isArray(data?.data) ? data.data.map(normalizeTemplate) : [];
         return { success: true, templates };
     } catch (error) {
         return { success: false, error };
