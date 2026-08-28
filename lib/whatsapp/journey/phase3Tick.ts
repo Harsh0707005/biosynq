@@ -5,6 +5,7 @@ import {
     sendPhase3DoctorDelayed,
     sendPhase3PlanExpiring,
     sendPhase3PlanExpired,
+    sendPaymentDetailedReminder,
     sendPaymentReminder,
     sendPaymentFollowUpReminder,
 } from '@/lib/whatsapp/journey/phase3Messages';
@@ -60,7 +61,13 @@ export async function runPhase3Tick(): Promise<{ processed: number; actions: str
     const paidUserIds = new Set(confirmedOrders.map(o => o.userId));
 
     // Get plan_ready and results_received event timestamps per conversation.
-    const eventKeys = ['phase3_plan_ready_sent', 'phase2_results_received', 'ipd_released_to_user', 'payment_template_sent'];
+    const eventKeys = [
+        'phase3_plan_ready_sent',
+        'phase2_results_received',
+        'ipd_released_to_user',
+        'payment_template_detailed_sent',
+        'payment_template_sent',
+    ];
     const events = await prisma.whatsAppAutomationEvent.findMany({
         where: {
             conversationId: { in: phase3Convs.map(c => c.id) },
@@ -112,6 +119,15 @@ export async function runPhase3Tick(): Promise<{ processed: number; actions: str
 
             const hoursSincePlan = hoursSince(planReadyAt);
             const daysSincePlan  = hoursSincePlan / 24;
+
+            // Detailed payment nudge — 2h after IPD released to user, if still unpaid.
+            if (releasedAt && hoursSince(releasedAt) >= 2) {
+                if (!(await hasAutomationEventFired(conv.id, 'payment_template_detailed_sent'))) {
+                    await sendPaymentDetailedReminder(userId);
+                    actions.push(`payment_detailed:${userId.slice(-6)}`);
+                    log('payment_detailed_triggered', { userId });
+                }
+            }
 
             // Payment reminder — 6h after IPD released to user ("Release to User"), if still unpaid.
             if (releasedAt && hoursSince(releasedAt) >= 6) {

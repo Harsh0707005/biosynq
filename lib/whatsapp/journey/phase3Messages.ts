@@ -28,6 +28,13 @@ const PAYMENT_TEMPLATE_NAME = 'payment_template';
 // Meta template ID: 1537771427903144
 const PAYMENT_TEMPLATE_FOLLOW_UP_NAME = 'payment_template_follow_up';
 
+/**
+ * Meta template: `payment_template_detailed` (id: 1060458106512938)
+ * Body {{1}} = payable amount, {{2}} = supplement count; CTA opens Review & Pay.
+ */
+const PAYMENT_TEMPLATE_DETAILED_NAME = 'payment_template_detailed';
+const PAYMENT_TEMPLATE_DETAILED_LANGUAGE = 'en';
+
 const log = (tag: string, data?: Record<string, unknown>) =>
     console.log(`[whatsapp:phase3:${tag}]`, JSON.stringify(data ?? {}));
 
@@ -133,7 +140,7 @@ export async function sendUserReportGenerated(userId: string) {
     }
 }
 
-/** Records the moment an IPD is released to the user (admin "Release to User") — anchors the 6h payment-reminder tick. */
+/** Records the moment an IPD is released to the user (admin "Release to User") — anchors the 2h detailed + 6h payment-reminder ticks. */
 export async function markIpdReleasedToUser(userId: string) {
     try {
         const ctx = await resolveConv(userId);
@@ -141,6 +148,67 @@ export async function markIpdReleasedToUser(userId: string) {
         await recordAutomationEvent(ctx.conversationId, 'ipd_released_to_user');
     } catch (err) {
         logAppError('whatsapp.phase3.mark_released_to_user', err, { userId });
+    }
+}
+
+/**
+ * 2h-unpaid detailed payment nudge — fired by runPhase3Tick after IPD release.
+ * Quotes the full Review & Pay amount (all optionals) and deep-links to checkout.
+ */
+export async function sendPaymentDetailedReminder(userId: string) {
+    try {
+        const ctx = await resolveConv(userId);
+        if (!ctx) {
+            log('no_conv', { userId, event: 'payment_template_detailed' });
+            return;
+        }
+        if (await isAutomationPausedForConversation(ctx.conversationId)) {
+            log('automation_paused', { userId, conversationId: ctx.conversationId });
+            return;
+        }
+        if (await hasAutomationEventFired(ctx.conversationId, 'payment_template_detailed_sent')) {
+            return;
+        }
+
+        const { getKitPaymentSummary } = await import('@/lib/pricing/kitPaymentSummary');
+        const summary = await getKitPaymentSummary(userId);
+        if (!summary) {
+            log('no_price', { userId, event: 'payment_template_detailed' });
+            return;
+        }
+
+        const token = await generateMagicLink(ctx.waPhoneNumber, ctx.conversationId);
+        const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
+            templateName: PAYMENT_TEMPLATE_DETAILED_NAME,
+            languageCode: PAYMENT_TEMPLATE_DETAILED_LANGUAGE,
+            components: [
+                {
+                    type: 'body',
+                    parameters: [
+                        { type: 'text', text: summary.amount.toLocaleString('en-IN') },
+                        { type: 'text', text: String(summary.supplementCount) },
+                    ],
+                },
+                {
+                    type: 'button',
+                    sub_type: 'url',
+                    index: '0',
+                    parameters: [{ type: 'text', text: `${token}?to=checkout` }],
+                },
+            ],
+        });
+        if (!result.success) {
+            log('send_failed', { userId, event: 'payment_template_detailed' });
+            return;
+        }
+
+        await recordAutomationEvent(ctx.conversationId, 'payment_template_detailed_sent', {
+            amount: summary.amount,
+            supplementCount: summary.supplementCount,
+        });
+        log('sent', { event: 'payment_template_detailed', userId, amount: summary.amount });
+    } catch (err) {
+        logAppError('whatsapp.phase3.payment_template_detailed', err, { userId });
     }
 }
 
