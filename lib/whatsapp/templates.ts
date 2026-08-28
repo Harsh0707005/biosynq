@@ -124,22 +124,26 @@ export async function listWhatsAppTemplates(): Promise<{
 
         while (nextUrl && pages < LIST_TEMPLATES_MAX_PAGES) {
             pages += 1;
-            const response = await fetch(nextUrl, {
+            const pageUrl: string = nextUrl;
+            const response: Response = await fetch(pageUrl, {
                 method: 'GET',
                 headers,
                 cache: 'no-store',
             });
 
-            const data = await response.json();
+            const data: {
+                data?: MetaTemplateRaw[];
+                paging?: { next?: string };
+            } = await response.json();
             if (!response.ok) {
                 return { success: false, error: data };
             }
 
-            if (Array.isArray(data?.data)) {
+            if (Array.isArray(data.data)) {
                 templates.push(...data.data.map(normalizeTemplate));
             }
 
-            const pagingNext = data?.paging?.next;
+            const pagingNext = data.paging?.next;
             nextUrl = typeof pagingNext === 'string' && pagingNext.length > 0 ? pagingNext : null;
         }
 
