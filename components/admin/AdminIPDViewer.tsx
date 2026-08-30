@@ -8,7 +8,7 @@ import {
     AlertTriangle, RotateCcw, Loader2, ChevronDown, ChevronUp,
     ExternalLink, MessageCircle, BarChart3, History,
     Edit3, CheckCircle2, MessageSquare, GitBranch, Eye, Save, X, Upload, CloudUpload, Download,
-    Stethoscope,
+    Stethoscope, FileDown, FileSpreadsheet,
 } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
@@ -32,6 +32,8 @@ import {
     journeyStatusColor,
     journeyStatusLabel,
 } from '@/lib/journey/userJourneyStatus';
+import { buildQuestionnaireExportRows } from '@/lib/quiz/questionnaireExportRows';
+import type { QuizScreen } from '@/lib/types/quiz';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -410,6 +412,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
     const [healthReportLoading, setHealthReportLoading] = useState(false);
     const [healthReportError, setHealthReportError] = useState<string | null>(null);
     const [healthReportJob, setHealthReportJob] = useState<{ status: 'PROCESSING' | 'FAILED'; error?: string } | null>(null);
+    const [questionnaireExporting, setQuestionnaireExporting] = useState<'excel' | 'pdf' | null>(null);
 
     const fetchIPD = useCallback(async () => {
         setLoading(true);
@@ -524,6 +527,47 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
             setApproveMsg({ ok: false, text: 'Network error during release' });
         } finally {
             setReleasing(false);
+        }
+    }
+
+    async function loadQuestionnaireScreens(): Promise<QuizScreen[]> {
+        try {
+            const res = await fetch('/api/questionnaire/config');
+            if (res.ok) {
+                const data = await res.json();
+                if (Array.isArray(data.screens)) return data.screens as QuizScreen[];
+            }
+        } catch {
+            // fall through to bundled defaults
+        }
+        const { QUIZ_SCREENS } = await import('@/lib/data/quizQuestions');
+        return QUIZ_SCREENS;
+    }
+
+    async function handleQuestionnaireExport(format: 'excel' | 'pdf') {
+        if (!ipd || questionnaireExporting) return;
+        setQuestionnaireExporting(format);
+        try {
+            const screens = await loadQuestionnaireScreens();
+            const { rows, progressLabel } = buildQuestionnaireExportRows({
+                primary: ipd.questionnaire,
+                secondary: ipd.secondaryQuestionnaire,
+                screens,
+            });
+            const meta = {
+                userName: ipd.userName,
+                userPhone: ipd.userPhone,
+                progressLabel,
+            };
+            if (format === 'excel') {
+                const { exportQuestionnaireExcel } = await import('@/app/admin/adminExportExcel');
+                await exportQuestionnaireExcel(rows, meta);
+            } else {
+                const { exportQuestionnairePdf } = await import('@/app/admin/adminExportPdf');
+                exportQuestionnairePdf(rows, meta);
+            }
+        } finally {
+            setQuestionnaireExporting(null);
         }
     }
 
@@ -1193,6 +1237,31 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
             {/* ── Tab: Raw questionnaire ───────────────────────────────── */}
             {activeTab === 'questionnaire' && (
                 <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                        <p className="text-xs text-slate-500">
+                            Download this user&apos;s questionnaire questions and answers
+                        </p>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => handleQuestionnaireExport('excel')}
+                                disabled={!!questionnaireExporting}
+                                className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                                <FileSpreadsheet size={13} className={questionnaireExporting === 'excel' ? 'animate-bounce' : ''} />
+                                {questionnaireExporting === 'excel' ? 'Generating…' : 'Download Excel'}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleQuestionnaireExport('pdf')}
+                                disabled={!!questionnaireExporting}
+                                className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                            >
+                                <FileDown size={13} className={questionnaireExporting === 'pdf' ? 'animate-bounce' : ''} />
+                                {questionnaireExporting === 'pdf' ? 'Generating…' : 'Download PDF'}
+                            </button>
+                        </div>
+                    </div>
                     <ReportSection icon={<ClipboardList size={14} />} title="Primary questionnaire (quiz answers)">
                         <div className="pt-3">
                             <HumanReadableQuestionnaire questionnaire={ipd.questionnaire} />

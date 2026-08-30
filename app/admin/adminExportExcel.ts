@@ -4,6 +4,10 @@ import type {
     IPDExport,
     UserExport,
 } from './adminExportPdf';
+import type {
+    QuestionnaireExportMeta,
+    QuestionnaireExportRow,
+} from '@/lib/quiz/questionnaireExportRows';
 
 type ExportValue = string | number | boolean | Date | null;
 
@@ -167,4 +171,32 @@ export async function exportIPDsExcel(ipds: IPDExport[]): Promise<void> {
         adminApproved: ipd.adminApproved ? 'Yes' : 'No',
         created: date(ipd.createdAt),
     })), 'ipds');
+}
+
+export async function exportQuestionnaireExcel(
+    rows: QuestionnaireExportRow[],
+    meta: QuestionnaireExportMeta,
+): Promise<void> {
+    const safeName = meta.userName
+        .replace(/[^a-zA-Z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .toLowerCase() || 'user';
+    await downloadWorkbook(
+        'Questionnaire',
+        [
+            { header: 'Source', key: 'source', width: 14 },
+            { header: 'Section', key: 'section', width: 28 },
+            { header: 'Question ID', key: 'questionId', width: 28 },
+            { header: 'Question', key: 'question', width: 48 },
+            { header: 'Answer', key: 'answer', width: 48 },
+        ],
+        rows.map((row) => ({
+            source: row.source,
+            section: row.section,
+            questionId: row.questionId,
+            question: row.question,
+            answer: row.answer,
+        })),
+        `questionnaire-${safeName}`,
+    );
 }

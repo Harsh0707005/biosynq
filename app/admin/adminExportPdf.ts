@@ -1,5 +1,9 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import type {
+    QuestionnaireExportMeta,
+    QuestionnaireExportRow,
+} from '@/lib/quiz/questionnaireExportRows';
 
 // ── Shared helpers ─────────────────────────────────────────────────────────────
 
@@ -698,6 +702,54 @@ export function exportKeywordRulesPdf(rules: KeywordRuleExport[]): void {
     }
 
     const fileName = `keyword-rules-${new Date().toISOString().slice(0, 10)}.pdf`;
+    addFooters(ctx, fileName);
+    ctx.doc.save(fileName);
+}
+
+// ── Questionnaire (IPD detail) ────────────────────────────────────────────────
+
+export function exportQuestionnairePdf(
+    rows: QuestionnaireExportRow[],
+    meta: QuestionnaireExportMeta,
+): void {
+    const phone = meta.userPhone?.trim() || '—';
+    const subtitle = `${meta.userName} · ${phone}${meta.progressLabel ? ` · ${meta.progressLabel}` : ''}`;
+    const ctx = initDoc('Questionnaire', subtitle);
+
+    if (meta.progressLabel) {
+        sectionBadge(ctx, 'Progress');
+        tbl(ctx, [['Page / status']], [[meta.progressLabel]], [ctx.CW]);
+    }
+
+    const primary = rows.filter((r) => r.source === 'Primary');
+    const secondary = rows.filter((r) => r.source === 'Secondary');
+    const other = rows.filter((r) => r.source !== 'Primary' && r.source !== 'Secondary');
+
+    const renderBlock = (title: string, blockRows: QuestionnaireExportRow[]) => {
+        if (blockRows.length === 0) return;
+        sectionBadge(ctx, `${title} (${blockRows.length})`);
+        tbl(
+            ctx,
+            [['Section', 'Question', 'Answer']],
+            blockRows.map((r) => [r.section, r.question, r.answer || '—']),
+            [36, 70, 72],
+        );
+    };
+
+    if (rows.length === 0) {
+        sectionBadge(ctx, 'Answers');
+        tbl(ctx, [['Status']], [['No questionnaire data']], [ctx.CW]);
+    } else {
+        renderBlock('Primary questionnaire', primary);
+        renderBlock('Secondary questionnaire', secondary);
+        renderBlock('Other', other);
+    }
+
+    const safeName = meta.userName
+        .replace(/[^a-zA-Z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .toLowerCase() || 'user';
+    const fileName = `questionnaire-${safeName}-${new Date().toISOString().slice(0, 10)}.pdf`;
     addFooters(ctx, fileName);
     ctx.doc.save(fileName);
 }
