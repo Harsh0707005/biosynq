@@ -3,6 +3,7 @@ import RapidShypPickupLocationSection from '@/components/admin/RapidShypPickupLo
 import NimbusPostWarehouseSection from '@/components/admin/NimbusPostWarehouseSection';
 import PricingConfigSection from '@/components/admin/PricingConfigSection';
 import AdminNotificationsSection from '@/components/admin/AdminNotificationsSection';
+import RecipientMessagePreferencesSection from '@/components/admin/RecipientMessagePreferencesSection';
 
 export default function AdminSettingsPage() {
     return (
@@ -15,8 +16,9 @@ export default function AdminSettingsPage() {
                 </div>
             </div>
 
-            <section>
+            <section className="space-y-10">
                 <AdminNotificationsSection />
+                <RecipientMessagePreferencesSection />
             </section>
 
             <hr className="border-slate-100" />
