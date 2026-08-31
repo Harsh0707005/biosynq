@@ -161,7 +161,7 @@ export async function POST(req: NextRequest) {
 
         let appliedPromo = null;
         try {
-            appliedPromo = await applyPromoCodeToAmount(authorizedAmount, promoCode);
+            appliedPromo = await applyPromoCodeToAmount(authorizedAmount, promoCode, { consume: true });
         } catch (promoError) {
             return NextResponse.json(
                 { error: promoError instanceof Error ? promoError.message : 'Invalid promo code.' },
