@@ -30,6 +30,9 @@ export async function GET() {
       type: true,
       value: true,
       isActive: true,
+      maxUses: true,
+      usedCount: true,
+      expiresAt: true,
       createdAt: true,
     },
   });
@@ -50,6 +53,16 @@ export async function POST(req: NextRequest) {
     const type = body?.type === 'FIXED' ? 'FIXED' : 'PERCENT';
     const value = Number(body?.value);
     const isActive = body?.isActive !== false;
+    const maxUsesRaw = body?.maxUses;
+    const maxUses =
+      maxUsesRaw === null || maxUsesRaw === undefined
+        ? null
+        : Number.isInteger(maxUsesRaw)
+          ? maxUsesRaw
+          : Number.isInteger(Number(maxUsesRaw))
+            ? Number(maxUsesRaw)
+            : NaN;
+    const expiresAtRaw = body?.expiresAt;
 
     if (!code) {
       return NextResponse.json({ error: 'Promo code is required' }, { status: 400 });
@@ -66,6 +79,22 @@ export async function POST(req: NextRequest) {
     if (type === 'PERCENT' && value > 100) {
       return NextResponse.json({ error: 'Percent promo cannot exceed 100' }, { status: 400 });
     }
+    if (maxUsesRaw !== null && maxUsesRaw !== undefined) {
+      if (!Number.isInteger(maxUses) || (maxUses as number) < 1) {
+        return NextResponse.json({ error: 'maxUses must be an integer >= 1' }, { status: 400 });
+      }
+    }
+    let expiresAt: Date | null = null;
+    if (expiresAtRaw !== null && expiresAtRaw !== undefined && expiresAtRaw !== '') {
+      const parsed = new Date(expiresAtRaw);
+      if (Number.isNaN(parsed.getTime())) {
+        return NextResponse.json({ error: 'Invalid expiry date' }, { status: 400 });
+      }
+      if (parsed <= new Date()) {
+        return NextResponse.json({ error: 'Expiry must be in the future' }, { status: 400 });
+      }
+      expiresAt = parsed;
+    }
 
     const promoCode = await prisma.promoCode.create({
       data: {
@@ -73,6 +102,8 @@ export async function POST(req: NextRequest) {
         type,
         value,
         isActive,
+        maxUses: maxUses as number | null,
+        expiresAt,
       },
       select: {
         id: true,
@@ -80,6 +111,9 @@ export async function POST(req: NextRequest) {
         type: true,
         value: true,
         isActive: true,
+        maxUses: true,
+        usedCount: true,
+        expiresAt: true,
         createdAt: true,
       },
     });

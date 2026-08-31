@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, TicketPercent, FileDown, Pencil, Trash2, X, Check } from 'lucide-react';
+import { RefreshCw, TicketPercent, FileDown, Pencil, Trash2, X, Check, Sparkles } from 'lucide-react';
 import Dropdown, { type DropdownOption } from '@/components/admin/Dropdown';
 
 interface PromoCodeItem {
@@ -10,6 +10,9 @@ interface PromoCodeItem {
   type: 'PERCENT' | 'FIXED';
   value: number;
   isActive: boolean;
+  maxUses: number | null;
+  usedCount: number;
+  expiresAt: string | null;
   createdAt: string;
 }
 
@@ -32,6 +35,25 @@ function formatDate(isoDate: string): string {
   });
 }
 
+function generateOneOffCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const suffixLen = 6 + Math.floor(Math.random() * 3);
+  let suffix = '';
+  for (let i = 0; i < suffixLen; i += 1) {
+    suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return `ONE-${suffix}`;
+}
+
+function isOneOffActive(promo: PromoCodeItem): boolean {
+  return (
+    promo.isActive &&
+    promo.maxUses != null &&
+    promo.usedCount < promo.maxUses &&
+    (!promo.expiresAt || new Date(promo.expiresAt) > new Date())
+  );
+}
+
 export default function AdminPromoCodesPage() {
   const [promoCodes, setPromoCodes] = useState<PromoCodeItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -43,6 +65,12 @@ export default function AdminPromoCodesPage() {
   const [type, setType] = useState<'PERCENT' | 'FIXED'>('PERCENT');
   const [value, setValue] = useState('');
   const [exporting, setExporting] = useState(false);
+
+  const [creatingOneOff, setCreatingOneOff] = useState(false);
+  const [oneOffCode, setOneOffCode] = useState('');
+  const [oneOffType, setOneOffType] = useState<'PERCENT' | 'FIXED'>('PERCENT');
+  const [oneOffValue, setOneOffValue] = useState('');
+  const [oneOffExpiresAt, setOneOffExpiresAt] = useState('');
 
   const [modal, setModal] = useState<Modal | null>(null);
   const [modalLoading, setModalLoading] = useState(false);
@@ -58,7 +86,7 @@ export default function AdminPromoCodesPage() {
     setExporting(true);
     try {
       const { exportPromoCodesPdf } = await import('../adminExportPdf');
-      exportPromoCodesPdf(promoCodes);
+      exportPromoCodesPdf(regularPromoCodes);
     } finally {
       setExporting(false);
     }
@@ -181,12 +209,50 @@ export default function AdminPromoCodesPage() {
     }
   }
 
+  async function handleCreateOneOffPromoCode(e: React.FormEvent) {
+    e.preventDefault();
+    setCreatingOneOff(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const numericValue = Number(oneOffValue);
+      const res = await fetch('/api/admin/promo-codes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: oneOffCode,
+          type: oneOffType,
+          value: numericValue,
+          maxUses: 1,
+          isActive: true,
+          expiresAt: oneOffExpiresAt ? new Date(oneOffExpiresAt).toISOString() : null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || 'Failed to create one-off promo code');
+
+      setMessage('One-off promo code created successfully.');
+      setOneOffCode('');
+      setOneOffType('PERCENT');
+      setOneOffValue('');
+      setOneOffExpiresAt('');
+      await fetchPromoCodes();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create one-off promo code');
+    } finally {
+      setCreatingOneOff(false);
+    }
+  }
+
+  const regularPromoCodes = promoCodes.filter((p) => p.maxUses == null);
+  const oneOffPromoCodes = promoCodes.filter((p) => p.maxUses != null);
+
   return (
     <div className="space-y-5 w-full max-w-none min-h-full">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <h1 className="text-xl font-bold text-slate-900">Promo Codes</h1>
-          <p className="text-slate-400 text-sm mt-0.5">{promoCodes.length} promo code(s)</p>
+          <p className="text-slate-400 text-sm mt-0.5">{regularPromoCodes.length} promo code(s)</p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -198,7 +264,7 @@ export default function AdminPromoCodesPage() {
           </button>
           <button
             onClick={handleExport}
-            disabled={exporting || promoCodes.length === 0}
+            disabled={exporting || regularPromoCodes.length === 0}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <FileDown size={14} className={exporting ? 'animate-bounce' : ''} />
@@ -288,11 +354,11 @@ export default function AdminPromoCodesPage() {
                 <div key={i} className="h-10 bg-slate-100 rounded animate-pulse" />
               ))}
             </div>
-          ) : promoCodes.length === 0 ? (
+          ) : regularPromoCodes.length === 0 ? (
             <p className="text-sm text-slate-400 py-10 text-center">No promo codes created yet.</p>
           ) : (
             <div className="space-y-2">
-              {promoCodes.map((promo) => (
+              {regularPromoCodes.map((promo) => (
                 <div key={promo.id} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-100">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -336,6 +402,132 @@ export default function AdminPromoCodesPage() {
             </div>
           )}
         </div>
+      </div>
+
+      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 space-y-4">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">One-off Promo Codes</h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Single-use codes for one-time discounts
+            </p>
+          </div>
+          <Sparkles size={18} className="text-teal-500" />
+        </div>
+
+        <form onSubmit={handleCreateOneOffPromoCode} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="space-y-1 lg:col-span-1">
+            <label className="text-xs text-slate-500 font-medium">Code</label>
+            <div className="flex gap-2">
+              <input
+                value={oneOffCode}
+                onChange={(e) => setOneOffCode(e.target.value.toUpperCase())}
+                required
+                className="flex-1 min-w-0 px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10"
+                placeholder="ONE-K7F2Q9"
+              />
+              <button
+                type="button"
+                onClick={() => setOneOffCode(generateOneOffCode())}
+                className="flex-shrink-0 px-3 py-2.5 text-sm font-medium border border-slate-200 text-slate-600 bg-white hover:bg-slate-50 rounded-xl transition-colors"
+                title="Generate random code"
+              >
+                <Sparkles size={14} />
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs text-slate-500 font-medium">Type</label>
+            <Dropdown
+              value={oneOffType}
+              onChange={(next) => setOneOffType(next as 'PERCENT' | 'FIXED')}
+              options={PROMO_TYPE_OPTIONS}
+              placeholder="Select promo type"
+              className="w-full"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs text-slate-500 font-medium">
+              Value {oneOffType === 'PERCENT' ? '(%)' : '(INR)'}
+            </label>
+            <input
+              type="number"
+              min="1"
+              max={oneOffType === 'PERCENT' ? 100 : undefined}
+              step="0.01"
+              value={oneOffValue}
+              onChange={(e) => setOneOffValue(e.target.value)}
+              required
+              className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10"
+              placeholder={oneOffType === 'PERCENT' ? '10' : '500'}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs text-slate-500 font-medium">Expiry (optional)</label>
+            <input
+              type="datetime-local"
+              value={oneOffExpiresAt}
+              onChange={(e) => setOneOffExpiresAt(e.target.value)}
+              className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10"
+            />
+          </div>
+
+          <div className="md:col-span-2 lg:col-span-4">
+            <button
+              type="submit"
+              disabled={creatingOneOff}
+              className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium bg-teal-500 hover:bg-teal-600 text-white rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {creatingOneOff ? 'Creating...' : 'Create one-off code'}
+            </button>
+          </div>
+        </form>
+
+        {loading ? (
+          <div className="space-y-3">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="h-10 bg-slate-100 rounded animate-pulse" />
+            ))}
+          </div>
+        ) : oneOffPromoCodes.length === 0 ? (
+          <p className="text-sm text-slate-400 py-6 text-center">No one-off codes created yet.</p>
+        ) : (
+          <div className="space-y-2">
+            {oneOffPromoCodes.map((promo) => {
+              const active = isOneOffActive(promo);
+              return (
+                <div
+                  key={promo.id}
+                  className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-100"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="text-sm font-semibold text-slate-900 truncate">{promo.code}</p>
+                      <span
+                        className={`flex-shrink-0 text-[10px] font-bold px-2 py-1 rounded-full ${
+                          active
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-slate-100 text-slate-500'
+                        }`}
+                      >
+                        {active ? 'ACTIVE' : 'EXPIRED'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {promo.type === 'PERCENT'
+                        ? `${promo.value}% off`
+                        : `INR ${promo.value.toLocaleString('en-IN')} off`}
+                    </p>
+                    <p className="text-xs text-slate-400 mt-1">Created: {formatDate(promo.createdAt)}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {modal && (
