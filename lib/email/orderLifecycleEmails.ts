@@ -268,6 +268,7 @@ export async function sendOrderLifecycleEmail(ctx: OrderEmailContext): Promise<b
       html,
       text,
       templateKey: `order_${ctx.status}`,
+      messageType: 'orderLifecycle',
       userId: ctx.userId,
       orderId: ctx.orderId,
       meta: {

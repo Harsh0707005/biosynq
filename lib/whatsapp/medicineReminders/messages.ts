@@ -86,6 +86,7 @@ export async function sendDay1ReminderOptIn(userId: string): Promise<boolean> {
         const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
             templateName: MEDICINE_REMINDER_TEMPLATES.DAY1_OPTIN,
             languageCode: MEDICINE_REMINDER_TEMPLATE_LANGUAGE,
+            messageType: 'medicineReminder',
             components: [
                 {
                     type: 'body',
@@ -124,7 +125,9 @@ export async function askForWorkoutTime(waPhoneNumber: string, conversationId: s
     });
     await sendWhatsAppTextMessage(
         waPhoneNumber,
-        "Great — reminders are on. 💪\n\nWhat time do you usually work out? (e.g. 6:30 PM or 18:30)\n\nWe'll use that for your During Workout and After Workout reminders.\n\n— Team Uveraa"
+        "Great — reminders are on. 💪\n\nWhat time do you usually work out? (e.g. 6:30 PM or 18:30)\n\nWe'll use that for your During Workout and After Workout reminders.\n\n— Team Uveraa",
+        false,
+        { messageType: 'medicineReminder' },
     );
 }
 
@@ -149,6 +152,7 @@ export async function sendSlotMedicineReminder(
         const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
             templateName: MEDICINE_REMINDER_TEMPLATES.SLOT_REMINDER,
             languageCode: MEDICINE_REMINDER_TEMPLATE_LANGUAGE,
+            messageType: 'medicineReminder',
             components: [
                 {
                     type: 'body',
@@ -191,6 +195,7 @@ export async function sendDayEndAdherencePrompt(userId: string, dateKey?: string
         const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
             templateName: MEDICINE_REMINDER_TEMPLATES.DAY_END_ADHERENCE,
             languageCode: MEDICINE_REMINDER_TEMPLATE_LANGUAGE,
+            messageType: 'medicineReminder',
             components: [
                 {
                     type: 'body',

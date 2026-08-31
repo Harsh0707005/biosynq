@@ -194,6 +194,7 @@ export async function sendAdminNewIpdWhatsApp(
         templateName: ADMIN_NEW_IPD_TEMPLATE_NAME,
         languageCode: ADMIN_NEW_IPD_TEMPLATE_LANGUAGE,
         bypassAutomationPause: true,
+        messageType: 'ipd',
         components: [
             {
                 type: 'body',
@@ -230,6 +231,7 @@ async function sendAdminNewIpdEmail(
             cta: { label: 'Open IPD', href: url },
         }),
         templateKey: 'admin_new_ipd',
+        messageType: 'ipd',
         meta: { ipdId, patientName },
     });
 }
@@ -283,6 +285,7 @@ async function sendAdminBloodBookingWhatsApp(
         templateName: ADMIN_BLOOD_BOOKING_TEMPLATE_NAME,
         languageCode: ADMIN_BLOOD_BOOKING_TEMPLATE_LANGUAGE,
         bypassAutomationPause: true,
+        messageType: 'bloodTest',
         components: [
             {
                 type: 'body',
@@ -340,6 +343,7 @@ async function sendAdminBloodBookingEmail(
             cta: { label: 'Open IPD', href: url },
         }),
         templateKey: 'admin_blood_test_scheduled',
+        messageType: 'bloodTest',
         userId: details.userId,
         meta: {
             patientName: details.patientName,
@@ -404,6 +408,7 @@ async function sendAdminBloodUpdatedWhatsApp(
         templateName: ADMIN_BLOOD_UPDATED_TEMPLATE_NAME,
         languageCode: ADMIN_BLOOD_UPDATED_TEMPLATE_LANGUAGE,
         bypassAutomationPause: true,
+        messageType: 'bloodTest',
         components: [
             {
                 type: 'body',
@@ -473,6 +478,7 @@ async function sendAdminBloodCancelledWhatsApp(
         templateName: ADMIN_BLOOD_CANCELLED_TEMPLATE_NAME,
         languageCode: ADMIN_BLOOD_CANCELLED_TEMPLATE_LANGUAGE,
         bypassAutomationPause: true,
+        messageType: 'bloodTest',
         components: [
             {
                 type: 'body',
@@ -538,6 +544,7 @@ async function sendAdminBloodUploadWhatsApp(
         templateName: ADMIN_BLOOD_UPLOAD_TEMPLATE_NAME,
         languageCode: ADMIN_BLOOD_UPLOAD_TEMPLATE_LANGUAGE,
         bypassAutomationPause: true,
+        messageType: 'bloodTest',
         components: [
             {
                 type: 'body',
@@ -588,6 +595,7 @@ async function sendAdminBloodUploadEmail(
             cta: { label: 'Open IPD', href: url },
         }),
         templateKey: 'admin_blood_report_uploaded',
+        messageType: 'bloodTest',
         userId: details.userId,
         meta: {
             patientName: details.patientName,
@@ -648,6 +656,7 @@ async function sendAdminOpsOrderWhatsApp(
         templateName: ADMIN_OPS_ORDER_TEMPLATE_NAME,
         languageCode: ADMIN_OPS_ORDER_TEMPLATE_LANGUAGE,
         bypassAutomationPause: true,
+        messageType: 'ops',
         components: [
             {
                 type: 'body',
@@ -701,6 +710,7 @@ async function sendAdminOpsOrderEmail(
             cta: { label: 'Open Ops', href: url },
         }),
         templateKey: 'admin_new_ops_order',
+        messageType: 'ops',
         orderId: details.orderId,
         meta: {
             patientName: details.patientName,
@@ -791,6 +801,7 @@ async function sendAdminMonth1EndingWhatsApp(
         templateName: ADMIN_MONTH1_ENDING_TEMPLATE_NAME,
         languageCode: ADMIN_MONTH1_ENDING_TEMPLATE_LANGUAGE,
         bypassAutomationPause: true,
+        messageType: 'ipd',
         components: [
             {
                 type: 'body',
@@ -845,6 +856,7 @@ async function sendAdminMonth1EndingEmail(
             cta: { label: 'Open IPD', href: url },
         }),
         templateKey: 'admin_month1_ending',
+        messageType: 'ipd',
         userId: details.userId,
         meta: {
             patientName: details.patientName,

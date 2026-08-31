@@ -81,6 +81,7 @@ export async function sendUserHealthReportNotification(userId: string): Promise<
         const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
             templateName: USER_HEALTH_REPORT_TEMPLATE_NAME,
             languageCode: USER_HEALTH_REPORT_TEMPLATE_LANGUAGE,
+            messageType: 'ipd',
             components: [
                 {
                     type: 'header',
@@ -122,6 +123,7 @@ export async function sendUserReportGenerated(userId: string) {
 
         const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
             templateName: USER_REPORT_GENERATED_TEMPLATE_NAME,
+            messageType: 'ipd',
             components: [
                 { type: 'body', parameters: [{ type: 'text', text: ctx.name }] },
                 {
@@ -181,6 +183,7 @@ export async function sendPaymentDetailedReminder(userId: string) {
         const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
             templateName: PAYMENT_TEMPLATE_DETAILED_NAME,
             languageCode: PAYMENT_TEMPLATE_DETAILED_LANGUAGE,
+            messageType: 'orderLifecycle',
             components: [
                 {
                     type: 'body',
@@ -227,6 +230,7 @@ export async function sendPaymentReminder(userId: string) {
 
         const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
             templateName: PAYMENT_TEMPLATE_NAME,
+            messageType: 'orderLifecycle',
             components: [
                 { type: 'body', parameters: [{ type: 'text', text: ctx.name }] },
                 {
@@ -260,6 +264,7 @@ export async function sendPaymentFollowUpReminder(userId: string) {
 
         const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
             templateName: PAYMENT_TEMPLATE_FOLLOW_UP_NAME,
+            messageType: 'orderLifecycle',
             components: [
                 { type: 'body', parameters: [{ type: 'text', text: ctx.name }] },
                 {
@@ -444,6 +449,7 @@ export async function sendUserOrderPaymentConfirmed(
         const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
             templateName: USER_ORDER_PAYMENT_CONFIRMED_TEMPLATE_NAME,
             languageCode: USER_ORDER_PAYMENT_CONFIRMED_TEMPLATE_LANGUAGE,
+            messageType: 'orderLifecycle',
             components: [
                 {
                     type: 'body',
@@ -603,6 +609,7 @@ export async function sendUserOrderShipped(userId: string, orderId: string): Pro
             languageCode: USER_ORDER_SHIPPED_TEMPLATE_LANGUAGE,
             // Ops often has the chat open when marking shipped — still deliver.
             bypassAutomationPause: true,
+            messageType: 'orderLifecycle',
             components: [
                 {
                     type: 'body',
@@ -716,6 +723,7 @@ export async function sendUserOrderDelivered(userId: string, orderId: string): P
             templateName: USER_ORDER_DELIVERED_TEMPLATE_NAME,
             languageCode: USER_ORDER_DELIVERED_TEMPLATE_LANGUAGE,
             bypassAutomationPause: true,
+            messageType: 'orderLifecycle',
             components: [
                 {
                     type: 'body',
