@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createHash } from 'crypto';
 import { prisma } from '@/lib/prisma/db';
+import { persistSkuMasterXlsx } from '@/lib/pricing/skuMasterServer';
 import {
     buildRulebookKey,
     isS3Configured,
@@ -78,8 +79,29 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'WHATSAPP_SALES_RULEBOOK only accepts .txt files' }, { status: 400 });
     }
 
+    if (fileType === 'SKU_MASTER_LIST' && !filename.toLowerCase().endsWith('.xlsx')) {
+        return NextResponse.json({ error: 'SKU master list must be an .xlsx workbook' }, { status: 400 });
+    }
+
     const fileBytes = Buffer.from(await file.arrayBuffer());
     const contentType = file.type || 'application/octet-stream';
+
+    let skuMasterLocal: { path: string; rowCount: number } | null = null;
+    if (fileType === 'SKU_MASTER_LIST') {
+        try {
+            skuMasterLocal = await persistSkuMasterXlsx(fileBytes);
+        } catch (err) {
+            const message = err instanceof Error ? err.message : 'Failed to parse or save SKU master';
+            const isParseError =
+                message.includes('No SKU rows') ||
+                message.toLowerCase().includes('parse') ||
+                message.toLowerCase().includes('header');
+            return NextResponse.json(
+                { error: message },
+                { status: isParseError ? 400 : 500 },
+            );
+        }
+    }
 
     const openaiBlob = new Blob([fileBytes], { type: contentType });
     const anthropicBlob = new Blob([fileBytes], { type: contentType });
@@ -208,5 +230,8 @@ export async function POST(req: NextRequest) {
         anthropicSkipped: !anthropicKey,
         s3Key: s3Result?.key ?? null,
         s3Skipped: !isS3Configured(),
+        ...(skuMasterLocal
+            ? { localPath: skuMasterLocal.path, rowCount: skuMasterLocal.rowCount }
+            : {}),
     });
 }

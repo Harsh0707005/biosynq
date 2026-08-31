@@ -11,6 +11,7 @@ export {
   getSkuMasterSourcePath,
   invalidateSkuMasterCache,
   loadSkuMasterFromExcel,
+  persistSkuMasterXlsx,
   resolveSkuMasterXlsxPath,
 } from './skuMasterLoader';
 

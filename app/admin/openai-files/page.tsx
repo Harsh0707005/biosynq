@@ -326,6 +326,12 @@ export default function AdminOpenAiFilesPage() {
                         ? `Stored on server and S3 (${data.rowCount ?? 0} ingredient rows). Not sent to any LLM.`
                         : `Stored on server (${data.rowCount ?? 0} ingredient rows). S3 backup skipped.`,
                 );
+            } else if (selectedType === 'SKU_MASTER_LIST') {
+                setUploadMessage(
+                    data.s3Key
+                        ? `Uploaded to OpenAI, Anthropic, and S3. Replaced server SKU master (${data.rowCount ?? 0} SKUs).`
+                        : `Uploaded to OpenAI and Anthropic (S3 backup skipped). Replaced server SKU master (${data.rowCount ?? 0} SKUs).`,
+                );
             } else {
                 setUploadMessage(
                     data.s3Key
@@ -393,7 +399,9 @@ export default function AdminOpenAiFilesPage() {
                             <p className="text-xs text-slate-500 mt-1">
                                 {selectedUploadCategory === 'reference'
                                     ? 'Reference files are stored on the server and S3 only — never sent to LLMs'
-                                    : 'Uploads to both OpenAI and Anthropic'}
+                                    : selectedType === 'SKU_MASTER_LIST'
+                                      ? 'Uploads to OpenAI, Anthropic, and S3, and replaces the live SKU master Excel on the server'
+                                      : 'Uploads to both OpenAI and Anthropic'}
                             </p>
                         </div>
                         <Upload size={18} className="text-teal-500" />

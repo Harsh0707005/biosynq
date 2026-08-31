@@ -90,3 +90,30 @@ export function invalidateSkuMasterCache(): void {
   cacheMtimeMs = null;
   cachePath = null;
 }
+
+/**
+ * Validate an uploaded SKU master workbook, overwrite the live Excel path, and
+ * refresh the in-memory cache so pricing/ops pick up the new file immediately.
+ */
+export async function persistSkuMasterXlsx(
+  fileBytes: Buffer,
+): Promise<{ path: string; rowCount: number }> {
+  const master = await parseSkuMasterWorkbook(fileBytes);
+  const rowCount = Object.keys(master).length;
+  if (rowCount === 0) {
+    throw new Error(
+      'No SKU rows parsed. Check worksheet headers (Internal SKU Code, Cost, etc.).',
+    );
+  }
+
+  const filePath = resolveSkuMasterXlsxPath();
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, fileBytes);
+
+  cache = master;
+  cachePath = filePath;
+  cacheMtimeMs = fs.statSync(filePath).mtimeMs;
+  loadPromise = null;
+
+  return { path: filePath, rowCount };
+}
