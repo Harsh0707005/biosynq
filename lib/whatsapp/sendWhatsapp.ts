@@ -1,4 +1,5 @@
 import { logAppError } from '@/lib/logging/appErrorLog';
+import { isMessageTypeAllowed, type MessageType } from '@/lib/messaging/messagePreferences';
 import { logOutboundWhatsAppMessage } from '@/lib/whatsapp/messages';
 import { isAutomationPausedForPhone } from '@/lib/whatsapp/adminPresence';
 
@@ -141,6 +142,8 @@ export type WhatsAppSendOptions = {
     bypassAutomationPause?: boolean;
     /** Tag outbound origin. Defaults to AUTOMATION; admin chat sends use ADMIN_CHAT. */
     source?: 'ADMIN_CHAT' | 'AUTOMATION';
+    /** Gate this send behind the recipient's per-type preference. */
+    messageType?: MessageType;
 };
 
 type WhatsAppSendResult = {
@@ -148,6 +151,7 @@ type WhatsAppSendResult = {
     messageId?: string;
     error?: unknown;
     skippedDueToAutomationPause?: boolean;
+    skippedDueToPreference?: boolean;
 };
 
 const DEFAULT_LANGUAGE_CODE = 'en_US';
@@ -184,6 +188,18 @@ const sendWhatsAppPayload = async (
     isLanguageFallbackRetry = false,
     sendOptions?: WhatsAppSendOptions,
 ): Promise<WhatsAppSendResult> => {
+    if (sendOptions?.messageType) {
+        const allowed = await isMessageTypeAllowed(payload.to, 'whatsapp', sendOptions.messageType);
+        if (!allowed) {
+            console.log('[WhatsApp] Skipped send — recipient preferences block this message type', {
+                to: payload.to,
+                messageType: sendOptions.messageType,
+                type: payload.type,
+            });
+            return { success: false, skippedDueToPreference: true };
+        }
+    }
+
     if (!sendOptions?.bypassAutomationPause) {
         const paused = await isAutomationPausedForPhone(payload.to);
         if (paused) {
@@ -384,6 +400,7 @@ export const sendWhatsAppTemplateMessage = async (
             >;
         }>;
         bypassAutomationPause?: boolean;
+        messageType?: MessageType;
     }
 ): Promise<WhatsAppSendResult> => {
     const lang = options.languageCode || DEFAULT_LANGUAGE_CODE;
@@ -403,6 +420,7 @@ export const sendWhatsAppTemplateMessage = async (
 
     return sendWhatsAppPayload(payload, false, {
         bypassAutomationPause: options.bypassAutomationPause,
+        messageType: options.messageType,
     });
 };
 

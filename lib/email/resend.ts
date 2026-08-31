@@ -1,5 +1,6 @@
 import { Resend } from 'resend';
 import type { Prisma } from '@prisma/client';
+import { isMessageTypeAllowed, type MessageType } from '@/lib/messaging/messagePreferences';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -15,6 +16,8 @@ export interface SendEmailOptions {
   orderId?: string;
   /** Extra context stored on the log row (status, uvOrderId, etc.) */
   meta?: Record<string, unknown>;
+  /** Gate this send behind the recipient's per-type preference. */
+  messageType?: MessageType;
 }
 
 async function persistEmailLog(input: {
@@ -66,10 +69,28 @@ export async function sendEmail({
   userId,
   orderId,
   meta,
-}: SendEmailOptions) {
-  const toArray = (Array.isArray(to) ? to : [to])
+  messageType,
+}: SendEmailOptions): Promise<{ success: true; id?: string; skipped?: boolean }> {
+  let toArray = (Array.isArray(to) ? to : [to])
     .map((e) => e.trim())
     .filter(Boolean);
+
+  if (messageType) {
+    const allowedFlags = await Promise.all(
+      toArray.map((addr) => isMessageTypeAllowed(addr, 'email', messageType)),
+    );
+    const filtered = toArray.filter((_, i) => allowedFlags[i]);
+    if (filtered.length === 0) {
+      console.log('[email] Skipped send — recipient preferences block this message type', {
+        to: toArray,
+        messageType,
+        subject,
+      });
+      return { success: true as const, skipped: true as const, id: undefined };
+    }
+    toArray = filtered;
+  }
+
   const primaryTo = (toArray[0] ?? '').toLowerCase();
 
   const logBase = {
