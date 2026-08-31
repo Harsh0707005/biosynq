@@ -1,0 +1,4 @@
+-- AlterTable
+ALTER TABLE "PromoCode" ADD COLUMN "expiresAt" TIMESTAMP(3),
+ADD COLUMN "maxUses" INTEGER,
+ADD COLUMN "usedCount" INTEGER NOT NULL DEFAULT 0;

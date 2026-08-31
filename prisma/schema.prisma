@@ -306,6 +306,12 @@ model PromoCode {
   type      String // 'PERCENT' | 'FIXED'
   value     Float
   isActive  Boolean  @default(true)
+  /// Null = unlimited-use code; set (>=1) = one-off / limited-use code.
+  maxUses   Int?
+  /// How many orders have consumed this code.
+  usedCount Int      @default(0)
+  /// Optional expiry — code is invalid after this timestamp.
+  expiresAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
