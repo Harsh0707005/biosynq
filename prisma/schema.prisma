@@ -881,6 +881,26 @@ model AdminNotificationSettings {
   updatedAt DateTime @updatedAt
 }
 
+/// Per-recipient gate for outbound WhatsApp/email messages, keyed by recipient + channel.
+/// A missing row means ALL message types are allowed (backwards compatible). Each boolean defaults to true.
+model RecipientMessagePreference {
+  id               String   @id @default(cuid())
+  /// Canonical key: +91XXXXXXXXXX for WhatsApp numbers, lowercase email for email sends.
+  recipient        String
+  /// 'whatsapp' | 'email'
+  channel          String
+  orderLifecycle   Boolean  @default(true)
+  bloodTest        Boolean  @default(true)
+  medicineReminder Boolean  @default(true)
+  ipd              Boolean  @default(true)
+  ops              Boolean  @default(true)
+  adminAlert       Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([recipient, channel])
+}
+
 /// Audit log of every outbound email (Resend) — success or failure.
 /// Threaded in admin by `primaryTo` (first recipient, lowercased).
 model EmailLog {
