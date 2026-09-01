@@ -108,17 +108,23 @@ export async function GET(
 
     const messages = conversation.messages ?? [];
     const latestMessage = messages.length > 0 ? messages[messages.length - 1] : null;
+    let adminLastReadMessageId: string | null = null;
     if (latestMessage) {
-        await prisma.whatsAppConversation.update({
-            where: { id: conversationId },
-            data: { adminLastReadMessageId: latestMessage.id },
-        });
+        try {
+            await prisma.whatsAppConversation.update({
+                where: { id: conversationId },
+                data: { adminLastReadMessageId: latestMessage.id },
+            });
+            adminLastReadMessageId = latestMessage.id;
+        } catch {
+            // Column may not exist until migration is applied on prod.
+        }
     }
 
     return NextResponse.json({
         conversation: {
             ...conversation,
-            adminLastReadMessageId: latestMessage?.id ?? null,
+            adminLastReadMessageId,
         },
     });
 }

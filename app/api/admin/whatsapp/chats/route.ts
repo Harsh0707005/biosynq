@@ -3,6 +3,60 @@ import { getAdminSession } from '@/lib/auth/adminSession';
 import { prisma } from '@/lib/prisma/db';
 import { buildPhoneCandidates } from '@/lib/whatsapp/phone';
 
+const latestMessageSelect = {
+    id: true,
+    direction: true,
+    contentText: true,
+    messageType: true,
+    templateName: true,
+    rawPayload: true,
+    createdAt: true,
+} as const;
+
+const conversationListSelectWithRead = {
+    id: true,
+    waPhoneNumber: true,
+    updatedAt: true,
+    adminLastReadMessageId: true,
+    user: {
+        select: { id: true, name: true, phoneNumber: true },
+    },
+    messages: {
+        orderBy: { createdAt: 'desc' as const },
+        take: 1,
+        select: latestMessageSelect,
+    },
+} as const;
+
+const conversationListSelectLegacy = {
+    id: true,
+    waPhoneNumber: true,
+    updatedAt: true,
+    user: {
+        select: { id: true, name: true, phoneNumber: true },
+    },
+    messages: {
+        orderBy: { createdAt: 'desc' as const },
+        take: 1,
+        select: latestMessageSelect,
+    },
+} as const;
+
+type ConversationListRow = {
+    id: string;
+    waPhoneNumber: string;
+    user: { id: string; name: string; phoneNumber: string } | null;
+    updatedAt: Date;
+    adminLastReadMessageId?: string | null;
+    messages?: Array<{
+        id: string;
+        direction: string;
+        contentText: string | null;
+        messageType: string;
+        createdAt: Date;
+    }>;
+};
+
 export async function GET(req: NextRequest) {
     const isAuthed = await getAdminSession();
     if (!isAuthed) {
@@ -10,74 +64,35 @@ export async function GET(req: NextRequest) {
     }
 
     const search = (req.nextUrl.searchParams.get('search') || '').trim();
+    const searchWhere = search
+        ? {
+              OR: [
+                  { waPhoneNumber: { contains: search } },
+                  { user: { name: { contains: search, mode: 'insensitive' as const } } },
+                  { user: { phoneNumber: { contains: search } } },
+              ],
+          }
+        : undefined;
 
-    let conversations: Array<{
-        id: string;
-        waPhoneNumber: string;
-        user: { id: string; name: string; phoneNumber: string } | null;
-        updatedAt: Date;
-        adminLastReadMessageId?: string | null;
-        messages?: Array<{
-            id: string;
-            direction: string;
-            contentText: string | null;
-            messageType: string;
-            createdAt: Date;
-        }>;
-    }> = [];
+    let conversations: ConversationListRow[] = [];
 
     try {
         conversations = await prisma.whatsAppConversation.findMany({
-            where: search
-                ? {
-                      OR: [
-                          { waPhoneNumber: { contains: search } },
-                          { user: { name: { contains: search, mode: 'insensitive' } } },
-                          { user: { phoneNumber: { contains: search } } },
-                      ],
-                  }
-                : undefined,
-            include: {
-                user: {
-                    select: { id: true, name: true, phoneNumber: true },
-                },
-                messages: {
-                    orderBy: { createdAt: 'desc' },
-                    take: 1,
-                    select: {
-                        id: true,
-                        direction: true,
-                        contentText: true,
-                        messageType: true,
-                        templateName: true,
-                        rawPayload: true,
-                        createdAt: true,
-                    },
-                },
-            },
+            where: searchWhere,
+            select: conversationListSelectWithRead,
             orderBy: { updatedAt: 'desc' },
             take: 100,
         });
     } catch {
-        // Fallback for stale Prisma Client before regeneration/migration.
-        conversations = await prisma.whatsAppConversation.findMany({
-            where: search
-                ? {
-                      OR: [
-                          { waPhoneNumber: { contains: search } },
-                          { user: { name: { contains: search, mode: 'insensitive' } } },
-                          { user: { phoneNumber: { contains: search } } },
-                      ],
-                  }
-                : undefined,
-            include: {
-                user: {
-                    select: { id: true, name: true, phoneNumber: true },
-                },
-            },
-            orderBy: { updatedAt: 'desc' },
-            take: 100,
-        });
+        // Prod DB may not have adminLastReadMessageId until migration is applied.
+        conversations = (
+            await prisma.whatsAppConversation.findMany({
+                where: searchWhere,
+                select: conversationListSelectLegacy,
+                orderBy: { updatedAt: 'desc' },
+                take: 100,
+            })
+        ).map((row) => ({ ...row, adminLastReadMessageId: null }));
     }
 
     // For conversations with no linked user, do a bulk lookup by phone to enrich the response
