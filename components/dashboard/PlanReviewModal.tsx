@@ -265,26 +265,32 @@ export default function PlanReviewModal({
             });
             let orderData = await res.json().catch(() => ({}));
 
-            // Transient mismatch: the authoritative price moved between our refresh and the order
-            // call. Re-fetch to update the display, then retry ONCE with the server's own expected
-            // amount (the server only ever charges its own computed price, so this can't charge a
-            // wrong amount).
+            // Transient mismatch: re-fetch preview and retry once only when preview agrees
+            // with the server's pre-discount total — never charge a higher server-only price.
             if (
                 !res.ok &&
                 orderData &&
                 (orderData.code === 'AMOUNT_MISMATCH' || String(orderData.error ?? '').includes('Amount does not match'))
             ) {
-                try {
-                    setPriceData(await fetchPriceData(codes, promo, includeDeliveryBox));
-                } catch {
-                    /* keep current price */
+                const refreshed = await fetchPriceData(codes, promo, includeDeliveryBox);
+                setPriceData(refreshed);
+                if (
+                    Math.abs(refreshed.totalPrice - Number(orderData.expectedAmount)) <=
+                    AMOUNT_CHANGE_TOLERANCE_INR
+                ) {
+                    res = await fetch('/api/payment/create-order', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: makeBody(refreshed.totalPrice),
+                    });
+                    orderData = await res.json().catch(() => ({}));
+                } else {
+                    setPayError(
+                        'Your kit price changed while starting payment. Please review the updated amount and try again.',
+                    );
+                    setPaying(false);
+                    return;
                 }
-                res = await fetch('/api/payment/create-order', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: makeBody(Number(orderData.expectedAmount)),
-                });
-                orderData = await res.json().catch(() => ({}));
             }
 
             if (!res.ok) throw new Error(orderData.error || 'Could not start payment');

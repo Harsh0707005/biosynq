@@ -4,6 +4,7 @@ import { getSession } from '@/lib/session';
 import crypto from 'crypto';
 import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
 import { finalizePaidOrderExtras } from '@/lib/payment/persistPaidOrder';
+import { consumePromoForRazorpayOrder } from '@/lib/payment/promoCodes';
 import { sendPhase3PaymentConfirmed } from '@/lib/whatsapp/journey/phase3Messages';
 import { notifyUserOrderStatusEmail } from '@/lib/email/orderLifecycleEmails';
 import { generateUvOrderId } from '@/lib/payment/uvOrderId';
@@ -69,8 +70,19 @@ export async function POST(req: NextRequest) {
                         uvOrderId,
                         paymentId: paymentId || 'mock_payment_id',
                     },
+                    select: {
+                        id: true,
+                        uvOrderId: true,
+                        amount: true,
+                        currency: true,
+                        shippingAddress: true,
+                        promoCodeId: true,
+                    },
                 });
                 await finalizePaidOrderExtras(session.userId, updated.id);
+                if (updated.promoCodeId) {
+                    await consumePromoForRazorpayOrder(orderId);
+                }
                 paidOrder = updated;
             } catch {
                 try {
@@ -126,8 +138,19 @@ export async function POST(req: NextRequest) {
                     uvOrderId,
                     paymentId: paymentId,
                 },
+                select: {
+                    id: true,
+                    uvOrderId: true,
+                    amount: true,
+                    currency: true,
+                    shippingAddress: true,
+                    promoCodeId: true,
+                },
             });
             await finalizePaidOrderExtras(session.userId, updated.id);
+            if (updated.promoCodeId) {
+                await consumePromoForRazorpayOrder(orderId);
+            }
 
             queuePaymentConfirmedEmails(session.userId, updated);
 

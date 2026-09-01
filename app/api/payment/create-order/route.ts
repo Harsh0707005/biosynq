@@ -4,13 +4,12 @@ import { getSession } from '@/lib/session';
 import Razorpay from 'razorpay';
 import { getCurrentKitPricing } from '@/lib/pricing/getCurrentKitPricing';
 import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
-import type { DynamicStackItem } from '@/lib/pricing/dynamicPricing';
-import { applyPromoCodeToAmount } from '@/lib/payment/promoCodes';
+import { applyPromoCodeToAmount, expirePendingCheckoutOrders } from '@/lib/payment/promoCodes';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import { buildPaidStackSnapshotForCheckout } from '@/lib/payment/persistPaidOrder';
-import { computeKitCheckoutTotals } from '@/lib/pricing/kitCheckoutPricing';
-import { countPaidKitOrders, getFoundersDiscountAmount } from '@/lib/payment/foundersDiscount';
+import { resolveKitCheckoutAmount } from '@/lib/payment/resolveKitCheckoutAmount';
+import { countPaidKitOrders } from '@/lib/payment/foundersDiscount';
 import { isMonth2ReviewEligible } from '@/lib/payment/month2Eligibility';
 import {
     getDeliveryBoxDiscountAmount,
@@ -18,15 +17,7 @@ import {
 } from '@/lib/payment/deliveryBox';
 import type { Prisma } from '@prisma/client';
 
-const AMOUNT_TOLERANCE_INR = 5; // slightly wider tolerance for rounding with optional selections
-
-function isDynamicStackItem(value: unknown): value is DynamicStackItem {
-    if (!value || typeof value !== 'object') {
-        return false;
-    }
-    const item = value as Record<string, unknown>;
-    return typeof item.skuCode === 'string' && typeof item.name === 'string';
-}
+const AMOUNT_TOLERANCE_INR = 5;
 
 export async function POST(req: NextRequest) {
     try {
@@ -58,9 +49,6 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'Invalid amount' }, { status: 400 });
         }
 
-        // Checkout details (email/shipping) are required by the Review & Pay UI before it
-        // ever calls this endpoint, but stay optional here since the simpler kit-payment
-        // button (no IPD stack yet) also creates orders through this same route without them.
         const trimmedEmail = typeof email === 'string' ? email.trim() : '';
         const trimmedShippingName = typeof shippingName === 'string' ? shippingName.trim() : '';
         const trimmedShippingPhone = typeof shippingPhone === 'string' ? shippingPhone.trim() : '';
@@ -102,56 +90,20 @@ export async function POST(req: NextRequest) {
                 );
             }
         }
+
         try {
-            // If the user made optional selections, recalculate price from those exact SKUs
             if (Array.isArray(selectedOptionalSkuCodes)) {
-                const RELEASED_STATES = ['ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED', 'TERMINATED'];
-                const allIpds = await prisma.iPD.findMany({
-                    where: { userId: session.userId },
-                    orderBy: { version: 'desc' },
-                    take: 10,
-                    select: { clinicalEvaluation: true, foundersDiscount: true, state: true, pricing: true },
+                const resolved = await resolveKitCheckoutAmount({
+                    userId: session.userId,
+                    selectedOptionalSkuCodes: selectedOptionalSkuCodes.map((c: unknown) => String(c)),
+                    skuMaster,
                 });
-                const ipd =
-                    allIpds.find((i) => i.state === 'ADMIN_APPROVED') ||
-                    allIpds.find((i) => RELEASED_STATES.includes(i.state)) ||
-                    allIpds[0] ||
-                    null;
-                const ce = (ipd?.clinicalEvaluation ?? {}) as Record<string, unknown>;
-                const stack = (ce.stack ?? {}) as Record<string, unknown>;
-                if (!Array.isArray(stack.mandatory)) {
+                if (!resolved) {
                     return NextResponse.json({ error: 'No approved stack found' }, { status: 400 });
                 }
-                const mandatory = (stack.mandatory as unknown[]).filter(isDynamicStackItem);
-                const allOptional = (Array.isArray(stack.optional) ? stack.optional : []).filter(isDynamicStackItem);
-
-                // Use the pricing config + finalMRP stored in the IPD so the authorized amount
-                // is computed with the exact same anchor/formula as the preview-price surface.
-                const storedP = (ipd as any)?.pricing as Record<string, any> | null;
-                const storedConfig = (storedP?.pricingConfig ?? undefined) as Parameters<typeof computeKitCheckoutTotals>[5];
-                const storedFinalMRP: number | null =
-                    typeof storedP?.finalMRP === 'number' && storedP.finalMRP > 0
-                        ? storedP.finalMRP
-                        : typeof storedP?.price === 'number' && storedP.price > 0
-                          ? storedP.price
-                          : null;
-
-                const totals = computeKitCheckoutTotals(
-                    mandatory,
-                    allOptional,
-                    selectedOptionalSkuCodes.map((c: unknown) => String(c)),
-                    skuMaster,
-                    storedFinalMRP,
-                    storedConfig,
-                );
-
-                authorizedAmount = Math.round(totals.preDiscountTotal);
-                foundersDiscountAmount = getFoundersDiscountAmount(
-                    Boolean(ipd?.foundersDiscount),
-                    paidKitCount,
-                );
+                authorizedAmount = resolved.authorizedAmount;
+                foundersDiscountAmount = resolved.foundersDiscountAmount;
             } else {
-                // No optional selection provided — fall back to full stack pricing
                 const kit = await getCurrentKitPricing(session.userId);
                 if (!kit.price || kit.price <= 0) {
                     return NextResponse.json(
@@ -180,13 +132,14 @@ export async function POST(req: NextRequest) {
 
         let appliedPromo = null;
         try {
-            appliedPromo = await applyPromoCodeToAmount(authorizedAmount, promoCode, { consume: true });
+            appliedPromo = await applyPromoCodeToAmount(authorizedAmount, promoCode);
         } catch (promoError) {
             return NextResponse.json(
                 { error: promoError instanceof Error ? promoError.message : 'Invalid promo code.' },
                 { status: 400 },
             );
         }
+
         const payableAmount = Math.max(
             0,
             (appliedPromo?.finalAmount ?? authorizedAmount) -
@@ -210,6 +163,9 @@ export async function POST(req: NextRequest) {
             shippingState: trimmedShippingState || undefined,
             shippingPincode: trimmedShippingPincode || undefined,
         };
+
+        // Abandoned Razorpay attempts stay pending — clear them so promo retries work.
+        await expirePendingCheckoutOrders(session.userId);
 
         const creds = getRazorpayCredentials();
 
@@ -263,7 +219,6 @@ export async function POST(req: NextRequest) {
 
         const order = await razorpay.orders.create(options);
 
-        // Save order to DB (uvOrderId assigned on payment confirmation, not here)
         await prisma.order.create({
             data: {
                 userId: session.userId,
@@ -297,7 +252,6 @@ export async function POST(req: NextRequest) {
             originalAmount: authorizedAmount,
             promoCode: appliedPromo?.code ?? null,
         });
-
     } catch (error) {
         console.error('Error creating payment order:', error);
         return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

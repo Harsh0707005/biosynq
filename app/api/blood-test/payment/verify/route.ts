@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
+import { consumePromoForRazorpayOrder } from '@/lib/payment/promoCodes';
 
 export async function POST(req: NextRequest) {
   try {
@@ -24,6 +25,7 @@ export async function POST(req: NextRequest) {
           paymentId: paymentId || 'mock_payment_id',
         },
       });
+      await consumePromoForRazorpayOrder(orderId);
       return NextResponse.json({ success: true });
     }
 
@@ -55,6 +57,7 @@ export async function POST(req: NextRequest) {
         paymentId,
       },
     });
+    await consumePromoForRazorpayOrder(orderId);
 
     return NextResponse.json({ success: true });
   } catch (error) {
