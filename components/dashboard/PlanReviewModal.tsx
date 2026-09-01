@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Script from 'next/script';
-import { ChevronDown, PackagePlus } from 'lucide-react';
+import { ChevronDown, PackagePlus, X } from 'lucide-react';
 import { formatStackDuration } from '@/lib/stack-generation/stackDuration';
 
 interface StackItem {
@@ -568,15 +568,30 @@ export default function PlanReviewModal({
                                 Promo code
                             </p>
                             <div className="flex gap-2">
-                                <input
-                                    value={promoCode}
-                                    onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-                                    placeholder="Enter promo code"
-                                    className="flex-1 rounded-lg border px-3 py-2 text-sm outline-none transition-colors"
-                                    style={{ borderColor: RULE }}
-                                    onFocus={(e) => { e.target.style.borderColor = BLACK; }}
-                                    onBlur={(e) => { e.target.style.borderColor = RULE; }}
-                                />
+                                <div className="relative flex-1">
+                                    <input
+                                        value={promoCode}
+                                        onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                                        placeholder="Enter promo code"
+                                        className="w-full rounded-lg border px-3 py-2 text-sm outline-none transition-colors pr-8"
+                                        style={{ borderColor: RULE }}
+                                        onFocus={(e) => { e.target.style.borderColor = BLACK; }}
+                                        onBlur={(e) => { e.target.style.borderColor = RULE; }}
+                                    />
+                                    {priceData?.appliedPromoCode ? (
+                                        <button
+                                            type="button"
+                                            aria-label="Remove promo code"
+                                            onClick={() => {
+                                                setPromoCode('');
+                                                fetchPrice([...selected], '', includeDeliveryBox);
+                                            }}
+                                            className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[#8a8a84] hover:text-[#1a1a1a] hover:bg-[#f0f0ec] transition-colors"
+                                        >
+                                            <X size={14} />
+                                        </button>
+                                    ) : null}
+                                </div>
                                 <button
                                     type="button"
                                     onClick={() => fetchPrice([...selected], promoCode, includeDeliveryBox)}
@@ -588,9 +603,21 @@ export default function PlanReviewModal({
                                 </button>
                             </div>
                             {priceData?.discountAmount ? (
-                                <p className="text-xs mt-2 font-medium" style={{ color: '#1B5E3F' }}>
-                                    ✓ {priceData.appliedPromoCode}: saved {fmt(priceData.discountAmount)}
-                                </p>
+                                <div className="flex items-center justify-between gap-2 mt-2">
+                                    <p className="text-xs font-medium" style={{ color: '#1B5E3F' }}>
+                                        ✓ {priceData.appliedPromoCode}: saved {fmt(priceData.discountAmount)}
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setPromoCode('');
+                                            fetchPrice([...selected], '', includeDeliveryBox);
+                                        }}
+                                        className="text-[11px] font-semibold text-[#8a8a84] hover:text-[#1a1a1a] underline underline-offset-2"
+                                    >
+                                        Remove
+                                    </button>
+                                </div>
                             ) : null}
                             {(priceData?.foundersDiscountAmount ?? 0) > 0 && (
                                 <p className="text-xs mt-1.5 font-medium" style={{ color: ORANGE }}>

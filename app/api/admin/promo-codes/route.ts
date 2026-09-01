@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma/db';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 import { Prisma } from '@prisma/client';
+import { parsePromoEligibility } from '@/lib/payment/promoEligibility';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -33,6 +34,8 @@ export async function GET() {
       maxUses: true,
       usedCount: true,
       expiresAt: true,
+      eligibleMonth1: true,
+      eligibleMonth2: true,
       createdAt: true,
     },
   });
@@ -63,6 +66,7 @@ export async function POST(req: NextRequest) {
             ? Number(maxUsesRaw)
             : NaN;
     const expiresAtRaw = body?.expiresAt;
+    const { eligibleMonth1, eligibleMonth2 } = parsePromoEligibility(body ?? {});
 
     if (!code) {
       return NextResponse.json({ error: 'Promo code is required' }, { status: 400 });
@@ -104,6 +108,8 @@ export async function POST(req: NextRequest) {
         isActive,
         maxUses: maxUses as number | null,
         expiresAt,
+        eligibleMonth1,
+        eligibleMonth2,
       },
       select: {
         id: true,
@@ -114,6 +120,8 @@ export async function POST(req: NextRequest) {
         maxUses: true,
         usedCount: true,
         expiresAt: true,
+        eligibleMonth1: true,
+        eligibleMonth2: true,
         createdAt: true,
       },
     });

@@ -4,6 +4,7 @@ import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import { applyPromoCodeToAmount } from '@/lib/payment/promoCodes';
 import { resolveKitCheckoutAmount } from '@/lib/payment/resolveKitCheckoutAmount';
+import { countPaidKitOrders } from '@/lib/payment/foundersDiscount';
 import {
     getDeliveryBoxDiscountAmount,
     parseIncludeDeliveryBox,
@@ -58,8 +59,9 @@ export async function POST(req: NextRequest) {
     let appliedPromo = null;
     if (promoCode.trim()) {
         try {
+            const paidKitCount = await countPaidKitOrders(session.userId);
             appliedPromo = await applyPromoCodeToAmount(totalFinalMRP, promoCode, {
-                userId: session.userId,
+                paidKitCount,
             });
         } catch (promoError) {
             return NextResponse.json(

@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma/db';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 import { Prisma } from '@prisma/client';
+import { parsePromoEligibility } from '@/lib/payment/promoEligibility';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -21,6 +22,8 @@ const promoSelect = {
   type: true,
   value: true,
   isActive: true,
+  eligibleMonth1: true,
+  eligibleMonth2: true,
   createdAt: true,
 } as const;
 
@@ -68,6 +71,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     if (typeof body?.isActive === 'boolean') {
       updateData.isActive = body.isActive;
+    }
+
+    if (body?.eligibleMonth1 !== undefined || body?.eligibleMonth2 !== undefined) {
+      const { eligibleMonth1, eligibleMonth2 } = parsePromoEligibility(body ?? {});
+      updateData.eligibleMonth1 = eligibleMonth1;
+      updateData.eligibleMonth2 = eligibleMonth2;
     }
 
     if (Object.keys(updateData).length === 0) {

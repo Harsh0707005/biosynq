@@ -315,6 +315,10 @@ model PromoCode {
   usedCount Int      @default(0)
   /// Optional expiry — code is invalid after this timestamp.
   expiresAt DateTime?
+  /// When true, code can be used on first-kit (Month 1) checkout.
+  eligibleMonth1 Boolean @default(true)
+  /// When true, code can be used on Month 2 renewal checkout.
+  eligibleMonth2 Boolean @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

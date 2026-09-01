@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, TicketPercent, FileDown, Pencil, Trash2, X, Check, Sparkles } from 'lucide-react';
 import Dropdown, { type DropdownOption } from '@/components/admin/Dropdown';
+import { formatPromoEligibilityLabel } from '@/lib/payment/promoEligibility';
 
 interface PromoCodeItem {
   id: string;
@@ -13,6 +14,8 @@ interface PromoCodeItem {
   maxUses: number | null;
   usedCount: number;
   expiresAt: string | null;
+  eligibleMonth1: boolean;
+  eligibleMonth2: boolean;
   createdAt: string;
 }
 
@@ -54,6 +57,45 @@ function isOneOffActive(promo: PromoCodeItem): boolean {
   );
 }
 
+function PromoCycleEligibility({
+  month1,
+  month2,
+  onChange,
+}: {
+  month1: boolean;
+  month2: boolean;
+  onChange: (next: { month1: boolean; month2: boolean }) => void;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <label className="text-xs text-slate-500 font-medium">Available for</label>
+      <div className="flex flex-wrap gap-3">
+        <label className="flex items-center gap-2 cursor-pointer select-none text-xs text-slate-700">
+          <input
+            type="checkbox"
+            checked={month1}
+            onChange={(e) => onChange({ month1: e.target.checked, month2 })}
+            className="rounded border-slate-300"
+          />
+          Month 1
+        </label>
+        <label className="flex items-center gap-2 cursor-pointer select-none text-xs text-slate-700">
+          <input
+            type="checkbox"
+            checked={month2}
+            onChange={(e) => onChange({ month1, month2: e.target.checked })}
+            className="rounded border-slate-300"
+          />
+          Month 2
+        </label>
+      </div>
+      <p className="text-[11px] text-slate-400">
+        Both checked = all users. Only Month 1 or Month 2 limits who sees and can apply the code.
+      </p>
+    </div>
+  );
+}
+
 export default function AdminPromoCodesPage() {
   const [promoCodes, setPromoCodes] = useState<PromoCodeItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -64,6 +106,8 @@ export default function AdminPromoCodesPage() {
   const [code, setCode] = useState('');
   const [type, setType] = useState<'PERCENT' | 'FIXED'>('PERCENT');
   const [value, setValue] = useState('');
+  const [eligibleMonth1, setEligibleMonth1] = useState(true);
+  const [eligibleMonth2, setEligibleMonth2] = useState(true);
   const [exporting, setExporting] = useState(false);
 
   const [creatingOneOff, setCreatingOneOff] = useState(false);
@@ -71,6 +115,8 @@ export default function AdminPromoCodesPage() {
   const [oneOffType, setOneOffType] = useState<'PERCENT' | 'FIXED'>('PERCENT');
   const [oneOffValue, setOneOffValue] = useState('');
   const [oneOffExpiresAt, setOneOffExpiresAt] = useState('');
+  const [oneOffEligibleMonth1, setOneOffEligibleMonth1] = useState(true);
+  const [oneOffEligibleMonth2, setOneOffEligibleMonth2] = useState(true);
 
   const [modal, setModal] = useState<Modal | null>(null);
   const [modalLoading, setModalLoading] = useState(false);
@@ -80,6 +126,8 @@ export default function AdminPromoCodesPage() {
   const [editType, setEditType] = useState<'PERCENT' | 'FIXED'>('PERCENT');
   const [editValue, setEditValue] = useState('');
   const [editIsActive, setEditIsActive] = useState(true);
+  const [editEligibleMonth1, setEditEligibleMonth1] = useState(true);
+  const [editEligibleMonth2, setEditEligibleMonth2] = useState(true);
 
   async function handleExport() {
     if (exporting) return;
@@ -117,6 +165,8 @@ export default function AdminPromoCodesPage() {
     setEditType(promo.type);
     setEditValue(String(promo.value));
     setEditIsActive(promo.isActive);
+    setEditEligibleMonth1(promo.eligibleMonth1);
+    setEditEligibleMonth2(promo.eligibleMonth2);
     setModalError(null);
     setModal({ type: 'edit', promo });
   }
@@ -147,6 +197,8 @@ export default function AdminPromoCodesPage() {
           type,
           value: numericValue,
           isActive: true,
+          eligibleMonth1,
+          eligibleMonth2,
         }),
       });
       const data = await res.json();
@@ -156,6 +208,8 @@ export default function AdminPromoCodesPage() {
       setCode('');
       setType('PERCENT');
       setValue('');
+      setEligibleMonth1(true);
+      setEligibleMonth2(true);
       await fetchPromoCodes();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create promo code');
@@ -177,6 +231,8 @@ export default function AdminPromoCodesPage() {
           type: editType,
           value: Number(editValue),
           isActive: editIsActive,
+          eligibleMonth1: editEligibleMonth1,
+          eligibleMonth2: editEligibleMonth2,
         }),
       });
       const data = await res.json();
@@ -226,6 +282,8 @@ export default function AdminPromoCodesPage() {
           maxUses: 1,
           isActive: true,
           expiresAt: oneOffExpiresAt ? new Date(oneOffExpiresAt).toISOString() : null,
+          eligibleMonth1: oneOffEligibleMonth1,
+          eligibleMonth2: oneOffEligibleMonth2,
         }),
       });
       const data = await res.json();
@@ -236,6 +294,8 @@ export default function AdminPromoCodesPage() {
       setOneOffType('PERCENT');
       setOneOffValue('');
       setOneOffExpiresAt('');
+      setOneOffEligibleMonth1(true);
+      setOneOffEligibleMonth2(true);
       await fetchPromoCodes();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create one-off promo code');
@@ -338,6 +398,15 @@ export default function AdminPromoCodesPage() {
             />
           </div>
 
+          <PromoCycleEligibility
+            month1={eligibleMonth1}
+            month2={eligibleMonth2}
+            onChange={({ month1, month2 }) => {
+              setEligibleMonth1(month1);
+              setEligibleMonth2(month2);
+            }}
+          />
+
           <button
             type="submit"
             disabled={creating}
@@ -377,6 +446,8 @@ export default function AdminPromoCodesPage() {
                       {promo.type === 'PERCENT'
                         ? `${promo.value}% off`
                         : `INR ${promo.value.toLocaleString('en-IN')} off`}
+                      {' · '}
+                      {formatPromoEligibilityLabel(promo.eligibleMonth1, promo.eligibleMonth2)}
                     </p>
                     <p className="text-xs text-slate-400 mt-1">Created: {formatDate(promo.createdAt)}</p>
                   </div>
@@ -475,6 +546,15 @@ export default function AdminPromoCodesPage() {
             />
           </div>
 
+          <PromoCycleEligibility
+            month1={oneOffEligibleMonth1}
+            month2={oneOffEligibleMonth2}
+            onChange={({ month1, month2 }) => {
+              setOneOffEligibleMonth1(month1);
+              setOneOffEligibleMonth2(month2);
+            }}
+          />
+
           <div className="md:col-span-2 lg:col-span-4">
             <button
               type="submit"
@@ -520,6 +600,8 @@ export default function AdminPromoCodesPage() {
                       {promo.type === 'PERCENT'
                         ? `${promo.value}% off`
                         : `INR ${promo.value.toLocaleString('en-IN')} off`}
+                      {' · '}
+                      {formatPromoEligibilityLabel(promo.eligibleMonth1, promo.eligibleMonth2)}
                     </p>
                     <p className="text-xs text-slate-400 mt-1">Created: {formatDate(promo.createdAt)}</p>
                   </div>
@@ -593,6 +675,14 @@ export default function AdminPromoCodesPage() {
                       placeholder={editType === 'PERCENT' ? '10' : '500'}
                     />
                   </div>
+                  <PromoCycleEligibility
+                    month1={editEligibleMonth1}
+                    month2={editEligibleMonth2}
+                    onChange={({ month1, month2 }) => {
+                      setEditEligibleMonth1(month1);
+                      setEditEligibleMonth2(month2);
+                    }}
+                  />
                   <label className="flex items-center gap-2.5 cursor-pointer select-none">
                     <div
                       onClick={() => setEditIsActive(!editIsActive)}

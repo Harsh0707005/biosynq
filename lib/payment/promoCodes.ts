@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma/db';
+import { isPromoEligibleForPaidKitCount } from '@/lib/payment/promoEligibility';
 
 export type AppliedPromo = {
     promoCodeId: string;
@@ -12,6 +13,8 @@ export type AppliedPromo = {
 type ApplyPromoOptions = {
     /** When true, atomically increments usedCount — only call after payment succeeds. */
     consume?: boolean;
+    /** User's paid kit count — gates Month 1 vs Month 2 eligibility. */
+    paidKitCount?: number;
 };
 
 /**
@@ -52,11 +55,20 @@ export async function applyPromoCodeToAmount(
             maxUses: true,
             usedCount: true,
             expiresAt: true,
+            eligibleMonth1: true,
+            eligibleMonth2: true,
         },
     });
 
     if (!promo || !promo.isActive) {
         throw new Error('Invalid or inactive promo code.');
+    }
+
+    if (
+        opts?.paidKitCount != null &&
+        !isPromoEligibleForPaidKitCount(promo.eligibleMonth1, promo.eligibleMonth2, opts.paidKitCount)
+    ) {
+        throw new Error('This promo code is not available for your checkout cycle.');
     }
 
     if (promo.maxUses != null && promo.usedCount >= promo.maxUses) {
