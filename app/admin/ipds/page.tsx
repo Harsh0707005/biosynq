@@ -61,8 +61,8 @@ const IPD_LIST_TABS: { key: IpdListTab; label: string }[] = [
 ];
 
 const BLOOD_WORK_FILTERS: { key: BloodWorkFilter; label: string }[] = [
-    { key: 'present', label: 'Present' },
-    { key: 'absent', label: 'Absent' },
+    { key: 'present', label: 'BW Present' },
+    { key: 'absent', label: 'BW Absent' },
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -428,7 +428,7 @@ export default function AdminIPDsPage() {
                                                         : 'bg-slate-50 text-slate-500 border-slate-200'
                                                 }`}
                                             >
-                                                {ipd.hasBloodWork ? 'Present' : 'Absent'}
+                                                {ipd.hasBloodWork ? 'BW Present' : 'BW Absent'}
                                             </span>
                                         </td>
                                         <td className="px-4 py-3.5">
