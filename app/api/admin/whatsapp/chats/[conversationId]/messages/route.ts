@@ -106,7 +106,21 @@ export async function GET(
         return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
     }
 
-    return NextResponse.json({ conversation });
+    const messages = conversation.messages ?? [];
+    const latestMessage = messages.length > 0 ? messages[messages.length - 1] : null;
+    if (latestMessage) {
+        await prisma.whatsAppConversation.update({
+            where: { id: conversationId },
+            data: { adminLastReadMessageId: latestMessage.id },
+        });
+    }
+
+    return NextResponse.json({
+        conversation: {
+            ...conversation,
+            adminLastReadMessageId: latestMessage?.id ?? null,
+        },
+    });
 }
 
 export async function DELETE(

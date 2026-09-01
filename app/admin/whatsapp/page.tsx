@@ -154,6 +154,7 @@ interface ChatConversationItem {
     } | null;
     updatedAt: string;
     lastMessageAt?: string;
+    adminLastReadMessageId?: string | null;
 }
 
 /**
@@ -1130,8 +1131,6 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
     const [chatLoading, setChatLoading] = useState(false);
     const [chatConversations, setChatConversations] = useState<ChatConversationItem[]>([]);
     const [activeChatId, setActiveChatId] = useState<string | null>(null);
-    // Maps conversationId → latestMessage.id that the admin has already viewed
-    const [seenLatestMessageIds, setSeenLatestMessageIds] = useState<Record<string, string>>({});
     const [showUnreadOnly, setShowUnreadOnly] = useState(false);
     const [chatMessagesLoading, setChatMessagesLoading] = useState(false);
     const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
@@ -1233,13 +1232,29 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
             const data = await res.json();
             const newConversations = (data.conversations || []) as ChatConversationItem[];
             setChatConversations(prev => {
-                const prevSig = prev.map(c => `${c.id}:${c.updatedAt}`).join(',');
-                const newSig = newConversations.map(c => `${c.id}:${c.updatedAt}`).join(',');
-                return prevSig === newSig ? prev : newConversations;
+                const sig = (rows: ChatConversationItem[]) =>
+                    rows
+                        .map(
+                            (c) =>
+                                `${c.id}:${c.updatedAt}:${c.latestMessage?.id ?? ''}:${c.adminLastReadMessageId ?? ''}`,
+                        )
+                        .join(',');
+                return sig(prev) === sig(newConversations) ? prev : newConversations;
             });
         } finally {
             if (!silent) setChatLoading(false);
         }
+    }, []);
+
+    const markConversationReadLocally = useCallback((conversationId: string, messageId: string | null | undefined) => {
+        if (!messageId) return;
+        setChatConversations((prev) =>
+            prev.map((conversation) =>
+                conversation.id === conversationId
+                    ? { ...conversation, adminLastReadMessageId: messageId }
+                    : conversation,
+            ),
+        );
     }, []);
 
     const fetchChatMessages = useCallback(async (conversationId: string, silent = false) => {
@@ -1267,10 +1282,14 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                       }
                     : null
             );
+            const readMessageId =
+                conversation?.adminLastReadMessageId ??
+                conversation?.messages?.[conversation.messages.length - 1]?.id;
+            markConversationReadLocally(conversationId, readMessageId);
         } finally {
             if (!silent) setChatMessagesLoading(false);
         }
-    }, []);
+    }, [markConversationReadLocally]);
 
     useEffect(() => {
         if (activeTab !== 'chat') return;
@@ -1365,17 +1384,6 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
         };
     }, [activeChatId]);
 
-    // Auto-mark the active conversation as seen whenever its latest message changes
-    useEffect(() => {
-        if (!activeChatId) return;
-        const conv = chatConversations.find((c) => c.id === activeChatId);
-        if (!conv?.latestMessage) return;
-        setSeenLatestMessageIds((prev) => {
-            if (prev[activeChatId] === conv.latestMessage!.id) return prev;
-            return { ...prev, [activeChatId]: conv.latestMessage!.id };
-        });
-    }, [activeChatId, chatConversations]);
-
     // Auto-open the conversation for initialPhone (deep-link from inbox "Open chat")
     useEffect(() => {
         if (!initialPhone || initialPhoneHandledRef.current) return;
@@ -1387,9 +1395,6 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
         initialPhoneHandledRef.current = true;
         setActiveChatId(target.id);
         fetchChatMessages(target.id);
-        if (target.latestMessage) {
-            setSeenLatestMessageIds((prev) => ({ ...prev, [target.id]: target.latestMessage!.id }));
-        }
     }, [initialPhone, chatConversations, fetchChatMessages]);
 
     function toConversationPreviewMessage(message: ChatMessage): ChatConversationItem['latestMessage'] {
@@ -1783,13 +1788,11 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
         return new Date(raw).getTime();
     }, []);
 
-    const isConversationUnread = useCallback(
-        (conversation: ChatConversationItem) =>
-            conversation.latestMessage?.direction === 'INBOUND' &&
-            activeChatId !== conversation.id &&
-            seenLatestMessageIds[conversation.id] !== conversation.latestMessage?.id,
-        [activeChatId, seenLatestMessageIds],
-    );
+    const isConversationUnread = useCallback((conversation: ChatConversationItem) => {
+        const latest = conversation.latestMessage;
+        if (!latest || latest.direction !== 'INBOUND') return false;
+        return conversation.adminLastReadMessageId !== latest.id;
+    }, []);
 
     const sortedChatConversations = useMemo(() => {
         const sorted = [...chatConversations].sort(
@@ -3708,13 +3711,11 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                             type="button"
                                             onClick={() => {
                                                 setActiveChatId(conversation.id);
+                                                markConversationReadLocally(
+                                                    conversation.id,
+                                                    conversation.latestMessage?.id,
+                                                );
                                                 fetchChatMessages(conversation.id);
-                                                if (conversation.latestMessage) {
-                                                    setSeenLatestMessageIds((prev) => ({
-                                                        ...prev,
-                                                        [conversation.id]: conversation.latestMessage!.id,
-                                                    }));
-                                                }
                                             }}
                                             className="w-full text-left px-4 py-3.5 sm:py-3 pr-12"
                                         >

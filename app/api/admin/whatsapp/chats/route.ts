@@ -16,6 +16,7 @@ export async function GET(req: NextRequest) {
         waPhoneNumber: string;
         user: { id: string; name: string; phoneNumber: string } | null;
         updatedAt: Date;
+        adminLastReadMessageId?: string | null;
         messages?: Array<{
             id: string;
             direction: string;
@@ -152,6 +153,7 @@ export async function GET(req: NextRequest) {
             waPhoneNumber: conversation.waPhoneNumber,
             user: conversation.user,
             latestMessage: conversation.messages?.[0] || null,
+            adminLastReadMessageId: conversation.adminLastReadMessageId ?? null,
             updatedAt: conversation.updatedAt,
             lastMessageAt: conversation.messages?.[0]?.createdAt ?? conversation.updatedAt,
         })),

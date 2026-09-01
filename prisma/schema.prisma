@@ -374,6 +374,8 @@ model WhatsAppConversation {
   phaseEnteredAt        DateTime  @default(now())
   /// While set in the future, programmed/automated WhatsApp sends are suppressed (admin has chat open).
   automationPausedUntil DateTime?
+  /// Latest WhatsAppMessage.id the admin has opened/read in chat (null = never read).
+  adminLastReadMessageId String?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
 
