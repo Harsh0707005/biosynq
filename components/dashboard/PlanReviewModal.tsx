@@ -25,6 +25,8 @@ interface PriceData {
     totalSeparatePrice: number;
     savingsPercent: number;
     foundersDiscountAmount: number;
+    deliveryBoxDiscountAmount: number;
+    includeDeliveryBox: boolean;
 }
 
 interface AddressPrefill {
@@ -99,6 +101,7 @@ export default function PlanReviewModal({
     const [formCity, setFormCity] = useState(addressPrefill?.city ?? '');
     const [formState, setFormState] = useState(addressPrefill?.state ?? '');
     const [pincodeLookupStatus, setPincodeLookupStatus] = useState<'idle' | 'loading' | 'error'>('idle');
+    const [includeDeliveryBox, setIncludeDeliveryBox] = useState(true);
     const [agreedToTerms, setAgreedToTerms] = useState(false);
     const checkoutDetailsComplete = Boolean(
         formEmail.trim() &&
@@ -141,22 +144,30 @@ export default function PlanReviewModal({
         };
     }, [formPincode]);
 
-    const fetchPriceData = useCallback(async (codes: string[], promoCodeArg: string): Promise<PriceData> => {
+    const fetchPriceData = useCallback(async (
+        codes: string[],
+        promoCodeArg: string,
+        includeBox: boolean,
+    ): Promise<PriceData> => {
         const res = await fetch('/api/payment/preview-price', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ selectedOptionalSkuCodes: codes, promoCode: promoCodeArg }),
+            body: JSON.stringify({
+                selectedOptionalSkuCodes: codes,
+                promoCode: promoCodeArg,
+                includeDeliveryBox: includeBox,
+            }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error((data as { error?: string })?.error || 'Could not refresh price.');
         return data as PriceData;
     }, []);
 
-    const fetchPrice = useCallback(async (codes: string[], promoCodeArg: string) => {
+    const fetchPrice = useCallback(async (codes: string[], promoCodeArg: string, includeBox: boolean) => {
         setLoadingPrice(true);
         setPayError('');
         try {
-            setPriceData(await fetchPriceData(codes, promoCodeArg));
+            setPriceData(await fetchPriceData(codes, promoCodeArg, includeBox));
         } catch (e) {
             setPayError(e instanceof Error ? e.message : 'Could not apply promo code.');
         } finally {
@@ -165,12 +176,13 @@ export default function PlanReviewModal({
     }, [fetchPriceData]);
 
     useEffect(() => {
-        fetchPrice([...selected], '');
+        fetchPrice([...selected], '', includeDeliveryBox);
         fetch('/api/promo-codes')
             .then((r) => r.json())
             .then((d) => setAvailablePromos(d.promoCodes || []))
             .catch(() => {});
-    }, [fetchPrice]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     // Re-sync `selected` only when the plan's optional-item list itself changes (e.g. admin
     // edits the stack) — must NOT depend on promoCode, or every keystroke/promo-chip click
@@ -179,11 +191,11 @@ export default function PlanReviewModal({
         const next = new Set(ipdStack.optional.map((item) => item.skuCode));
         setSelected((prev) => {
             if (prev.size === next.size && [...prev].every((code) => next.has(code))) return prev;
-            fetchPrice([...next], promoCode);
+            fetchPrice([...next], promoCode, includeDeliveryBox);
             return next;
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [ipdStack.optional, fetchPrice]);
+    }, [ipdStack.optional, fetchPrice, promoCode, includeDeliveryBox]);
 
     const toggleOptional = (skuCode: string) => {
         setSelected((prev) => {
@@ -191,9 +203,17 @@ export default function PlanReviewModal({
             if (next.has(skuCode)) next.delete(skuCode);
             else next.add(skuCode);
             if (debounceRef.current) clearTimeout(debounceRef.current);
-            debounceRef.current = setTimeout(() => fetchPrice([...next], promoCode), 320);
+            debounceRef.current = setTimeout(
+                () => fetchPrice([...next], promoCode, includeDeliveryBox),
+                320,
+            );
             return next;
         });
+    };
+
+    const handleDeliveryBoxToggle = (checked: boolean) => {
+        setIncludeDeliveryBox(checked);
+        fetchPrice([...selected], promoCode, checked);
     };
 
     const handlePay = async () => {
@@ -209,7 +229,7 @@ export default function PlanReviewModal({
             // Always price from the CURRENT selection + typed promo right before paying, so the
             // submitted amount can never be stale (an add-on toggled within the debounce window,
             // or the SKU master/IPD changing between opening the sheet and paying).
-            const fresh = await fetchPriceData(codes, promo);
+            const fresh = await fetchPriceData(codes, promo, includeDeliveryBox);
             setPriceData(fresh);
 
             // Never silently charge a different amount than what the user saw: if the fresh
@@ -235,6 +255,7 @@ export default function PlanReviewModal({
                     shippingCity: formCity.trim(),
                     shippingState: formState.trim(),
                     shippingPincode: formPincode.trim(),
+                    includeDeliveryBox,
                 });
 
             let res = await fetch('/api/payment/create-order', {
@@ -254,7 +275,7 @@ export default function PlanReviewModal({
                 (orderData.code === 'AMOUNT_MISMATCH' || String(orderData.error ?? '').includes('Amount does not match'))
             ) {
                 try {
-                    setPriceData(await fetchPriceData(codes, promo));
+                    setPriceData(await fetchPriceData(codes, promo, includeDeliveryBox));
                 } catch {
                     /* keep current price */
                 }
@@ -316,6 +337,7 @@ export default function PlanReviewModal({
     const displayPrice = priceData?.payablePrice ?? null;
     const promoDiscount = priceData?.discountAmount ?? 0;
     const foundersAmount = priceData?.foundersDiscountAmount ?? 0;
+    const deliveryBoxAmount = priceData?.deliveryBoxDiscountAmount ?? 0;
 
     return (
         <>
@@ -551,7 +573,7 @@ export default function PlanReviewModal({
                                 />
                                 <button
                                     type="button"
-                                    onClick={() => fetchPrice([...selected], promoCode)}
+                                    onClick={() => fetchPrice([...selected], promoCode, includeDeliveryBox)}
                                     disabled={loadingPrice}
                                     className="rounded-lg px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 hover:opacity-90 transition"
                                     style={{ background: BLACK }}
@@ -584,7 +606,7 @@ export default function PlanReviewModal({
                                                     type="button"
                                                     onClick={() => {
                                                         setPromoCode(p.code);
-                                                        fetchPrice([...selected], p.code);
+                                                        fetchPrice([...selected], p.code, includeDeliveryBox);
                                                     }}
                                                     className="flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all"
                                                     style={{
@@ -722,6 +744,21 @@ export default function PlanReviewModal({
                             <label className="flex items-start gap-2.5 cursor-pointer select-none">
                                 <input
                                     type="checkbox"
+                                    checked={includeDeliveryBox}
+                                    onChange={(e) => handleDeliveryBoxToggle(e.target.checked)}
+                                    className="mt-0.5 w-4 h-4 shrink-0 accent-black cursor-pointer"
+                                />
+                                <span className="text-xs text-[#555] leading-snug">
+                                    Include a delivery box with my kit
+                                    <span className="block text-[10px] text-[#8a8a84] mt-0.5">
+                                        Uncheck if you already have a Uveraa box — saves ₹200.
+                                    </span>
+                                </span>
+                            </label>
+
+                            <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                                <input
+                                    type="checkbox"
                                     checked={agreedToTerms}
                                     onChange={(e) => setAgreedToTerms(e.target.checked)}
                                     className="mt-0.5 w-4 h-4 shrink-0 accent-black cursor-pointer"
@@ -778,6 +815,17 @@ export default function PlanReviewModal({
                                                 style={{ color: ORANGE }}
                                             >
                                                 −{fmt(foundersAmount)}
+                                            </span>
+                                        </div>
+                                    )}
+                                    {deliveryBoxAmount > 0 && (
+                                        <div className="flex items-center justify-between gap-3 text-xs">
+                                            <span className="text-[#555]">No delivery box</span>
+                                            <span
+                                                className="font-semibold tabular-nums"
+                                                style={{ color: '#1B5E3F' }}
+                                            >
+                                                −{fmt(deliveryBoxAmount)}
                                             </span>
                                         </div>
                                     )}

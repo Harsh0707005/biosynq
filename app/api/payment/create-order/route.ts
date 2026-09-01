@@ -12,6 +12,10 @@ import { buildPaidStackSnapshotForCheckout } from '@/lib/payment/persistPaidOrde
 import { computeKitCheckoutTotals } from '@/lib/pricing/kitCheckoutPricing';
 import { countPaidKitOrders, getFoundersDiscountAmount } from '@/lib/payment/foundersDiscount';
 import { isMonth2ReviewEligible } from '@/lib/payment/month2Eligibility';
+import {
+    getDeliveryBoxDiscountAmount,
+    parseIncludeDeliveryBox,
+} from '@/lib/payment/deliveryBox';
 import type { Prisma } from '@prisma/client';
 
 const AMOUNT_TOLERANCE_INR = 5; // slightly wider tolerance for rounding with optional selections
@@ -33,7 +37,22 @@ export async function POST(req: NextRequest) {
         await ensureSkuMasterLoaded();
         const skuMaster = getSkuMaster();
 
-        const { amount, currency = 'INR', selectedOptionalSkuCodes, promoCode, email, shippingName, shippingPhone, shippingAddress, shippingCity, shippingState, shippingPincode } = await req.json();
+        const {
+            amount,
+            currency = 'INR',
+            selectedOptionalSkuCodes,
+            promoCode,
+            includeDeliveryBox: includeDeliveryBoxRaw,
+            email,
+            shippingName,
+            shippingPhone,
+            shippingAddress,
+            shippingCity,
+            shippingState,
+            shippingPincode,
+        } = await req.json();
+        const includeDeliveryBox = parseIncludeDeliveryBox(includeDeliveryBoxRaw);
+        const deliveryBoxDiscountAmount = getDeliveryBoxDiscountAmount(includeDeliveryBox);
         const requested = Number(amount);
         if (!Number.isFinite(requested) || requested <= 0) {
             return NextResponse.json({ error: 'Invalid amount' }, { status: 400 });
@@ -168,7 +187,12 @@ export async function POST(req: NextRequest) {
                 { status: 400 },
             );
         }
-        const payableAmount = Math.max(0, (appliedPromo?.finalAmount ?? authorizedAmount) - foundersDiscountAmount);
+        const payableAmount = Math.max(
+            0,
+            (appliedPromo?.finalAmount ?? authorizedAmount) -
+                foundersDiscountAmount -
+                deliveryBoxDiscountAmount,
+        );
 
         const paidStackSnapshot = await buildPaidStackSnapshotForCheckout(
             session.userId,
@@ -201,10 +225,14 @@ export async function POST(req: NextRequest) {
                     paymentGateway: 'razorpay',
                     orderId: mockOrderId,
                     originalAmount: authorizedAmount,
-                    discountAmount: (appliedPromo?.discountAmount ?? 0) + foundersDiscountAmount,
+                    discountAmount:
+                        (appliedPromo?.discountAmount ?? 0) +
+                        foundersDiscountAmount +
+                        deliveryBoxDiscountAmount,
                     promoCodeId: appliedPromo?.promoCodeId,
                     promoCode: appliedPromo?.code,
                     paidStackSnapshot: snapshotJson,
+                    includeDeliveryBox,
                     ...shippingFields,
                 },
             });
@@ -216,6 +244,7 @@ export async function POST(req: NextRequest) {
                 isMock: true,
                 discountAmount: appliedPromo?.discountAmount ?? 0,
                 foundersDiscountAmount,
+                deliveryBoxDiscountAmount,
                 originalAmount: authorizedAmount,
                 promoCode: appliedPromo?.code ?? null,
             });
@@ -244,10 +273,14 @@ export async function POST(req: NextRequest) {
                 paymentGateway: 'razorpay',
                 orderId: order.id,
                 originalAmount: authorizedAmount,
-                discountAmount: (appliedPromo?.discountAmount ?? 0) + foundersDiscountAmount,
+                discountAmount:
+                    (appliedPromo?.discountAmount ?? 0) +
+                    foundersDiscountAmount +
+                    deliveryBoxDiscountAmount,
                 promoCodeId: appliedPromo?.promoCodeId,
                 promoCode: appliedPromo?.code,
                 paidStackSnapshot: snapshotJson,
+                includeDeliveryBox,
                 ...shippingFields,
             },
         });
@@ -260,6 +293,7 @@ export async function POST(req: NextRequest) {
             isMock: false,
             discountAmount: appliedPromo?.discountAmount ?? 0,
             foundersDiscountAmount,
+            deliveryBoxDiscountAmount,
             originalAmount: authorizedAmount,
             promoCode: appliedPromo?.code ?? null,
         });

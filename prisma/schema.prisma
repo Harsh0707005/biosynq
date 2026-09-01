@@ -140,6 +140,9 @@ model Order {
   /// Snapshot of mandatory + paid optional SKUs at checkout
   paidStackSnapshot Json?
 
+  /// Kit delivery box — true when user wants a new box; false when reusing an existing one (−₹200).
+  includeDeliveryBox Boolean @default(true)
+
   // Delivery details collected at checkout (Review & Pay step) — editable per order,
   // auto-filled from the user's name/phone and their latest Thyrocare booking address.
   shippingName    String?

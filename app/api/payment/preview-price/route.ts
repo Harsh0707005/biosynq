@@ -8,6 +8,10 @@ import { applyPromoCodeToAmount } from '@/lib/payment/promoCodes';
 import { computeKitCheckoutTotals } from '@/lib/pricing/kitCheckoutPricing';
 import { getEffectiveFinalMrp } from '@/lib/pricing/adminOverride';
 import { countPaidKitOrders, getFoundersDiscountAmount } from '@/lib/payment/foundersDiscount';
+import {
+    getDeliveryBoxDiscountAmount,
+    parseIncludeDeliveryBox,
+} from '@/lib/payment/deliveryBox';
 
 function isDynamicStackItem(value: unknown): value is DynamicStackItem {
     if (!value || typeof value !== 'object') {
@@ -27,12 +31,14 @@ export async function POST(req: NextRequest) {
 
     let selectedOptionalSkuCodes: string[] = [];
     let promoCode = '';
+    let includeDeliveryBox = true;
     try {
         const body = await req.json();
         selectedOptionalSkuCodes = Array.isArray(body.selectedOptionalSkuCodes)
             ? body.selectedOptionalSkuCodes
             : [];
         promoCode = typeof body?.promoCode === 'string' ? body.promoCode : '';
+        includeDeliveryBox = parseIncludeDeliveryBox(body?.includeDeliveryBox);
     } catch {
         /* empty body = no optionals selected */
     }
@@ -113,16 +119,19 @@ export async function POST(req: NextRequest) {
         Boolean(ipd?.foundersDiscount),
         await countPaidKitOrders(session.userId),
     );
+    const deliveryBoxDiscountAmount = getDeliveryBoxDiscountAmount(includeDeliveryBox);
     const basePayable = appliedPromo?.finalAmount ?? totalFinalMRP;
 
     return NextResponse.json({
         basePrice: Math.max(0, Math.round(totals.corePrice) - foundersDiscountAmount),
         totalPrice: totalFinalMRP,
-        payablePrice: Math.max(0, basePayable - foundersDiscountAmount),
+        payablePrice: Math.max(0, basePayable - foundersDiscountAmount - deliveryBoxDiscountAmount),
         discountAmount: appliedPromo?.discountAmount ?? 0,
         appliedPromoCode: appliedPromo?.code ?? null,
         totalSeparatePrice: totalSeparatePrice,
         savingsPercent: savingsPercent,
         foundersDiscountAmount,
+        deliveryBoxDiscountAmount,
+        includeDeliveryBox,
     });
 }
