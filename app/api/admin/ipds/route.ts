@@ -9,6 +9,7 @@ import {
     kitOrders,
     journeyStatusLabel,
     JOURNEY_STATUSES,
+    isJourneyReleasedToUser,
     type JourneyStatus,
 } from '@/lib/journey/userJourneyStatus';
 import {
@@ -51,10 +52,9 @@ export async function GET(req: NextRequest) {
     const limit = parseInt(searchParams.get('limit') || '20', 10);
     const stateFilter = searchParams.get('state') || searchParams.get('journeyStatus') || '';
     const search = searchParams.get('search') || '';
-    // Tab filters: admin_approval = awaiting admin approve-for-doctor; release = released to user
+    // Tab filters: admin_approval, available_to_release, released
     const tab = searchParams.get('tab') || 'all';
-    // Blood-report source: uploaded (user self-upload) vs scheduled (Thyrocare booking)
-    const bloodSource = searchParams.get('bloodSource') || 'all';
+    const bloodWork = searchParams.get('bloodWork') || 'all';
 
     const userWhere = search
         ? { OR: [{ name: { contains: search, mode: 'insensitive' as const } }, { phoneNumber: { contains: search } }] }
@@ -179,15 +179,17 @@ export async function GET(req: NextRequest) {
           : enriched;
 
     if (tab === 'admin_approval') {
-        // IPD generated + blood work present, not yet approved for doctor review
         filteredIpds = filteredIpds.filter((row) => row.journeyStatus === 'IPD_GENERATED');
-    } else if (tab === 'release') {
-        // IPD released / made available to the user (ADMIN_APPROVED / ACTIVE_CYCLE state)
-        filteredIpds = filteredIpds.filter((row) => row.journeyStatus === 'RELEASED_TO_USER');
+    } else if (tab === 'available_to_release') {
+        filteredIpds = filteredIpds.filter((row) => row.journeyStatus === 'DOCTOR_APPROVED');
+    } else if (tab === 'released' || tab === 'release') {
+        filteredIpds = filteredIpds.filter((row) => isJourneyReleasedToUser(row.journeyStatus));
     }
 
-    if (bloodSource === 'uploaded' || bloodSource === 'scheduled') {
-        filteredIpds = filteredIpds.filter((row) => row.bloodReportSource === bloodSource);
+    if (bloodWork === 'present') {
+        filteredIpds = filteredIpds.filter((row) => row.hasBloodWork);
+    } else if (bloodWork === 'absent') {
+        filteredIpds = filteredIpds.filter((row) => !row.hasBloodWork);
     }
 
     const total = filteredIpds.length;

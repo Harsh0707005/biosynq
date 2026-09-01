@@ -50,19 +50,19 @@ interface IPDRow {
 
 interface Pagination { total: number; page: number; limit: number; pages: number; }
 
-type IpdListTab = 'all' | 'admin_approval' | 'release';
-type BloodSourceFilter = 'all' | 'uploaded' | 'scheduled';
+type IpdListTab = 'all' | 'admin_approval' | 'available_to_release' | 'released';
+type BloodWorkFilter = 'all' | 'present' | 'absent';
 
 const IPD_LIST_TABS: { key: IpdListTab; label: string }[] = [
     { key: 'all', label: 'All' },
-    { key: 'admin_approval', label: 'Admin Approval' },
-    { key: 'release', label: 'Release' },
+    { key: 'admin_approval', label: 'Admin Approval required' },
+    { key: 'available_to_release', label: 'Available to release to user' },
+    { key: 'released', label: 'Released to user' },
 ];
 
-const BLOOD_SOURCE_FILTERS: { key: BloodSourceFilter; label: string }[] = [
-    { key: 'all', label: 'All blood sources' },
-    { key: 'uploaded', label: 'Uploaded report' },
-    { key: 'scheduled', label: 'Scheduled (Thyrocare)' },
+const BLOOD_WORK_FILTERS: { key: BloodWorkFilter; label: string }[] = [
+    { key: 'present', label: 'Present' },
+    { key: 'absent', label: 'Absent' },
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -84,7 +84,7 @@ export default function AdminIPDsPage() {
     const [pagination, setPagination] = useState<Pagination | null>(null);
     const [page, setPage] = useState(1);
     const [tab, setTab] = useState<IpdListTab>('all');
-    const [bloodSource, setBloodSource] = useState<BloodSourceFilter>('all');
+    const [bloodWork, setBloodWork] = useState<BloodWorkFilter>('all');
     const [stateFilter, setStateFilter] = useState('');
     const [search, setSearch] = useState('');
     const [searchInput, setSearchInput] = useState('');
@@ -101,7 +101,7 @@ export default function AdminIPDsPage() {
         setLoading(true);
         const params = new URLSearchParams({ page: String(page), limit: '20' });
         if (tab !== 'all') params.set('tab', tab);
-        if (bloodSource !== 'all') params.set('bloodSource', bloodSource);
+        if (bloodWork !== 'all') params.set('bloodWork', bloodWork);
         if (stateFilter) params.set('state', stateFilter);
         if (search) params.set('search', search);
         const res = await fetch(`/api/admin/ipds?${params}`);
@@ -109,7 +109,7 @@ export default function AdminIPDsPage() {
         setIPDs(data.ipds || []);
         setPagination(data.pagination || null);
         setLoading(false);
-    }, [page, tab, bloodSource, stateFilter, search]);
+    }, [page, tab, bloodWork, stateFilter, search]);
 
     useEffect(() => { fetchIPDs(); }, [fetchIPDs]);
 
@@ -119,7 +119,7 @@ export default function AdminIPDsPage() {
         try {
             const params = new URLSearchParams({ page: '1', limit: '10000' });
             if (tab !== 'all') params.set('tab', tab);
-            if (bloodSource !== 'all') params.set('bloodSource', bloodSource);
+            if (bloodWork !== 'all') params.set('bloodWork', bloodWork);
             if (stateFilter) params.set('state', stateFilter);
             if (search) params.set('search', search);
             const res = await fetch(`/api/admin/ipds?${params}`);
@@ -322,13 +322,16 @@ export default function AdminIPDsPage() {
                     </button>
                 ))}
                 <span className="w-px h-5 bg-slate-200 mx-1 hidden sm:block" aria-hidden />
-                {BLOOD_SOURCE_FILTERS.map(({ key, label }) => (
+                {BLOOD_WORK_FILTERS.map(({ key, label }) => (
                     <button
                         key={key}
                         type="button"
-                        onClick={() => { setBloodSource(key); setPage(1); }}
+                        onClick={() => {
+                            setBloodWork((prev) => (prev === key ? 'all' : key));
+                            setPage(1);
+                        }}
                         className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
-                            bloodSource === key
+                            bloodWork === key
                                 ? 'bg-slate-800 text-white'
                                 : 'text-slate-500 hover:bg-slate-50 border border-slate-200 bg-white'
                         }`}
@@ -418,26 +421,15 @@ export default function AdminIPDsPage() {
                                             </span>
                                         </td>
                                         <td className="px-4 py-3.5">
-                                            <div className="flex flex-col gap-1">
-                                                <span
-                                                    className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium border w-fit ${
-                                                        ipd.hasBloodWork
-                                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                                            : 'bg-slate-50 text-slate-500 border-slate-200'
-                                                    }`}
-                                                >
-                                                    {ipd.hasBloodWork ? 'Present' : 'Absent'}
-                                                </span>
-                                                {ipd.bloodReportSource && (
-                                                    <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium border w-fit ${
-                                                        ipd.bloodReportSource === 'uploaded'
-                                                            ? 'bg-slate-50 text-slate-600 border-slate-200'
-                                                            : 'bg-blue-50 text-blue-700 border-blue-200'
-                                                    }`}>
-                                                        {ipd.bloodReportSource === 'uploaded' ? 'Uploaded' : 'Scheduled'}
-                                                    </span>
-                                                )}
-                                            </div>
+                                            <span
+                                                className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium border w-fit ${
+                                                    ipd.hasBloodWork
+                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                        : 'bg-slate-50 text-slate-500 border-slate-200'
+                                                }`}
+                                            >
+                                                {ipd.hasBloodWork ? 'Present' : 'Absent'}
+                                            </span>
                                         </td>
                                         <td className="px-4 py-3.5">
                                             <div className="flex items-center gap-1.5 flex-wrap">
