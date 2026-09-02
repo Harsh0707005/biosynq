@@ -7,6 +7,8 @@
 import { prisma } from '@/lib/prisma/db';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { computeKitCheckoutTotals } from '@/lib/pricing/kitCheckoutPricing';
+import { getEffectiveFinalMrp } from '@/lib/pricing/adminOverride';
+import { pickLatestReleasedIpd } from '@/lib/ipd/pickLatestReleasedIpd';
 import type { DynamicStackItem } from '@/lib/pricing/dynamicStackTypes';
 
 export interface KitPaymentSummary {
@@ -16,7 +18,6 @@ export interface KitPaymentSummary {
     supplementCount: number;
 }
 
-const RELEASED_STATES = ['ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED', 'TERMINATED'];
 const FOUNDERS_DISCOUNT_INR = 1000;
 
 function isDynamicStackItem(value: unknown): value is DynamicStackItem {
@@ -33,11 +34,7 @@ export async function getKitPaymentSummary(userId: string): Promise<KitPaymentSu
         take: 10,
         select: { clinicalEvaluation: true, foundersDiscount: true, state: true, pricing: true },
     });
-    const ipd =
-        allIpds.find((i) => i.state === 'ADMIN_APPROVED') ||
-        allIpds.find((i) => RELEASED_STATES.includes(i.state)) ||
-        allIpds[0] ||
-        null;
+    const ipd = pickLatestReleasedIpd(allIpds) || allIpds[0] || null;
 
     if (!ipd?.clinicalEvaluation) return null;
 
@@ -51,12 +48,7 @@ export async function getKitPaymentSummary(userId: string): Promise<KitPaymentSu
 
     const skuMaster = await ensureSkuMasterLoaded();
     const storedP = ipd.pricing as Record<string, unknown> | null;
-    const storedFinalMRP: number | null =
-        typeof storedP?.finalMRP === 'number' && storedP.finalMRP > 0
-            ? storedP.finalMRP
-            : typeof storedP?.price === 'number' && storedP.price > 0
-              ? storedP.price
-              : null;
+    const storedFinalMRP = getEffectiveFinalMrp(storedP);
     const storedConfig = storedP?.pricingConfig as Parameters<typeof computeKitCheckoutTotals>[5];
 
     const totals = computeKitCheckoutTotals(

@@ -2,10 +2,9 @@ import { prisma } from '@/lib/prisma/db';
 import { computeKitCheckoutTotals, type KitCheckoutTotals } from '@/lib/pricing/kitCheckoutPricing';
 import { getEffectiveFinalMrp } from '@/lib/pricing/adminOverride';
 import { countPaidKitOrders, getFoundersDiscountAmount } from '@/lib/payment/foundersDiscount';
+import { pickLatestReleasedIpd } from '@/lib/ipd/pickLatestReleasedIpd';
 import type { DynamicStackItem } from '@/lib/pricing/dynamicPricing';
 import type { SkuEntry } from '@/lib/pricing/skuMasterTypes';
-
-const RELEASED_STATES = ['ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED', 'TERMINATED'];
 
 function isDynamicStackItem(value: unknown): value is DynamicStackItem {
     if (!value || typeof value !== 'object') return false;
@@ -37,11 +36,7 @@ export async function resolveKitCheckoutAmount(input: {
         take: 10,
         select: { clinicalEvaluation: true, foundersDiscount: true, state: true, pricing: true },
     });
-    const ipd =
-        allIpds.find((i) => i.state === 'ADMIN_APPROVED') ||
-        allIpds.find((i) => RELEASED_STATES.includes(i.state)) ||
-        allIpds[0] ||
-        null;
+    const ipd = pickLatestReleasedIpd(allIpds) || allIpds[0] || null;
 
     const ce = (ipd?.clinicalEvaluation ?? {}) as Record<string, unknown>;
     const stack = (ce.stack ?? {}) as Record<string, unknown>;

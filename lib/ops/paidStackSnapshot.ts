@@ -3,6 +3,9 @@ import type { OpsStackItem } from '@/lib/ops/skuOpsMeta';
 import { stackProtocolDays } from '@/lib/pricing/stackKitQuantity';
 import { enrichStack } from '@/lib/stack-generation/enrichStackSkuServer';
 import { MAX_STACK_DURATION_DAYS } from '@/lib/stack-generation/stackDuration';
+import { RELEASED_IPD_STATES, pickLatestReleasedIpd } from '@/lib/ipd/pickLatestReleasedIpd';
+
+export { RELEASED_IPD_STATES };
 
 export interface PaidStackSnapshot {
     mandatory: OpsStackItem[];
@@ -156,12 +159,6 @@ export function formatPaidSupplementsForMessage(
     return text.replace(/\s+/g, ' ').trim();
 }
 
-// Same released-state set the pricing check in create-order/route.ts accepts — the IPD
-// auto-advances ADMIN_APPROVED -> ACTIVE_CYCLE as soon as the user views their report
-// (lib/ipd/generateAndStoreUserReport.ts), which happens before checkout, so restricting
-// this lookup to ADMIN_APPROVED alone would silently drop the user's addon selections.
-export const RELEASED_IPD_STATES = ['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED', 'TERMINATED'];
-
 /** Build snapshot from latest doctor-approved/released IPD + optional SKU codes (checkout). */
 export async function buildPaidStackFromIpd(
     userId: string,
@@ -173,7 +170,7 @@ export async function buildPaidStackFromIpd(
         take: 10,
         select: { clinicalEvaluation: true, state: true },
     });
-    const ipd = allIpds.find((i) => i.state === 'ADMIN_APPROVED') || allIpds[0] || null;
+    const ipd = pickLatestReleasedIpd(allIpds);
     const ce = (ipd?.clinicalEvaluation ?? {}) as Record<string, unknown>;
     const stack = ce.stack as { mandatory?: unknown[]; optional?: unknown[] } | undefined;
     if (!Array.isArray(stack?.mandatory)) return null;

@@ -13,6 +13,7 @@ import { computeKitCheckoutTotals } from '@/lib/pricing/kitCheckoutPricing';
 import { getEffectiveFinalMrp } from '@/lib/pricing/adminOverride';
 import { resolveStoredFileUrl } from '@/lib/storage/resolveFileUrl';
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
+import { pickLatestReleasedIpd } from '@/lib/ipd/pickLatestReleasedIpd';
 import { parsePaidStackSnapshot } from '@/lib/ops/paidStackSnapshot';
 import { getLatestThyrocareAddress } from '@/lib/ops/thyrocareAddress';
 
@@ -211,18 +212,13 @@ export async function GET(req: NextRequest) {
         let mandatoryBasePrice: number | null = null;
         let optionalAddonsTotal: number | null = null;
 
-        const APPROVED_STATES = ['ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED', 'TERMINATED'];
         const allIpds = await prisma.iPD.findMany({
             where: { userId: session.userId },
             orderBy: { version: 'desc' },
             take: 10,
             select: { clinicalEvaluation: true, foundersDiscount: true, state: true, pricing: true },
         });
-        const latestApprovedIpd =
-            allIpds.find((i) => i.state === 'ADMIN_APPROVED') ||
-            allIpds.find((i) => APPROVED_STATES.includes(i.state)) ||
-            allIpds[0] ||
-            null;
+        const latestApprovedIpd = pickLatestReleasedIpd(allIpds) || allIpds[0] || null;
         // Latest IPD (any state) for routing
         const latestIpd = allIpds[0] ?? null;
 
