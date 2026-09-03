@@ -12,7 +12,9 @@
     "seed:quiz": "tsx scripts/seed-quiz-funnel.ts",
     "anthropic:delete-all-files": "tsx scripts/delete-all-anthropic-files.ts",
     "upload:anthropic-files": "tsx scripts/upload-anthropic-files.ts",
-    "test:resend": "python3 scripts/test-resend.py"
+    "test:resend": "python3 scripts/test-resend.py",
+    "test:agent-guards": "tsx scripts/test-agent-guards.ts",
+    "test:agent": "tsx scripts/test-agent-behaviour.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1052.0",

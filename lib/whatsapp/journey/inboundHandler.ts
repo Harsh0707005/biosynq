@@ -409,14 +409,14 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
             return;
         }
 
-        // Agent was enabled but could NOT answer (cannot-answer / parse failure / error /
-        // timeout / no provider) — spec requires the graceful deferral + inbox flag here,
-        // even when a keyword rule matched. The canned rule reply is never sent in this path
-        // (only one reply goes out), and the keyword rule still served as LLM context.
-        log('ai_agent_fallback', { conversationId, reason: 'agent_cannot_answer' });
+        // The agent now owns its own hand-off copy and inbox reason for every case it can
+        // reason about (no grounding / clinical / needs a human / parse failure), so reaching
+        // here means the agent never ran at all — no provider, or it threw. That is an
+        // availability problem, not a "couldn't answer" one, and is flagged as such.
+        log('ai_agent_fallback', { conversationId, reason: 'agent_unavailable' });
         await Promise.all([
             sendWhatsAppTextMessage(waPhoneNumber, GRACEFUL_FALLBACK),
-            createInboxItem({ conversationId, reason: 'ai_agent_cannot_answer', priority: 'HIGH' }),
+            createInboxItem({ conversationId, reason: 'ai_agent_unavailable', priority: 'HIGH' }),
         ]);
         return;
     }

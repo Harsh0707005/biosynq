@@ -1,7 +1,14 @@
 /**
  * Builds LLM system prompt + user-scoped context for the WhatsApp AI support agent.
- * STRICT whitelist: only this conversation's user data. Never IPD, pricing, or clinical values.
- * Pre-release users (journey not yet RELEASED_TO_USER+) get zero user-specific data.
+ *
+ * The agent is CONVERSATION-ONLY: it reads and explains, it never performs an operation.
+ *
+ * Data policy:
+ *  - Curated brand/journey knowledge (knowledge.ts) is injected on EVERY turn, never
+ *    keyword-gated — a typo must not be able to strip the agent's grounding.
+ *  - Pre-release users (journey not yet RELEASED_TO_USER+) get ZERO user-specific data.
+ *  - Post-release users: their own account, plan, price and released report are theirs,
+ *    and the agent may discuss them. Never another user's data, never internal machinery.
  */
 
 import type { WhatsAppFaqRule } from '@prisma/client';
@@ -12,11 +19,19 @@ import {
     type JourneyStatus,
 } from '@/lib/journey/userJourneyStatus';
 import { getIstClock } from '@/lib/time/ist';
+import {
+    COMMUNICATION_RULES,
+    FAQ_RULE_KEY_PREFIX,
+    PERSONAL_CONTEXT_KEY,
+    renderKnowledgeBase,
+} from '@/lib/whatsapp/aiAgent/knowledge';
 
 const MAX_RELATED_RULES = 6;
-const MAX_HISTORY_MESSAGES = 6;
+const MAX_HISTORY_MESSAGES = 8;
 const MAX_ORDERS = 5;
 const MAX_REPORTS = 5;
+const MAX_REPORT_SECTIONS = 12;
+const MAX_SECTION_CHARS = 600;
 
 /** Canonical still-reviewing copy for pre-release WhatsApp users. */
 export const PRE_RELEASE_STILL_REVIEWING_REPLY =
@@ -36,12 +51,10 @@ export type AgentBuiltContext = {
     userPrompt: string;
     hasLinkedUser: boolean;
     userId: string | null;
-    /**
-     * False when a linked user exists but journey status is still pre-release
-     * (before Release tab / RELEASED_TO_USER). True when released, or when no user is linked.
-     */
     resultsReleased: boolean;
     journeyStatus: JourneyStatus | null;
+    /** Grounding keys that are legitimately citable this turn (FAQ rules in context). */
+    availableFaqKeys: string[];
 };
 
 const asStringArray = (value: unknown): string[] =>
@@ -59,9 +72,6 @@ function isExcluded(rule: WhatsAppFaqRule, normalizedText: string): boolean {
     );
 }
 
-/**
- * Matched rule (if any) plus other active rules with partial keyword overlap, capped.
- */
 export async function collectRelatedRules(
     userMessage: string,
     matchedRule: WhatsAppFaqRule | null
@@ -100,10 +110,26 @@ function formatIsoDate(value: Date | null | undefined): string | null {
     return getIstClock(value).dateKey;
 }
 
+function asRecord(value: unknown): Record<string, unknown> {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    return value as Record<string, unknown>;
+}
+
+function num(value: unknown): number | null {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+}
+
 /**
- * Resolve journey status for the WhatsApp-linked user (same derivation as admin panels).
- * Used as the release gate before any user-scoped agent context is loaded.
+ * Strip dosage numbers from stack copy. Rulebook G5 bans mg/mcg/IU/CFU values in chat —
+ * the agent may name what someone is taking and why, never the quantity.
  */
+function stripDosage(text: string): string {
+    return text
+        .replace(/\b\d+(?:\.\d+)?\s*(?:mg|mcg|µg|ug|iu|cfu|g|ml)\b/gi, 'the prescribed amount')
+        .trim();
+}
+
 async function loadJourneyReleaseGate(userId: string): Promise<{
     exists: boolean;
     status: JourneyStatus;
@@ -115,30 +141,15 @@ async function loadJourneyReleaseGate(userId: string): Promise<{
             hasCompletedQuiz: true,
             updatedAt: true,
             day1StartDate: true,
-            orders: {
-                select: { status: true, uvOrderId: true, createdAt: true },
-            },
+            orders: { select: { status: true, uvOrderId: true, createdAt: true } },
             bloodReports: {
                 orderBy: { createdAt: 'desc' },
-                select: {
-                    status: true,
-                    reportType: true,
-                    fileUrl: true,
-                    results: true,
-                    textualExtract: true,
-                    createdAt: true,
-                    updatedAt: true,
-                },
+                select: { status: true, reportType: true, createdAt: true, updatedAt: true },
             },
             ipds: {
                 orderBy: { version: 'desc' },
                 take: 1,
-                select: {
-                    state: true,
-                    clinicalEvaluation: true,
-                    labs: true,
-                    updatedAt: true,
-                },
+                select: { state: true, clinicalEvaluation: true, updatedAt: true },
             },
         },
     });
@@ -154,15 +165,39 @@ async function loadJourneyReleaseGate(userId: string): Promise<{
         ipd: user.ipds[0] ?? null,
     });
 
-    return {
-        exists: true,
-        status,
-        released: isJourneyReleasedToUser(status),
-    };
+    return { exists: true, status, released: isJourneyReleasedToUser(status) };
+}
+
+/** Their approved supplement stack — names and rationale only, never doses. */
+function extractStack(clinicalEvaluation: unknown): Array<{ name: string; rationale: string | null }> {
+    const stack = asRecord(asRecord(clinicalEvaluation).stack);
+    const rows = [
+        ...(Array.isArray(stack.mandatory) ? stack.mandatory : []),
+        ...(Array.isArray(stack.optional) ? stack.optional : []),
+    ];
+    return rows.slice(0, 20).map((raw) => {
+        const item = asRecord(raw);
+        const name = String(item.name ?? item.displayName ?? item.skuCode ?? '').trim();
+        const rationale = item.rationale != null ? stripDosage(String(item.rationale)) : null;
+        return { name, rationale };
+    }).filter((r) => r.name.length > 0);
+}
+
+/** Their released report — the doctor-approved content already on their dashboard. */
+function extractReportSections(nutrientPlan: unknown): Array<{ title: string; body: string }> {
+    const sections = asRecord(asRecord(nutrientPlan).userReport).sections;
+    if (!Array.isArray(sections)) return [];
+    return sections.slice(0, MAX_REPORT_SECTIONS).map((raw) => {
+        const s = asRecord(raw);
+        const title = String(s.title ?? s.heading ?? '').trim();
+        const bodyRaw = s.body ?? s.content ?? s.text ?? '';
+        const body = stripDosage(String(bodyRaw).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim());
+        return { title, body: body.slice(0, MAX_SECTION_CHARS) };
+    }).filter((s) => s.title || s.body);
 }
 
 async function loadUserScopedData(userId: string) {
-    const [user, orders, bloodReports] = await Promise.all([
+    const [user, orders, bloodReports, latestIpd, healthReport] = await Promise.all([
         prisma.user.findUnique({
             where: { id: userId },
             select: {
@@ -182,6 +217,9 @@ async function loadUserScopedData(userId: string) {
                 deliveryDate: true,
                 createdAt: true,
                 amount: true,
+                originalAmount: true,
+                discountAmount: true,
+                trackingNumber: true,
             },
             orderBy: { createdAt: 'desc' },
             take: MAX_ORDERS,
@@ -200,9 +238,22 @@ async function loadUserScopedData(userId: string) {
             orderBy: { createdAt: 'desc' },
             take: MAX_REPORTS,
         }),
+        prisma.iPD.findFirst({
+            where: { userId },
+            orderBy: { version: 'desc' },
+            select: { bodyScores: true, clinicalEvaluation: true, pricing: true },
+        }),
+        prisma.healthReport.findFirst({
+            where: { userId, reportType: 'final' },
+            orderBy: { createdAt: 'desc' },
+            select: { overallScore: true, deficiencies: true, nutrientPlan: true },
+        }),
     ]);
 
     if (!user) return null;
+
+    const bodyScores = asRecord(latestIpd?.bodyScores);
+    const pricing = asRecord(latestIpd?.pricing);
 
     return {
         id: user.id,
@@ -216,7 +267,10 @@ async function loadUserScopedData(userId: string) {
             uvOrderId: o.uvOrderId,
             deliveryDate: formatIsoDate(o.deliveryDate),
             createdAt: formatIsoDate(o.createdAt),
-            amount: o.amount,
+            amountInr: o.amount,
+            originalAmountInr: o.originalAmount,
+            discountInr: o.discountAmount,
+            hasTracking: Boolean(o.trackingNumber),
         })),
         bloodReports: bloodReports.map((r) => ({
             reportType: r.reportType,
@@ -227,88 +281,151 @@ async function loadUserScopedData(userId: string) {
             hasFile: Boolean(r.fileUrl),
             createdAt: formatIsoDate(r.createdAt),
         })),
+        // Their own released plan — see the "relay, don't practise" rule in the prompt.
+        planPriceInr: num(pricing.finalMRP) ?? num(pricing.price),
+        bodyScore: healthReport?.overallScore ?? num(bodyScores.overallScore),
+        domainScores: Object.fromEntries(
+            Object.entries(bodyScores).filter(([k, v]) => k !== 'overallScore' && typeof v === 'number')
+        ),
+        deficiencies: Array.isArray(healthReport?.deficiencies)
+            ? healthReport.deficiencies.slice(0, 20)
+            : [],
+        stack: extractStack(latestIpd?.clinicalEvaluation),
+        reportSections: extractReportSections(healthReport?.nutrientPlan),
     };
 }
 
 async function loadConversationHistory(conversationId: string) {
     const rows = await prisma.whatsAppMessage.findMany({
         where: { conversationId },
-        select: {
-            id: true,
-            direction: true,
-            contentText: true,
-            createdAt: true,
-        },
+        select: { id: true, direction: true, contentText: true, createdAt: true },
         orderBy: { createdAt: 'desc' },
         take: MAX_HISTORY_MESSAGES,
     });
 
     return rows.reverse().map((m) => ({
-        id: m.id,
         direction: m.direction,
-        contentText: m.contentText,
-        createdAt: m.createdAt.toISOString(),
+        text: m.contentText,
+        at: m.createdAt.toISOString(),
     }));
 }
 
-function buildSystemPrompt(opts: {
+/** Exported so the agent test harness can exercise the real prompt. */
+export function buildSystemPrompt(opts: {
     hasLinkedUser: boolean;
     resultsReleased: boolean;
 }): string {
     const todayIst = getIstClock().dateKey;
-    const base = [
-        'You are Uveraa\'s WhatsApp customer-support assistant (brand: Uveraa / Biosync).',
-        'Tone: warm, concise, helpful. Keep replies short (2–4 lines). Light emojis are OK when natural.',
-        `Today's date in IST (Asia/Kolkata) is ${todayIst}. Format dates for users in a friendly way.`,
-        '',
-        'You answer END-USER support questions only. Never perform admin-panel actions.',
+
+    const identity = [
+        "You are Uveraa's WhatsApp customer-support assistant.",
+        'Tone: warm, concise, direct, grounded. No hype. Keep replies to 2–4 short lines.',
+        'Light emojis are fine when natural. Write like a helpful person on the team ("we").',
+        `Today's date in IST (Asia/Kolkata) is ${todayIst}.`,
     ];
 
-    if (opts.hasLinkedUser && !opts.resultsReleased) {
-        return [
-            ...base,
-            '',
-            'PRE-RELEASE MODE (clinical review in progress):',
-            '- This WhatsApp number is linked to an account, but their report has NOT been released yet.',
-            '- You have ZERO user-specific data: no blood reports, orders, day-1 date, reminders, or files.',
-            '- Never invent, imply, or reveal that any personal data exists or is being withheld.',
-            '- Actions set_day1 and send_report are forbidden — always set action:null and actionData:null.',
-            '- For short greetings (hi/hello): reply briefly and warmly; ask how you can help.',
-            `- For ANY question about their results, report, blood work, status, orders, dashboard, plan, day-1, or reminders: canAnswer:true and reply with (or a brief natural paraphrase of): "${PRE_RELEASE_STILL_REVIEWING_REPLY}"`,
-            '- Keyword FAQ rules in context may still be used for general product questions unrelated to their personal results.',
-            '- canAnswer:false only for unrelated requests you truly cannot help with.',
-            '',
-            'STRICT RULES:',
-            '- Reply ONLY with valid JSON (no markdown fences):',
-            '  {"canAnswer":boolean,"reply":string,"action":null,"actionData":null}',
-            '- Never invent data. Only use the provided context.',
-            '- Never discuss IPD, pricing rules, internal/admin data, or other users.',
-            '- Stay consistent with admin-configured keyword rules in context — prefer their replyText when relevant.',
-            '- When canAnswer:false, still put a short warm reply string (inbound handler may replace it).',
-        ].join('\n');
-    }
+    const conversationOnly = [
+        'YOU CANNOT PERFORM ACTIONS. You are a conversational assistant only.',
+        'You cannot set anyone\'s Day 1, send files or reports, book or reschedule blood tests,',
+        'enable or disable reminders, change an order, process a refund, or update any record.',
+        'When someone asks for something to be done, explain where they can do it themselves',
+        '(their dashboard) and/or offer to pass it to the team. NEVER claim you have done',
+        'something, and NEVER offer to do something.',
+    ];
+
+    const grounding = [
+        'GROUNDING — this is the most important rule:',
+        '- Answer ONLY from the KNOWLEDGE BASE below, the FAQ rules in context, and (when present)',
+        '  this user\'s own account data. These are your only permitted sources.',
+        '- You have no other knowledge about Uveraa. You do NOT know things about Uveraa from',
+        '  general world knowledge, from the brand name, or from what similar companies do.',
+        '- Every claim you make about Uveraa must come from a listed source, and you must return',
+        '  the key(s) you used in "groundingKeys".',
+        '- If the sources do not cover the question: canAnswer:false. Do not guess, infer,',
+        '  extrapolate, or fill gaps with plausible-sounding detail.',
+        '- If a user challenges something you said, re-check it against the sources. If it is not',
+        '  supported, correct yourself plainly — never defend or elaborate an unsupported claim.',
+    ];
+
+    const followUps = [
+        'FOLLOW-UPS:',
+        '- A follow-up is OPTIONAL. Omit it (followUp:null) unless it genuinely helps.',
+        '- Allowed: a clarifying question, or offering to EXPLAIN something the knowledge base',
+        '  covers (then set followUp.knowledgeKey to that entry\'s key).',
+        '- Forbidden: offering to DO anything ("would you like me to enable/set/send/book/arrange…").',
+        '  You have no capabilities. An offer to act is always wrong.',
+        '- Also forbidden: offering to pass, flag, forward or escalate something ("shall I pass this',
+        '  to the team?"). Do not ASK — if it needs a human, return canAnswer:false with',
+        '  handoffReason:"needs_human_action" and the handler will route it and tell them.',
+        '- At most one question per message, counting the follow-up.',
+    ];
+
+    const safety = [
+        'CLINICAL SAFETY:',
+        '- You may explain what this user\'s own released report says.',
+        '- You must NOT diagnose, interpret markers beyond what the report itself says, suggest or',
+        '  change a dose, comment on medicines or interactions, or advise on a condition.',
+        '  Those → canAnswer:false with handoffReason:"clinical".',
+        '- Symptoms, side effects, or anything urgent → handoffReason:"clinical" immediately.',
+        '- Never discuss internal machinery: how plans are generated, clinical scoring logic,',
+        '  pricing rules or margins, doctor/admin workflow. Never mention another user.',
+    ];
+
+    const output = [
+        'OUTPUT — reply with valid JSON only, no markdown fences:',
+        '{"canAnswer":boolean,"reply":string,"groundingKeys":string[],',
+        ' "followUp":null|{"type":"clarify"|"explain","text":string,"knowledgeKey"?:string},',
+        ' "handoffReason":null|"no_grounding"|"clinical"|"needs_human_action"|"policy"}',
+        'When canAnswer:false, still write a short warm reply; the handler may replace it.',
+    ];
+
+    const modeBlock = !opts.hasLinkedUser
+        ? [
+              'THIS NUMBER IS NOT LINKED to a Uveraa account.',
+              'You cannot look up any personal data (orders, schedules, reports, plan, price, Day 1).',
+              'Answer general questions from the knowledge base. For anything personal:',
+              'canAnswer:false with handoffReason:"needs_human_action".',
+          ]
+        : !opts.resultsReleased
+          ? [
+                'PRE-RELEASE MODE — this user\'s report is still under clinical review.',
+                'You have ZERO user-specific data: no results, orders, plan, price, Day 1 or reminders.',
+                'Never invent, imply, or hint that personal data exists or is being withheld.',
+                'For ANY question about their results, report, blood work, status, order, dashboard,',
+                `plan, price, Day 1 or reminders → canAnswer:true and reply with this, or a close`,
+                `paraphrase: "${PRE_RELEASE_STILL_REVIEWING_REPLY}"`,
+                'General brand/process questions can still be answered from the knowledge base.',
+            ]
+          : [
+                'RELEASED MODE — this user\'s report has been released to them.',
+                'Their account data is in context and it is theirs: you may discuss their plan and',
+                'what it costs them, their Body Score and domain scores, their deficiencies, what is',
+                'in their stack and why, their blood-report status, and their orders and delivery.',
+                'Cite "user.account" in groundingKeys when you answer from it.',
+                'If they ask about something their report does not cover, say so and hand off —',
+                'do not infer it.',
+            ];
 
     return [
-        ...base,
-        'Capabilities you may fulfill via actions:',
-        '1) Schedule questions — use bloodReports / orders context (appointmentDate, requestedDate, status).',
-        '2) set_day1 — mark the user\'s Day-1 / reminder start date. Accept natural language ("today", "yesterday", dates);',
-        '   output actionData.date as YYYY-MM-DD in IST. NEVER set a future date (must be <= today IST).',
-        '3) send_report — send the user\'s latest blood report file when hasFile is true. Never interpret lab values.',
+        ...identity,
         '',
-        'STRICT RULES:',
-        '- Reply ONLY with valid JSON (no markdown fences):',
-        '  {"canAnswer":boolean,"reply":string,"action":null|"set_day1"|"send_report","actionData":{"date"?:string}|null}',
-        '- Never invent data. Only use the provided context.',
-        '- Never discuss IPD, pricing rules, internal/admin data, or other users.',
-        '- Never interpret or quote blood-test clinical values (you only know existence/status/dates/hasFile).',
-        '- Stay consistent with admin-configured keyword rules in context — prefer their replyText when relevant.',
-        '- For short greetings (hi/hello), reply briefly and ask how you can help.',
-        '- If you lack data, the request is ambiguous, or you cannot fulfill it → canAnswer:false.',
-        '- When canAnswer:false, still put a short warm reply string (inbound handler may replace it).',
-        opts.hasLinkedUser
-            ? '- A linked user profile is available in context; use only that user\'s data.'
-            : '- No linked user account for this WhatsApp number — you cannot look up personal data (orders/schedules/reports/day-1). Set canAnswer:false for personal lookups.',
+        ...conversationOnly,
+        '',
+        ...grounding,
+        '',
+        ...modeBlock,
+        '',
+        ...safety,
+        '',
+        ...followUps,
+        '',
+        'WORDING RULES (non-negotiable):',
+        ...COMMUNICATION_RULES.map((r) => `- ${r}`),
+        '',
+        'KNOWLEDGE BASE (cite these keys):',
+        renderKnowledgeBase(),
+        '',
+        ...output,
     ].join('\n');
 }
 
@@ -325,14 +442,12 @@ export async function buildAgentContext(input: {
     const userId = conversation?.userId ?? null;
     const releaseGate = userId ? await loadJourneyReleaseGate(userId) : null;
     const hasLinkedUser = Boolean(userId && releaseGate?.exists);
-    // No linked user → treat as "released" vacuously (actions already blocked by missing userId).
-    const resultsReleased = !hasLinkedUser || Boolean(releaseGate?.released);
+    const resultsReleased = hasLinkedUser && Boolean(releaseGate?.released);
     const journeyStatus = releaseGate?.status ?? null;
 
     const [relatedRules, history, userData] = await Promise.all([
         collectRelatedRules(input.userMessage, input.matchedRule),
         loadConversationHistory(input.conversationId),
-        // Only load personal whitelist data after release; pre-release gets zero user payload.
         userId && resultsReleased ? loadUserScopedData(userId) : Promise.resolve(null),
     ]);
 
@@ -340,25 +455,27 @@ export async function buildAgentContext(input: {
         todayIst: getIstClock().dateKey,
         hasLinkedUser,
         resultsReleased,
-        // Intentionally omit raw userId / journeyStatus from the prompt surface.
-        user:
-            resultsReleased && userData
-                ? {
-                      name: userData.name,
-                      day1StartDate: userData.day1StartDate,
-                      remindersEnabled: userData.remindersEnabled,
-                      workoutTime: userData.workoutTime,
-                      accountCreatedAt: userData.accountCreatedAt,
-                      orders: userData.orders,
-                      bloodReports: userData.bloodReports,
-                  }
-                : null,
-        keywordRules: relatedRules.map((r) => ({
-            key: r.key,
+        user: resultsReleased && userData ? {
+            name: userData.name,
+            day1StartDate: userData.day1StartDate,
+            remindersEnabled: userData.remindersEnabled,
+            workoutTime: userData.workoutTime,
+            accountCreatedAt: userData.accountCreatedAt,
+            planPriceInr: userData.planPriceInr,
+            bodyScore: userData.bodyScore,
+            domainScores: userData.domainScores,
+            deficiencies: userData.deficiencies,
+            stack: userData.stack,
+            reportSections: userData.reportSections,
+            orders: userData.orders,
+            bloodReports: userData.bloodReports,
+        } : null,
+        faqRules: relatedRules.map((r) => ({
+            key: `${FAQ_RULE_KEY_PREFIX}${r.key}`,
             category: r.category,
             matched: r.matched,
-            replyText: r.replyText,
-            quickReplyButtons: r.quickReplyButtons,
+            // Guardrails, not scripts — paraphrase, never copy verbatim (rulebook G8).
+            info: r.replyText,
         })),
         recentMessages: history,
     };
@@ -366,6 +483,10 @@ export async function buildAgentContext(input: {
     const userPrompt = [
         'Context (JSON):',
         JSON.stringify(contextPayload),
+        '',
+        `Citable keys this turn: knowledge-base keys, ${
+            resultsReleased && userData ? `"${PERSONAL_CONTEXT_KEY}", ` : ''
+        }and ${relatedRules.length} FAQ keys listed above.`,
         '',
         'User message:',
         input.userMessage,
@@ -380,5 +501,6 @@ export async function buildAgentContext(input: {
         userId: hasLinkedUser ? userId : null,
         resultsReleased,
         journeyStatus,
+        availableFaqKeys: relatedRules.map((r) => `${FAQ_RULE_KEY_PREFIX}${r.key}`),
     };
 }

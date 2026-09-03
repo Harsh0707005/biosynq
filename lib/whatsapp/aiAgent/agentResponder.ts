@@ -1,20 +1,24 @@
 /**
- * WhatsApp AI customer-support agent orchestrator.
+ * WhatsApp AI customer-support agent orchestrator — CONVERSATION ONLY.
+ *
+ * This agent reads and explains. It performs no side effects: no DB writes, no file
+ * sends, no template sends, no bookings, no toggles. Sending its own text reply is the
+ * agent speaking, not an action.
+ *
+ * Two structural guarantees enforced here, not merely asked for in the prompt:
+ *  1. Grounding — a reply whose cited keys don't resolve to a real source is discarded.
+ *  2. Follow-ups — validated in code before being appended; an offer to *do* anything is
+ *     stripped, because the agent has no capabilities and cannot honour one.
+ *
  * Never throws — returns { handled } so the inbound keyword fallback can run.
  */
 
 import type { WhatsAppFaqRule } from '@prisma/client';
-import { prisma } from '@/lib/prisma/db';
 import { logAppError } from '@/lib/logging/appErrorLog';
-import { getIstClock } from '@/lib/time/ist';
-import { resolveStoredFileUrl } from '@/lib/storage/resolveFileUrl';
 import { createInboxItem } from '@/lib/whatsapp/journey/inbox';
-import {
-    sendWhatsAppDocumentMessage,
-    sendWhatsAppImageMessage,
-    sendWhatsAppTextMessage,
-} from '@/lib/whatsapp/sendWhatsapp';
+import { sendWhatsAppTextMessage } from '@/lib/whatsapp/sendWhatsapp';
 import { buildAgentContext, PRE_RELEASE_STILL_REVIEWING_REPLY } from '@/lib/whatsapp/aiAgent/contextBuilder';
+import { KNOWLEDGE_KEYS, PERSONAL_CONTEXT_KEY } from '@/lib/whatsapp/aiAgent/knowledge';
 import {
     getAgentProvider,
     getAgentTimeoutMs,
@@ -29,178 +33,169 @@ const log = (tag: string, data?: Record<string, unknown>) =>
 export const GRACEFUL_FALLBACK =
     "Got your message! 👋 Our team has been notified and will get back to you shortly.";
 
-const MAX_USER_MESSAGE_CHARS = 2000;
-const COMPLETED_REPORT_STATUSES = new Set(['completed', 'analyzed']);
-const IMAGE_EXT_RE = /\.(jpe?g|png|webp|gif)(\?|#|$)/i;
+/**
+ * Distinct hand-off copy per reason. Previously every miss collapsed into one generic
+ * line, which read as a non-answer and gave admins nothing to triage on.
+ */
+export const HANDOFF_REPLIES: Record<HandoffReason, string> = {
+    no_grounding:
+        "I don't have a confirmed answer for that, so I'd rather not guess — I've passed it to our team and they'll come back to you. 🙏",
+    clinical:
+        "That's one for our clinical team rather than me — I've flagged it and someone will get back to you shortly. 🙏",
+    needs_human_action:
+        "I can't make that change from here, but I've passed it to our team and they'll sort it out for you. 🙏",
+    policy:
+        "I'd rather our team answer that one properly — I've passed it on and they'll be in touch. 🙏",
+    technical: GRACEFUL_FALLBACK,
+};
 
-type AgentAction = 'set_day1' | 'send_report' | null;
+export const HANDOFF_INBOX_REASON: Record<HandoffReason, string> = {
+    no_grounding: 'ai_agent_no_grounding',
+    clinical: 'ai_agent_clinical_handoff',
+    needs_human_action: 'ai_agent_action_required',
+    policy: 'ai_agent_policy_question',
+    technical: 'ai_agent_technical_failure',
+};
+
+export type HandoffReason =
+    | 'no_grounding'
+    | 'clinical'
+    | 'needs_human_action'
+    | 'policy'
+    | 'technical';
+
+const MAX_USER_MESSAGE_CHARS = 2000;
+
+/** Verbs that betray an offer to act. The agent can do none of these. */
+const ACTION_OFFER_RE =
+    /\b(?:enable|disable|turn (?:on|off)|set|mark|update|change|book|schedule|reschedule|arrange|send|share|email|cancel|refund|pause|resume|track|order|place|add|remove|register|sign you up|do (?:it|that) for you|pass (?:this|it|that)|flag (?:this|it|that)|escalate|forward (?:this|it|that)|raise (?:this|it|that)|check with)\b/i;
+
+const OFFER_FRAME_RE =
+    /\b(?:would you like me to|shall i|do you want me to|want me to|should i|i can (?:go ahead|do)|let me)\b/i;
+
+type FollowUp = {
+    type: 'clarify' | 'explain';
+    text: string;
+    knowledgeKey?: string;
+};
 
 type AgentDecision = {
     canAnswer: boolean;
     reply: string;
-    action?: AgentAction;
-    actionData?: { date?: string } | null;
+    groundingKeys: string[];
+    followUp: FollowUp | null;
+    handoffReason: HandoffReason | null;
 };
 
 export type AiAgentHandleResult = { handled: boolean };
 
-function normalizeAction(value: unknown): AgentAction {
-    if (value === 'set_day1' || value === 'send_report') return value;
-    return null;
+function normalizeHandoffReason(value: unknown): HandoffReason | null {
+    return value === 'no_grounding' ||
+        value === 'clinical' ||
+        value === 'needs_human_action' ||
+        value === 'policy'
+        ? value
+        : null;
 }
 
-function parseDecision(raw: string): AgentDecision | null {
-    const parsed = parseJsonSafely<Partial<AgentDecision>>(raw);
-    if (!parsed || typeof parsed.canAnswer !== 'boolean') return null;
-    const reply = typeof parsed.reply === 'string' ? parsed.reply.trim() : '';
+export function parseFollowUp(value: unknown): FollowUp | null {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const o = value as Record<string, unknown>;
+    const type = o.type === 'clarify' || o.type === 'explain' ? o.type : null;
+    const text = typeof o.text === 'string' ? o.text.trim() : '';
+    if (!type || !text) return null;
     return {
-        canAnswer: parsed.canAnswer,
-        reply,
-        action: normalizeAction(parsed.action),
-        actionData:
-            parsed.actionData && typeof parsed.actionData === 'object'
-                ? { date: typeof parsed.actionData.date === 'string' ? parsed.actionData.date : undefined }
-                : null,
+        type,
+        text,
+        knowledgeKey: typeof o.knowledgeKey === 'string' ? o.knowledgeKey : undefined,
     };
 }
 
-function isImageUrl(url: string, storedKey?: string | null): boolean {
-    if (IMAGE_EXT_RE.test(url)) return true;
-    if (storedKey && IMAGE_EXT_RE.test(storedKey)) return true;
-    return false;
+function parseDecision(raw: string): AgentDecision | null {
+    const parsed = parseJsonSafely<Record<string, unknown>>(raw);
+    if (!parsed || typeof parsed.canAnswer !== 'boolean') return null;
+    return {
+        canAnswer: parsed.canAnswer,
+        reply: typeof parsed.reply === 'string' ? parsed.reply.trim() : '',
+        groundingKeys: Array.isArray(parsed.groundingKeys)
+            ? parsed.groundingKeys.filter((k): k is string => typeof k === 'string')
+            : [],
+        followUp: parseFollowUp(parsed.followUp),
+        handoffReason: normalizeHandoffReason(parsed.handoffReason),
+    };
 }
 
 /**
- * Mirror app/api/tracker/day1 semantics with day1ConfirmedBy='whatsapp_agent'.
- * Does NOT send the Day-1 reminder opt-in template (user is already on WhatsApp).
+ * A claim the agent cannot attribute to a real source is a claim it made up.
+ * Valid sources: curated knowledge keys, the FAQ rules actually in this turn's context,
+ * and the user's own account (only when released data was loaded).
  */
-async function applyDay1Update(userId: string, dateInput: string | undefined): Promise<{ ok: boolean; message?: string }> {
-    const istToday = getIstClock().dateKey;
-    let isoDay = istToday;
-
-    if (dateInput?.trim()) {
-        const raw = dateInput.trim().toLowerCase();
-        if (raw === 'today') {
-            isoDay = istToday;
-        } else if (raw === 'yesterday') {
-            const yesterdayMs = Date.parse(`${istToday}T12:00:00+05:30`) - 24 * 60 * 60 * 1000;
-            isoDay = getIstClock(new Date(yesterdayMs)).dateKey;
-        } else if (/^\d{4}-\d{2}-\d{2}$/.test(dateInput.trim())) {
-            isoDay = dateInput.trim();
+export function validateGrounding(
+    keys: string[],
+    availableFaqKeys: string[],
+    personalDataAvailable: boolean
+): { ok: boolean; valid: string[]; invalid: string[] } {
+    const faq = new Set(availableFaqKeys);
+    const valid: string[] = [];
+    const invalid: string[] = [];
+    for (const key of keys) {
+        if (
+            KNOWLEDGE_KEYS.has(key) ||
+            faq.has(key) ||
+            (key === PERSONAL_CONTEXT_KEY && personalDataAvailable)
+        ) {
+            valid.push(key);
         } else {
-            isoDay = getIstClock(new Date(dateInput)).dateKey;
+            invalid.push(key);
         }
     }
-
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDay) || Number.isNaN(Date.parse(`${isoDay}T00:00:00+05:30`))) {
-        return { ok: false, message: 'Invalid date' };
-    }
-    if (isoDay > istToday) {
-        return { ok: false, message: 'Start date cannot be in the future' };
-    }
-
-    const startDate = new Date(`${isoDay}T00:00:00+05:30`);
-
-    await prisma.user.update({
-        where: { id: userId },
-        data: { day1StartDate: startDate },
-    });
-
-    const order = await prisma.order.findFirst({
-        where: {
-            userId,
-            OR: [
-                { status: { in: ['DELIVERED', 'delivered', 'SHIPPED', 'shipped', 'ACTIVE', 'ACTIVE_CYCLE'] } },
-                { deliveryDate: { not: null } },
-            ],
-        },
-        orderBy: { createdAt: 'desc' },
-        select: { id: true, day1ConfirmedAt: true },
-    });
-
-    if (order && !order.day1ConfirmedAt) {
-        await prisma.order.update({
-            where: { id: order.id },
-            data: {
-                day1ConfirmedAt: new Date(),
-                day1ConfirmedBy: 'whatsapp_agent',
-            },
-        });
-    } else if (!order) {
-        const latest = await prisma.order.findFirst({
-            where: {
-                userId,
-                status: { notIn: ['pending', 'failed'] },
-            },
-            orderBy: { createdAt: 'desc' },
-            select: { id: true, day1ConfirmedAt: true },
-        });
-        if (latest && !latest.day1ConfirmedAt) {
-            await prisma.order.update({
-                where: { id: latest.id },
-                data: {
-                    day1ConfirmedAt: new Date(),
-                    day1ConfirmedBy: 'whatsapp_agent',
-                },
-            });
-        }
-    }
-
-    return { ok: true };
+    return { ok: valid.length > 0 && invalid.length === 0, valid, invalid };
 }
 
-async function sendLatestBloodReport(
-    userId: string,
-    waPhoneNumber: string
-): Promise<{ ok: boolean; reason?: string }> {
-    const reports = await prisma.bloodReport.findMany({
-        where: {
-            userId,
-            fileUrl: { not: null },
-        },
-        select: {
-            id: true,
-            fileUrl: true,
-            status: true,
-            createdAt: true,
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 20,
-    });
+/**
+ * Strip any follow-up the agent cannot honour. Under conversation-only scope that is
+ * every offer to perform something — the agent has no actions, so an offer to act is
+ * invalid by construction. This is the fix for the reminders dead-end: the model can
+ * still propose "shall I enable reminders?", but it never reaches the user.
+ */
+export function validateFollowUp(
+    followUp: FollowUp | null,
+    personalDataAvailable: boolean
+): { followUp: FollowUp | null; rejected: string | null } {
+    if (!followUp) return { followUp: null, rejected: null };
 
-    if (reports.length === 0) {
-        return { ok: false, reason: 'no_file' };
+    if (OFFER_FRAME_RE.test(followUp.text) && ACTION_OFFER_RE.test(followUp.text)) {
+        return { followUp: null, rejected: 'offers_action' };
     }
-
-    const preferred =
-        reports.find((r) => COMPLETED_REPORT_STATUSES.has(r.status)) ?? reports[0];
-
-    const resolved = await resolveStoredFileUrl(preferred.fileUrl);
-    if (!resolved) {
-        return { ok: false, reason: 'resolve_failed' };
+    if (followUp.type === 'explain') {
+        const key = followUp.knowledgeKey;
+        const citable =
+            key != null &&
+            (KNOWLEDGE_KEYS.has(key) || (key === PERSONAL_CONTEXT_KEY && personalDataAvailable));
+        if (!citable) return { followUp: null, rejected: 'ungrounded_explain_offer' };
     }
-
-    const caption = 'Here is your latest blood report 📄';
-    const sendOptions = { source: 'AUTOMATION' as const };
-
-    if (isImageUrl(resolved, preferred.fileUrl)) {
-        const result = await sendWhatsAppImageMessage(waPhoneNumber, resolved, caption, sendOptions);
-        return result.success ? { ok: true } : { ok: false, reason: 'send_failed' };
-    }
-
-    const result = await sendWhatsAppDocumentMessage(
-        waPhoneNumber,
-        resolved,
-        { filename: 'uveraa-blood-report.pdf', caption },
-        sendOptions
-    );
-    return result.success ? { ok: true } : { ok: false, reason: 'send_failed' };
+    return { followUp, rejected: null };
 }
 
-async function sendGracefulAndFlag(conversationId: string, waPhoneNumber: string, reason: string): Promise<void> {
+/** Second line of defence: the reply body itself must not promise an action. */
+export function replyPromisesAction(reply: string): boolean {
+    return OFFER_FRAME_RE.test(reply) && ACTION_OFFER_RE.test(reply);
+}
+
+async function handOff(
+    conversationId: string,
+    waPhoneNumber: string,
+    reason: HandoffReason
+): Promise<void> {
     await Promise.all([
-        sendWhatsAppTextMessage(waPhoneNumber, GRACEFUL_FALLBACK, false, { source: 'AUTOMATION' }),
-        createInboxItem({ conversationId, reason, priority: 'HIGH' }),
+        sendWhatsAppTextMessage(waPhoneNumber, HANDOFF_REPLIES[reason], false, {
+            source: 'AUTOMATION',
+        }),
+        createInboxItem({
+            conversationId,
+            reason: HANDOFF_INBOX_REASON[reason],
+            priority: reason === 'clinical' ? 'HIGH' : 'NORMAL',
+        }),
     ]);
 }
 
@@ -225,9 +220,7 @@ export async function handleWithAiAgent(input: {
     }
 
     const provider = getAgentProvider();
-    if (!provider) {
-        return { handled: false };
-    }
+    if (!provider) return { handled: false };
 
     try {
         const truncated =
@@ -247,34 +240,40 @@ export async function handleWithAiAgent(input: {
             hasLinkedUser: ctx.hasLinkedUser,
             resultsReleased: ctx.resultsReleased,
             journeyStatus: ctx.journeyStatus,
+            faqKeysInContext: ctx.availableFaqKeys.length,
             matchedRuleKey: input.matchedRule?.key ?? null,
         });
 
         const completion = await provider.complete({
             system: ctx.systemPrompt,
             messages: [{ role: 'user', content: ctx.userPrompt }],
-            maxTokens: 800,
+            maxTokens: 900,
             timeoutMs: getAgentTimeoutMs(),
         });
 
         const decision = parseDecision(completion.content);
         if (!decision) {
-            log('parse_failed', { conversationId: input.conversationId, preview: completion.content.slice(0, 200) });
-            return { handled: false };
+            log('parse_failed', {
+                conversationId: input.conversationId,
+                preview: completion.content.slice(0, 200),
+            });
+            await handOff(input.conversationId, input.waPhoneNumber, 'technical');
+            return { handled: true };
         }
+
+        const personalDataAvailable = ctx.resultsReleased && Boolean(ctx.userId);
 
         if (!decision.canAnswer) {
-            log('cannot_answer', { conversationId: input.conversationId });
-            return { handled: false };
+            const reason = decision.handoffReason ?? 'no_grounding';
+            log('cannot_answer', { conversationId: input.conversationId, reason });
+            await handOff(input.conversationId, input.waPhoneNumber, reason);
+            return { handled: true };
         }
 
-        // Pre-release: never run user-scoped actions; send still-reviewing copy if the model asked for one.
-        if (!ctx.resultsReleased && decision.action) {
-            log('pre_release_action_blocked', {
-                conversationId: input.conversationId,
-                action: decision.action,
-                journeyStatus: ctx.journeyStatus,
-            });
+        // Pre-release users always get the canonical still-reviewing copy for anything
+        // that would touch their data — unchanged behaviour, now the only special case.
+        if (ctx.hasLinkedUser && !ctx.resultsReleased && decision.groundingKeys.includes(PERSONAL_CONTEXT_KEY)) {
+            log('pre_release_personal_blocked', { conversationId: input.conversationId });
             await sendWhatsAppTextMessage(
                 input.waPhoneNumber,
                 PRE_RELEASE_STILL_REVIEWING_REPLY,
@@ -284,60 +283,55 @@ export async function handleWithAiAgent(input: {
             return { handled: true };
         }
 
-        // --- Actions (user-scoped writes / media) ---
-        if (decision.action === 'set_day1') {
-            if (!ctx.userId) {
-                await sendGracefulAndFlag(input.conversationId, input.waPhoneNumber, 'ai_agent_no_user');
-                return { handled: true };
-            }
-            const updated = await applyDay1Update(ctx.userId, decision.actionData?.date);
-            if (!updated.ok) {
-                log('day1_failed', { conversationId: input.conversationId, reason: updated.message });
-                await sendGracefulAndFlag(input.conversationId, input.waPhoneNumber, 'ai_agent_day1_failed');
-                return { handled: true };
-            }
+        const grounding = validateGrounding(
+            decision.groundingKeys,
+            ctx.availableFaqKeys,
+            personalDataAvailable
+        );
+        if (!grounding.ok) {
+            log('ungrounded_reply_blocked', {
+                conversationId: input.conversationId,
+                cited: decision.groundingKeys,
+                invalid: grounding.invalid,
+            });
+            await handOff(input.conversationId, input.waPhoneNumber, 'no_grounding');
+            return { handled: true };
         }
 
-        if (decision.action === 'send_report') {
-            if (!ctx.userId) {
-                await sendGracefulAndFlag(input.conversationId, input.waPhoneNumber, 'ai_agent_no_user');
-                return { handled: true };
-            }
-            const sent = await sendLatestBloodReport(ctx.userId, input.waPhoneNumber);
-            if (!sent.ok) {
-                log('send_report_failed', { conversationId: input.conversationId, reason: sent.reason });
-                await sendGracefulAndFlag(input.conversationId, input.waPhoneNumber, 'ai_agent_send_report_failed');
-                return { handled: true };
-            }
-        }
-
-        const replyText =
-            decision.reply ||
-            (decision.action === 'set_day1'
-                ? "Done! I've updated your Day 1 start date. ✅"
-                : decision.action === 'send_report'
-                  ? "I've sent your latest blood report. 📄"
-                  : !ctx.resultsReleased
-                    ? PRE_RELEASE_STILL_REVIEWING_REPLY
-                    : '');
-
-        if (!replyText) {
+        if (!decision.reply) {
             log('empty_reply', { conversationId: input.conversationId });
-            return { handled: false };
+            await handOff(input.conversationId, input.waPhoneNumber, 'technical');
+            return { handled: true };
         }
 
-        await sendWhatsAppTextMessage(input.waPhoneNumber, replyText, false, { source: 'AUTOMATION' });
+        if (replyPromisesAction(decision.reply)) {
+            log('reply_promised_action_blocked', {
+                conversationId: input.conversationId,
+                preview: decision.reply.slice(0, 160),
+            });
+            await handOff(input.conversationId, input.waPhoneNumber, 'needs_human_action');
+            return { handled: true };
+        }
+
+        const { followUp, rejected } = validateFollowUp(decision.followUp, personalDataAvailable);
+        const replyText = followUp ? `${decision.reply}\n\n${followUp.text}` : decision.reply;
+
+        await sendWhatsAppTextMessage(input.waPhoneNumber, replyText, false, {
+            source: 'AUTOMATION',
+        });
+
         log('replied', {
             conversationId: input.conversationId,
-            action: decision.action ?? null,
+            groundingKeys: grounding.valid,
             resultsReleased: ctx.resultsReleased,
+            followUpProposed: decision.followUp?.text ?? null,
+            followUpSent: followUp?.text ?? null,
+            followUpRejectedFor: rejected,
             replyLen: replyText.length,
         });
         return { handled: true };
     } catch (error) {
-        logAppError('whatsapp.aiAgent', error, {
-            conversationId: input.conversationId,
-        });
+        logAppError('whatsapp.aiAgent', error, { conversationId: input.conversationId });
         log('error', { conversationId: input.conversationId, error: String(error) });
         return { handled: false };
     }
