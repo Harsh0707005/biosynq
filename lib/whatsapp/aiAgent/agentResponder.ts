@@ -31,7 +31,7 @@ const log = (tag: string, data?: Record<string, unknown>) =>
     console.log(`[whatsapp:aiAgent]`, JSON.stringify({ tag, ...(data ?? {}) }, null, 2));
 
 export const GRACEFUL_FALLBACK =
-    "Got your message! 👋 Our team has been notified and will get back to you shortly.";
+    "Got your message. Our team has been notified and will get back to you shortly.";
 
 /**
  * Distinct hand-off copy per reason. Previously every miss collapsed into one generic
@@ -39,13 +39,13 @@ export const GRACEFUL_FALLBACK =
  */
 export const HANDOFF_REPLIES: Record<HandoffReason, string> = {
     no_grounding:
-        "I don't have a confirmed answer for that, so I'd rather not guess — I've passed it to our team and they'll come back to you. 🙏",
+        "I don't want to guess on that one. I've passed it to our team and they'll get back to you.",
     clinical:
-        "That's one for our clinical team rather than me — I've flagged it and someone will get back to you shortly. 🙏",
+        "That's one for our clinical team rather than me. I've flagged it, someone will be in touch shortly.",
     needs_human_action:
-        "I can't make that change from here, but I've passed it to our team and they'll sort it out for you. 🙏",
+        "I can't make that change from here. I've passed it to our team and they'll sort it out.",
     policy:
-        "I'd rather our team answer that one properly — I've passed it on and they'll be in touch. 🙏",
+        "I'd rather our team answer that one properly. Passed it on, they'll be in touch.",
     technical: GRACEFUL_FALLBACK,
 };
 
@@ -182,13 +182,65 @@ export function replyPromisesAction(reply: string): boolean {
     return OFFER_FRAME_RE.test(reply) && ACTION_OFFER_RE.test(reply);
 }
 
+/**
+ * House style, enforced in code because prompt instructions alone drift.
+ * Plain WhatsApp English: no dashes used as punctuation, no semicolons, no hyphenated
+ * compounds, at most one emoji. Order ids and codes keep their hyphens.
+ */
+export function sanitizeOutgoing(text: string): string {
+    let out = text;
+
+    // Em/en dash used as punctuation reads as machine writing. A comma carries the same beat.
+    out = out.replace(/\s*[\u2014\u2013]\s*/g, ', ');
+    // Semicolons become full stops, and the next word starts a sentence.
+    out = out.replace(/\s*;\s*/g, '. ');
+    // Hyphenated compounds ("clinical-grade", "30-day") open up. Codes like UV-ORD-2026
+    // are untouched because they carry digits or capitals across the hyphen.
+    out = out.replace(/(?<=[a-z])-(?=[a-z])/g, ' ');
+    out = out.replace(/(?<=\d)-(?=[a-z])/g, ' ');
+
+    // Tidy what the substitutions can leave behind.
+    out = out
+        .replace(/,\s*,/g, ',')
+        .replace(/,\s*\./g, '.')
+        .replace(/\.\s*\./g, '.')
+        .replace(/([,.])\s*([,.])/g, '$1')
+        .replace(/[ \t]{2,}/g, ' ')
+        .replace(/[ \t]+\n/g, '\n')
+        .replace(/\n{3,}/g, '\n\n');
+
+    // Capitalise after a full stop we introduced.
+    out = out.replace(/([.!?]\s+)([a-z])/g, (_m, p, c) => p + c.toUpperCase());
+
+    // Keep at most one emoji per message.
+    let seen = 0;
+    out = out.replace(/\p{Extended_Pictographic}(\u200d\p{Extended_Pictographic})*[\ufe0f\u20e3]?/gu, (m) =>
+        ++seen === 1 ? m : ''
+    );
+
+    return out.replace(/[ \t]{2,}/g, ' ').trim();
+}
+
+/** Loose containment check so a follow-up already inside the reply is not repeated. */
+export function alreadySaid(reply: string, followUp: string): boolean {
+    const norm = (v: string) =>
+        v.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+    const r = norm(reply);
+    const f = norm(followUp);
+    if (!f) return true;
+    if (r.includes(f)) return true;
+    // Also catch a near-repeat: same opening clause, e.g. "would you like a quick rundown…".
+    const head = f.split(' ').slice(0, 6).join(' ');
+    return head.length > 12 && r.includes(head);
+}
+
 async function handOff(
     conversationId: string,
     waPhoneNumber: string,
     reason: HandoffReason
 ): Promise<void> {
     await Promise.all([
-        sendWhatsAppTextMessage(waPhoneNumber, HANDOFF_REPLIES[reason], false, {
+        sendWhatsAppTextMessage(waPhoneNumber, sanitizeOutgoing(HANDOFF_REPLIES[reason]), false, {
             source: 'AUTOMATION',
         }),
         createInboxItem({
@@ -314,7 +366,20 @@ export async function handleWithAiAgent(input: {
         }
 
         const { followUp, rejected } = validateFollowUp(decision.followUp, personalDataAvailable);
-        const replyText = followUp ? `${decision.reply}\n\n${followUp.text}` : decision.reply;
+        // The model often writes its follow-up into `reply` as well. Appending it then sent
+        // the same question twice, which is what users saw.
+        const duplicateFollowUp = followUp ? alreadySaid(decision.reply, followUp.text) : false;
+        const composed =
+            followUp && !duplicateFollowUp
+                ? `${decision.reply}\n\n${followUp.text}`
+                : decision.reply;
+        const replyText = sanitizeOutgoing(composed);
+
+        if (!replyText) {
+            log('empty_after_sanitize', { conversationId: input.conversationId });
+            await handOff(input.conversationId, input.waPhoneNumber, 'technical');
+            return { handled: true };
+        }
 
         await sendWhatsAppTextMessage(input.waPhoneNumber, replyText, false, {
             source: 'AUTOMATION',
@@ -327,6 +392,7 @@ export async function handleWithAiAgent(input: {
             followUpProposed: decision.followUp?.text ?? null,
             followUpSent: followUp?.text ?? null,
             followUpRejectedFor: rejected,
+            followUpDeduped: duplicateFollowUp,
             replyLen: replyText.length,
         });
         return { handled: true };

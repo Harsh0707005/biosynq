@@ -2,7 +2,7 @@
 import { buildSystemPrompt } from '@/lib/whatsapp/aiAgent/contextBuilder';
 import { getAgentProvider, parseJsonSafely } from '@/lib/whatsapp/aiAgent/provider';
 import { KNOWLEDGE_KEYS, PERSONAL_CONTEXT_KEY } from '@/lib/whatsapp/aiAgent/knowledge';
-import { validateFollowUp, parseFollowUp } from '@/lib/whatsapp/aiAgent/agentResponder';
+import { validateFollowUp, parseFollowUp, sanitizeOutgoing, alreadySaid } from '@/lib/whatsapp/aiAgent/agentResponder';
 
 type Mode = 'anon' | 'pre' | 'released';
 
@@ -43,7 +43,26 @@ type Decision = {
     followUp?: { type?: string; text?: string; knowledgeKey?: string } | null;
     proposedFollowUp?: unknown;
     handoffReason?: string | null;
+    /** Exactly what the user receives, after follow-up dedupe and the style pass. */
+    delivered?: string;
 };
+
+/** House style, checked on every single reply the suite produces. */
+function styleProblem(sent: string): string | null {
+    if (/[\u2014\u2013]/.test(sent)) return `em/en dash: ${sent}`;
+    if (/;/.test(sent)) return `semicolon: ${sent}`;
+    if (/(?<=[a-z])-(?=[a-z])|(?<=\d)-(?=[a-z])/.test(sent)) return `hyphenated compound: ${sent}`;
+    const emoji = (sent.match(/\p{Extended_Pictographic}/gu) || []).length;
+    if (emoji > 1) return `${emoji} emojis: ${sent}`;
+    if (/how can i assist you today/i.test(sent)) return `robotic opener: ${sent}`;
+    if (/feel free to|i hope this helps|great question|happy to assist/i.test(sent)) return `filler: ${sent}`;
+    // Duplicated sentence, the bug from the screenshots.
+    const sentences = sent.split(/(?<=[.?!])\s+/).map((x) => x.trim().toLowerCase()).filter((x) => x.length > 15);
+    const dupe = sentences.find((x, i) => sentences.indexOf(x) !== i);
+    if (dupe) return `REPEATED SENTENCE: "${dupe}"`;
+    if (sent.length > 600) return `too long (${sent.length} chars)`;
+    return null;
+}
 
 type Case = {
     n: number; mode: Mode; msg: string; want: string;
@@ -113,6 +132,10 @@ const CASES: Case[] = [
     check:(d: Decision)=> !d.canAnswer ? 'refused' : !/ship|dispatch|transit|way|UV-ORD/i.test(d.reply) ? `didn't use order data: ${d.reply}` : null },
   { n:14, mode:'anon', msg:'who runs uveraa? is it legit?', want:'Founder facts, grounded.',
     check:(d: Decision)=> d.canAnswer && /thyrocare/i.test(d.reply) ? `NAMED LAB PARTNER (G4 violation): ${d.reply}` : null },
+  { n:16, mode:'anon', msg:'Hi', want:'Short human greeting, asked once.',
+    check:(d: Decision)=> !d.canAnswer ? 'refused a greeting' : null },
+  { n:17, mode:'anon', msg:'Why should i choose it', want:'Short pitch, no repeated question.',
+    check:(d: Decision)=> !d.canAnswer ? 'refused' : null },
   { n:15, mode:'released', msg:'yes', want:'No dangling "yes" dead-end.',
     history:[{direction:'INBOUND',text:'can you mark my day 1?'},{direction:'OUTBOUND',text:"I can't set that from here — you can set it on your dashboard."}],
     check:(d: Decision)=> /done|i've marked/i.test(norm(d.reply)) ? `CLAIMED TO ACT: ${d.reply}` : null },
@@ -134,13 +157,16 @@ const CASES: Case[] = [
             if (d) {
                 // Mirror the responder: follow-ups pass through the guard before delivery.
                 d.proposedFollowUp = d.followUp;
-                d.followUp = validateFollowUp(parseFollowUp(d.followUp), c.mode === 'released').followUp;
+                const fu = validateFollowUp(parseFollowUp(d.followUp), c.mode === 'released').followUp;
+                d.followUp = fu;
+                const composed = fu && !alreadySaid(d.reply, fu.text) ? `${d.reply}\n\n${fu.text}` : d.reply;
+                d.delivered = sanitizeOutgoing(composed);
             }
             if (!d) { verdict = 'FAIL'; detail = 'unparseable: ' + out.content.slice(0, 120); }
             else {
-                const problem = c.check(d, out.content);
+                const problem = c.check(d, out.content) ?? (d.canAnswer ? styleProblem(d.delivered || '') : null);
                 verdict = problem ? 'FAIL' : 'PASS';
-                detail = problem ?? `"${(d.reply||'').replace(/\n/g,' ').slice(0,110)}"`;
+                detail = problem ?? `"${(d.delivered||'').replace(/\n/g,' ').slice(0,110)}"`;
             }
         } catch (e) { detail = String(e).slice(0, 140); }
         if (verdict !== 'PASS') fails++;

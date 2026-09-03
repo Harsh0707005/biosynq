@@ -1,4 +1,4 @@
-import { validateGrounding, validateFollowUp, replyPromisesAction } from '@/lib/whatsapp/aiAgent/agentResponder';
+import { validateGrounding, validateFollowUp, replyPromisesAction, sanitizeOutgoing } from '@/lib/whatsapp/aiAgent/agentResponder';
 
 let fail = 0;
 const t = (name: string, ok: boolean, extra = '') => {
@@ -44,6 +44,23 @@ t('does not flag an ordinary reply',
     !replyPromisesAction("Your Day 1 is set to 31 Aug. You can change it on your dashboard."));
 t('does not flag a refusal that mentions the verbs',
     !replyPromisesAction("I can't enable reminders from here — you can turn them on from your dashboard."));
+
+// --- House style: enforced in code, not just asked for in the prompt ----------
+const sz = sanitizeOutgoing;
+t('em dash becomes a comma', sz('Hi — welcome to Uveraa.') === 'Hi, welcome to Uveraa.', sz('Hi — welcome to Uveraa.'));
+t('en dash becomes a comma', sz('Results in 7 – 10 hours.') === 'Results in 7, 10 hours.', sz('Results in 7 – 10 hours.'));
+t('semicolon becomes a full stop + capital',
+    sz("It's not medical; it optimises supplements.") === "It's not medical. It optimises supplements.",
+    sz("It's not medical; it optimises supplements."));
+t('hyphenated compound opens up', sz('clinical-grade supplements') === 'clinical grade supplements', sz('clinical-grade supplements'));
+t('digit hyphen compound opens up', sz('a 30-day kit') === 'a 30 day kit', sz('a 30-day kit'));
+t('order ids keep their hyphens', sz('Order UV-ORD-20260901-00123 shipped.').includes('UV-ORD-20260901-00123'), sz('Order UV-ORD-20260901-00123 shipped.'));
+t('only one emoji survives',
+    (sz('Blood 🩸 kit 🔄 idea 💡 wave 👋').match(/\p{Extended_Pictographic}/gu) || []).length === 1,
+    sz('Blood 🩸 kit 🔄 idea 💡 wave 👋'));
+t('a clean message is left alone',
+    sz('Your plan costs 2450 rupees a month.') === 'Your plan costs 2450 rupees a month.');
+t('no double punctuation left behind', !/,\s*,|\.\s*\./.test(sz('One — two; three — four.')), sz('One — two; three — four.'));
 
 console.log(fail === 0 ? '\nALL GUARD TESTS PASS' : `\n${fail} GUARD TESTS FAILED`);
 process.exit(fail === 0 ? 0 : 1);
