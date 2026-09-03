@@ -211,13 +211,11 @@ function TestimonialCard({
   location,
   text,
   stars,
-  avatar,
 }: {
   name: string;
   location: string;
   text: string;
   stars: number;
-  avatar: string;
 }) {
   return (
     <div className="rounded-2xl p-6 flex flex-col shrink-0" style={{ background: '#FFFFFF', border: '1.5px solid #FF4800', width: 'min(420px, 82vw)', minHeight: '260px' }}>
@@ -232,14 +230,9 @@ function TestimonialCard({
       {/* Divider — 3× wider */}
       <div className="w-36 border-t-2 mb-5" style={{ borderColor: '#111' }} />
       {/* Author */}
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-full overflow-hidden flex-shrink-0">
-          <Image src={avatar} alt={name} width={40} height={40} className="object-cover w-full h-full" />
-        </div>
-        <div>
-          <p className="text-sm font-bold" style={{ color: '#111' }}>{name}</p>
-          <p className="text-xs" style={{ color: '#888' }}>{location}</p>
-        </div>
+      <div>
+        <p className="text-sm font-bold" style={{ color: '#111' }}>{name}</p>
+        <p className="text-xs" style={{ color: '#888' }}>{location}</p>
       </div>
     </div>
   );
@@ -419,28 +412,24 @@ const TESTIMONIALS = [
     location: 'Delhi | Software Engineer',
     text: '"My energy stabilized in week 2. I wasn\'t expecting that. By Day 30, my sleep improved too. This isn\'t just supplements — it\'s actually personalized."',
     stars: 5,
-    avatar: '/opt/avatar-rahul.webp',
   },
   {
     name: 'Nisha S., 28',
     location: 'Mumbai | Nutritionist',
     text: '"First time I\'ve seen my actual deficiencies in writing with clinical backing. Makes sense now. The sachet format made me actually consistent for once."',
     stars: 5,
-    avatar: '/opt/avatar-nisha.webp',
   },
   {
     name: 'Dr. Priya K.',
     location: 'Bangalore | General Physician',
-    text: '"My doctor was impressed. She said this is the first time her patient showed up with actual data and measurable improvements. The refinement every month matters."',
+    text: '"I don\'t usually have much to say about supplements. This is the exception — the plan is built off actual blood work, a doctor signs off on it, and it gets refined every month instead of staying static."',
     stars: 5,
-    avatar: '/opt/avatar-priya.webp',
   },
   {
     name: 'Vikram J., 35',
     location: 'Bangalore | Fitness Coach',
-    text: '"I actually take these. The sachet format is genius. No bottles, no confusion. Just take and move on. My PCOS cycle has been regular."',
+    text: '"I actually take these. The sachet format is genius. No bottles, no confusion. Just take it and move on. Three months in and I haven\'t missed a day."',
     stars: 5,
-    avatar: '/opt/avatar-vikram.webp',
   },
 ];
 
