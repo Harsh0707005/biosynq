@@ -49,6 +49,8 @@ export async function runMedicineRemindersTick(
         where: {
             remindersEnabled: true,
             day1StartDate: { not: null, lte: now },
+            // User-level master switch (dashboard Profile): off users get no reminders at all.
+            whatsappRemindersEnabled: { not: false },
         },
         select: {
             id: true,

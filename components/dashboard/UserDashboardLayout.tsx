@@ -89,6 +89,8 @@ export interface UserDashboardData {
     secondaryResponses: Record<string, any>;
     orders: any[];
     day1StartDate: string | null;
+    /** Master switch for WhatsApp reminders (default on). */
+    whatsappRemindersEnabled?: boolean;
     kitPayment?: {
         amount: number | null;
         tier: string | null;
@@ -336,6 +338,30 @@ export default function UserDashboardLayout({
     const [showPlanModal, setShowPlanModal] = useState(false);
     const [showChangePhoneModal, setShowChangePhoneModal] = useState(false);
     const [displayPhoneNumber, setDisplayPhoneNumber] = useState(data.phoneNumber ?? '');
+    const [whatsappRemindersOn, setWhatsappRemindersOn] = useState<boolean>(data.whatsappRemindersEnabled ?? true);
+    const [remindersSaving, setRemindersSaving] = useState(false);
+
+    useEffect(() => {
+        setWhatsappRemindersOn(data.whatsappRemindersEnabled ?? true);
+    }, [data.whatsappRemindersEnabled]);
+
+    const toggleWhatsappReminders = useCallback(async () => {
+        const next = !whatsappRemindersOn;
+        setRemindersSaving(true);
+        try {
+            const res = await fetch('/api/dashboard/reminders', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled: next }),
+            });
+            if (!res.ok) throw new Error('save failed');
+            setWhatsappRemindersOn(next);
+        } catch {
+            // Leave the switch where it was on failure.
+        } finally {
+            setRemindersSaving(false);
+        }
+    }, [whatsappRemindersOn]);
     // WhatsApp payment CTAs: pay=1 Month 1, pay=2 Month 2 (see whatsapp-link route).
     const [payDeepLink, setPayDeepLink] = useState<'1' | '2' | null>(() => {
         if (typeof window === 'undefined') return null;
@@ -1545,6 +1571,37 @@ export default function UserDashboardLayout({
                                         </button>
                                     </div>
                                 </div>
+                            </div>
+
+                            <div className="rounded-xl border bg-white overflow-hidden" style={{ borderColor: RULE }}>
+                                <div className="flex items-start justify-between gap-3 px-4 py-3.5">
+                                    <div className="min-w-0">
+                                        <div className="text-sm font-semibold text-ink">WhatsApp reminders</div>
+                                        <p className="text-[11px] text-[#8a8a84] mt-1 leading-relaxed">
+                                            Medicine reminders and daily adherence check-ins on WhatsApp. Turn off to pause all WhatsApp reminder messages.
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        role="switch"
+                                        aria-checked={whatsappRemindersOn}
+                                        aria-label="WhatsApp reminders"
+                                        onClick={toggleWhatsappReminders}
+                                        disabled={remindersSaving}
+                                        className="shrink-0 relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-60"
+                                        style={{ background: whatsappRemindersOn ? BLACK : '#D9D9D9' }}
+                                    >
+                                        <span
+                                            className="inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform"
+                                            style={{ transform: whatsappRemindersOn ? 'translateX(21px)' : 'translateX(3px)' }}
+                                        />
+                                    </button>
+                                </div>
+                                <p className="px-4 pb-3 -mt-0.5 text-[10px] text-[#8a8a84]">
+                                    {whatsappRemindersOn
+                                        ? "On — you'll keep getting your scheduled WhatsApp reminders."
+                                        : 'Off — no WhatsApp reminders will be sent to you.'}
+                                </p>
                             </div>
 
                             {showKitPayment && data.ipdStack ? (

@@ -40,6 +40,9 @@ model User {
   reminderOptInAt        DateTime?
   /// User workout time in IST as "HH:MM" (24h) — used for During/After Workout slots.
   workoutTime            String?
+  /// Dashboard master switch for WhatsApp reminders (medicine reminders + adherence check-ins).
+  /// Default ON for new & existing users; code must treat NULL/missing as enabled.
+  whatsappRemindersEnabled Boolean               @default(true)
   /// Admin sidebar: false until any admin opens/views this user row.
   isOpened               Boolean                 @default(false)
   createdAt              DateTime                @default(now())

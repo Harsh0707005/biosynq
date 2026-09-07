@@ -26,6 +26,7 @@ async function resolveUserSendCtx(userId: string) {
             phoneNumber: true,
             whatsappNumber: true,
             remindersEnabled: true,
+            whatsappRemindersEnabled: true,
             workoutTime: true,
             day1StartDate: true,
         },
@@ -71,6 +72,10 @@ export async function sendDay1ReminderOptIn(userId: string): Promise<boolean> {
         const ctx = await resolveUserSendCtx(userId);
         if (!ctx) {
             log('optin_no_ctx', { userId });
+            return false;
+        }
+        if (ctx.user.whatsappRemindersEnabled === false) {
+            log('optin_skipped_master_off', { userId, conversationId: ctx.conversationId });
             return false;
         }
         if (await isAutomationPausedForConversation(ctx.conversationId)) {
@@ -143,6 +148,7 @@ export async function sendSlotMedicineReminder(
     try {
         const ctx = await resolveUserSendCtx(userId);
         if (!ctx) return false;
+        if (ctx.user.whatsappRemindersEnabled === false) return false;
         if (!ctx.user.remindersEnabled) return false;
         if (await isAutomationPausedForConversation(ctx.conversationId)) return false;
 
@@ -186,6 +192,7 @@ export async function sendDayEndAdherencePrompt(userId: string, dateKey?: string
         const day = dateKey ?? getIstClock().dateKey;
         const ctx = await resolveUserSendCtx(userId);
         if (!ctx) return false;
+        if (ctx.user.whatsappRemindersEnabled === false) return false;
         if (!ctx.user.remindersEnabled) return false;
         if (await isAutomationPausedForConversation(ctx.conversationId)) return false;
 

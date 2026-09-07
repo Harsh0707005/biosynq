@@ -478,6 +478,7 @@ export async function GET(req: NextRequest) {
             orders,
             hasPrimaryReport: user.healthReports.length > 0,
             day1StartDate: user.day1StartDate,
+            whatsappRemindersEnabled: user.whatsappRemindersEnabled ?? true,
             kitPayment,
         });
 
