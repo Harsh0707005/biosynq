@@ -274,6 +274,22 @@ model NimbusPostWarehouseSettings {
   updatedAt DateTime @updatedAt
 }
 
+/// Singleton — registered NimbusPost outbound webhook subscription for tracking → SHIPPED/DELIVERED.
+model NimbusPostWebhookSettings {
+  id String @id @default("singleton")
+
+  /// NimbusPost subscription id from POST /v2/webhooks.
+  subscriptionId String?
+  name           String?
+  url            String?
+  events         Json?
+  status         String?
+  registeredAt   DateTime?
+  lastError      String?
+
+  updatedAt DateTime @updatedAt
+}
+
 /// Audit + idempotency log for inbound NimbusPost Partner API v2 webhook deliveries.
 /// Dedupe key is `deliveryId` (= `x-nimbus-delivery` header); deliveries are at-least-once.
 model NimbusPostWebhookEvent {

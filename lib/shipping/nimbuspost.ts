@@ -16,6 +16,13 @@ const NIMBUSPOST_SHIPMENTS_URL = `${NIMBUSPOST_BASE_URL}/v2/shipments`;
 const NIMBUSPOST_WAREHOUSES_URL = `${NIMBUSPOST_BASE_URL}/v2/warehouses`;
 /** Rate + serviceability. Docs: https://api-v2.nimbuspost.com/docs/reference/v2 (POST /v2/serviceability). */
 const NIMBUSPOST_SERVICEABILITY_URL = `${NIMBUSPOST_BASE_URL}/v2/serviceability`;
+/** Outbound webhook subscriptions. Docs: https://api-v2.nimbuspost.com/docs/reference/webhooks */
+const NIMBUSPOST_WEBHOOKS_URL = `${NIMBUSPOST_BASE_URL}/v2/webhooks`;
+
+export const NIMBUSPOST_TRACKING_EVENTS = [
+  'order.updated',
+  'tracking.updated',
+] as const;
 
 /** Suggested starting values shown (editable) in the ops booking modal — not sent as-is. */
 export const SUGGESTED_PACKAGE = {
@@ -466,4 +473,165 @@ export async function fetchNimbusPostRates(input: NimbusPostRatesInput): Promise
           : 'NimbusPost rates request failed',
     };
   }
+}
+
+export interface NimbusPostWebhookSubscription {
+  id: string;
+  name: string;
+  url: string;
+  events: string[];
+  status: string;
+  createdAt?: string | null;
+  autoPausedAt?: string | null;
+}
+
+function subscriptionFromRow(row: Record<string, unknown>): NimbusPostWebhookSubscription | null {
+  const id = String(row.id ?? row.subscription_id ?? '');
+  if (!id) return null;
+  const eventsRaw = row.events;
+  const events = Array.isArray(eventsRaw) ? eventsRaw.map(String) : [];
+  return {
+    id,
+    name: String(row.name ?? ''),
+    url: String(row.url ?? ''),
+    events,
+    status: String(row.status ?? 'unknown'),
+    createdAt: (row.createdAt as string) ?? (row.created_at as string) ?? null,
+    autoPausedAt: (row.autoPausedAt as string) ?? (row.auto_paused_at as string) ?? null,
+  };
+}
+
+/** Public HTTPS URL NimbusPost should POST tracking events to. */
+export function resolveNimbusPostWebhookEndpointUrl(): string {
+  const explicit = process.env.NIMBUSPOST_WEBHOOK_URL?.trim();
+  if (explicit?.startsWith('https://')) return explicit.replace(/\/$/, '');
+
+  const base = (process.env.NEXTAUTH_URL || process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/$/, '');
+  if (base.startsWith('https://')) return `${base}/api/webhooks/nimbuspost`;
+
+  // Local NEXTAUTH_URL is usually http://localhost — NimbusPost only accepts public HTTPS.
+  return 'https://uveraa.com/api/webhooks/nimbuspost';
+}
+
+/** Lists webhook subscriptions on the NimbusPost account. */
+export async function listNimbusPostWebhooks(): Promise<NimbusPostWebhookSubscription[]> {
+  const res = await fetch(`${NIMBUSPOST_WEBHOOKS_URL}?limit=100`, {
+    method: 'GET',
+    headers: authHeaders(),
+  });
+  const raw = await parseJsonResponse(res);
+  if (!res.ok || raw.success === false) {
+    const err = asRecord(raw.error);
+    throw new NimbusPostBookingError(
+      (err?.detail as string) ||
+        (raw.message as string) ||
+        `Failed to list NimbusPost webhooks (HTTP ${res.status})`,
+    );
+  }
+
+  const data = raw.data;
+  const rows = Array.isArray(data)
+    ? data
+    : Array.isArray(asRecord(data)?.subscriptions)
+      ? (asRecord(data)!.subscriptions as unknown[])
+      : Array.isArray(asRecord(data)?.items)
+        ? (asRecord(data)!.items as unknown[])
+        : [];
+
+  const results: NimbusPostWebhookSubscription[] = [];
+  for (const row of rows) {
+    const r = asRecord(row);
+    if (!r) continue;
+    const sub = subscriptionFromRow(r);
+    if (sub) results.push(sub);
+  }
+  return results;
+}
+
+/**
+ * Registers (or reuses) an outbound webhook for tracking → SHIPPED / DELIVERED.
+ * Uses NIMBUSPOST_WEBHOOK_SECRET as the HMAC signing secret (must match the receiver).
+ */
+export async function ensureNimbusPostWebhookSubscription(input?: {
+  url?: string;
+  name?: string;
+  secret?: string;
+}): Promise<{
+  subscription: NimbusPostWebhookSubscription;
+  created: boolean;
+  secretReturned: string | null;
+}> {
+  const url = (input?.url ?? resolveNimbusPostWebhookEndpointUrl()).trim();
+  if (!url.startsWith('https://')) {
+    throw new NimbusPostConfigError('Webhook URL must be a public https:// endpoint.');
+  }
+
+  const secret = (input?.secret ?? process.env.NIMBUSPOST_WEBHOOK_SECRET ?? '').trim();
+  if (!secret || secret.length < 16 || secret.length > 128) {
+    throw new NimbusPostConfigError(
+      'NIMBUSPOST_WEBHOOK_SECRET must be set (16–128 chars) and match the receiver.',
+    );
+  }
+
+  const existing = await listNimbusPostWebhooks();
+  const match = existing.find((s) => s.url.replace(/\/$/, '') === url.replace(/\/$/, ''));
+  if (match) {
+    // Already registered for this URL — keep it (do not rotate secret unless explicitly updated).
+    return { subscription: match, created: false, secretReturned: null };
+  }
+
+  const body = {
+    name: input?.name?.trim() || 'Uveraa ops tracking',
+    url,
+    events: [...NIMBUSPOST_TRACKING_EVENTS],
+    secret,
+  };
+
+  const res = await fetch(NIMBUSPOST_WEBHOOKS_URL, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify(body),
+  });
+  const raw = await parseJsonResponse(res);
+  if (!(res.status === 200 || res.status === 201) || raw.success === false) {
+    const err = asRecord(raw.error);
+    throw new NimbusPostBookingError(
+      (err?.detail as string) ||
+        (raw.message as string) ||
+        `Failed to register NimbusPost webhook (HTTP ${res.status})`,
+    );
+  }
+
+  const data = asRecord(raw.data) ?? {};
+  const subscription = subscriptionFromRow(data);
+  if (!subscription) {
+    throw new NimbusPostBookingError('NimbusPost created webhook but returned no subscription id.');
+  }
+
+  return {
+    subscription,
+    created: true,
+    secretReturned: typeof data.secret === 'string' ? data.secret : null,
+  };
+}
+
+/** Asks NimbusPost to POST a signed tracking.updated sample to an existing subscription. */
+export async function sendNimbusPostWebhookTest(
+  subscriptionId: string,
+): Promise<Record<string, unknown>> {
+  const res = await fetch(`${NIMBUSPOST_WEBHOOKS_URL}/${encodeURIComponent(subscriptionId)}/test`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({}),
+  });
+  const raw = await parseJsonResponse(res);
+  if (!res.ok || raw.success === false) {
+    const err = asRecord(raw.error);
+    throw new NimbusPostBookingError(
+      (err?.detail as string) ||
+        (raw.message as string) ||
+        `NimbusPost webhook test failed (HTTP ${res.status})`,
+    );
+  }
+  return raw;
 }
