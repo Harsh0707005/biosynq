@@ -1062,7 +1062,16 @@ export default function AdminWhatsAppTemplatesPage() {
     return <WhatsAppAdminScreen forcedTab="templates" />;
 }
 
-export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: WhatsAppTab; initialPhone?: string }) {
+export function WhatsAppAdminScreen({
+    forcedTab,
+    initialPhone,
+    initialTemplateName,
+}: {
+    forcedTab?: WhatsAppTab;
+    initialPhone?: string;
+    /** Pre-select a template by Meta name (or id) when opening Send Message. */
+    initialTemplateName?: string;
+}) {
     const [activeTab, setActiveTab] = useState<WhatsAppTab>((forcedTab ?? 'templates') as WhatsAppTab);
     const [templates, setTemplates] = useState<WhatsAppTemplate[]>([]);
     const [loading, setLoading] = useState(true);
@@ -1819,6 +1828,15 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
         [sortedTemplates, selectedTemplateId]
     );
 
+    useEffect(() => {
+        if (!initialTemplateName || selectedTemplateId || templates.length === 0) return;
+        const needle = initialTemplateName.trim().toLowerCase();
+        const match = templates.find(
+            (t) => t.name.toLowerCase() === needle || t.id === initialTemplateName.trim()
+        );
+        if (match) setSelectedTemplateId(match.id);
+    }, [initialTemplateName, selectedTemplateId, templates]);
+
     const previewBody = useMemo(
         () => bodyText || 'Your template body message preview appears here.',
         [bodyText]
@@ -2000,15 +2018,34 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
     // app/api/admin/whatsapp/send-template/route.ts) — hide their raw button-URL-variable
     // inputs so the admin isn't tempted to type a value that would just get discarded.
     const AUTO_LINK_BUTTON_TEMPLATE_IDS = ['1341625911070971', '1702370937462035', '3491436207678089', '1410351721113016', '2258920491543835', '980076828121783'];
-    // payment_template_detailed / user_month2_ready / user_mark_day1 body + button URL values
-    // are derived per recipient on the server (app/api/admin/whatsapp/send-template/route.ts),
-    // so this UI sends no components at all and shows nothing to fill in.
+    // payment_template_detailed / user_month2_ready / user_mark_day1 /
+    // day_tracker_confirmation_* body (+ button URL) values are derived per recipient on
+    // the server (app/api/admin/whatsapp/send-template/route.ts), so this UI sends no
+    // components at all and shows nothing to fill in.
     const SERVER_BUILT_TEMPLATE_NAMES = [
         'payment_template_detailed',
         'user_month2_ready',
         'user_mark_day1',
+        'day_tracker_confirmation_marked',
+        'day_tracker_confirmation_not_marked',
     ];
     const isServerBuiltTemplate = SERVER_BUILT_TEMPLATE_NAMES.includes(selectedTemplate?.name ?? '');
+    const serverBuiltHint = (() => {
+        switch (selectedTemplate?.name) {
+            case 'day_tracker_confirmation_marked':
+                return 'First name and current tracker day are filled per recipient from their marked Day 1 start date. Recipients who have not marked Day 1 are skipped with an error.';
+            case 'day_tracker_confirmation_not_marked':
+                return 'First name and assumed day (started the day after kit delivery) are filled per recipient. Recipients who already marked Day 1, or have no delivered kit, are skipped with an error.';
+            case 'user_mark_day1':
+                return 'First name and Day 1 tracker magic link are filled per recipient automatically.';
+            case 'user_month2_ready':
+                return 'First name and Month 2 Review & Pay magic link are filled per recipient automatically.';
+            case 'payment_template_detailed':
+                return 'Amount, supplement count and payment link are filled in per recipient from their IPD — same figures as Review & Pay on their dashboard. Recipients without an approved, priced plan are skipped with an error.';
+            default:
+                return 'Dynamic values for this template are filled per recipient on the server. No manual inputs needed.';
+        }
+    })();
     useEffect(() => {
         if (!FOUNDERS_TEMPLATE_IDS.includes(selectedTemplateId)) return;
         const firstVar = sendVariables.find((v) => v.kind === 'placeholder');
@@ -3541,11 +3578,7 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                             )}
 
                             {isServerBuiltTemplate && (
-                                <p className="text-xs text-slate-400">
-                                    Amount, supplement count and payment link are filled in per recipient from their
-                                    IPD — same figures as Review &amp; Pay on their dashboard. Recipients without an
-                                    approved, priced plan are skipped with an error.
-                                </p>
+                                <p className="text-xs text-slate-400">{serverBuiltHint}</p>
                             )}
 
                             {!isServerBuiltTemplate && sendVariables.length > 0 && (
@@ -4320,6 +4353,13 @@ export function WhatsAppAdminScreen({ forcedTab, initialPhone }: { forcedTab?: W
                                         <td className="px-4 py-3 text-xs text-slate-400 font-mono">{template.id}</td>
                                         <td className="px-5 py-3">
                                             <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                                <a
+                                                    href={`/admin/whatsapp/send?template=${encodeURIComponent(template.name)}`}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-green-800 bg-green-50 border border-green-100 rounded-lg hover:bg-green-100/80 transition-colors"
+                                                >
+                                                    <Send size={13} />
+                                                    Send
+                                                </a>
                                                 <button
                                                     type="button"
                                                     onClick={() => void openTemplateView(template)}

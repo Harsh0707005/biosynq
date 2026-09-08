@@ -63,6 +63,14 @@ const USER_MONTH2_READY_TEMPLATE_NAME = 'user_month2_ready';
 // logs the user in and opens the kit tracker (`?to=day1`). Not automated.
 const USER_MARK_DAY1_TEMPLATE_NAME = 'user_mark_day1';
 
+// day_tracker_confirmation_marked — admin-only confirm for users who marked Day 1.
+// Body {{1}} = first name, {{2}} = current cycle day from User.day1StartDate.
+const DAY_TRACKER_CONFIRMATION_MARKED_TEMPLATE_NAME = 'day_tracker_confirmation_marked';
+
+// day_tracker_confirmation_not_marked — admin-only confirm for users who have not marked
+// Day 1. Body {{1}} = first name, {{2}} = assumed cycle day (started day after delivery).
+const DAY_TRACKER_CONFIRMATION_NOT_MARKED_TEMPLATE_NAME = 'day_tracker_confirmation_not_marked';
+
 // sequence_message3_pending_questionnaire ships one dynamic URL button (index 0 "Get me
 // started") running the generic smart waterfall (`?to=smart`) — logs the recipient in and
 // resumes wherever they actually are, not just the questionnaire. Normally sent by sendRB
@@ -256,6 +264,107 @@ async function withMarkDay1Components(
     };
 }
 
+function startOfLocalDay(d: Date): Date {
+    const out = new Date(d);
+    out.setHours(0, 0, 0, 0);
+    return out;
+}
+
+/** Matches dashboard tracker: day 1 on start date, then (diff % 30) + 1. */
+function cycleDayFromStart(startDate: Date, now: Date = new Date()): number {
+    const start = startOfLocalDay(startDate);
+    const today = startOfLocalDay(now);
+    const diffDays = Math.floor((today.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+    if (diffDays < 0) return 1;
+    return (diffDays % 30) + 1;
+}
+
+function firstNameFromUser(name: string | null | undefined): string {
+    return ((name ?? 'there').split(/\s+/)[0] || 'there').trim();
+}
+
+async function withDayTrackerConfirmationMarkedComponents(
+    to: string
+): Promise<{ conversationId: string; components?: TemplateComponent[]; error?: string }> {
+    const { id: conversationId, userId } = await getOrCreateConversationByPhone(to);
+    if (!userId) {
+        return { conversationId, error: 'No Uveraa account is linked to this number' };
+    }
+
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { name: true, day1StartDate: true },
+    });
+    if (!user?.day1StartDate) {
+        return {
+            conversationId,
+            error: 'This user has not marked Day 1 yet — use day_tracker_confirmation_not_marked',
+        };
+    }
+
+    return {
+        conversationId,
+        components: [
+            {
+                type: 'body',
+                parameters: [
+                    { type: 'text', text: firstNameFromUser(user.name) },
+                    { type: 'text', text: String(cycleDayFromStart(user.day1StartDate)) },
+                ],
+            },
+        ],
+    };
+}
+
+async function withDayTrackerConfirmationNotMarkedComponents(
+    to: string
+): Promise<{ conversationId: string; components?: TemplateComponent[]; error?: string }> {
+    const { id: conversationId, userId } = await getOrCreateConversationByPhone(to);
+    if (!userId) {
+        return { conversationId, error: 'No Uveraa account is linked to this number' };
+    }
+
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { name: true, day1StartDate: true },
+    });
+    if (user?.day1StartDate) {
+        return {
+            conversationId,
+            error: 'This user already marked Day 1 — use day_tracker_confirmation_marked',
+        };
+    }
+
+    const deliveredOrder = await prisma.order.findFirst({
+        where: {
+            userId,
+            status: { in: ['DELIVERED', 'delivered'] },
+        },
+        orderBy: [{ deliveryDate: 'desc' }, { updatedAt: 'desc' }],
+        select: { deliveryDate: true, updatedAt: true },
+    });
+    if (!deliveredOrder) {
+        return { conversationId, error: 'This user has no delivered kit to assume a start day from' };
+    }
+
+    // Template copy: assume they started the day after kit delivery.
+    const assumedDay1 = startOfLocalDay(deliveredOrder.deliveryDate ?? deliveredOrder.updatedAt);
+    assumedDay1.setDate(assumedDay1.getDate() + 1);
+
+    return {
+        conversationId,
+        components: [
+            {
+                type: 'body',
+                parameters: [
+                    { type: 'text', text: firstNameFromUser(user?.name) },
+                    { type: 'text', text: String(cycleDayFromStart(assumedDay1)) },
+                ],
+            },
+        ],
+    };
+}
+
 function formatSendError(err: unknown): string {
     if (err == null) return 'unknown';
     if (typeof err === 'string') return err;
@@ -328,6 +437,9 @@ export async function POST(req: NextRequest) {
     const needsPaymentDetailedComponents = templateName === PAYMENT_TEMPLATE_DETAILED_NAME;
     const needsMonth2ReadyComponents = templateName === USER_MONTH2_READY_TEMPLATE_NAME;
     const needsMarkDay1Components = templateName === USER_MARK_DAY1_TEMPLATE_NAME;
+    const needsDayTrackerMarkedComponents = templateName === DAY_TRACKER_CONFIRMATION_MARKED_TEMPLATE_NAME;
+    const needsDayTrackerNotMarkedComponents =
+        templateName === DAY_TRACKER_CONFIRMATION_NOT_MARKED_TEMPLATE_NAME;
 
     for (const item of sendList) {
         let components = Array.isArray(item.components) ? item.components : undefined;
@@ -371,6 +483,22 @@ export async function POST(req: NextRequest) {
             components = built.components;
         } else if (needsMarkDay1Components) {
             const built = await withMarkDay1Components(item.to);
+            conversationId = built.conversationId;
+            if (!built.components) {
+                results.push({ to: item.to, success: false, error: built.error, conversationId });
+                continue;
+            }
+            components = built.components;
+        } else if (needsDayTrackerMarkedComponents) {
+            const built = await withDayTrackerConfirmationMarkedComponents(item.to);
+            conversationId = built.conversationId;
+            if (!built.components) {
+                results.push({ to: item.to, success: false, error: built.error, conversationId });
+                continue;
+            }
+            components = built.components;
+        } else if (needsDayTrackerNotMarkedComponents) {
+            const built = await withDayTrackerConfirmationNotMarkedComponents(item.to);
             conversationId = built.conversationId;
             if (!built.components) {
                 results.push({ to: item.to, success: false, error: built.error, conversationId });
