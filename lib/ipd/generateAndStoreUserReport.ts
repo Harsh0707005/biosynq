@@ -33,7 +33,10 @@ function formatDate(dateStr: string | undefined): string {
 }
 
 export async function generateAndStoreUserReport(userId: string, options?: { skipStateFilter?: boolean }): Promise<{ ok: boolean; reason?: string }> {
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { name: true, age: true, gender: true },
+    });
     if (!user) return { ok: false, reason: 'User not found' };
 
     const ipd = await prisma.iPD.findFirst({
@@ -119,8 +122,14 @@ export async function generateAndStoreUserReport(userId: string, options?: { ski
         patientName: fullName,
         patientFirstName: firstName,
         patientLastName: lastName,
-        age: questionnaire.age ? Number(questionnaire.age) : 30,
-        gender: questionnaire.gender || 'Male',
+        age: (() => {
+            const fromUser = typeof user.age === 'number' && Number.isFinite(user.age) ? user.age : null;
+            const fromQuestionnaire = questionnaire.age != null ? Number(questionnaire.age) : NaN;
+            if (fromUser != null && fromUser > 0) return fromUser;
+            if (Number.isFinite(fromQuestionnaire) && fromQuestionnaire > 0) return fromQuestionnaire;
+            return 30;
+        })(),
+        gender: user.gender || questionnaire.gender || 'Male',
         diet,
         goals,
         reportDate,
