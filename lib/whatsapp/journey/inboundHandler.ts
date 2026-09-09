@@ -9,6 +9,19 @@ import { createInboxItem, ensureOpenInboxItem } from '@/lib/whatsapp/journey/inb
 import { sendFaqReplyText } from '@/lib/whatsapp/journey/phase1Messages';
 import { normalizeBookingField } from '@/lib/whatsapp/journey/bookingNormalizer';
 import { generateMagicLink } from '@/lib/whatsapp/journey/magicLink';
+import {
+    QR,
+    AGENT_BUTTON_PREFIX,
+    isGreeting,
+    isKnowTest,
+    greetingBody,
+    GREETING_BUTTONS,
+    KNOW_TEST_BODY,
+    KNOW_TEST_PROMPT,
+    YES_NO_BUTTONS,
+    BOOKING_ADDRESS_PROMPT,
+    BOOKING_DATETIME_PROMPT,
+} from '@/lib/whatsapp/journey/quickReplies';
 import { isAutomationPausedForConversation, wasLastOutboundFromAdminChat } from '@/lib/whatsapp/adminPresence';
 import {
     handleMedicineReminderButton,
@@ -123,7 +136,7 @@ async function handleKnownButtonTap(
 }
 
 type BookingContext = {
-    bookingStep?: 'address' | 'date' | 'time';
+    bookingStep?: 'address' | 'date' | 'time' | 'datetime';
     bookingAddress?: string;
     bookingDate?: string;
     bookingTime?: string;
@@ -168,6 +181,85 @@ async function clearBookingStep(conversationId: string, ctx: BookingContext): Pr
     });
 }
 
+/** Smart deep link: logs the number in and lands them at whatever step they are actually on. */
+async function buildSmartLink(conversationId: string, waPhoneNumber: string): Promise<string> {
+    const token = await generateMagicLink(waPhoneNumber, conversationId);
+    const base = (process.env.NEXTAUTH_URL ?? 'https://uveraa.com').replace(/\/$/, '');
+    return `${base}/api/auth/whatsapp-link/${token}?to=smart`;
+}
+
+async function sendGreeting(conversationId: string, waPhoneNumber: string): Promise<void> {
+    const link = await buildSmartLink(conversationId, waPhoneNumber);
+    await sendWhatsAppReplyButtons(waPhoneNumber, greetingBody(link), GREETING_BUTTONS);
+    log('greeting_sent', { conversationId });
+}
+
+/** Panel breakdown, then the scheduling question as buttons so the chat is never left open. */
+async function sendKnowTest(conversationId: string, waPhoneNumber: string): Promise<void> {
+    await sendWhatsAppTextMessage(waPhoneNumber, KNOW_TEST_BODY);
+    await sendWhatsAppReplyButtons(waPhoneNumber, KNOW_TEST_PROMPT, YES_NO_BUTTONS);
+    log('know_test_sent', { conversationId });
+}
+
+/** "Yes" to scheduling: flag it for the team, then collect address and slot. */
+async function startBookingFromQuickReply(conversationId: string, waPhoneNumber: string): Promise<void> {
+    await prisma.whatsAppConversation.update({
+        where: { id: conversationId },
+        data: {
+            context: {
+                bookingStep: 'address',
+                bookingStartedAt: new Date().toISOString(),
+            } as Prisma.InputJsonValue,
+        },
+    });
+    await createInboxItem({
+        conversationId,
+        reason: 'blood_test_scheduling_started',
+        priority: 'HIGH',
+        slaMinutes: 120,
+    });
+    await recordAutomationEvent(conversationId, 'blood_test_scheduling_started');
+    await sendWhatsAppTextMessage(waPhoneNumber, BOOKING_ADDRESS_PROMPT);
+    log('booking_flow_started', { conversationId, step: 'address', via: 'quick_reply' });
+}
+
+/** Quick-reply taps this journey owns. Returns true when the tap was fully handled. */
+async function handleQuickReplyTap(
+    incoming: IncomingWhatsappMessage,
+    conversationId: string,
+    waPhoneNumber: string
+): Promise<boolean> {
+    const id = (incoming.interactiveReplyId ?? '').trim();
+    if (!id) return false;
+
+    if (id === QR.knowTest) {
+        await sendKnowTest(conversationId, waPhoneNumber);
+        return true;
+    }
+    if (id === QR.bookBlood || id === QR.bookYes) {
+        await startBookingFromQuickReply(conversationId, waPhoneNumber);
+        return true;
+    }
+    if (id === QR.bookNo) {
+        await sendWhatsAppTextMessage(
+            waPhoneNumber,
+            'No problem. Tell me when you want to book it, or ask me anything else.'
+        );
+        log('booking_declined', { conversationId });
+        return true;
+    }
+    if (id === QR.talkTeam) {
+        await createInboxItem({ conversationId, reason: 'user_requested_human', priority: 'HIGH' });
+        await sendWhatsAppTextMessage(
+            waPhoneNumber,
+            'Sure, I have passed this to our team. Someone will be in touch shortly.'
+        );
+        log('talk_to_team_requested', { conversationId });
+        return true;
+    }
+    return false;
+}
+
 async function handleStartQuestionnaire(conversationId: string, waPhoneNumber: string): Promise<void> {
     const token = await generateMagicLink(waPhoneNumber, conversationId);
     log('start_questionnaire_link', { conversationId, token });
@@ -186,6 +278,86 @@ async function startBookingFlow(conversationId: string, waPhoneNumber: string): 
         'Please share your complete address for at-home sample collection. (Include flat/house no., street, area, city, and pincode)'
     );
     log('booking_flow_started', { conversationId, step: 'address' });
+}
+
+/**
+ * Confirm the slot, record it for the admin blood-tests panel, and flag it for the team.
+ * Shared by the three-step flow and the combined date-and-time step.
+ */
+async function finishBooking(
+    conversationId: string,
+    waPhoneNumber: string,
+    ctx: BookingContext
+): Promise<void> {
+    const cleared: BookingContext = {
+        ...ctx,
+        bookingStep: undefined,
+        bookingAttempts: undefined,
+    };
+    await prisma.whatsAppConversation.update({
+        where: { id: conversationId },
+        data: { context: cleared as Prisma.InputJsonValue },
+    });
+
+    const summary =
+        `✅ Booking request received!\n\n` +
+        `📍 Address: ${ctx.bookingAddress}\n` +
+        `📅 Date: ${ctx.bookingDate}\n` +
+        (ctx.bookingTime ? `🕐 Time: ${ctx.bookingTime}\n` : '') +
+        `\nOur team will confirm your slot shortly.`;
+
+    await sendWhatsAppTextMessage(waPhoneNumber, summary);
+
+    // Create a BloodReport record so it appears in the admin blood-tests panel.
+    try {
+        const conv = await prisma.whatsAppConversation.findUnique({
+            where: { id: conversationId },
+            select: { userId: true, waPhoneNumber: true },
+        });
+        let userId = conv?.userId ?? null;
+        if (!userId) {
+            const phone = conv?.waPhoneNumber ?? waPhoneNumber;
+            const candidates = buildPhoneCandidates(phone);
+            const user = await prisma.user.findFirst({
+                where: { OR: [{ phoneNumber: { in: candidates } }, { whatsappNumber: { in: candidates } }] },
+                select: { id: true },
+            });
+            userId = user?.id ?? null;
+        }
+        if (userId) {
+            await prisma.bloodReport.create({
+                data: {
+                    userId,
+                    reportType: 'thyrocare',
+                    status: 'pending',
+                    notes: `WhatsApp booking\nAddress: ${ctx.bookingAddress}\nRequested date: ${ctx.bookingDate}\nRequested time: ${ctx.bookingTime ?? 'not given'}`,
+                    collectionAddress: ctx.bookingAddress ?? null,
+                    requestedDate: ctx.bookingDate ?? null,
+                    requestedTime: ctx.bookingTime ?? null,
+                },
+            });
+            log('blood_report_created', { conversationId, userId });
+        } else {
+            log('blood_report_skipped_no_user', { conversationId });
+        }
+    } catch (err) {
+        log('blood_report_create_error', { conversationId, error: String(err) });
+    }
+
+    await createInboxItem({
+        conversationId,
+        reason: 'blood_test_booking_requested',
+        priority: 'HIGH',
+        slaMinutes: 120,
+    });
+
+    await recordAutomationEvent(conversationId, 'blood_test_booking_requested');
+    log('booking_complete', {
+        conversationId,
+        address: ctx.bookingAddress,
+        date: ctx.bookingDate,
+        time: ctx.bookingTime,
+    });
 }
 
 async function handleBookingStep(
@@ -237,16 +409,56 @@ async function handleBookingStep(
             log('booking_validation_failed', { conversationId, step, input: text, hint: result.hint, attempts });
             return true;
         }
-        const updatedCtx: BookingContext = { ...ctx, bookingAddress: result.normalized, bookingStep: 'date', bookingAttempts: undefined };
+        // Date and time are asked together. The separate 'date' and 'time' steps below still
+        // run for conversations already parked on them.
+        const updatedCtx: BookingContext = { ...ctx, bookingAddress: result.normalized, bookingStep: 'datetime', bookingAttempts: undefined };
         await prisma.whatsAppConversation.update({
             where: { id: conversationId },
             data: { context: updatedCtx as Prisma.InputJsonValue },
         });
-        await sendWhatsAppTextMessage(
-            waPhoneNumber,
-            'Got it! 📍\n\nWhat date works for sample collection? (e.g. 20 June, tomorrow)'
-        );
-        log('booking_step_done', { conversationId, step: 'address', normalized: result.normalized, next: 'date' });
+        await sendWhatsAppTextMessage(waPhoneNumber, `Got it! 📍\n\n${BOOKING_DATETIME_PROMPT}`);
+        log('booking_step_done', { conversationId, step: 'address', normalized: result.normalized, next: 'datetime' });
+        return true;
+    }
+
+    if (step === 'datetime') {
+        const result = await normalizeBookingField('datetime', text);
+        if (!result.valid) {
+            const attempts = (ctx.bookingAttempts ?? 0) + 1;
+            if (attempts >= MAX_BOOKING_ATTEMPTS) {
+                log('booking_step_released', { conversationId, step, input: text, reason: 'max_attempts' });
+                await clearBookingStep(conversationId, ctx);
+                return false;
+            }
+            await prisma.whatsAppConversation.update({
+                where: { id: conversationId },
+                data: { context: { ...ctx, bookingAttempts: attempts } as Prisma.InputJsonValue },
+            });
+            await sendWhatsAppTextMessage(waPhoneNumber, result.hint);
+            log('booking_validation_failed', { conversationId, step, input: text, hint: result.hint, attempts });
+            return true;
+        }
+
+        // "20 June 2026 at 8:00 AM" -> date and time halves for the summary and the record.
+        const [datePart, timePart] = result.normalized.split(/\s+at\s+/i);
+        const bookingDate = (datePart ?? result.normalized).trim();
+        const bookingTime = (timePart ?? '').trim();
+
+        const slotDateKey = parseBookingDateToIstKey(bookingDate);
+        if (slotDateKey && isBookingDateBlockedByNextDayCutoff(slotDateKey)) {
+            await sendWhatsAppTextMessage(
+                waPhoneNumber,
+                'Bookings for tomorrow close after 10:00 PM IST. Please pick another date and time.'
+            );
+            log('booking_validation_failed', { conversationId, step, input: text, reason: 'next_day_cutoff' });
+            return true;
+        }
+
+        await finishBooking(conversationId, waPhoneNumber, {
+            ...ctx,
+            bookingDate,
+            bookingTime,
+        });
         return true;
     }
 
@@ -311,66 +523,10 @@ async function handleBookingStep(
             log('booking_validation_failed', { conversationId, step, input: text, hint: result.hint, attempts });
             return true;
         }
-        const updatedCtx: BookingContext = { ...ctx, bookingTime: result.normalized, bookingStep: undefined, bookingAttempts: undefined };
-        await prisma.whatsAppConversation.update({
-            where: { id: conversationId },
-            data: { context: updatedCtx as Prisma.InputJsonValue },
+        await finishBooking(conversationId, waPhoneNumber, {
+            ...ctx,
+            bookingTime: result.normalized,
         });
-
-        const summary =
-            `✅ Booking request received!\n\n` +
-            `📍 Address: ${ctx.bookingAddress}\n` +
-            `📅 Date: ${ctx.bookingDate}\n` +
-            `🕐 Time: ${result.normalized}\n\n` +
-            `Our team will confirm your slot shortly.`;
-
-        await sendWhatsAppTextMessage(waPhoneNumber, summary);
-
-        // Create a BloodReport record so it appears in the admin blood-tests panel.
-        try {
-            const conv = await prisma.whatsAppConversation.findUnique({
-                where: { id: conversationId },
-                select: { userId: true, waPhoneNumber: true },
-            });
-            let userId = conv?.userId ?? null;
-            if (!userId) {
-                const phone = conv?.waPhoneNumber ?? waPhoneNumber;
-                const candidates = buildPhoneCandidates(phone);
-                const user = await prisma.user.findFirst({
-                    where: { OR: [{ phoneNumber: { in: candidates } }, { whatsappNumber: { in: candidates } }] },
-                    select: { id: true },
-                });
-                userId = user?.id ?? null;
-            }
-            if (userId) {
-                await prisma.bloodReport.create({
-                    data: {
-                        userId,
-                        reportType: 'thyrocare',
-                        status: 'pending',
-                        notes: `WhatsApp booking\nAddress: ${ctx.bookingAddress}\nRequested date: ${ctx.bookingDate}\nRequested time: ${result.normalized}`,
-                        collectionAddress: ctx.bookingAddress ?? null,
-                        requestedDate: ctx.bookingDate ?? null,
-                        requestedTime: result.normalized ?? null,
-                    },
-                });
-                log('blood_report_created', { conversationId, userId });
-            } else {
-                log('blood_report_skipped_no_user', { conversationId });
-            }
-        } catch (err) {
-            log('blood_report_create_error', { conversationId, error: String(err) });
-        }
-
-        await createInboxItem({
-            conversationId,
-            reason: 'blood_test_booking_requested',
-            priority: 'HIGH',
-            slaMinutes: 120,
-        });
-
-        await recordAutomationEvent(conversationId, 'blood_test_booking_requested');
-        log('booking_complete', { conversationId, address: ctx.bookingAddress, date: ctx.bookingDate, time: result.normalized });
         return true;
     }
 
@@ -418,15 +574,23 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
 
     // Button taps — handled before free-text scanning.
     if (incoming.interactiveReplyId || incoming.interactiveReplyTitle) {
-        const medicineHandled = await handleMedicineReminderButton(
-            incoming,
-            conversationId,
-            waPhoneNumber
-        );
-        if (medicineHandled) return;
+        const quickReplyHandled = await handleQuickReplyTap(incoming, conversationId, waPhoneNumber);
+        if (quickReplyHandled) return;
 
-        const handled = await handleKnownButtonTap(incoming, conversationId, waPhoneNumber);
-        if (handled) return;
+        // Buttons the agent generated are just its own topic labels. They must reach the agent
+        // as text, not the legacy title matcher below, where a label like "Blood test" would
+        // otherwise be read as the T3 scheduling CTA and hijack the answer.
+        if (!(incoming.interactiveReplyId ?? '').startsWith(AGENT_BUTTON_PREFIX)) {
+            const medicineHandled = await handleMedicineReminderButton(
+                incoming,
+                conversationId,
+                waPhoneNumber
+            );
+            if (medicineHandled) return;
+
+            const handled = await handleKnownButtonTap(incoming, conversationId, waPhoneNumber);
+            if (handled) return;
+        }
         // Unrecognized button tap — fall through to keyword scanning using the button title as text.
     }
 
@@ -453,6 +617,20 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
         log('booking_step_active', { conversationId, step: bookingCtx.bookingStep, text });
         const handled = await handleBookingStep(conversationId, waPhoneNumber, text, bookingCtx);
         if (handled) return;
+    }
+
+    // Greeting — fixed welcome copy plus a deep link that resumes their journey.
+    if (isGreeting(text)) {
+        log('greeting', { conversationId, text });
+        await sendGreeting(conversationId, waPhoneNumber);
+        return;
+    }
+
+    // "Know Test" — panel breakdown, then the scheduling question as buttons.
+    if (isKnowTest(text)) {
+        log('know_test', { conversationId });
+        await sendKnowTest(conversationId, waPhoneNumber);
+        return;
     }
 
     // "Start Questionnaire" — generate a fresh one-time link and send it.

@@ -1,6 +1,6 @@
 import { callResponsesApi } from '@/lib/openai/responsesApi';
 
-type BookingField = 'address' | 'date' | 'time';
+type BookingField = 'address' | 'date' | 'time' | 'datetime';
 
 export type NormalizeResult =
     | { valid: true; normalized: string }
@@ -29,6 +29,11 @@ function fieldConfig(): Record<BookingField, { context: string; format: string; 
         context: 'The user is providing a preferred time slot for their blood test appointment.',
         format: 'H:MM AM/PM, e.g. "8:00 AM", "10:30 AM", "2:00 PM". Normalize any variation (8am, 8AM, 8:00am, etc.).',
         example: '8:00 AM',
+    },
+    datetime: {
+        context: `The user is giving both a date and a time for their blood test in one reply. Today's date in IST is ${todayIst}. Resolve relative dates like "tomorrow" against that, and never return a date in the past.`,
+        format: `"DD Month YYYY at H:MM AM/PM", e.g. "20 June ${yearIst} at 8:00 AM". Only valid if BOTH a date and a time are present. If either is missing, treat it as invalid and ask for the missing one.`,
+        example: `20 June ${yearIst} at 8:00 AM`,
     },
   };
 }

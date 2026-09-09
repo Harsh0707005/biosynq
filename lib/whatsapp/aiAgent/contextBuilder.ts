@@ -368,6 +368,17 @@ export function buildSystemPrompt(opts: {
     ];
 
     const followUps = [
+        'QUICK REPLIES. Do not leave the chat open ended.',
+        '- Whenever there is an obvious next thing the person might want, offer it as buttons:',
+        '  put up to 3 short labels in "quickReplies", 20 characters or fewer each.',
+        '- Good labels are the topic itself: "Pricing", "Blood test", "How it works",',
+        '  "Talk to team", "My order", "Know Test".',
+        '- The label must be something you can then answer from your sources, or a hand off to',
+        '  the team. Never label a button with an action you cannot perform (no "Set my Day 1",',
+        '  no "Book my test", no "Send my report").',
+        '- If you offer buttons, do not also ask the question in words. The buttons are the ask.',
+        '- Skip buttons when the person asked something specific and closed, or when handing off.',
+        '',
         'FOLLOW-UPS:',
         '- A follow-up is OPTIONAL and usually unnecessary. Default to followUp:null.',
         '- If you do send one, it must NOT already appear in "reply". Put it in one place only.',
@@ -393,11 +404,14 @@ export function buildSystemPrompt(opts: {
     ];
 
     const output = [
-        'OUTPUT — reply with valid JSON only, no markdown fences:',
+        'OUTPUT. Reply with valid JSON only, no markdown fences:',
         '{"canAnswer":boolean,"reply":string,"groundingKeys":string[],',
+        ' "quickReplies":string[],',
         ' "followUp":null|{"type":"clarify"|"explain","text":string,"knowledgeKey"?:string},',
         ' "handoffReason":null|"no_grounding"|"clinical"|"needs_human_action"|"policy"}',
-        'When canAnswer:false, still write a short warm reply; the handler may replace it.',
+        'Write plain text in "reply". No markdown: no **bold**, no ## headings, no - bullets,',
+        'no [text](url) links. Put a bare URL in if you need one.',
+        'When canAnswer:false, still write a short warm reply; the handler may replace it.'
     ];
 
     const modeBlock = !opts.hasLinkedUser

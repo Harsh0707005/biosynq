@@ -1,5 +1,7 @@
 import { validateGrounding, validateFollowUp, replyPromisesAction, sanitizeOutgoing } from '@/lib/whatsapp/aiAgent/agentResponder';
 import { formatForWhatsApp } from '@/lib/whatsapp/formatMessage';
+import { validateQuickReplies } from '@/lib/whatsapp/aiAgent/agentResponder';
+import { isGreeting, isKnowTest, KNOW_TEST_BODY } from '@/lib/whatsapp/journey/quickReplies';
 
 let fail = 0;
 const t = (name: string, ok: boolean, extra = '') => {
@@ -88,6 +90,28 @@ t('existing booking summary is untouched',
     md('\u2705 Booking request received!\n\n\ud83d\udccd Address: E8, Indore 452010\n\ud83d\udcc5 Date: 08 September 2026') ===
     '\u2705 Booking request received!\n\n\ud83d\udccd Address: E8, Indore 452010\n\ud83d\udcc5 Date: 08 September 2026');
 t('bold inside a bullet survives', md('- **Vitamin D3** helps') === '• *Vitamin D3* helps', md('- **Vitamin D3** helps'));
+
+// --- Quick replies: a button the agent cannot honour is worse than no button ---
+const qr = validateQuickReplies;
+t('keeps topic labels', JSON.stringify(qr(['Pricing', 'Blood test', 'How it works'])) === JSON.stringify(['Pricing', 'Blood test', 'How it works']));
+t('drops a button offering an action', !qr(['Pricing', 'Set my Day 1']).includes('Set my Day 1'), JSON.stringify(qr(['Pricing', 'Set my Day 1'])));
+t('drops "Book my test"', !qr(['Book my test']).includes('Book my test'));
+t('drops "Send my report"', !qr(['Send my report']).includes('Send my report'));
+t('caps at three buttons', qr(['One', 'Two', 'Three', 'Four']).length === 3);
+t('drops labels over 20 chars', qr(['This label is far too long to fit']).length === 0);
+t('drops duplicates', qr(['Pricing', 'pricing']).length === 1);
+t('quick reply labels are style cleaned', qr(['Blood-test']).includes('Blood test'), JSON.stringify(qr(['Blood-test'])));
+
+// --- Greeting and Know Test routing ---
+for (const g of ['Hi', 'hi', 'Hello', 'hey!', 'Hii', 'namaste', 'Good morning', 'Start'])
+    t(`"${g}" is a greeting`, isGreeting(g));
+for (const notG of ['Hi, can you check my order', 'How does this work', 'Know Test', 'hello world how are you'])
+    t(`"${notG}" is not a bare greeting`, !isGreeting(notG));
+t('"Know Test" routes to the panel list', isKnowTest('Know Test') && isKnowTest('know test') && isKnowTest('  KnowTest '));
+t('panel counts sum to 74', (() => {
+    const nums = [...KNOW_TEST_BODY.matchAll(/\((\d+)\)/g)].map((m) => Number(m[1]));
+    return nums.length === 8 && nums.reduce((a, b) => a + b, 0) === 74;
+})(), KNOW_TEST_BODY.match(/covers[^:]*/)?.[0]);
 
 console.log(fail === 0 ? '\nALL GUARD TESTS PASS' : `\n${fail} GUARD TESTS FAILED`);
 process.exit(fail === 0 ? 0 : 1);

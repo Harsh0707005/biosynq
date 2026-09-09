@@ -16,7 +16,7 @@
 import type { WhatsAppFaqRule } from '@prisma/client';
 import { logAppError } from '@/lib/logging/appErrorLog';
 import { createInboxItem } from '@/lib/whatsapp/journey/inbox';
-import { sendWhatsAppTextMessage } from '@/lib/whatsapp/sendWhatsapp';
+import { sendWhatsAppTextMessage, sendWhatsAppReplyButtons } from '@/lib/whatsapp/sendWhatsapp';
 import { buildAgentContext, PRE_RELEASE_STILL_REVIEWING_REPLY } from '@/lib/whatsapp/aiAgent/contextBuilder';
 import { KNOWLEDGE_KEYS, PERSONAL_CONTEXT_KEY } from '@/lib/whatsapp/aiAgent/knowledge';
 import {
@@ -85,7 +85,13 @@ type AgentDecision = {
     groundingKeys: string[];
     followUp: FollowUp | null;
     handoffReason: HandoffReason | null;
+    /** Up to three tappable choices, so the chat is not left open ended. */
+    quickReplies: string[];
 };
+
+/** WhatsApp caps reply buttons at three, twenty characters each. */
+const MAX_QUICK_REPLIES = 3;
+const MAX_QUICK_REPLY_CHARS = 20;
 
 export type AiAgentHandleResult = { handled: boolean };
 
@@ -122,7 +128,30 @@ function parseDecision(raw: string): AgentDecision | null {
             : [],
         followUp: parseFollowUp(parsed.followUp),
         handoffReason: normalizeHandoffReason(parsed.handoffReason),
+        quickReplies: Array.isArray(parsed.quickReplies)
+            ? parsed.quickReplies.filter((q): q is string => typeof q === 'string')
+            : [],
     };
+}
+
+/**
+ * Buttons get the same treatment as follow-ups: a tappable option the agent cannot honour
+ * is worse than no button at all, because tapping it is an explicit request.
+ */
+export function validateQuickReplies(labels: string[]): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const raw of labels) {
+        const label = sanitizeOutgoing(raw).replace(/\s+/g, ' ').trim();
+        if (!label || label.length > MAX_QUICK_REPLY_CHARS) continue;
+        if (ACTION_OFFER_RE.test(label)) continue;
+        const key = label.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(label);
+        if (out.length === MAX_QUICK_REPLIES) break;
+    }
+    return out;
 }
 
 /**
@@ -385,9 +414,20 @@ export async function handleWithAiAgent(input: {
             return { handled: true };
         }
 
-        await sendWhatsAppTextMessage(input.waPhoneNumber, replyText, false, {
-            source: 'AUTOMATION',
-        });
+        const quickReplies = validateQuickReplies(decision.quickReplies);
+        if (quickReplies.length > 0) {
+            await sendWhatsAppReplyButtons(
+                input.waPhoneNumber,
+                replyText,
+                quickReplies.map((title, i) => ({ id: `uv_agent_${i}_${title.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 24)}`, title })),
+                undefined,
+                { source: 'AUTOMATION' }
+            );
+        } else {
+            await sendWhatsAppTextMessage(input.waPhoneNumber, replyText, false, {
+                source: 'AUTOMATION',
+            });
+        }
 
         log('replied', {
             conversationId: input.conversationId,
@@ -397,6 +437,8 @@ export async function handleWithAiAgent(input: {
             followUpSent: followUp?.text ?? null,
             followUpRejectedFor: rejected,
             followUpDeduped: duplicateFollowUp,
+            quickRepliesProposed: decision.quickReplies,
+            quickRepliesSent: quickReplies,
             replyLen: replyText.length,
         });
         return { handled: true };
