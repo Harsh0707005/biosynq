@@ -1,10 +1,11 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma/db';
 import { normalizePhoneToE164, buildPhoneCandidates } from '@/lib/whatsapp/phone';
 import { sendWhatsAppTextMessage, sendWhatsAppReplyButtons } from '@/lib/whatsapp/sendWhatsapp';
 import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
 import { evaluateIncomingMessage } from '@/lib/whatsapp/journey/keywordEngine';
 import { recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
-import { createInboxItem } from '@/lib/whatsapp/journey/inbox';
+import { createInboxItem, ensureOpenInboxItem } from '@/lib/whatsapp/journey/inbox';
 import { sendFaqReplyText } from '@/lib/whatsapp/journey/phase1Messages';
 import { normalizeBookingField } from '@/lib/whatsapp/journey/bookingNormalizer';
 import { generateMagicLink } from '@/lib/whatsapp/journey/magicLink';
@@ -126,7 +127,46 @@ type BookingContext = {
     bookingAddress?: string;
     bookingDate?: string;
     bookingTime?: string;
+    /** ISO timestamp the flow was entered, so a stale step cannot capture the chat forever. */
+    bookingStartedAt?: string;
+    /** Consecutive unparseable replies at the current step. */
+    bookingAttempts?: number;
 };
+
+/** A booking left half-finished stops intercepting messages after this long. */
+const BOOKING_STEP_TTL_MS = 6 * 60 * 60 * 1000;
+/** Unparseable replies tolerated at one step before the flow lets go. */
+const MAX_BOOKING_ATTEMPTS = 2;
+
+const BOOKING_CANCEL_RE =
+    /^\s*(stop|cancel|no thanks|no|not now|later|nevermind|never mind|leave it|exit|quit|skip)\b/i;
+
+/**
+ * The booking steps run before the AI agent, so whatever they accept, the agent never sees.
+ * A reply that is plainly not an answer to the question just asked (a greeting, a question,
+ * a different request) must fall through instead of being re-prompted forever.
+ */
+function isNotAnAnswer(text: string): boolean {
+    const t = text.trim();
+    if (!t) return true;
+    if (/^\s*(hi+|hey+|hello+|yo|namaste|good\s+(morning|afternoon|evening))\b[\s!.?]*$/i.test(t)) return true;
+    if (t.endsWith('?')) return true;
+    return /^\s*(who|what|why|when|where|how|which|can you|could you|would you|do you|are you|is it|tell me|help)\b/i.test(t);
+}
+
+function bookingStepIsStale(ctx: BookingContext): boolean {
+    if (!ctx.bookingStartedAt) return false;
+    const started = Date.parse(ctx.bookingStartedAt);
+    return Number.isFinite(started) && Date.now() - started > BOOKING_STEP_TTL_MS;
+}
+
+async function clearBookingStep(conversationId: string, ctx: BookingContext): Promise<void> {
+    const cleared: BookingContext = { ...ctx, bookingStep: undefined, bookingAttempts: undefined };
+    await prisma.whatsAppConversation.update({
+        where: { id: conversationId },
+        data: { context: cleared as Prisma.InputJsonValue },
+    });
+}
 
 async function handleStartQuestionnaire(conversationId: string, waPhoneNumber: string): Promise<void> {
     const token = await generateMagicLink(waPhoneNumber, conversationId);
@@ -139,7 +179,7 @@ async function handleStartQuestionnaire(conversationId: string, waPhoneNumber: s
 async function startBookingFlow(conversationId: string, waPhoneNumber: string): Promise<void> {
     await prisma.whatsAppConversation.update({
         where: { id: conversationId },
-        data: { context: { bookingStep: 'address' } },
+        data: { context: { bookingStep: 'address', bookingStartedAt: new Date().toISOString() } },
     });
     await sendWhatsAppTextMessage(
         waPhoneNumber,
@@ -157,17 +197,50 @@ async function handleBookingStep(
     const step = ctx.bookingStep;
     if (!step) return false;
 
+    if (bookingStepIsStale(ctx)) {
+        log('booking_step_expired', { conversationId, step });
+        await clearBookingStep(conversationId, ctx);
+        return false;
+    }
+
+    if (BOOKING_CANCEL_RE.test(text)) {
+        log('booking_cancelled', { conversationId, step, text });
+        await clearBookingStep(conversationId, ctx);
+        await sendWhatsAppTextMessage(
+            waPhoneNumber,
+            'No problem, I have stopped the booking. Tell me when you want to pick it back up.'
+        );
+        return true;
+    }
+
+    // A greeting or an unrelated question is not a failed answer, it is a different topic.
+    if (isNotAnAnswer(text)) {
+        log('booking_step_released', { conversationId, step, text, reason: 'not_an_answer' });
+        await clearBookingStep(conversationId, ctx);
+        return false;
+    }
+
     if (step === 'address') {
         const result = await normalizeBookingField('address', text);
         if (!result.valid) {
+            const attempts = (ctx.bookingAttempts ?? 0) + 1;
+            if (attempts >= MAX_BOOKING_ATTEMPTS) {
+                log('booking_step_released', { conversationId, step, input: text, reason: 'max_attempts' });
+                await clearBookingStep(conversationId, ctx);
+                return false;
+            }
+            await prisma.whatsAppConversation.update({
+                where: { id: conversationId },
+                data: { context: { ...ctx, bookingAttempts: attempts } as Prisma.InputJsonValue },
+            });
             await sendWhatsAppTextMessage(waPhoneNumber, result.hint);
-            log('booking_validation_failed', { conversationId, step, input: text, hint: result.hint });
+            log('booking_validation_failed', { conversationId, step, input: text, hint: result.hint, attempts });
             return true;
         }
-        const updatedCtx: BookingContext = { ...ctx, bookingAddress: result.normalized, bookingStep: 'date' };
+        const updatedCtx: BookingContext = { ...ctx, bookingAddress: result.normalized, bookingStep: 'date', bookingAttempts: undefined };
         await prisma.whatsAppConversation.update({
             where: { id: conversationId },
-            data: { context: updatedCtx as any },
+            data: { context: updatedCtx as Prisma.InputJsonValue },
         });
         await sendWhatsAppTextMessage(
             waPhoneNumber,
@@ -180,8 +253,18 @@ async function handleBookingStep(
     if (step === 'date') {
         const result = await normalizeBookingField('date', text);
         if (!result.valid) {
+            const attempts = (ctx.bookingAttempts ?? 0) + 1;
+            if (attempts >= MAX_BOOKING_ATTEMPTS) {
+                log('booking_step_released', { conversationId, step, input: text, reason: 'max_attempts' });
+                await clearBookingStep(conversationId, ctx);
+                return false;
+            }
+            await prisma.whatsAppConversation.update({
+                where: { id: conversationId },
+                data: { context: { ...ctx, bookingAttempts: attempts } as Prisma.InputJsonValue },
+            });
             await sendWhatsAppTextMessage(waPhoneNumber, result.hint);
-            log('booking_validation_failed', { conversationId, step, input: text, hint: result.hint });
+            log('booking_validation_failed', { conversationId, step, input: text, hint: result.hint, attempts });
             return true;
         }
         const slotDateKey = parseBookingDateToIstKey(result.normalized);
@@ -198,10 +281,10 @@ async function handleBookingStep(
             });
             return true;
         }
-        const updatedCtx: BookingContext = { ...ctx, bookingDate: result.normalized, bookingStep: 'time' };
+        const updatedCtx: BookingContext = { ...ctx, bookingDate: result.normalized, bookingStep: 'time', bookingAttempts: undefined };
         await prisma.whatsAppConversation.update({
             where: { id: conversationId },
-            data: { context: updatedCtx as any },
+            data: { context: updatedCtx as Prisma.InputJsonValue },
         });
         await sendWhatsAppTextMessage(
             waPhoneNumber,
@@ -214,14 +297,24 @@ async function handleBookingStep(
     if (step === 'time') {
         const result = await normalizeBookingField('time', text);
         if (!result.valid) {
+            const attempts = (ctx.bookingAttempts ?? 0) + 1;
+            if (attempts >= MAX_BOOKING_ATTEMPTS) {
+                log('booking_step_released', { conversationId, step, input: text, reason: 'max_attempts' });
+                await clearBookingStep(conversationId, ctx);
+                return false;
+            }
+            await prisma.whatsAppConversation.update({
+                where: { id: conversationId },
+                data: { context: { ...ctx, bookingAttempts: attempts } as Prisma.InputJsonValue },
+            });
             await sendWhatsAppTextMessage(waPhoneNumber, result.hint);
-            log('booking_validation_failed', { conversationId, step, input: text, hint: result.hint });
+            log('booking_validation_failed', { conversationId, step, input: text, hint: result.hint, attempts });
             return true;
         }
-        const updatedCtx: BookingContext = { ...ctx, bookingTime: result.normalized, bookingStep: undefined };
+        const updatedCtx: BookingContext = { ...ctx, bookingTime: result.normalized, bookingStep: undefined, bookingAttempts: undefined };
         await prisma.whatsAppConversation.update({
             where: { id: conversationId },
-            data: { context: updatedCtx as any },
+            data: { context: updatedCtx as Prisma.InputJsonValue },
         });
 
         const summary =
@@ -388,7 +481,15 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
     // Everyone else: stay silent (no keyword/canned reply). A human replies from admin chat.
     const agentForThisPhone = isAiAgentEnabled() && isAiAgentAllowedPhone(waPhoneNumber);
     if (isAiAgentEnabled() && !agentForThisPhone) {
+        // Staying silent is deliberate while the agent is piloted on a few numbers, but the
+        // earlier journey steps do reply to everyone, so an unanswered question here reads as
+        // the chat going dead. Raise it for a human instead of dropping it on the floor.
         log('auto_reply_suppressed', { conversationId, reason: 'phone_not_allowlisted' });
+        await ensureOpenInboxItem({
+            conversationId,
+            reason: 'awaiting_human_reply',
+            priority: 'NORMAL',
+        });
         return;
     }
     if (agentForThisPhone) {

@@ -190,7 +190,11 @@ export function replyPromisesAction(reply: string): boolean {
 export function sanitizeOutgoing(text: string): string {
     let out = text;
 
-    // Em/en dash used as punctuation reads as machine writing. A comma carries the same beat.
+    // A dash between two small numbers is a range, not punctuation: "8-10 minutes" must not
+    // become "8, 10 minutes". Bounded to short runs and fenced off from adjacent word
+    // characters or hyphens so ids and dates (UV-ORD-20260901-00123, 2026-08-31) are left alone.
+    out = out.replace(/(?<![\w-])(\d{1,4})\s*[\u2014\u2013-]\s*(\d{1,4})(?![\w-])/g, '$1 to $2');
+    // Elsewhere an em/en dash reads as machine writing. A comma carries the same beat.
     out = out.replace(/\s*[\u2014\u2013]\s*/g, ', ');
     // Semicolons become full stops, and the next word starts a sentence.
     out = out.replace(/\s*;\s*/g, '. ');

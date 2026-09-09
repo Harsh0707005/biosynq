@@ -2,6 +2,7 @@ import { logAppError } from '@/lib/logging/appErrorLog';
 import { isMessageTypeAllowed, type MessageType } from '@/lib/messaging/messagePreferences';
 import { logOutboundWhatsAppMessage } from '@/lib/whatsapp/messages';
 import { isAutomationPausedForPhone } from '@/lib/whatsapp/adminPresence';
+import { formatForWhatsApp } from '@/lib/whatsapp/formatMessage';
 
 type WhatsAppPayload =
     | {
@@ -436,7 +437,9 @@ export const sendWhatsAppTextMessage = async (
         to: normalizePhoneNumber(to),
         type: 'text',
         text: {
-            body: message,
+            // LLM replies arrive as Markdown, which WhatsApp renders literally. Convert once
+            // here so every caller benefits rather than each remembering to.
+            body: formatForWhatsApp(message),
             preview_url: previewUrl,
         },
     };

@@ -16,6 +16,23 @@ export async function createInboxItem(input: {
     });
 }
 
+/**
+ * Flag a conversation for a human without stacking duplicates. Used on paths that fire on
+ * every inbound message, where createInboxItem would open one item per message.
+ */
+export async function ensureOpenInboxItem(input: {
+    conversationId: string;
+    reason: string;
+    priority?: 'HIGH' | 'NORMAL';
+}) {
+    const existing = await prisma.whatsAppInboxItem.findFirst({
+        where: { conversationId: input.conversationId, reason: input.reason, status: 'OPEN' },
+        select: { id: true },
+    });
+    if (existing) return existing;
+    return createInboxItem(input);
+}
+
 export async function resolveInboxItem(id: string) {
     return prisma.whatsAppInboxItem.update({
         where: { id },

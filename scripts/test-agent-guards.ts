@@ -1,4 +1,5 @@
 import { validateGrounding, validateFollowUp, replyPromisesAction, sanitizeOutgoing } from '@/lib/whatsapp/aiAgent/agentResponder';
+import { formatForWhatsApp } from '@/lib/whatsapp/formatMessage';
 
 let fail = 0;
 const t = (name: string, ok: boolean, extra = '') => {
@@ -48,19 +49,45 @@ t('does not flag a refusal that mentions the verbs',
 // --- House style: enforced in code, not just asked for in the prompt ----------
 const sz = sanitizeOutgoing;
 t('em dash becomes a comma', sz('Hi — welcome to Uveraa.') === 'Hi, welcome to Uveraa.', sz('Hi — welcome to Uveraa.'));
-t('en dash becomes a comma', sz('Results in 7 – 10 hours.') === 'Results in 7, 10 hours.', sz('Results in 7 – 10 hours.'));
+t('a dash between numbers is a range, not a comma', sz('Results in 7 – 10 hours.') === 'Results in 7 to 10 hours.', sz('Results in 7 – 10 hours.'));
+t('hyphen ranges too', sz('takes 8-10 minutes') === 'takes 8 to 10 minutes', sz('takes 8-10 minutes'));
+t('en dash still becomes a comma between words', sz('Blood work – not guesswork.') === 'Blood work, not guesswork.', sz('Blood work – not guesswork.'));
 t('semicolon becomes a full stop + capital',
     sz("It's not medical; it optimises supplements.") === "It's not medical. It optimises supplements.",
     sz("It's not medical; it optimises supplements."));
 t('hyphenated compound opens up', sz('clinical-grade supplements') === 'clinical grade supplements', sz('clinical-grade supplements'));
 t('digit hyphen compound opens up', sz('a 30-day kit') === 'a 30 day kit', sz('a 30-day kit'));
 t('order ids keep their hyphens', sz('Order UV-ORD-20260901-00123 shipped.').includes('UV-ORD-20260901-00123'), sz('Order UV-ORD-20260901-00123 shipped.'));
+t('iso dates keep their hyphens', sz('Day 1 is 2026-08-31.').includes('2026-08-31'), sz('Day 1 is 2026-08-31.'));
 t('only one emoji survives',
     (sz('Blood 🩸 kit 🔄 idea 💡 wave 👋').match(/\p{Extended_Pictographic}/gu) || []).length === 1,
     sz('Blood 🩸 kit 🔄 idea 💡 wave 👋'));
 t('a clean message is left alone',
     sz('Your plan costs 2450 rupees a month.') === 'Your plan costs 2450 rupees a month.');
 t('no double punctuation left behind', !/,\s*,|\.\s*\./.test(sz('One — two; three — four.')), sz('One — two; three — four.'));
+
+// --- Markdown to WhatsApp: LLM output must never reach a chat as raw Markdown ---
+const md = formatForWhatsApp;
+t('**bold** becomes *bold*', md('This is **important** stuff') === 'This is *important* stuff', md('This is **important** stuff'));
+t('__bold__ becomes *bold*', md('__Heads up__ here') === '*Heads up* here', md('__Heads up__ here'));
+t('*italic* becomes _italic_', md('that is *really* good') === 'that is _really_ good', md('that is *really* good'));
+t('# heading becomes bold', md('## Your plan\nDetails') === '*Your plan*\nDetails', md('## Your plan\nDetails'));
+t('dash bullets become dots', md('- one\n- two') === '• one\n• two', md('- one\n- two'));
+t('star bullets become dots', md('* one\n* two') === '• one\n• two', md('* one\n* two'));
+t('markdown link becomes label plus url',
+    md('See [your dashboard](https://uveraa.com/dashboard) now') === 'See your dashboard: https://uveraa.com/dashboard now',
+    md('See [your dashboard](https://uveraa.com/dashboard) now'));
+t('inline code loses its backticks', md('run `npm test` now') === 'run npm test now', md('run `npm test` now'));
+t('blockquote marker is stripped', md('> quoted line') === 'quoted line', md('> quoted line'));
+t('horizontal rule is removed', md('a\n\n---\n\nb') === 'a\n\nb', md('a\n\n---\n\nb'));
+t('newlines are preserved', md('line one\nline two') === 'line one\nline two', md('line one\nline two'));
+t('plain text is untouched',
+    md('Your kit UV-ORD-20260901-00123 is on the way. Day 1 is 2026-08-31.') === 'Your kit UV-ORD-20260901-00123 is on the way. Day 1 is 2026-08-31.',
+    md('Your kit UV-ORD-20260901-00123 is on the way. Day 1 is 2026-08-31.'));
+t('existing booking summary is untouched',
+    md('\u2705 Booking request received!\n\n\ud83d\udccd Address: E8, Indore 452010\n\ud83d\udcc5 Date: 08 September 2026') ===
+    '\u2705 Booking request received!\n\n\ud83d\udccd Address: E8, Indore 452010\n\ud83d\udcc5 Date: 08 September 2026');
+t('bold inside a bullet survives', md('- **Vitamin D3** helps') === '• *Vitamin D3* helps', md('- **Vitamin D3** helps'));
 
 console.log(fail === 0 ? '\nALL GUARD TESTS PASS' : `\n${fail} GUARD TESTS FAILED`);
 process.exit(fail === 0 ? 0 : 1);
