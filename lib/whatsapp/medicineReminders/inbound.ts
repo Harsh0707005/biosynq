@@ -4,6 +4,7 @@ import { sendWhatsAppTextMessage } from '@/lib/whatsapp/sendWhatsapp';
 import {
     CTX_AWAITING_WORKOUT_TIME,
     OPTIN_BUTTON,
+    REMINDER_ACTIVATE_OPTIN_BUTTON,
     medicineByButtonTitle,
     type AdherenceMedicineKey,
 } from '@/lib/whatsapp/medicineReminders/constants';
@@ -63,11 +64,13 @@ export async function handleMedicineReminderButton(
 ): Promise<boolean> {
     const title = (incoming.interactiveReplyTitle ?? '').trim();
 
-    // Template 1 — Enable Reminders
+    // Template 1 — Enable Reminders (+ admin user_reminder_activate_optin "Yes, Activate")
     if (
         titleContains(incoming, 'enable reminder') ||
         titleContains(incoming, OPTIN_BUTTON.ENABLE) ||
-        idContains(incoming, 'enable')
+        titleContains(incoming, REMINDER_ACTIVATE_OPTIN_BUTTON.YES) ||
+        idContains(incoming, 'enable') ||
+        idContains(incoming, 'activate')
     ) {
         const userId = await resolveUserIdForConversation(conversationId, waPhoneNumber);
         if (!userId) {
@@ -91,11 +94,13 @@ export async function handleMedicineReminderButton(
         return true;
     }
 
-    // Template 1 — Not Now
+    // Template 1 — Not Now (+ admin user_reminder_activate_optin "No, Thanks")
     if (
         titleContains(incoming, 'not now') ||
         titleContains(incoming, OPTIN_BUTTON.NOT_NOW) ||
-        idContains(incoming, 'not_now')
+        titleContains(incoming, REMINDER_ACTIVATE_OPTIN_BUTTON.NO) ||
+        idContains(incoming, 'not_now') ||
+        idContains(incoming, 'no_thanks')
     ) {
         const userId = await resolveUserIdForConversation(conversationId, waPhoneNumber);
         if (userId) {

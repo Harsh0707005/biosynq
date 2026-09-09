@@ -19,6 +19,12 @@ export const OPTIN_BUTTON = {
     NOT_NOW: 'Not Now',
 } as const;
 
+/** Quick-reply titles on user_reminder_activate_optin (admin kit-delivered opt-in). */
+export const REMINDER_ACTIVATE_OPTIN_BUTTON = {
+    YES: 'Yes, Activate',
+    NO: 'No, Thanks',
+} as const;
+
 /**
  * Fixed Template 3 quick-reply medicine labels (Meta only supports static buttons).
  * Button title → medicine key + representative SKU from ops master.

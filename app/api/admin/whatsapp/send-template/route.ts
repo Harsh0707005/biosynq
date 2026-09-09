@@ -71,6 +71,10 @@ const DAY_TRACKER_CONFIRMATION_MARKED_TEMPLATE_NAME = 'day_tracker_confirmation_
 // Day 1. Body {{1}} = first name, {{2}} = assumed cycle day (started day after delivery).
 const DAY_TRACKER_CONFIRMATION_NOT_MARKED_TEMPLATE_NAME = 'day_tracker_confirmation_not_marked';
 
+// user_reminder_activate_optin — admin-only kit-delivered reminder opt-in. Body {{1}} =
+// first name; static quick replies "Yes, Activate" / "No, Thanks" (handled in inbound).
+const USER_REMINDER_ACTIVATE_OPTIN_TEMPLATE_NAME = 'user_reminder_activate_optin';
+
 // sequence_message3_pending_questionnaire ships one dynamic URL button (index 0 "Get me
 // started") running the generic smart waterfall (`?to=smart`) — logs the recipient in and
 // resumes wherever they actually are, not just the questionnaire. Normally sent by sendRB
@@ -365,6 +369,30 @@ async function withDayTrackerConfirmationNotMarkedComponents(
     };
 }
 
+async function withReminderActivateOptInComponents(
+    to: string
+): Promise<{ conversationId: string; components?: TemplateComponent[]; error?: string }> {
+    const { id: conversationId, userId } = await getOrCreateConversationByPhone(to);
+    if (!userId) {
+        return { conversationId, error: 'No Uveraa account is linked to this number' };
+    }
+
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { name: true },
+    });
+
+    return {
+        conversationId,
+        components: [
+            {
+                type: 'body',
+                parameters: [{ type: 'text', text: firstNameFromUser(user?.name) }],
+            },
+        ],
+    };
+}
+
 function formatSendError(err: unknown): string {
     if (err == null) return 'unknown';
     if (typeof err === 'string') return err;
@@ -440,6 +468,8 @@ export async function POST(req: NextRequest) {
     const needsDayTrackerMarkedComponents = templateName === DAY_TRACKER_CONFIRMATION_MARKED_TEMPLATE_NAME;
     const needsDayTrackerNotMarkedComponents =
         templateName === DAY_TRACKER_CONFIRMATION_NOT_MARKED_TEMPLATE_NAME;
+    const needsReminderActivateOptInComponents =
+        templateName === USER_REMINDER_ACTIVATE_OPTIN_TEMPLATE_NAME;
 
     for (const item of sendList) {
         let components = Array.isArray(item.components) ? item.components : undefined;
@@ -499,6 +529,14 @@ export async function POST(req: NextRequest) {
             components = built.components;
         } else if (needsDayTrackerNotMarkedComponents) {
             const built = await withDayTrackerConfirmationNotMarkedComponents(item.to);
+            conversationId = built.conversationId;
+            if (!built.components) {
+                results.push({ to: item.to, success: false, error: built.error, conversationId });
+                continue;
+            }
+            components = built.components;
+        } else if (needsReminderActivateOptInComponents) {
+            const built = await withReminderActivateOptInComponents(item.to);
             conversationId = built.conversationId;
             if (!built.components) {
                 results.push({ to: item.to, success: false, error: built.error, conversationId });
