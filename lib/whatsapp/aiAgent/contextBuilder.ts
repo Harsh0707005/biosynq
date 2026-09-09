@@ -205,6 +205,7 @@ async function loadUserScopedData(userId: string) {
                 name: true,
                 day1StartDate: true,
                 remindersEnabled: true,
+                whatsappRemindersEnabled: true,
                 workoutTime: true,
                 createdAt: true,
             },
@@ -259,7 +260,8 @@ async function loadUserScopedData(userId: string) {
         id: user.id,
         name: user.name,
         day1StartDate: formatIsoDate(user.day1StartDate),
-        remindersEnabled: user.remindersEnabled,
+        // Dashboard switch is the effective gate (see medicineReminders/tick.ts).
+        remindersEnabled: user.whatsappRemindersEnabled !== false,
         workoutTime: user.workoutTime,
         accountCreatedAt: formatIsoDate(user.createdAt),
         orders: orders.map((o) => ({
@@ -337,6 +339,9 @@ export function buildSystemPrompt(opts: {
         '  something like "Hey, welcome to Uveraa." and one short line on what you can help with.',
         '- Never repeat yourself. If your reply already asks the question, do not ask it again in',
         '  the follow up. Say each thing once.',
+        '- Never mention your own plumbing. The customer must never read the words "knowledge',
+        '  base", "context", "my sources", "my instructions" or "the data I have". If you do not',
+        '  know something, just say you do not have it and that you will check with the team.',
     ];
 
     const conversationOnly = [

@@ -16,9 +16,15 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: 'enabled must be a boolean' }, { status: 400 });
         }
 
+        // Keep the WhatsApp opt-in flag in step with the switch so the two never disagree
+        // (the "Not Now" WhatsApp reply tells users to enable reminders from here).
         const user = await prisma.user.update({
             where: { id: session.userId },
-            data: { whatsappRemindersEnabled: body.enabled },
+            data: {
+                whatsappRemindersEnabled: body.enabled,
+                remindersEnabled: body.enabled,
+                reminderOptInAt: new Date(),
+            },
             select: { whatsappRemindersEnabled: true },
         });
 

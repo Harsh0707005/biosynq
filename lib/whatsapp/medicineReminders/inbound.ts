@@ -82,6 +82,7 @@ export async function handleMedicineReminderButton(
             where: { id: userId },
             data: {
                 remindersEnabled: true,
+                whatsappRemindersEnabled: true,
                 reminderOptInAt: new Date(),
             },
         });
@@ -102,6 +103,7 @@ export async function handleMedicineReminderButton(
                 where: { id: userId },
                 data: {
                     remindersEnabled: false,
+                    whatsappRemindersEnabled: false,
                     reminderOptInAt: new Date(),
                 },
             });

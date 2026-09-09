@@ -35,13 +35,15 @@ model User {
   month1EndingD8NotifiedAt DateTime?
   /// When admins were alerted that Month 1 ends in ~5 days (tracker day 25 window).
   month1EndingD5NotifiedAt DateTime?
-  /// WhatsApp medicine reminders opt-in (Template 1: Enable Reminders / Not Now).
+  /// WhatsApp medicine reminders opt-in record (Template 1 button or dashboard switch).
+  /// Informational only — sends are gated by `whatsappRemindersEnabled`.
   remindersEnabled       Boolean                 @default(false)
   reminderOptInAt        DateTime?
   /// User workout time in IST as "HH:MM" (24h) — used for During/After Workout slots.
   workoutTime            String?
   /// Dashboard master switch for WhatsApp reminders (medicine reminders + adherence check-ins).
-  /// Default ON for new & existing users; code must treat NULL/missing as enabled.
+  /// Single source of truth for the reminder cron. Default ON for new & existing users;
+  /// code must treat NULL/missing as enabled.
   whatsappRemindersEnabled Boolean               @default(true)
   /// Admin sidebar: false until any admin opens/views this user row.
   isOpened               Boolean                 @default(false)

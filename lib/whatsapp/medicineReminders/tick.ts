@@ -47,9 +47,10 @@ export async function runMedicineRemindersTick(
 
     const users = await prisma.user.findMany({
         where: {
-            remindersEnabled: true,
             day1StartDate: { not: null, lte: now },
-            // User-level master switch (dashboard Profile): off users get no reminders at all.
+            // The dashboard Profile switch is the single source of truth. `remindersEnabled`
+            // (Template 1 button) is no longer required: users who never received or never
+            // tapped the WhatsApp opt-in were silently getting nothing even with the switch on.
             whatsappRemindersEnabled: { not: false },
         },
         select: {

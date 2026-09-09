@@ -149,7 +149,6 @@ export async function sendSlotMedicineReminder(
         const ctx = await resolveUserSendCtx(userId);
         if (!ctx) return false;
         if (ctx.user.whatsappRemindersEnabled === false) return false;
-        if (!ctx.user.remindersEnabled) return false;
         if (await isAutomationPausedForConversation(ctx.conversationId)) return false;
 
         const eventKey = `medicine_slot:${slotId}:${dateKey}`;
@@ -193,7 +192,6 @@ export async function sendDayEndAdherencePrompt(userId: string, dateKey?: string
         const ctx = await resolveUserSendCtx(userId);
         if (!ctx) return false;
         if (ctx.user.whatsappRemindersEnabled === false) return false;
-        if (!ctx.user.remindersEnabled) return false;
         if (await isAutomationPausedForConversation(ctx.conversationId)) return false;
 
         const eventKey = `medicine_day_end:${day}`;
