@@ -14,6 +14,7 @@ import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
 import IPDDocumentView, { type IPDPreviewOverrides } from '@/components/admin/IPDDocumentView';
 import IPDChatPanel, { type IPDChatMessage } from '@/components/admin/IPDChatPanel';
+import IPDUserChatPanel from '@/components/admin/IPDUserChatPanel';
 import HumanReadableQuestionnaire from '@/components/admin/HumanReadableQuestionnaire';
 import FunnelDeficiencyReportView from '@/components/funnel/FunnelDeficiencyReportView';
 import DoctorReportView from '@/components/doctor/DoctorReportView';
@@ -1212,7 +1213,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                                 adminMode={true}
                             />
                         </div>
-                        <div className="w-full lg:w-80 shrink-0">
+                        <div className="w-full lg:w-80 shrink-0 flex flex-col gap-4">
                             <IPDChatPanel
                                 messages={chatMessages}
                                 provider={chatProvider}
@@ -1222,6 +1223,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                                 disabled={savedIpdSections.length === 0 || isGenerating}
                                 disabledReason={isGenerating ? 'Wait for generation to finish' : undefined}
                             />
+                            <IPDUserChatPanel userName={ipd.userName} userPhone={ipd.userPhone} />
                         </div>
                     </div>
                 ) : (
