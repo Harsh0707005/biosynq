@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import crypto from 'crypto';
@@ -17,30 +17,32 @@ function queuePaymentConfirmedEmails(userId: string, order: {
     currency: string;
     shippingAddress: string | null;
 }) {
-    setImmediate(() => {
-        sendPhase3PaymentConfirmed(userId, order.id).catch(err =>
-            console.error('[payment/verify] phase3 payment_confirmed hook error:', err)
-        );
-        notifyUserOrderStatusEmail({
-            userId,
-            status: 'NEW',
-            orderId: order.id,
-            uvOrderId: order.uvOrderId,
-            amount: order.amount,
-            currency: order.currency,
-            shippingAddress: order.shippingAddress,
-        }).catch(err =>
-            console.error('[payment/verify] order lifecycle email error:', err)
-        );
-        notifyAdminsOrderEnteredOps({
-            userId,
-            orderId: order.id,
-            uvOrderId: order.uvOrderId,
-            amount: order.amount,
-            currency: order.currency,
-        }).catch(err =>
-            console.error('[payment/verify] admin ops notification error:', err)
-        );
+    after(async () => {
+        await Promise.allSettled([
+            sendPhase3PaymentConfirmed(userId, order.id).catch((err) =>
+                console.error('[payment/verify] phase3 payment_confirmed hook error:', err),
+            ),
+            notifyUserOrderStatusEmail({
+                userId,
+                status: 'NEW',
+                orderId: order.id,
+                uvOrderId: order.uvOrderId,
+                amount: order.amount,
+                currency: order.currency,
+                shippingAddress: order.shippingAddress,
+            }).catch((err) =>
+                console.error('[payment/verify] order lifecycle email error:', err),
+            ),
+            notifyAdminsOrderEnteredOps({
+                userId,
+                orderId: order.id,
+                uvOrderId: order.uvOrderId,
+                amount: order.amount,
+                currency: order.currency,
+            }).catch((err) =>
+                console.error('[payment/verify] admin ops notification error:', err),
+            ),
+        ]);
     });
 }
 
@@ -106,11 +108,11 @@ export async function POST(req: NextRequest) {
             if (paidOrder) {
                 queuePaymentConfirmedEmails(session.userId, paidOrder);
             } else {
-                setImmediate(() => {
-                    sendPhase3PaymentConfirmed(session.userId).catch(err =>
-                        console.error('[payment/verify] phase3 payment_confirmed hook error:', err)
-                    );
-                });
+                after(() =>
+                    sendPhase3PaymentConfirmed(session.userId).catch((err) =>
+                        console.error('[payment/verify] phase3 payment_confirmed hook error:', err),
+                    ),
+                );
             }
             return NextResponse.json({ success: true });
         }

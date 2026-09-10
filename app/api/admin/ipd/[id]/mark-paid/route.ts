@@ -130,26 +130,28 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         },
     });
 
-    after(() => {
-        sendPhase3PaymentConfirmed(ipd.userId, order.id).catch((err) =>
-            console.error('[mark-paid] phase3 payment_confirmed hook error:', err),
-        );
-        notifyUserOrderStatusEmail({
-            userId: ipd.userId,
-            status: 'NEW',
-            orderId: order.id,
-            uvOrderId: order.uvOrderId,
-            amount: order.amount,
-            currency: order.currency,
-            shippingAddress: order.shippingAddress,
-        }).catch((err) => console.error('[mark-paid] order lifecycle email error:', err));
-        notifyAdminsOrderEnteredOps({
-            userId: ipd.userId,
-            orderId: order.id,
-            uvOrderId: order.uvOrderId,
-            amount: order.amount,
-            currency: order.currency,
-        }).catch((err) => console.error('[mark-paid] admin ops notification error:', err));
+    after(async () => {
+        await Promise.allSettled([
+            sendPhase3PaymentConfirmed(ipd.userId, order.id).catch((err) =>
+                console.error('[mark-paid] phase3 payment_confirmed hook error:', err),
+            ),
+            notifyUserOrderStatusEmail({
+                userId: ipd.userId,
+                status: 'NEW',
+                orderId: order.id,
+                uvOrderId: order.uvOrderId,
+                amount: order.amount,
+                currency: order.currency,
+                shippingAddress: order.shippingAddress,
+            }).catch((err) => console.error('[mark-paid] order lifecycle email error:', err)),
+            notifyAdminsOrderEnteredOps({
+                userId: ipd.userId,
+                orderId: order.id,
+                uvOrderId: order.uvOrderId,
+                amount: order.amount,
+                currency: order.currency,
+            }).catch((err) => console.error('[mark-paid] admin ops notification error:', err)),
+        ]);
     });
 
     return NextResponse.json({

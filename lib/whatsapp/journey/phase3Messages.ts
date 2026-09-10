@@ -43,15 +43,46 @@ async function resolveConv(userId: string) {
         where: { id: userId },
         select: { phoneNumber: true, whatsappNumber: true, name: true },
     });
-    const phone = user?.phoneNumber || user?.whatsappNumber;
-    if (!phone) return null;
-    const candidates = buildPhoneCandidates(phone);
+    if (!user) return null;
+    const phones = [user.whatsappNumber, user.phoneNumber].filter(
+        (p): p is string => Boolean(p && p.trim()),
+    );
+    const candidates = [...new Set(phones.flatMap((p) => buildPhoneCandidates(p)))];
+    if (candidates.length === 0) return null;
     const conv = await prisma.whatsAppConversation.findFirst({
         where: { waPhoneNumber: { in: candidates } },
         select: { id: true, waPhoneNumber: true },
     });
     if (!conv) return null;
-    return { conversationId: conv.id, waPhoneNumber: conv.waPhoneNumber, name: user?.name ?? 'there' };
+    return { conversationId: conv.id, waPhoneNumber: conv.waPhoneNumber, name: user.name ?? 'there' };
+}
+
+/** Like resolveConv, but opens a thread so transactional templates can still send. */
+async function resolveConvOrCreate(userId: string, event: string) {
+    const existing = await resolveConv(userId);
+    if (existing) return existing;
+
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { phoneNumber: true, whatsappNumber: true, name: true },
+    });
+    const phone = user?.whatsappNumber || user?.phoneNumber;
+    if (!phone) {
+        log('no_phone', { userId, event });
+        return null;
+    }
+    const { getOrCreateConversationByPhone } = await import(
+        '@/lib/whatsapp/journey/getOrCreateConversationByPhone'
+    );
+    const conv = await getOrCreateConversationByPhone(phone, {
+        name: user?.name,
+        state: 'completed',
+    });
+    return {
+        conversationId: conv.id,
+        waPhoneNumber: conv.waPhoneNumber,
+        name: user?.name ?? 'there',
+    };
 }
 
 /**
@@ -373,7 +404,7 @@ export async function sendPhase3TypeCEscalation(userId: string) {
 }
 
 /**
- * Meta template: `user_order_payment_confirmed` (language: en)
+ * Meta template: `user_order_payment_confirmed` (id: 1762369418440944, language: en)
  *
  * Body:
  *   Hi {{1}},
@@ -396,6 +427,12 @@ function formatInr(amount: number): string {
     return `₹${Math.round(amount).toLocaleString('en-IN')}`;
 }
 
+function templateParam(value: string | null | undefined, fallback = '—'): string {
+    const cleaned = (value ?? '').replace(/\s+/g, ' ').trim();
+    if (!cleaned) return fallback;
+    return cleaned.length > 500 ? `${cleaned.slice(0, 497)}...` : cleaned;
+}
+
 /**
  * WhatsApp payment confirmation with the supplements the user actually paid for
  * (mandatory + selected optional). Call after finalizePaidOrderExtras so the
@@ -406,15 +443,8 @@ export async function sendUserOrderPaymentConfirmed(
     orderId: string,
 ): Promise<void> {
     try {
-        const ctx = await resolveConv(userId);
-        if (!ctx) {
-            log('no_conv', { userId, event: 'user_order_payment_confirmed' });
-            return;
-        }
-        if (await isAutomationPausedForConversation(ctx.conversationId)) {
-            log('automation_paused', { userId, conversationId: ctx.conversationId });
-            return;
-        }
+        const ctx = await resolveConvOrCreate(userId, 'user_order_payment_confirmed');
+        if (!ctx) return;
         if (await hasAutomationEventFired(ctx.conversationId, `user_order_payment_confirmed_sent:${orderId}`)) {
             log('already_sent', { userId, orderId });
             return;
@@ -440,15 +470,21 @@ export async function sendUserOrderPaymentConfirmed(
         );
         const snapshot = parsePaidStackSnapshot(order.paidStackSnapshot);
         const supplements = formatPaidSupplementsForMessage(snapshot);
-        const firstName = (ctx.name.split(/\s+/)[0] || ctx.name || 'there').trim();
-        const amountLabel = formatInr(order.amount);
-        const orderLabel = order.uvOrderId || order.id;
+        const firstName = templateParam(
+            (ctx.name.split(/\s+/)[0] || ctx.name || 'there').trim(),
+            'there',
+        );
+        const amountLabel = templateParam(formatInr(order.amount), 'your payment');
+        const orderLabel = templateParam(order.uvOrderId || order.id);
 
         const token = await generateMagicLink(ctx.waPhoneNumber, ctx.conversationId);
 
         const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
             templateName: USER_ORDER_PAYMENT_CONFIRMED_TEMPLATE_NAME,
             languageCode: USER_ORDER_PAYMENT_CONFIRMED_TEMPLATE_LANGUAGE,
+            // Same as shipped/delivered: still send if an admin has the chat open
+            // (admin mark-paid often happens while the thread is open).
+            bypassAutomationPause: true,
             messageType: 'orderLifecycle',
             components: [
                 {
@@ -457,7 +493,7 @@ export async function sendUserOrderPaymentConfirmed(
                         { type: 'text', text: firstName },
                         { type: 'text', text: amountLabel },
                         { type: 'text', text: orderLabel },
-                        { type: 'text', text: supplements },
+                        { type: 'text', text: templateParam(supplements, 'your personalized supplement kit') },
                     ],
                 },
                 {
@@ -469,7 +505,12 @@ export async function sendUserOrderPaymentConfirmed(
             ],
         });
         if (!result.success) {
-            log('send_failed', { userId, orderId, event: 'user_order_payment_confirmed' });
+            log('send_failed', {
+                userId,
+                orderId,
+                event: 'user_order_payment_confirmed',
+                error: result.error ?? null,
+            });
             return;
         }
 
@@ -532,12 +573,6 @@ export async function sendPhase3PaymentConfirmed(userId: string, orderId?: strin
  */
 const USER_ORDER_SHIPPED_TEMPLATE_NAME = 'user_order_shipped';
 const USER_ORDER_SHIPPED_TEMPLATE_LANGUAGE = 'en';
-
-function templateParam(value: string | null | undefined, fallback = '—'): string {
-    const cleaned = (value ?? '').replace(/\s+/g, ' ').trim();
-    if (!cleaned) return fallback;
-    return cleaned.length > 500 ? `${cleaned.slice(0, 497)}...` : cleaned;
-}
 
 /**
  * WhatsApp when Ops marks an order SHIPPED. Creates a conversation if the user
