@@ -12,6 +12,7 @@ import {
     sendSlotMedicineReminder,
 } from '@/lib/whatsapp/medicineReminders/messages';
 import { finalizePendingAdherenceDefaults } from '@/lib/whatsapp/medicineReminders/adherence';
+import { activeReminderSlotsForUser } from '@/lib/whatsapp/medicineReminders/activeSlots';
 
 const log = (tag: string, data?: Record<string, unknown>) =>
     console.log(`[whatsapp:medicineReminders:tick:${tag}]`, JSON.stringify(data ?? {}));
@@ -78,7 +79,18 @@ export async function runMedicineRemindersTick(
 
     for (const user of users) {
         try {
+            // Only remind for slots this user's delivered kit actually contains. Null means
+            // the stack could not be resolved, in which case nothing is sent rather than
+            // falling back to reminding them about everything.
+            const activeSlots = await activeReminderSlotsForUser(user.id);
+            if (!activeSlots) {
+                log('slots_unresolved_skipping', { userId: user.id, dateKey: clock.dateKey });
+                continue;
+            }
+
             for (const slot of REMINDER_SLOTS) {
+                if (!activeSlots.has(slot.slotId)) continue;
+
                 let targetHHMM: string | null = slot.fixedTimeIst;
                 if (slot.usesWorkoutTime) {
                     if (!user.workoutTime || hhmmToMinutes(user.workoutTime) === null) {

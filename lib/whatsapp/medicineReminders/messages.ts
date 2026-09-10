@@ -14,6 +14,8 @@ import {
     firstNameFromFullName,
 } from '@/lib/whatsapp/medicineReminders/constants';
 import { userHasPaidDeliveredKit } from '@/lib/whatsapp/medicineReminders/eligibility';
+import { activeReminderSlotsForUser } from '@/lib/whatsapp/medicineReminders/activeSlots';
+import type { TimingSlotId } from '@/lib/ops/skuOpsMeta';
 
 const log = (tag: string, data?: Record<string, unknown>) =>
     console.log(`[whatsapp:medicineReminders:${tag}]`, JSON.stringify(data ?? {}));
@@ -159,6 +161,14 @@ export async function sendSlotMedicineReminder(
             return false;
         }
         if (await isAutomationPausedForConversation(ctx.conversationId)) return false;
+
+        // The tick already filters on this, but the check lives here too so no caller can
+        // remind someone about a slot their kit does not contain.
+        const activeSlots = await activeReminderSlotsForUser(userId);
+        if (!activeSlots || !activeSlots.has(slotId as TimingSlotId)) {
+            log('slot_skipped_not_in_stack', { userId, slotId, dateKey });
+            return false;
+        }
 
         const eventKey = `medicine_slot:${slotId}:${dateKey}`;
         if (await hasAutomationEventFired(ctx.conversationId, eventKey)) return false;

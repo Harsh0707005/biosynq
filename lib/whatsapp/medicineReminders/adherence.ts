@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma/db';
 import { getIstClock } from '@/lib/time/ist';
+import { adherenceMedicineKeysForUser } from '@/lib/whatsapp/medicineReminders/activeSlots';
 import {
     ADHERENCE_MEDICINE_KEYS,
     medicineByKey,
@@ -42,7 +43,9 @@ export async function recordMissedMedicineFromReply(
             userId,
             dateKey: day,
             status: 'pending',
-            scheduledKeys: ADHERENCE_MEDICINE_KEYS,
+            // Only what this user actually takes. Recording the full fixed list marked
+            // supplements they were never prescribed as taken on finalize.
+            scheduledKeys: (await adherenceMedicineKeysForUser(userId)) ?? [medicineKey],
             missedKeys,
             adherencePromptSentAt: new Date(),
         },
@@ -102,7 +105,15 @@ export async function finalizeDailyAdherence(
         }
 
         const scheduled = asStringArray(row?.scheduledKeys);
-        const scheduledKeys = (scheduled.length > 0 ? scheduled : ADHERENCE_MEDICINE_KEYS) as string[];
+        // Never fall back to the full fixed list: that is what logged supplements the user
+        // does not have. If their stack cannot be resolved, finalize nothing.
+        const scheduledKeys = (
+            scheduled.length > 0 ? scheduled : ((await adherenceMedicineKeysForUser(userId)) ?? [])
+        ) as string[];
+        if (scheduledKeys.length === 0) {
+            log('no_scheduled_medicines_skipping', { userId, dateKey });
+            return;
+        }
         const missedKeys = options?.missedKeys ?? asStringArray(row?.missedKeys);
         const missedSet = new Set(missedKeys);
         const dayStart = new Date(`${dateKey}T00:00:00+05:30`);
