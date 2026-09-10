@@ -48,6 +48,7 @@ const DEFAULT_AI_AGENT_ALLOWED_PHONES = [
     '+919714881000',
     '+919753444464',
     '+917721856852',
+    '+917828029856',
 ];
 
 function allowedPhoneKeys(): Set<string> {
