@@ -28,7 +28,9 @@ function addMinutesToHHMM(hhmm: string, addMinutes: number): string | null {
 
 /**
  * Timed medicine reminders (Template 2) + end-of-day adherence (Template 3).
- * Recipients: Day 1 started, reminders switch on, and a paid kit marked delivered.
+ * Recipients: reminders switch on, and a paid kit marked delivered.
+ * Day 1 on the tracker is not required — people often have the kit and the
+ * Account toggle on without ever tapping "start Day 1".
  * All windows evaluated in Asia/Kolkata. Safe to call every 15 minutes.
  */
 export async function runMedicineRemindersTick(
@@ -50,19 +52,17 @@ export async function runMedicineRemindersTick(
 
     const users = await prisma.user.findMany({
         where: {
-            day1StartDate: { not: null, lte: now },
-            // The dashboard Profile switch is the single source of truth. `remindersEnabled`
+            // The dashboard Account switch is the single source of truth. `remindersEnabled`
             // (Template 1 button) is no longer required: users who never received or never
             // tapped the WhatsApp opt-in were silently getting nothing even with the switch on.
             whatsappRemindersEnabled: { not: false },
-            // IPD release is not enough — only users who paid for a kit and have it
-            // delivered should get supplement dose reminders.
+            // IPD release / Day 1 tap is not enough — only users who paid for a kit and
+            // have it delivered should get supplement dose reminders.
             orders: { some: paidDeliveredKitOrderWhere },
         },
         select: {
             id: true,
             workoutTime: true,
-            day1StartDate: true,
         },
     });
 
