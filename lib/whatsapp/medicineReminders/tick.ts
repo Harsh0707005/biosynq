@@ -6,6 +6,7 @@ import {
     DAY_END_ADHERENCE_TIME_IST,
     REMINDER_SLOTS,
 } from '@/lib/whatsapp/medicineReminders/constants';
+import { paidDeliveredKitOrderWhere } from '@/lib/whatsapp/medicineReminders/eligibility';
 import {
     sendDayEndAdherencePrompt,
     sendSlotMedicineReminder,
@@ -26,6 +27,7 @@ function addMinutesToHHMM(hhmm: string, addMinutes: number): string | null {
 
 /**
  * Timed medicine reminders (Template 2) + end-of-day adherence (Template 3).
+ * Recipients: Day 1 started, reminders switch on, and a paid kit marked delivered.
  * All windows evaluated in Asia/Kolkata. Safe to call every 15 minutes.
  */
 export async function runMedicineRemindersTick(
@@ -52,6 +54,9 @@ export async function runMedicineRemindersTick(
             // (Template 1 button) is no longer required: users who never received or never
             // tapped the WhatsApp opt-in were silently getting nothing even with the switch on.
             whatsappRemindersEnabled: { not: false },
+            // IPD release is not enough — only users who paid for a kit and have it
+            // delivered should get supplement dose reminders.
+            orders: { some: paidDeliveredKitOrderWhere },
         },
         select: {
             id: true,

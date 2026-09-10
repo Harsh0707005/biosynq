@@ -13,6 +13,7 @@ import {
     MEDICINE_REMINDER_TEMPLATES,
     firstNameFromFullName,
 } from '@/lib/whatsapp/medicineReminders/constants';
+import { userHasPaidDeliveredKit } from '@/lib/whatsapp/medicineReminders/eligibility';
 
 const log = (tag: string, data?: Record<string, unknown>) =>
     console.log(`[whatsapp:medicineReminders:${tag}]`, JSON.stringify(data ?? {}));
@@ -76,6 +77,10 @@ export async function sendDay1ReminderOptIn(userId: string): Promise<boolean> {
         }
         if (ctx.user.whatsappRemindersEnabled === false) {
             log('optin_skipped_master_off', { userId, conversationId: ctx.conversationId });
+            return false;
+        }
+        if (!(await userHasPaidDeliveredKit(userId))) {
+            log('optin_skipped_kit_not_delivered', { userId, conversationId: ctx.conversationId });
             return false;
         }
         if (await isAutomationPausedForConversation(ctx.conversationId)) {
@@ -149,6 +154,10 @@ export async function sendSlotMedicineReminder(
         const ctx = await resolveUserSendCtx(userId);
         if (!ctx) return false;
         if (ctx.user.whatsappRemindersEnabled === false) return false;
+        if (!(await userHasPaidDeliveredKit(userId))) {
+            log('slot_skipped_kit_not_delivered', { userId, slotId, dateKey });
+            return false;
+        }
         if (await isAutomationPausedForConversation(ctx.conversationId)) return false;
 
         const eventKey = `medicine_slot:${slotId}:${dateKey}`;
@@ -192,6 +201,10 @@ export async function sendDayEndAdherencePrompt(userId: string, dateKey?: string
         const ctx = await resolveUserSendCtx(userId);
         if (!ctx) return false;
         if (ctx.user.whatsappRemindersEnabled === false) return false;
+        if (!(await userHasPaidDeliveredKit(userId))) {
+            log('day_end_skipped_kit_not_delivered', { userId, dateKey: day });
+            return false;
+        }
         if (await isAutomationPausedForConversation(ctx.conversationId)) return false;
 
         const eventKey = `medicine_day_end:${day}`;
