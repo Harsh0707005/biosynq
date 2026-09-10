@@ -30,7 +30,33 @@ export type AgentProvider = {
 const DEFAULT_OPENAI_MODEL =
     process.env.OPENAI_FINAL_MODEL || process.env.OPENAI_MODEL || 'gpt-5-mini-2025-08-07';
 const DEFAULT_ANTHROPIC_MODEL = 'claude-haiku-4-5-20251001';
-const DEFAULT_TIMEOUT_MS = 15_000;
+// The grounded system prompt is ~13k characters, and gpt-5 class models reason before
+// answering, so replies were routinely brushing the old 15s ceiling and aborting. The abort
+// surfaced to the customer as the generic "our team has been notified" deferral.
+const DEFAULT_TIMEOUT_MS = 45_000;
+
+/**
+ * Reasoning budget for the agent. This is a classification and short-writing task, not a
+ * reasoning problem, and the difference is dramatic: measured against the real prompt, the
+ * model default takes 13 to 19s and sometimes 30s, low takes 6 to 10s, minimal about 2s.
+ *
+ * low rather than minimal: minimal was fast but followed the instructions less reliably,
+ * occasionally refusing to answer a plain greeting. With a 45s ceiling the extra seconds
+ * cost nothing, and a wrong answer is worse than a slightly slower one.
+ */
+const DEFAULT_REASONING_EFFORT = 'low';
+
+/** Only gpt-5 and o-series accept reasoning_effort; anything else 400s on it. */
+function supportsReasoningEffort(model: string): boolean {
+    return /^(gpt-5|o[1-9])/i.test(model.trim());
+}
+
+export function getAgentReasoningEffort(): string | null {
+    const raw = process.env.AI_AGENT_REASONING_EFFORT?.trim().toLowerCase();
+    if (raw === 'none') return null;
+    if (raw === 'minimal' || raw === 'low' || raw === 'medium' || raw === 'high') return raw;
+    return DEFAULT_REASONING_EFFORT;
+}
 
 export function getAgentTimeoutMs(): number {
     const raw = process.env.AI_AGENT_TIMEOUT_MS?.trim();
@@ -125,6 +151,9 @@ async function completeOpenAi(input: AgentCompleteInput): Promise<AgentCompleteR
             })),
         ];
 
+        const model = resolveOpenAiModel();
+        const effort = getAgentReasoningEffort();
+
         const response = await fetch('https://api.openai.com/v1/chat/completions', {
             method: 'POST',
             headers: {
@@ -134,8 +163,13 @@ async function completeOpenAi(input: AgentCompleteInput): Promise<AgentCompleteR
             // Do not send max_tokens — gpt-5* models reject it (use the same
             // chat/completions shape as lib/whatsapp/openai.ts and IPD callers).
             body: JSON.stringify({
-                model: resolveOpenAiModel(),
+                model,
                 messages,
+                // The agent contract is a JSON object. Without this the model occasionally
+                // emits a raw newline inside a string, which is invalid JSON, and the whole
+                // reply is discarded as a parse failure.
+                response_format: { type: 'json_object' },
+                ...(effort && supportsReasoningEffort(model) ? { reasoning_effort: effort } : {}),
             }),
             signal: controller.signal,
         });
@@ -235,16 +269,57 @@ export function getAgentProvider(): AgentProvider | null {
     return provider;
 }
 
+/**
+ * Escape raw control characters that appear inside JSON string literals. Models sometimes
+ * put a literal newline in a reply string, which JSON.parse rejects outright, throwing away
+ * an otherwise good answer.
+ */
+function escapeControlCharsInStrings(raw: string): string {
+    let out = '';
+    let inString = false;
+    let escaped = false;
+    for (const ch of raw) {
+        if (escaped) {
+            out += ch;
+            escaped = false;
+            continue;
+        }
+        if (ch === '\\' && inString) {
+            out += ch;
+            escaped = true;
+            continue;
+        }
+        if (ch === '"') {
+            inString = !inString;
+            out += ch;
+            continue;
+        }
+        if (inString) {
+            if (ch === '\n') { out += '\\n'; continue; }
+            if (ch === '\r') { out += '\\r'; continue; }
+            if (ch === '\t') { out += '\\t'; continue; }
+            if (ch < ' ') continue;
+        }
+        out += ch;
+    }
+    return out;
+}
+
 export function parseJsonSafely<T>(value: string): T | null {
-    try {
-        return JSON.parse(value) as T;
-    } catch {
-        const jsonBlock = value.match(/\{[\s\S]*\}/);
-        if (!jsonBlock) return null;
+    const candidates = [value];
+    const block = value.match(/\{[\s\S]*\}/);
+    if (block) candidates.push(block[0]);
+
+    for (const candidate of candidates) {
         try {
-            return JSON.parse(jsonBlock[0]) as T;
+            return JSON.parse(candidate) as T;
         } catch {
-            return null;
+            try {
+                return JSON.parse(escapeControlCharsInStrings(candidate)) as T;
+            } catch {
+                // try the next candidate
+            }
         }
     }
+    return null;
 }

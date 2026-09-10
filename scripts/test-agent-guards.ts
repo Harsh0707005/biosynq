@@ -2,6 +2,7 @@ import { validateGrounding, validateFollowUp, replyPromisesAction, sanitizeOutgo
 import { formatForWhatsApp } from '@/lib/whatsapp/formatMessage';
 import { validateQuickReplies } from '@/lib/whatsapp/aiAgent/agentResponder';
 import { isGreeting, isKnowTest, KNOW_TEST_BODY } from '@/lib/whatsapp/journey/quickReplies';
+import { parseJsonSafely, getAgentTimeoutMs, getAgentReasoningEffort } from '@/lib/whatsapp/aiAgent/provider';
 
 let fail = 0;
 const t = (name: string, ok: boolean, extra = '') => {
@@ -112,6 +113,27 @@ t('panel counts sum to 74', (() => {
     const nums = [...KNOW_TEST_BODY.matchAll(/\((\d+)\)/g)].map((m) => Number(m[1]));
     return nums.length === 8 && nums.reduce((a, b) => a + b, 0) === 74;
 })(), KNOW_TEST_BODY.match(/covers[^:]*/)?.[0]);
+
+// --- Decision parsing: a recoverable reply must not be thrown away ---------------
+type D = { canAnswer?: boolean; reply?: string };
+const pj = (v: string) => parseJsonSafely<D>(v);
+t('parses clean JSON', pj('{"canAnswer":true,"reply":"hi"}')?.reply === 'hi');
+t('recovers a raw newline inside a string (the observed failure)',
+    pj('{"canAnswer":true,"reply":"Got it.\nI can\'t set Day 1 from here."}')?.reply?.includes('Day 1') === true);
+t('recovers a raw tab inside a string',
+    pj('{"canAnswer":true,"reply":"a\tb"}')?.reply === 'a\tb');
+t('recovers JSON wrapped in prose',
+    pj('Here you go:\n{"canAnswer":true,"reply":"ok"}\nThanks')?.reply === 'ok');
+t('recovers JSON in a markdown fence',
+    pj('```json\n{"canAnswer":true,"reply":"ok"}\n```')?.reply === 'ok');
+t('keeps already-escaped newlines intact',
+    pj('{"canAnswer":true,"reply":"line1\\nline2"}')?.reply === 'line1\nline2');
+t('still returns null for genuine garbage', pj('not json at all') === null);
+
+// --- Timeout headroom: the reported hang was a 15s ceiling on a ~16s reply -------
+t('timeout leaves real headroom', getAgentTimeoutMs() >= 30_000, `${getAgentTimeoutMs()}ms`);
+t('reasoning effort is capped for latency',
+    ['minimal', 'low'].includes(getAgentReasoningEffort() ?? ''), String(getAgentReasoningEffort()));
 
 console.log(fail === 0 ? '\nALL GUARD TESTS PASS' : `\n${fail} GUARD TESTS FAILED`);
 process.exit(fail === 0 ? 0 : 1);

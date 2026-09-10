@@ -443,8 +443,19 @@ export async function handleWithAiAgent(input: {
         });
         return { handled: true };
     } catch (error) {
-        logAppError('whatsapp.aiAgent', error, { conversationId: input.conversationId });
-        log('error', { conversationId: input.conversationId, error: String(error) });
+        // An aborted fetch is the request exceeding getAgentTimeoutMs(), which used to look
+        // identical to any other failure in the logs. Name it so slow replies stay visible.
+        const timedOut =
+            error instanceof Error && (error.name === 'AbortError' || /abort/i.test(error.message));
+        logAppError(timedOut ? 'whatsapp.aiAgent.timeout' : 'whatsapp.aiAgent', error, {
+            conversationId: input.conversationId,
+            timeoutMs: getAgentTimeoutMs(),
+        });
+        log(timedOut ? 'timeout' : 'error', {
+            conversationId: input.conversationId,
+            timeoutMs: getAgentTimeoutMs(),
+            error: String(error),
+        });
         return { handled: false };
     }
 }

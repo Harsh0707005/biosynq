@@ -31,6 +31,7 @@ const MAX_HISTORY_MESSAGES = 8;
 const MAX_ORDERS = 5;
 const MAX_REPORTS = 5;
 const MAX_REPORT_SECTIONS = 12;
+const MAX_ADHERENCE_DAYS = 45;
 const MAX_SECTION_CHARS = 600;
 
 /** Canonical still-reviewing copy for pre-release WhatsApp users. */
@@ -196,8 +197,44 @@ function extractReportSections(nutrientPlan: unknown): Array<{ title: string; bo
     }).filter((s) => s.title || s.body);
 }
 
+/**
+ * A day counts as fully taken when it was finalized with nothing marked missed. Days still
+ * pending are reported separately rather than being counted either way.
+ */
+function summariseAdherence(
+    rows: Array<{ dateKey: string; status: string; scheduledKeys: unknown; missedKeys: unknown }>
+) {
+    const asList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+    let daysAllTaken = 0;
+    let daysWithMisses = 0;
+    let daysPending = 0;
+    const recent: Array<{ date: string; allTaken: boolean; missed: string[] }> = [];
+
+    for (const row of rows) {
+        const missed = asList(row.missedKeys);
+        if (row.status !== 'finalized') {
+            daysPending += 1;
+        } else if (missed.length === 0) {
+            daysAllTaken += 1;
+        } else {
+            daysWithMisses += 1;
+        }
+        if (recent.length < 14) {
+            recent.push({ date: row.dateKey, allTaken: row.status === 'finalized' && missed.length === 0, missed });
+        }
+    }
+
+    return {
+        daysTracked: rows.length,
+        daysAllTaken,
+        daysWithMisses,
+        daysPending,
+        recentDays: recent,
+    };
+}
+
 async function loadUserScopedData(userId: string) {
-    const [user, orders, bloodReports, latestIpd, healthReport] = await Promise.all([
+    const [user, orders, bloodReports, latestIpd, healthReport, adherenceRows] = await Promise.all([
         prisma.user.findUnique({
             where: { id: userId },
             select: {
@@ -249,6 +286,14 @@ async function loadUserScopedData(userId: string) {
             orderBy: { createdAt: 'desc' },
             select: { overallScore: true, deficiencies: true, nutrientPlan: true },
         }),
+        // Their own tracker history. "How many days have I marked taken?" is a fair question
+        // about their own account, and without this the agent could only hand it off.
+        prisma.dailyAdherence.findMany({
+            where: { userId },
+            orderBy: { dateKey: 'desc' },
+            take: MAX_ADHERENCE_DAYS,
+            select: { dateKey: true, status: true, scheduledKeys: true, missedKeys: true },
+        }),
     ]);
 
     if (!user) return null;
@@ -294,6 +339,7 @@ async function loadUserScopedData(userId: string) {
             : [],
         stack: extractStack(latestIpd?.clinicalEvaluation),
         reportSections: extractReportSections(healthReport?.nutrientPlan),
+        adherence: summariseAdherence(adherenceRows),
     };
 }
 
@@ -337,6 +383,7 @@ export function buildSystemPrompt(opts: {
         '  "certainly", "great question", "I would be happy to".',
         '- Do not open with "How can I assist you today". If you are greeting someone, keep it to',
         '  something like "Hey, welcome to Uveraa." and one short line on what you can help with.',
+        '- A greeting or small talk is always answerable. Never refuse one.',
         '- Never repeat yourself. If your reply already asks the question, do not ask it again in',
         '  the follow up. Say each thing once.',
         '- Never mention your own plumbing. The customer must never read the words "knowledge',
@@ -435,7 +482,9 @@ export function buildSystemPrompt(opts: {
                 'RELEASED MODE — this user\'s report has been released to them.',
                 'Their account data is in context and it is theirs: you may discuss their plan and',
                 'what it costs them, their Body Score and domain scores, their deficiencies, what is',
-                'in their stack and why, their blood-report status, and their orders and delivery.',
+                'in their stack and why, their blood-report status, their orders and delivery, and',
+                'their reminder tracker history in "adherence" (days tracked, days everything was',
+                'taken, days with something missed, days still pending).',
                 'Cite "user.account" in groundingKeys when you answer from it.',
                 'If they ask about something their report does not cover, say so and hand off —',
                 'do not infer it.',
@@ -502,6 +551,7 @@ export async function buildAgentContext(input: {
             deficiencies: userData.deficiencies,
             stack: userData.stack,
             reportSections: userData.reportSections,
+            adherence: userData.adherence,
             orders: userData.orders,
             bloodReports: userData.bloodReports,
         } : null,
