@@ -44,6 +44,18 @@ const snap = (mandatory: OpsStackItem[]) =>
     t('an empty-stomach item does get the reminder', withIron.has('EMPTY_STOMACH'), [...withIron].join(','));
     t('and nothing else', withIron.size === 1, [...withIron].join(','));
 
+    // IPD/ops often write "Before breakfast" for empty-stomach iron — must not collapse into After Breakfast.
+    const beforeBreakfast = slotsFromSnapshot(
+        snap([
+            item('Iron – Blood Support', 'UV-IRON25_FOL200', 'Before breakfast'),
+            item('L-Carnitine – Metabolic Support', 'UV-CARNITINE-1000MG', 'Before breakfast'),
+            item('Vitamin B12', 'UV-B12-1500MCG', 'With Breakfast'),
+        ])
+    );
+    t('Before breakfast maps to EMPTY_STOMACH', beforeBreakfast.has('EMPTY_STOMACH'), [...beforeBreakfast].join(','));
+    t('With Breakfast stays WITH_BREAKFAST', beforeBreakfast.has('WITH_BREAKFAST'), [...beforeBreakfast].join(','));
+    t('Before breakfast kit has exactly those two slots', beforeBreakfast.size === 2, [...beforeBreakfast].join(','));
+
     // Retired slot folds into After Breakfast rather than being dropped.
     const lunch = slotsFromSnapshot(snap([item('Zinc', 'UV-ZINC-20MG', 'With Lunch')]));
     t('legacy lunch timing maps to After Breakfast', lunch.has('WITH_BREAKFAST'), [...lunch].join(','));
