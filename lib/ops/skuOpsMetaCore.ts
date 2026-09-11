@@ -122,7 +122,17 @@ function inferTimingFromText(text: string): TimingSlotId | null {
     if (t === 'after dinner') return 'WITH_DINNER';
     if (t === 'before bedtime') return 'BEDTIME';
 
-    if (t.includes('empty stomach') || t.includes('fasting') || t.includes('before food')) {
+    // "Before breakfast" must win over the generic "breakfast" catch-all below —
+    // Iron / Carnitine stacks often use this phrasing for the empty-stomach sachet.
+    if (
+        t.includes('empty stomach') ||
+        t.includes('fasting') ||
+        t.includes('before food') ||
+        t.includes('before breakfast') ||
+        t.includes('before meal') ||
+        t.includes('pre-breakfast') ||
+        t.includes('pre breakfast')
+    ) {
         return 'EMPTY_STOMACH';
     }
     if (t.includes('during workout') || t.includes('intra workout') || t.includes('intra-workout')) {
