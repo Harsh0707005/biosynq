@@ -7,8 +7,9 @@ import { logAppError } from '@/lib/logging/appErrorLog';
 import { isAutomationPausedForConversation } from '@/lib/whatsapp/adminPresence';
 import { publishUserReportPdf } from '@/lib/ipd/publishUserReportPdf';
 
-// Meta template ID: 1745194189975504
+// Meta template ID: 1745194189975504 — approved under language `en` (not `en_US`).
 const USER_REPORT_GENERATED_TEMPLATE_NAME = 'user_report_generated';
+const USER_REPORT_GENERATED_TEMPLATE_LANGUAGE = 'en';
 
 /**
  * Meta template: `user_health_report_notification` (language: en)
@@ -151,12 +152,17 @@ export async function sendUserReportGenerated(userId: string) {
         }
 
         const token = await generateMagicLink(ctx.waPhoneNumber, ctx.conversationId);
+        const firstName = templateParam(
+            (ctx.name.split(/\s+/)[0] || ctx.name || 'there').trim(),
+            'there',
+        );
 
         const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
             templateName: USER_REPORT_GENERATED_TEMPLATE_NAME,
+            languageCode: USER_REPORT_GENERATED_TEMPLATE_LANGUAGE,
             messageType: 'ipd',
             components: [
-                { type: 'body', parameters: [{ type: 'text', text: ctx.name }] },
+                { type: 'body', parameters: [{ type: 'text', text: firstName }] },
                 {
                     type: 'button',
                     sub_type: 'url',
@@ -165,7 +171,10 @@ export async function sendUserReportGenerated(userId: string) {
                 },
             ],
         });
-        if (!result.success) return;
+        if (!result.success) {
+            log('send_failed', { userId, event: 'user_report_generated', error: result.error ?? null });
+            return;
+        }
         await recordAutomationEvent(ctx.conversationId, 'user_report_generated');
         log('sent', { event: 'user_report_generated', userId });
     } catch (err) {
