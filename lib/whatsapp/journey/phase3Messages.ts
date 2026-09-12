@@ -92,13 +92,9 @@ async function resolveConvOrCreate(userId: string, event: string) {
  */
 export async function sendUserHealthReportNotification(userId: string): Promise<void> {
     try {
-        const ctx = await resolveConv(userId);
+        const ctx = await resolveConvOrCreate(userId, 'user_health_report_notification');
         if (!ctx) {
             log('no_conv', { userId, event: 'user_health_report_notification' });
-            return;
-        }
-        if (await isAutomationPausedForConversation(ctx.conversationId)) {
-            log('automation_paused', { userId, conversationId: ctx.conversationId, event: 'user_health_report_notification' });
             return;
         }
 
@@ -113,6 +109,8 @@ export async function sendUserHealthReportNotification(userId: string): Promise<
         const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
             templateName: USER_HEALTH_REPORT_TEMPLATE_NAME,
             languageCode: USER_HEALTH_REPORT_TEMPLATE_LANGUAGE,
+            // Release often happens while admin has WhatsApp open — still deliver.
+            bypassAutomationPause: true,
             messageType: 'ipd',
             components: [
                 {
@@ -144,12 +142,8 @@ export async function sendUserHealthReportNotification(userId: string): Promise<
 /** Fires every time a user's health report is (re)generated — unlike other phase3 sends, this is not a one-time event. */
 export async function sendUserReportGenerated(userId: string) {
     try {
-        const ctx = await resolveConv(userId);
+        const ctx = await resolveConvOrCreate(userId, 'user_report_generated');
         if (!ctx) { log('no_conv', { userId }); return; }
-        if (await isAutomationPausedForConversation(ctx.conversationId)) {
-            log('automation_paused', { userId, conversationId: ctx.conversationId });
-            return;
-        }
 
         const token = await generateMagicLink(ctx.waPhoneNumber, ctx.conversationId);
         const firstName = templateParam(
@@ -160,6 +154,9 @@ export async function sendUserReportGenerated(userId: string) {
         const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
             templateName: USER_REPORT_GENERATED_TEMPLATE_NAME,
             languageCode: USER_REPORT_GENERATED_TEMPLATE_LANGUAGE,
+            // Admin "Release to user" usually happens with the WhatsApp thread open, which
+            // sets automationPausedUntil — same bypass as payment/shipped/delivered.
+            bypassAutomationPause: true,
             messageType: 'ipd',
             components: [
                 { type: 'body', parameters: [{ type: 'text', text: firstName }] },
