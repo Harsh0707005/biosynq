@@ -21,8 +21,6 @@ interface ConversationListItem {
     user: { id: string; phoneNumber: string } | null;
 }
 
-const PRESENCE_TTL_MS = 45000;
-const PRESENCE_HEARTBEAT_MS = 15000;
 const POLL_INTERVAL_MS = 3000;
 
 function digitsOnly(value: string): string {
@@ -41,7 +39,8 @@ function samePhone(a: string, b: string): boolean {
 /**
  * WhatsApp conversation with the IPD's user, embedded on the IPD detail page.
  * Reuses the admin chat APIs: conversation lookup, message history, realtime stream,
- * presence heartbeat (pauses automation while open) and the admin send endpoint.
+ * and the admin send endpoint. Does NOT mark presence / pause automation (unlike the
+ * full WhatsApp inbox), so opening IPD to release does not suppress journey sends.
  */
 export default function IPDUserChatPanel({ userName, userPhone }: IPDUserChatPanelProps) {
     const [conversationId, setConversationId] = useState<string | null>(null);
@@ -152,22 +151,10 @@ export default function IPDUserChatPanel({ userName, userPhone }: IPDUserChatPan
         };
     }, [conversationId, fetchMessages]);
 
-    // Presence heartbeat: pause automated replies while an admin has this chat open.
-    useEffect(() => {
-        if (!conversationId) return;
-        const heartbeat = () =>
-            fetch(`/api/admin/whatsapp/chats/${conversationId}/presence`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ttlMs: PRESENCE_TTL_MS }),
-            }).catch(() => {});
-        heartbeat();
-        const interval = setInterval(heartbeat, PRESENCE_HEARTBEAT_MS);
-        return () => {
-            clearInterval(interval);
-            fetch(`/api/admin/whatsapp/chats/${conversationId}/presence`, { method: 'DELETE' }).catch(() => {});
-        };
-    }, [conversationId]);
+    // Do NOT call /presence here. This panel is always visible on the IPD page, so
+    // marking admin-chat active would pause automation (including release templates)
+    // while the doctor is only reviewing/releasing. Presence pause stays on the
+    // dedicated /admin/whatsapp inbox only.
 
     useEffect(() => {
         const el = scrollRef.current;
