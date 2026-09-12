@@ -57,6 +57,19 @@ export function buildPaidStackSnapshot(input: {
     };
 }
 
+/**
+ * Same as {@link parsePaidStackSnapshot}, but loads the SKU master first.
+ * Use from `after()` hooks / background jobs where the master may not be warm
+ * on this worker (payment verify, mark-paid, etc.).
+ */
+export async function parsePaidStackSnapshotAsync(
+    raw: unknown,
+): Promise<PaidStackSnapshot | null> {
+    const { ensureSkuMasterLoaded } = await import('@/lib/pricing/skuMaster');
+    await ensureSkuMasterLoaded();
+    return parsePaidStackSnapshot(raw);
+}
+
 export function parsePaidStackSnapshot(raw: unknown): PaidStackSnapshot | null {
     if (!raw || typeof raw !== 'object') return null;
     const o = raw as Record<string, unknown>;

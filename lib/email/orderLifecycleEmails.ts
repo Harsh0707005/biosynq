@@ -342,10 +342,10 @@ export async function notifyUserOrderStatusEmail(input: {
           .join(', ') || shippingAddress;
 
       if ((!supplements || supplements.length === 0) && input.status === 'NEW') {
-        const { parsePaidStackSnapshot, paidSupplementNames } = await import(
+        const { parsePaidStackSnapshotAsync, paidSupplementNames } = await import(
           '@/lib/ops/paidStackSnapshot'
         );
-        supplements = paidSupplementNames(parsePaidStackSnapshot(order.paidStackSnapshot));
+        supplements = paidSupplementNames(await parsePaidStackSnapshotAsync(order.paidStackSnapshot));
       }
     } else {
       const user = await prisma.user.findUnique({

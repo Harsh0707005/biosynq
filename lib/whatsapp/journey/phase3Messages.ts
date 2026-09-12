@@ -471,10 +471,10 @@ export async function sendUserOrderPaymentConfirmed(
             return;
         }
 
-        const { parsePaidStackSnapshot, formatPaidSupplementsForMessage } = await import(
+        const { parsePaidStackSnapshotAsync, formatPaidSupplementsForMessage } = await import(
             '@/lib/ops/paidStackSnapshot'
         );
-        const snapshot = parsePaidStackSnapshot(order.paidStackSnapshot);
+        const snapshot = await parsePaidStackSnapshotAsync(order.paidStackSnapshot);
         const supplements = formatPaidSupplementsForMessage(snapshot);
         const firstName = templateParam(
             (ctx.name.split(/\s+/)[0] || ctx.name || 'there').trim(),
