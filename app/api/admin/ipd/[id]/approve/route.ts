@@ -57,9 +57,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         }
 
         const clinicalEvaluation = applyAdminApproval(ce) as Prisma.InputJsonValue;
+        // After hold/escalation, releasing to doctors again must unlock editability —
+        // clear escalation flags (via applyAdminApproval) and restore STACK_GENERATED.
         await prisma.iPD.update({
             where: { id },
-            data: { clinicalEvaluation },
+            data: {
+                clinicalEvaluation,
+                ...(ipd.state === 'ESCALATION_PENDING' ? { state: 'STACK_GENERATED' } : {}),
+            },
         });
 
         await prisma.iPDChangeLog.create({
@@ -67,7 +72,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                 ipdId: id,
                 actor: 'admin',
                 action: 'admin_approve',
-                summary: 'IPD released to doctor panel for review',
+                summary:
+                    ipd.state === 'ESCALATION_PENDING'
+                        ? 'Escalation cleared — IPD re-released to doctor panel for review'
+                        : 'IPD released to doctor panel for review',
             },
         });
 

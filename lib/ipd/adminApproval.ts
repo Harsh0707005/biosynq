@@ -33,27 +33,47 @@ export function assertDoctorCanAccessIpd(ipd: {
     return { ok: false, error: doctorAccessDeniedMessage(), status: 403 };
 }
 
-export function resetAdminApprovalFields(
+/** Drop doctor hold/escalation markers so a regenerated or re-released IPD is editable. */
+export function clearEscalationFields(
     clinicalEvaluation: Record<string, unknown>,
 ): Record<string, unknown> {
     return {
         ...clinicalEvaluation,
+        escalationPending: false,
+        escalationRequestedAt: null,
+        escalationRequestedBy: null,
+        escalationRequestedById: null,
+        escalationRequestedByName: null,
+        escalationReason: null,
+    };
+}
+
+export function resetAdminApprovalFields(
+    clinicalEvaluation: Record<string, unknown>,
+): Record<string, unknown> {
+    return clearEscalationFields({
+        ...clinicalEvaluation,
         adminApproved: false,
         adminApprovedAt: null,
         adminApprovedBy: null,
-    };
+        // Fresh IPD version must not inherit a prior doctor decision lock.
+        doctorApproved: false,
+        doctorApprovedAt: null,
+        doctorApprovedById: null,
+        doctorApprovedByName: null,
+    });
 }
 
 export function applyAdminApproval(
     clinicalEvaluation: Record<string, unknown>,
     approvedBy = 'admin',
 ): Record<string, unknown> {
-    return {
+    return clearEscalationFields({
         ...clinicalEvaluation,
         adminApproved: true,
         adminApprovedAt: new Date().toISOString(),
         adminApprovedBy: approvedBy,
-    };
+    });
 }
 
 export function initialClinicalEvaluationWithAdminGate(
