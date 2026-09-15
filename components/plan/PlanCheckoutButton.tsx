@@ -1,0 +1,148 @@
+'use client';
+
+import { useState } from 'react';
+import Script from 'next/script';
+import { useRouter } from 'next/navigation';
+import type { PlanBloodOption } from '@/lib/plan/pricing';
+import { resolvePlanCheckoutAmount } from '@/lib/plan/pricing';
+
+type Props = {
+    bloodOption: PlanBloodOption;
+    collectionWindow?: string | null;
+    userName: string;
+    phoneNumber: string;
+    isLoggedIn: boolean;
+    onNeedLogin: () => void;
+    className?: string;
+    children?: React.ReactNode;
+};
+
+declare global {
+    interface Window {
+        Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+    }
+}
+
+export function PlanCheckoutButton({
+    bloodOption,
+    collectionWindow,
+    userName,
+    phoneNumber,
+    isLoggedIn,
+    onNeedLogin,
+    className,
+    children,
+}: Props) {
+    const router = useRouter();
+    const [loading, setLoading] = useState(false);
+    const { totalAmount } = resolvePlanCheckoutAmount(bloodOption);
+
+    const verifyPayment = async (
+        orderId: string,
+        paymentId: string,
+        isMock: boolean,
+        signature?: string,
+    ) => {
+        try {
+            const response = await fetch('/api/payment/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ orderId, paymentId, signature, isMock }),
+            });
+            if (response.ok) {
+                router.push('/quiz?part=2');
+            } else {
+                const err = await response.json().catch(() => ({}));
+                alert(err.error || 'Payment verification failed');
+            }
+        } catch {
+            alert('Payment verification failed');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const startPayment = async () => {
+        if (!isLoggedIn) {
+            onNeedLogin();
+            return;
+        }
+        setLoading(true);
+        try {
+            const response = await fetch('/api/plan/checkout/create-order', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    amount: totalAmount,
+                    currency: 'INR',
+                    bloodOption,
+                    collectionWindow:
+                        bloodOption === 'thyrocare' ? collectionWindow : undefined,
+                }),
+            });
+            const orderData = await response.json();
+            if (!response.ok) {
+                throw new Error(orderData.error || 'Could not start payment');
+            }
+
+            if (orderData.isMock) {
+                void verifyPayment(orderData.orderId, 'mock_payment_id', true);
+                return;
+            }
+
+            if (!window.Razorpay) {
+                throw new Error('Razorpay SDK not loaded');
+            }
+
+            const options = {
+                key: orderData.key,
+                amount: Math.round(orderData.amount * 100),
+                currency: orderData.currency,
+                name: 'Uveraa',
+                description: 'Introductory supplement package + kit',
+                order_id: orderData.orderId,
+                handler: function (response: {
+                    razorpay_payment_id: string;
+                    razorpay_signature: string;
+                }) {
+                    void verifyPayment(
+                        orderData.orderId,
+                        response.razorpay_payment_id,
+                        false,
+                        response.razorpay_signature,
+                    );
+                },
+                modal: {
+                    ondismiss: () => setLoading(false),
+                },
+                prefill: {
+                    name: userName || '',
+                    contact: phoneNumber || '',
+                },
+                theme: { color: '#1e4a30' },
+            };
+
+            const rzp = new window.Razorpay(options);
+            rzp.open();
+        } catch (e) {
+            console.error(e);
+            alert(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+            setLoading(false);
+        }
+    };
+
+    return (
+        <>
+            <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
+            <button
+                type="button"
+                data-cta="get-package"
+                disabled={loading}
+                onClick={() => void startPayment()}
+                className={className}
+            >
+                {loading ? 'Processing…' : children}
+            </button>
+        </>
+    );
+}

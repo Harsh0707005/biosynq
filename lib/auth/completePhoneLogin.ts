@@ -25,6 +25,8 @@ export type CompletePhoneLoginUser = {
     gender: string | null;
     hasCompletedOnboarding: boolean;
     hasCompletedQuiz: boolean;
+    hasCompletedQuizPart1: boolean;
+    hasCompletedQuizPart2: boolean;
     phoneVerified: boolean;
 };
 
@@ -218,6 +220,8 @@ export async function completePhoneLogin(input: CompletePhoneLoginInput): Promis
             gender: user.gender,
             hasCompletedOnboarding: user.hasCompletedOnboarding,
             hasCompletedQuiz: user.hasCompletedQuiz,
+            hasCompletedQuizPart1: user.hasCompletedQuizPart1,
+            hasCompletedQuizPart2: user.hasCompletedQuizPart2,
             // Session after OTP = verified (Firebase SMS or WhatsApp).
             phoneVerified: true,
         },

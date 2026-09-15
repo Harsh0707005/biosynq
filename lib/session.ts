@@ -20,6 +20,8 @@ const SESSION_USER_SELECT = {
     gender: true,
     hasCompletedOnboarding: true,
     hasCompletedQuiz: true,
+    hasCompletedQuizPart1: true,
+    hasCompletedQuizPart2: true,
 } as const;
 
 export const createSession = async (userId: string) => {

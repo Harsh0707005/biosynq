@@ -36,9 +36,9 @@ function countSelectedSymptoms(arr: any): number {
 export function calculateESI(r: QuizResponses): number {
     let esi = 0;
 
-    // Q1 energyLevel
+    // Q1 energyLevel (Very Low removed from UI; Low remains high severity)
     const el = r.energyLevel;
-    if (el === 'Very Low') esi += 4;
+    if (el === 'Very Low') esi += 4; // legacy answers
     else if (el === 'Low') esi += 3;
     else if (el === 'Average') esi += 1;
 
@@ -74,11 +74,12 @@ export function calculateESI(r: QuizResponses): number {
 export function calculateSSI(r: QuizResponses): number {
     let ssi = 0;
 
-    // Q1 sleepHours
+    // Q1 sleepHours ('5 to 7 hours' replaces old 5–6 / 6–7 mid band)
     const sh = r.sleepHours;
     if (sh === 'Less than 5 hours') ssi += 3;
-    else if (sh === '5–6 hours') ssi += 2;
-    else if (sh === '6–7 hours') ssi += 1;
+    else if (sh === '5 to 7 hours') ssi += 2;
+    else if (sh === '5–6 hours') ssi += 2; // legacy
+    else if (sh === '6–7 hours') ssi += 1; // legacy
 
     // Q2 sleepQuality
     const sq = r.sleepQuality;
@@ -95,9 +96,10 @@ export function calculateSSI(r: QuizResponses): number {
     if (na === 'Sometimes') ssi += 2;
     else if (na === 'Often') ssi += 4;
 
-    // Q5 caffeinePerDay (new) — >3 cups = SSI +1
+    // Q5 caffeinePerDay — >5 cups = SSI +1 (4–5 cups option removed)
     const cp = r.caffeinePerDay;
-    if (cp === '4–5 cups' || cp === 'More than 5 cups') ssi += 1;
+    if (cp === 'More than 5 cups') ssi += 1;
+    else if (cp === '4–5 cups') ssi += 1; // legacy
 
     // Q6 screenBeforeBed (moved to universal) — Yes = SSI +1
     if (r.screenBeforeBed === 'Yes — almost every night') ssi += 1;
@@ -140,8 +142,12 @@ export function calculateGSI(r: QuizResponses): number {
     if (r.acidity === 'Sometimes') gsi += 2;
     else if (r.acidity === 'Often') gsi += 4;
 
-    // bowelRegularity
-    if (r.bowelRegularity === 'Sometimes irregular') gsi += 2;
+    // bowelPatterns (always asked; bowelRegularity removed)
+    const bp = r.bowelPatterns;
+    if (bp === 'Mostly constipated' || bp === 'Mostly loose') gsi += 2;
+    else if (bp === 'Alternating') gsi += 4;
+    // legacy bowelRegularity
+    else if (r.bowelRegularity === 'Sometimes irregular') gsi += 2;
     else if (r.bowelRegularity === 'Frequently irregular') gsi += 4;
 
     // antibioticsLast6Months — Yes = GSI −10 (penalise gut)

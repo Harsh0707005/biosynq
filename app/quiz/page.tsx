@@ -1,10 +1,9 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-    QUIZ_SCREENS,
     QUIZ_MASTER_GROUP_LABELS,
     getQuizMasterGroupIndex,
 } from '@/lib/data/quizQuestions';
@@ -24,10 +23,15 @@ import {
     shouldShowMilestoneNudge,
     syncQuizMilestoneTracking,
 } from '@/lib/analytics/trackQuizMilestone';
+import {
+    getQuizScreensForPart,
+    PART1_COMPLETE_PATH,
+} from '@/lib/quiz/quizParts';
 
 // "None" sentinel values used in multi-select questions
 const NONE_VALUES = ['None of the above', 'None of these'];
 const QUIZ_PROGRESS_QUESTION_ID = '__lifestyle_progress__';
+const QUIZ_PROGRESS_PART2_QUESTION_ID = '__lifestyle_progress_part2__';
 
 /**
  * Returns true when a conditional with a magic sentinel value is satisfied.
@@ -58,12 +62,20 @@ function evaluateSpecialConditional(sentinel: string, dependentValue: any): bool
 
 export function QuizPageClient() {
     const router = useRouter();
-    const { user } = useAuth();
+    const searchParams = useSearchParams();
+    const { user, login } = useAuth();
+    const quizPart: 1 | 2 = searchParams.get('part') === '2' ? 2 : 1;
+    const progressQuestionId =
+        quizPart === 2 ? QUIZ_PROGRESS_PART2_QUESTION_ID : QUIZ_PROGRESS_QUESTION_ID;
+
     const [currentScreenIndex, setCurrentScreenIndex] = useState(0);
     const [responses, setResponses] = useState<Record<string, any>>({});
     const [loading, setLoading] = useState(false);
     const [restoringFromServer, setRestoringFromServer] = useState(false);
-    const [quizScreens, setQuizScreens] = useState<QuizScreen[]>(QUIZ_SCREENS);
+    const [part2AccessChecked, setPart2AccessChecked] = useState(quizPart !== 2);
+    const [quizScreens, setQuizScreens] = useState<QuizScreen[]>(() =>
+        getQuizScreensForPart(quizPart),
+    );
     const [nudgePercent, setNudgePercent] = useState<number | null>(null);
     const [invalidQuestionIds, setInvalidQuestionIds] = useState<Set<string>>(new Set());
     const prevMilestoneRef = useRef<number | null>(null);
@@ -85,13 +97,16 @@ export function QuizPageClient() {
         return false;
     };
 
-    // Load responses from localStorage on mount (for anonymous users)
+    // Load Part screens (config overlay) + localStorage answers
     useEffect(() => {
+        setQuizScreens(getQuizScreensForPart(quizPart));
+        setCurrentScreenIndex(0);
+
         fetch('/api/questionnaire/config')
             .then((r) => (r.ok ? r.json() : null))
             .then((data) => {
                 if (Array.isArray(data?.screens) && data.screens.length > 0) {
-                    setQuizScreens(data.screens as QuizScreen[]);
+                    setQuizScreens(getQuizScreensForPart(quizPart, data.screens as QuizScreen[]));
                 }
             })
             .catch(() => {});
@@ -103,9 +118,9 @@ export function QuizPageClient() {
                 setResponses(parsed);
             } catch (error) {
                 console.error('Error loading saved responses:', error);
+            }
         }
-        }
-    }, []);
+    }, [quizPart]);
 
     // Prefill known values for logged-in users (supports conditional questions)
     useEffect(() => {
@@ -122,6 +137,8 @@ export function QuizPageClient() {
     // Restore saved questionnaire answers + step from DB for logged-in users.
     useEffect(() => {
         if (!user || user.hasCompletedQuiz) return;
+        if (quizPart === 1 && user.hasCompletedQuizPart1) return;
+        if (quizPart === 2 && user.hasCompletedQuizPart2) return;
 
         let cancelled = false;
         const restoreFromServer = async () => {
@@ -136,7 +153,7 @@ export function QuizPageClient() {
 
                 setResponses((prev) => ({ ...saved, ...prev }));
 
-                const progress = saved[QUIZ_PROGRESS_QUESTION_ID];
+                const progress = saved[progressQuestionId];
                 const rawIndex =
                     typeof progress === 'number'
                         ? progress
@@ -161,24 +178,72 @@ export function QuizPageClient() {
         return () => {
             cancelled = true;
         };
-    }, [user]);
+    }, [user, quizPart, progressQuestionId]);
 
-    // Redirect if quiz already completed (only for logged in users)
+    // Part 2 requires a paid (non-pending/failed) order
     useEffect(() => {
-        if (user && user.hasCompletedQuiz) {
-            fetch('/api/report/latest')
-                .then(res => {
-                    if (res.ok) {
-                        router.push('/report');
-                    } else {
-                        router.push('/dashboard');
-                    }
-                })
-                .catch(() => {
-                    router.push('/dashboard');
-                });
+        if (quizPart !== 2) {
+            setPart2AccessChecked(true);
+            return;
         }
-    }, [user]);
+        if (!user) {
+            setPart2AccessChecked(false);
+            router.push('/quiz');
+            return;
+        }
+
+        let cancelled = false;
+        const checkPayment = async () => {
+            try {
+                const res = await fetch('/api/dashboard');
+                if (!res.ok) {
+                    if (!cancelled) router.push(PART1_COMPLETE_PATH);
+                    return;
+                }
+                const dash = await res.json();
+                const orders = Array.isArray(dash?.orders) ? dash.orders : [];
+                const hasPaid = orders.some(
+                    (o: { status?: string }) =>
+                        o?.status && !['pending', 'failed'].includes(o.status),
+                );
+                if (!hasPaid) {
+                    if (!cancelled) router.push(PART1_COMPLETE_PATH);
+                    return;
+                }
+                if (!cancelled) setPart2AccessChecked(true);
+            } catch {
+                if (!cancelled) router.push(PART1_COMPLETE_PATH);
+            }
+        };
+        checkPayment();
+        return () => {
+            cancelled = true;
+        };
+    }, [quizPart, user, router]);
+
+    // Redirect when the relevant quiz part (or full quiz) is already done
+    useEffect(() => {
+        if (!user) return;
+
+        if (user.hasCompletedQuiz) {
+            fetch('/api/report/latest')
+                .then((res) => {
+                    if (res.ok) router.push('/report');
+                    else router.push('/dashboard');
+                })
+                .catch(() => router.push('/dashboard'));
+            return;
+        }
+
+        if (quizPart === 1 && user.hasCompletedQuizPart1) {
+            router.push(PART1_COMPLETE_PATH);
+            return;
+        }
+
+        if (quizPart === 2 && user.hasCompletedQuizPart2) {
+            router.push('/dashboard');
+        }
+    }, [user, quizPart, router]);
 
     const effectiveScreens = quizScreens.map((screen) => ({
         ...screen,
@@ -217,7 +282,7 @@ export function QuizPageClient() {
     }, [progressMilestone, effectiveScreens.length, restoringFromServer]);
 
     // Filter questions based on conditional logic (supports special sentinels)
-    const visibleQuestions = currentScreen.questions.filter(question => {
+    const visibleQuestions = (currentScreen?.questions ?? []).filter(question => {
         if (!question.conditional) return true;
 
         const { dependsOn, value } = question.conditional;
@@ -395,7 +460,7 @@ export function QuizPageClient() {
         }
         await Promise.all(saveTasks);
 
-        await saveResponse(QUIZ_PROGRESS_QUESTION_ID, { screenIndex: nextScreenIndex });
+        await saveResponse(progressQuestionId, { screenIndex: nextScreenIndex });
     };
 
     const handleNext = () => {
@@ -426,6 +491,35 @@ export function QuizPageClient() {
         setLoading(true);
         try {
             localStorage.setItem('quiz_responses', JSON.stringify(responses));
+
+            // Persist visible answers before completing
+            await persistCurrentScreenCheckpoint(safeScreenIndex);
+
+            if (quizPart === 1) {
+                localStorage.setItem('quiz_part1_completed', 'true');
+
+                if (user) {
+                    await saveResponse(progressQuestionId, {
+                        screenIndex: safeScreenIndex,
+                        completed: true,
+                        part: 1,
+                    });
+                    const completeResp = await fetch('/api/quiz/complete-part', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ part: 1 }),
+                    });
+                    if (!completeResp.ok) {
+                        throw new Error('Failed to save Part 1 completion.');
+                    }
+                    login({ ...user, hasCompletedQuizPart1: true });
+                }
+
+                router.push(PART1_COMPLETE_PATH);
+                return;
+            }
+
+            // Part 2 — full assessment attach (requires login + payment gate already passed)
             localStorage.setItem('quiz_completed', 'true');
 
             if (user) {
@@ -455,9 +549,24 @@ export function QuizPageClient() {
                     throw new Error('Failed to save preliminary report. Please try again.');
                 }
 
+                await fetch('/api/quiz/complete-part', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ part: 2 }),
+                });
+
+                login({
+                    ...user,
+                    hasCompletedQuizPart2: true,
+                    hasCompletedQuiz: true,
+                });
                 localStorage.removeItem('quiz_responses');
                 localStorage.removeItem('quiz_completed');
-                await saveResponse(QUIZ_PROGRESS_QUESTION_ID, { screenIndex: safeScreenIndex, completed: true });
+                await saveResponse(progressQuestionId, {
+                    screenIndex: safeScreenIndex,
+                    completed: true,
+                    part: 2,
+                });
 
                 router.push('/quiz/complete/funnel-analysis-report-generated');
                 return;
@@ -466,7 +575,11 @@ export function QuizPageClient() {
             router.push('/quiz/complete');
         } catch (error) {
             console.error('Error submitting quiz:', error);
-            router.push('/quiz/complete');
+            if (quizPart === 1) {
+                router.push(PART1_COMPLETE_PATH);
+            } else {
+                router.push('/quiz/complete');
+            }
         } finally {
             setLoading(false);
         }
@@ -490,6 +603,14 @@ export function QuizPageClient() {
     return (
         <div className="min-h-screen pt-20" style={{ background: '#FFFFFF' }}>
             <Header currentPage="home" />
+            {(!currentScreen || (quizPart === 2 && !part2AccessChecked)) ? (
+                <div className="mx-auto px-4 sm:px-6 py-16 text-center" style={{ maxWidth: '780px' }}>
+                    <p style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>
+                        {quizPart === 2 ? 'Checking access…' : 'Loading…'}
+                    </p>
+                </div>
+            ) : (
+            <>
             {nudgePercent != null && (
                 <QuizMilestoneNudge
                     percent={nudgePercent}
@@ -611,17 +732,29 @@ export function QuizPageClient() {
                                     className="px-6 py-2.5 text-white text-sm font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition"
                                     style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
                                 >
-                                    {loading ? 'Generating Report...' : 'Complete Quiz'}
+                                    {loading
+                                        ? quizPart === 1
+                                            ? 'Saving...'
+                                            : 'Generating Report...'
+                                        : quizPart === 1
+                                            ? 'Continue to Plan'
+                                            : 'Complete Quiz'}
                                 </button>
                             </div>
                         )}
                     </div>
                 </div>
             </div>
+            </>
+            )}
         </div>
     );
 }
 
 export default function QuizPage() {
-    return <QuizPageClient />;
+    return (
+        <Suspense fallback={<div className="min-h-screen pt-20" style={{ background: '#FFFFFF' }} />}>
+            <QuizPageClient />
+        </Suspense>
+    );
 }

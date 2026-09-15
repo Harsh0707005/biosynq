@@ -25,6 +25,10 @@ model User {
   waistCm                Float?
   hasCompletedOnboarding Boolean                 @default(false)
   hasCompletedQuiz       Boolean                 @default(false)
+  /// Completed the Part 1 (foundational) questionnaire half.
+  hasCompletedQuizPart1  Boolean                 @default(false)
+  /// Completed the Part 2 (post-payment) questionnaire half.
+  hasCompletedQuizPart2  Boolean                 @default(false)
   /// Sequential patient ID for labels: UV-2026-0001
   uvPatientId            String?                 @unique
   /// User-chosen start of their 30-day supplement cycle — set via dashboard ("start

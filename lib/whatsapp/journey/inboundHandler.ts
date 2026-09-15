@@ -107,24 +107,31 @@ async function handleKnownButtonTap(
         return true;
     }
 
-    // T3 CTA 1 — "Know Test": the recipient wants to know what the blood panel covers, so answer
-    // with the markers FAQ.
-    if (titleContains(incoming, 'know test') || idContains(incoming, 'know_test')) {
+    // T3 / greeting CTA — "Know Test". Meta template buttons often send the title as the
+    // payload id ("Know Test"), not our quick-reply id (uv_know_test). Always use the
+    // canned panel breakdown + Yes/No scheduling prompt — never a DB FAQ that may be missing.
+    if (
+        titleContains(incoming, 'know test') ||
+        idContains(incoming, 'know_test') ||
+        isKnowTest(title) ||
+        isKnowTest(id)
+    ) {
         log('button_matched', { conversationId, button: 'T3_KNOW_TEST', title, id });
         await recordAutomationEvent(conversationId, 'cta_t3_know_test_tapped');
-        const markersFaq = await prisma.whatsAppFaqRule.findUnique({ where: { key: 'faq_a13_test_markers' } });
-        if (markersFaq) {
-            await sendFaqReplyText(waPhoneNumber, markersFaq.replyText);
-            await recordAutomationEvent(conversationId, markersFaq.groupKey ?? markersFaq.key);
-        }
+        await sendKnowTest(conversationId, waPhoneNumber);
         return true;
     }
 
-    // T3 CTA 2 — "Schedule Blood Test"
-    if (titleContains(incoming, 'schedule') || titleContains(incoming, 'blood test') || idContains(incoming, 'schedule_blood_test')) {
+    // T3 CTA 2 — "Schedule Blood Test" / "Book blood test"
+    if (
+        titleContains(incoming, 'schedule') ||
+        titleContains(incoming, 'book blood') ||
+        idContains(incoming, 'schedule_blood_test') ||
+        id === QR.bookBlood
+    ) {
         log('button_matched', { conversationId, button: 'T3_SCHEDULE_BLOOD_TEST', title, id });
         await recordAutomationEvent(conversationId, 'schedule_blood_test_tapped');
-        await startBookingFlow(conversationId, waPhoneNumber);
+        await startBookingFromQuickReply(conversationId, waPhoneNumber);
         return true;
     }
 
@@ -230,9 +237,11 @@ async function handleQuickReplyTap(
     waPhoneNumber: string
 ): Promise<boolean> {
     const id = (incoming.interactiveReplyId ?? '').trim();
-    if (!id) return false;
+    const title = (incoming.interactiveReplyTitle ?? '').trim();
+    if (!id && !title) return false;
 
-    if (id === QR.knowTest) {
+    // Match by payload id OR title — Meta templates often echo the button label as the id.
+    if (id === QR.knowTest || isKnowTest(id) || isKnowTest(title)) {
         await sendKnowTest(conversationId, waPhoneNumber);
         return true;
     }
@@ -565,14 +574,9 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
         return;
     }
 
-    // Last outbound was typed by an admin in the chat UI — stay silent on user replies
-    // until a programmed/automated outbound is sent again.
-    if (await wasLastOutboundFromAdminChat(conversationId)) {
-        log('automation_paused', { conversationId, reason: 'last_outbound_admin_chat' });
-        return;
-    }
-
     // Button taps — handled before free-text scanning.
+    // Journey CTAs (Know Test / Yes / No / Book blood) must still fire even when the last
+    // outbound was typed by an admin — otherwise one manual paste permanently kills the flow.
     if (incoming.interactiveReplyId || incoming.interactiveReplyTitle) {
         const quickReplyHandled = await handleQuickReplyTap(incoming, conversationId, waPhoneNumber);
         if (quickReplyHandled) return;
@@ -619,17 +623,22 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
         if (handled) return;
     }
 
-    // Greeting — fixed welcome copy plus a deep link that resumes their journey.
+    // Greeting / Know Test — fixed product replies. Keep them alive after an admin message.
     if (isGreeting(text)) {
         log('greeting', { conversationId, text });
         await sendGreeting(conversationId, waPhoneNumber);
         return;
     }
-
-    // "Know Test" — panel breakdown, then the scheduling question as buttons.
     if (isKnowTest(text)) {
         log('know_test', { conversationId });
         await sendKnowTest(conversationId, waPhoneNumber);
+        return;
+    }
+
+    // Last outbound was typed by an admin in the chat UI — stay silent on free-form replies
+    // until a programmed/automated outbound is sent again.
+    if (await wasLastOutboundFromAdminChat(conversationId)) {
+        log('automation_paused', { conversationId, reason: 'last_outbound_admin_chat' });
         return;
     }
 
