@@ -17,7 +17,8 @@ function parseBloodOption(raw: unknown): PlanBloodOption | null {
 
 /**
  * Flat introductory package checkout (pre-IPD).
- * Amounts: ₹2,000 package only, or ₹2,999 with Thyrocare home collection.
+ * ₹2,000 for everyone. Blood work is included whether they book collection or upload a
+ * report, so bloodOption only records how markers will be collected.
  * Does not touch personalized kit / IPD pricing.
  */
 export async function POST(req: NextRequest) {

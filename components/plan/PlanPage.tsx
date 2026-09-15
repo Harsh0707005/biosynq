@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
     Activity,
     ArrowRight,
@@ -29,7 +30,6 @@ import {
     PLAN_PACKAGE_LIST_PRICE_INR,
     PLAN_PACKAGE_PRICE_INR,
     PLAN_THYROCARE_LIST_PRICE_INR,
-    PLAN_THYROCARE_PRICE_INR,
     type PlanBloodOption,
     formatInr,
     resolvePlanCheckoutAmount,
@@ -154,6 +154,14 @@ function ScoreRing({ score }: { score: number }) {
 export default function PlanPage() {
     const { user, loading: authLoading } = useAuth();
     const [report, setReport] = useState<ProvisionalReport>(PLACEHOLDER_PROVISIONAL);
+    /**
+     * The report starts as PLACEHOLDER_PROVISIONAL, a fixed "49 / 100, Needs attention" sample.
+     * Its numbers must never be shown as the person's own result: not while the real report is
+     * loading, and not when it comes back as a placeholder because too few answers were saved.
+     */
+    const [fetchedReportState, setReportState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+    // A logged-out visitor has no saved answers to score, so there is nothing to wait for.
+    const reportState = !authLoading && !user ? 'unavailable' : fetchedReportState;
     const [apiFirstName, setApiFirstName] = useState<string | null>(null);
     const [bloodOption, setBloodOption] = useState<PlanBloodOption>('thyrocare');
     const [collectionWindow, setCollectionWindow] = useState<'7–9 AM' | '9–11 AM'>('7–9 AM');
@@ -168,26 +176,30 @@ export default function PlanPage() {
     );
 
     useEffect(() => {
-        if (authLoading) return;
-        if (!user) return;
+        if (authLoading || !user) return;
         let cancelled = false;
         (async () => {
             try {
                 const res = await fetch('/api/plan/provisional');
-                if (!res.ok) return;
+                if (!res.ok) {
+                    if (!cancelled) setReportState('unavailable');
+                    return;
+                }
                 const data = await res.json();
                 if (cancelled) return;
                 if (data.firstName) setApiFirstName(data.firstName);
+                const isPlaceholder = Boolean(data.isPlaceholder);
                 setReport({
                     overallScore: data.overallScore,
                     label: data.label,
                     deficiencySignals: data.deficiencySignals,
                     highPriority: data.highPriority,
                     domains: data.domains,
-                    isPlaceholder: Boolean(data.isPlaceholder),
+                    isPlaceholder,
                 });
+                setReportState(isPlaceholder ? 'unavailable' : 'ready');
             } catch {
-                /* keep placeholders */
+                if (!cancelled) setReportState('unavailable');
             }
         })();
         return () => {
@@ -269,22 +281,61 @@ export default function PlanPage() {
 
                     <div className="mt-8 grid gap-6 lg:grid-cols-[auto_1fr] lg:items-center lg:gap-12">
                         <div className="surface flex justify-center p-6">
-                            <div className="flex flex-col items-center">
-                                <ScoreRing score={report.overallScore} />
-                                <p className="sr-only">
-                                    Provisional body score {report.overallScore} out of 100. {report.label}.
-                                </p>
-                                <p className="mt-4 text-[13px] text-muted-foreground">Provisional body score</p>
-                                <p className="mt-1 rounded-full bg-primary/10 px-3 py-1 text-[13.5px] font-medium text-primary-hover">
-                                    {report.label}
-                                </p>
-                            </div>
+                            {reportState === 'ready' ? (
+                                <div className="flex flex-col items-center">
+                                    <ScoreRing score={report.overallScore} />
+                                    <p className="sr-only">
+                                        Provisional body score {report.overallScore} out of 100. {report.label}.
+                                    </p>
+                                    <p className="mt-4 text-[13px] text-muted-foreground">Provisional body score</p>
+                                    <p className="mt-1 rounded-full bg-primary/10 px-3 py-1 text-[13.5px] font-medium text-primary-hover">
+                                        {report.label}
+                                    </p>
+                                </div>
+                            ) : reportState === 'loading' ? (
+                                <div className="flex flex-col items-center" aria-busy="true">
+                                    <div className="size-[196px] animate-pulse rounded-full border-[10px] border-hairline" />
+                                    <p className="mt-4 text-[13px] text-muted-foreground">Reading your answers…</p>
+                                </div>
+                            ) : (
+                                <div className="flex max-w-[220px] flex-col items-center text-center">
+                                    <div className="flex size-[196px] items-center justify-center rounded-full border-[10px] border-hairline">
+                                        <span className="lab text-[13px] text-muted-foreground">— / 100</span>
+                                    </div>
+                                    {user ? (
+                                        <>
+                                            <p className="mt-4 text-[13.5px] text-ink-2">
+                                                We don&apos;t have enough of your answers to score yet.
+                                            </p>
+                                            <Link
+                                                href="/quiz"
+                                                className="mt-2 text-[13.5px] font-medium text-primary-hover underline underline-offset-4"
+                                            >
+                                                Finish your answers
+                                            </Link>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <p className="mt-4 text-[13.5px] text-ink-2">
+                                                Your score is saved to your account.
+                                            </p>
+                                            <button
+                                                type="button"
+                                                onClick={needLogin}
+                                                className="mt-2 text-[13.5px] font-medium text-primary-hover underline underline-offset-4"
+                                            >
+                                                Log in to see it
+                                            </button>
+                                        </>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
                         <div>
                             <ul className="flex flex-wrap gap-x-8 gap-y-4">
                                 <li>
-                                    <p className="lab text-[30px] leading-none text-ink">{report.deficiencySignals}</p>
+                                    <p className="lab text-[30px] leading-none text-ink">{reportState === 'ready' ? report.deficiencySignals : '—'}</p>
                                     <p className="mt-1.5 flex items-center gap-1 text-[13px] text-muted-foreground">
                                         Deficiency signals
                                         <span className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground">
@@ -293,7 +344,7 @@ export default function PlanPage() {
                                     </p>
                                 </li>
                                 <li>
-                                    <p className="lab text-[30px] leading-none text-ink">{report.highPriority}</p>
+                                    <p className="lab text-[30px] leading-none text-ink">{reportState === 'ready' ? report.highPriority : '—'}</p>
                                     <p className="mt-1.5 flex items-center gap-1 text-[13px] text-muted-foreground">
                                         High priority
                                         <span className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground">
@@ -307,8 +358,11 @@ export default function PlanPage() {
                                 <div className="flex items-baseline justify-between gap-3">
                                     <h2 className="text-[19px]">How your domains read today</h2>
                                 </div>
-                                <ul className="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-2">
-                                    {report.domains.map((d) => (
+                                <ul className={`mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-2 ${reportState === 'ready' ? '' : 'opacity-40'}`}>
+                                    {(reportState === 'ready'
+                                        ? report.domains
+                                        : report.domains.map((d) => ({ ...d, score: 0, band: '—' as typeof d.band }))
+                                    ).map((d) => (
                                         <li key={d.key} className="space-y-1.5">
                                             <div className="flex items-baseline justify-between gap-3">
                                                 <span className="text-[14.5px] text-ink">{d.label}</span>
@@ -598,11 +652,7 @@ export default function PlanPage() {
                                                     <span className="lab line-through">
                                                         {formatInr(PLAN_THYROCARE_LIST_PRICE_INR)}
                                                     </span>{' '}
-                                                    list price ·{' '}
-                                                    <span className="lab font-semibold text-clinical">
-                                                        {formatInr(PLAN_THYROCARE_PRICE_INR)}
-                                                    </span>{' '}
-                                                    you pay
+                                                    <span className="lab font-semibold text-clinical">Included</span>
                                                 </span>
                                             </span>
                                         </div>
@@ -651,7 +701,7 @@ export default function PlanPage() {
                                             <span className="min-w-0 flex-1">
                                                 <span className="flex items-baseline justify-between gap-3 text-[14px] font-semibold text-ink">
                                                     Upload a recent report{' '}
-                                                    <span className="lab text-clinical">Free</span>
+                                                    <span className="lab text-clinical">Included</span>
                                                 </span>
                                                 <span className="mt-1 block text-[12.5px] text-ink-2">
                                                     Under 60 days old · auto-checked for required markers

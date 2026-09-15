@@ -148,8 +148,8 @@ export const FAQS: { q: string; a: string }[] = [
         a: 'Questionnaire answers surface likely deficiency signals. Blood markers confirm them so doses stay exact and safe — never guesswork from lifestyle answers alone.',
     },
     {
-        q: 'What does ₹2,000 cover, and what is the ₹999 for?',
-        a: '₹2,000 is the introductory flat price for your personalized 30-day supplement package and kit. ₹999 is the optional Thyrocare home-collection fee (74+ biomarkers). Upload a recent report instead and that fee is ₹0.',
+        q: 'What does ₹2,000 cover?',
+        a: '₹2,000 is the flat introductory price for everyone. It covers your personalized 30-day supplement package and kit, and your blood work: either Thyrocare home collection (74+ biomarkers) or uploading a recent report. There is nothing extra to pay either way.',
     },
     {
         q: 'Should I schedule blood work or upload my existing report?',

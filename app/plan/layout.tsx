@@ -3,7 +3,7 @@ import type { Metadata, Viewport } from 'next';
 export const metadata: Metadata = {
     title: 'Your supplement package + kit · Uveraa',
     description:
-        'Provisional report from your answers. Flat introductory package pricing with optional Thyrocare home collection.',
+        'Provisional report from your answers. One flat introductory price, blood work included.',
 };
 
 export const viewport: Viewport = {
