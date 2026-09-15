@@ -1,17 +1,48 @@
 import { useState } from 'react';
 import { QuizQuestion } from '@/lib/types/quiz';
 import { normalizeMultiSelectAnswer } from '@/lib/quiz/formatAnswer';
-import { Check, Info } from 'lucide-react';
-import CustomDropdown from './CustomDropdown';
+import { Check, Plus, X } from 'lucide-react';
 
 interface QuestionCardProps {
     question: QuizQuestion;
     value: any;
     onChange: (value: any) => void;
     error?: boolean;
+    /** Friendlier full-page heading for questions authored as a terse label ("Height"). */
+    displayQuestion?: string;
+    /** Screen-level context, shown when the question has no micro prompt of its own. */
+    note?: string | null;
+    /** Enter in a typed field advances, the way Continue would. */
+    onSubmitEnter?: () => void;
 }
 
-export default function QuestionCard({ question, value, onChange, error }: QuestionCardProps) {
+/** Unit shown inside the field for typed numeric answers. */
+const NUMBER_SUFFIX: Record<string, string> = {
+    age: 'years',
+    weight: 'kg',
+};
+
+/** `quiz-field` carries the placeholder colour, set light enough that a hint never reads as an answer. */
+const fieldClass =
+    'quiz-field w-full min-w-0 rounded-[14px] px-5 text-[18px] outline-none transition focus:ring-2 focus:ring-[var(--q-primary)] focus:ring-offset-0';
+
+const fieldStyle = (hasError?: boolean): React.CSSProperties => ({
+    height: 60,
+    background: 'var(--q-paper)',
+    border: `1.5px solid ${hasError ? 'var(--q-danger)' : 'var(--q-hairline)'}`,
+    color: 'var(--q-ink)',
+    fontFamily: 'var(--q-sans)',
+});
+
+export default function QuestionCard({
+    question,
+    value,
+    onChange,
+    error,
+    displayQuestion,
+    note,
+    onSubmitEnter,
+}: QuestionCardProps) {
     const TAG_INPUT_QUESTION_IDS = ['medicationDetails', 'allergyDetails'];
     const isTagInputQuestion = question.type === 'text' && TAG_INPUT_QUESTION_IDS.includes(question.id);
     const [tagDraft, setTagDraft] = useState('');
@@ -343,90 +374,66 @@ export default function QuestionCard({ question, value, onChange, error }: Quest
         }
     };
 
+
+    const enterAdvances = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Enter' && onSubmitEnter) {
+            e.preventDefault();
+            onSubmitEnter();
+        }
+    };
+
+    // Multi-selects already carry a "Select all that apply" label above their options, so the
+    // authored "(Select all that apply)" suffix would say it twice.
+    const heading = (displayQuestion ?? question.question).replace(/\s*\(select all that apply\)\s*$/i, '');
+    const why = question.microPrompt?.replace(/\\n/g, '\n') ?? note ?? null;
+
     return (
-        <div
-            id={`question-${question.id}`}
-            style={{
-                scrollMarginTop: '120px',
-                ...(error
-                    ? {
-                        border: '1.5px solid #DC2626',
-                        borderRadius: '8px',
-                        background: '#FEF2F2',
-                        padding: '12px',
-                        margin: '-12px',
-                    }
-                    : {}),
-            }}
-        >
-            <h3 className="text-base font-semibold mb-4" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>
-                {question.question}
-                {!question.optional && <span className="ml-1" style={{ color: '#FF4800' }}>*</span>}
-            </h3>
-            {error && (
-                <p className="text-xs font-medium mb-3 -mt-2" style={{ color: '#DC2626', fontFamily: 'DM Sans, sans-serif' }}>
-                    Please answer this question to continue
+        <div id={`question-${question.id}`} className="quiz-step-enter">
+            <h1
+                className="text-[28px] leading-[1.15] tracking-[-0.02em] sm:text-[34px]"
+                style={{ color: 'var(--q-ink)', fontFamily: 'var(--q-serif)', fontWeight: 500 }}
+            >
+                {heading}
+            </h1>
+
+            {question.optional && (
+                <span
+                    className="mt-3 inline-block rounded-full px-2.5 py-1 text-[11px] uppercase tracking-[0.12em]"
+                    style={{ background: 'var(--q-cream-2)', color: 'var(--q-muted)', fontFamily: 'var(--q-mono)' }}
+                >
+                    Optional
+                </span>
+            )}
+
+            {why && (
+                <p
+                    className="mt-3 whitespace-pre-line text-[15px] leading-relaxed"
+                    style={{ color: 'var(--q-ink-2)', fontFamily: 'var(--q-sans)' }}
+                >
+                    {why}
                 </p>
             )}
 
-            {/* Question-level Micro Prompt */}
-            {question.microPrompt && (
-                <div className="mb-4 p-4" style={{ background: '#FFF5F0', borderLeft: '4px solid #FF4800' }}>
-                    <div className="flex items-start gap-3">
-                        <Info className="w-4 h-4 shrink-0 mt-0.5" style={{ color: '#FF4800' }} />
-                        <div className="text-sm whitespace-pre-line" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>
-                            {question.microPrompt.replace(/\\n/g, '\n')}
-                        </div>
-                    </div>
-                </div>
+            {error && (
+                <p
+                    className="mt-3 text-[14px] font-medium"
+                    role="alert"
+                    style={{ color: 'var(--q-danger)', fontFamily: 'var(--q-sans)' }}
+                >
+                    {question.type === 'multi' ? 'Pick at least one to continue' : 'Please answer to continue'}
+                </p>
             )}
 
-            {question.type === 'height' && (
-                <div className="space-y-3">
-                    <div className="flex gap-2 md:gap-3">
-                        {heightUnit === 'ft_in' ? (
-                            <div className="flex flex-1 min-w-0 gap-2 md:gap-3">
-                                <input
-                                    type="text"
-                                    inputMode="numeric"
-                                    value={value?.feet !== undefined && value?.feet !== null ? String(value.feet) : ''}
-                                    onChange={(e) => handleHeightFeetInchChange(e.target.value, String(value?.inches ?? 0), e.target)}
-                                    onKeyDown={handleHeightKeyDown}
-                                    placeholder="Feet"
-                                    className="w-1/2 min-w-0 px-4 py-3 focus:outline-none transition text-sm bg-white"
-                                    style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
-                                    onFocus={e => (e.currentTarget.style.borderColor = '#FF4800')}
-                                    onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
-                                />
-                                <input
-                                    type="text"
-                                    inputMode="numeric"
-                                    value={value?.inches !== undefined && value?.inches !== null ? String(value.inches) : ''}
-                                    onChange={(e) => handleHeightFeetInchChange(String(value?.feet ?? 0), e.target.value, undefined, e.target)}
-                                    onKeyDown={handleHeightKeyDown}
-                                    placeholder="Inches"
-                                    className="w-1/2 min-w-0 px-4 py-3 focus:outline-none transition text-sm bg-white"
-                                    style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
-                                    onFocus={e => (e.currentTarget.style.borderColor = '#FF4800')}
-                                    onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
-                                />
-                            </div>
-                        ) : (
-                            <input
-                                type="text"
-                                inputMode="numeric"
-                                value={value?.value !== undefined && value?.value !== null && value?.value !== '' ? String(value.value) : ''}
-                                onChange={(e) => handleHeightChange(e.target.value, heightUnit === 'inch' ? 'inch' : 'cm', e.target)}
-                                onKeyDown={handleHeightKeyDown}
-                                placeholder={question.placeholder}
-                                className="flex-1 min-w-0 px-4 py-3 focus:outline-none transition text-sm bg-white"
-                                style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
-                                onFocus={e => (e.currentTarget.style.borderColor = '#FF4800')}
-                                onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
-                            />
-                        )}
-                        <CustomDropdown
+            <div className="mt-7">
+                {question.type === 'height' && (
+                    <div className="space-y-4">
+                        <UnitToggle
                             value={heightUnit}
+                            options={[
+                                { value: 'ft_in', label: 'ft + in' },
+                                { value: 'cm', label: 'cm' },
+                                { value: 'inch', label: 'inch' },
+                            ]}
                             onChange={(unit) => {
                                 if (unit === 'ft_in') {
                                     onChange({
@@ -438,53 +445,73 @@ export default function QuestionCard({ question, value, onChange, error }: Quest
                                     });
                                     return;
                                 }
-
                                 if (value?.heightInCm) {
                                     const cm = Number(value.heightInCm);
                                     const converted = unit === 'cm' ? cm : cm / 2.54;
-                                    handleHeightChange(String(converted), unit);
+                                    handleHeightChange(String(converted), unit as 'cm' | 'inch');
                                 } else if (value?.value) {
-                                    handleHeightChange(String(value.value), unit);
+                                    handleHeightChange(String(value.value), unit as 'cm' | 'inch');
                                 } else {
                                     onChange({ value: '', unit });
                                 }
                             }}
-                            options={[
-                                { value: 'cm', label: 'cm' },
-                                { value: 'inch', label: 'inch' },
-                                { value: 'ft_in', label: 'ft + in' },
-                            ]}
                         />
+                        {heightUnit === 'ft_in' ? (
+                            <div className="flex gap-3">
+                                <SuffixField suffix={(value?.feet !== undefined && value?.feet !== null && String(value?.feet) !== '') ? 'ft' : undefined}>
+                                    <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        autoFocus
+                                        aria-label="Feet"
+                                        value={value?.feet !== undefined && value?.feet !== null ? String(value.feet) : ''}
+                                        onChange={(e) => handleHeightFeetInchChange(e.target.value, String(value?.inches ?? 0), e.target)}
+                                        onKeyDown={(e) => { handleHeightKeyDown(e); enterAdvances(e); }}
+                                        placeholder="Feet"
+                                        className={fieldClass}
+                                        style={fieldStyle(error)}
+                                    />
+                                </SuffixField>
+                                <SuffixField suffix={(value?.inches !== undefined && value?.inches !== null && String(value?.inches) !== '') ? 'in' : undefined}>
+                                    <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        aria-label="Inches"
+                                        value={value?.inches !== undefined && value?.inches !== null ? String(value.inches) : ''}
+                                        onChange={(e) => handleHeightFeetInchChange(String(value?.feet ?? 0), e.target.value, undefined, e.target)}
+                                        onKeyDown={(e) => { handleHeightKeyDown(e); enterAdvances(e); }}
+                                        placeholder="Inches"
+                                        className={fieldClass}
+                                        style={fieldStyle(error)}
+                                    />
+                                </SuffixField>
+                            </div>
+                        ) : (
+                            <SuffixField suffix={(value?.value !== undefined && value?.value !== null && String(value?.value) !== '') ? (heightUnit === 'inch' ? 'inch' : 'cm') : undefined}>
+                                <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    autoFocus
+                                    value={value?.value !== undefined && value?.value !== null && value?.value !== '' ? String(value.value) : ''}
+                                    onChange={(e) => handleHeightChange(e.target.value, heightUnit === 'inch' ? 'inch' : 'cm', e.target)}
+                                    onKeyDown={(e) => { handleHeightKeyDown(e); enterAdvances(e); }}
+                                    placeholder={heightUnit === 'inch' ? 'Height in inches' : 'Height in cm'}
+                                    className={fieldClass}
+                                    style={fieldStyle(error)}
+                                />
+                            </SuffixField>
+                        )}
                     </div>
-                    <p className="text-xs" style={{ fontFamily: 'DM Sans, sans-serif', color: '#999' }}>
-                        Enter height in cm, inch, or feet + inches
-                    </p>
-                </div>
-            )}
+                )}
 
-            {question.type === 'waist' && (
-                <div className="space-y-3">
-                    <div className="flex gap-2 md:gap-3">
-                        <input
-                            type="text"
-                            inputMode="numeric"
-                            value={
-                                typeof value === 'number'
-                                    ? String(value)
-                                    : value?.value !== undefined && value?.value !== null && value?.value !== ''
-                                        ? String(value.value)
-                                        : ''
-                            }
-                            onChange={(e) => handleWaistChange(e.target.value, waistUnit, e.target)}
-                            onKeyDown={handleHeightKeyDown}
-                            placeholder={question.placeholder}
-                            className="flex-1 min-w-0 px-4 py-3 focus:outline-none transition text-sm bg-white"
-                            style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
-                            onFocus={e => (e.currentTarget.style.borderColor = '#FF4800')}
-                            onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
-                        />
-                        <CustomDropdown
+                {question.type === 'waist' && (
+                    <div className="space-y-4">
+                        <UnitToggle
                             value={waistUnit}
+                            options={[
+                                { value: 'inch', label: 'inch' },
+                                { value: 'cm', label: 'cm' },
+                            ]}
                             onChange={(unit) => {
                                 const nextUnit: 'cm' | 'inch' = unit === 'inch' ? 'inch' : 'cm';
                                 const waistCm = typeof value === 'number'
@@ -492,7 +519,6 @@ export default function QuestionCard({ question, value, onChange, error }: Quest
                                     : value?.waistInCm
                                         ? Number(value.waistInCm)
                                         : null;
-
                                 if (waistCm) {
                                     const converted = nextUnit === 'cm' ? waistCm : waistCm / 2.54;
                                     handleWaistChange(String(converted), nextUnit);
@@ -502,237 +528,326 @@ export default function QuestionCard({ question, value, onChange, error }: Quest
                                     onChange({ value: '', unit: nextUnit });
                                 }
                             }}
-                            options={[
-                                { value: 'cm', label: 'cm' },
-                                { value: 'inch', label: 'inch' },
-                            ]}
                         />
-                    </div>
-                    <p className="text-xs" style={{ fontFamily: 'DM Sans, sans-serif', color: '#999' }}>
-                        Enter waist circumference in cm or inch
-                    </p>
-                </div>
-            )}
-
-            {question.type === 'single' && question.options && (
-                <div className="flex flex-col gap-2">
-                    {question.options.map(option => (
-                        <button
-                            key={option}
-                            onClick={() => handleSingleSelect(option)}
-                            className="px-4 py-3 text-left transition-all bg-white"
-                            style={value === option
-                                ? { border: '2px solid #FF4800', borderRadius: '6px', background: '#FFF5F0' }
-                                : { border: '2px solid #CCC', borderRadius: '6px' }}
-                        >
-                            <div className="flex items-center justify-between">
-                                <span className="text-sm font-medium" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>{option}</span>
-                                {value === option && (
-                                    <div className="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: '#FF4800' }}>
-                                        <Check className="w-3 h-3 text-white" />
-                                    </div>
-                                )}
-                            </div>
-                        </button>
-                    ))}
-                </div>
-            )}
-
-            {question.type === 'multi' && question.options && (
-                <div className="flex flex-col gap-2">
-                    {question.options.map(option => {
-                        const isSelected = normalizeMultiSelectAnswer(value).includes(option);
-                        return (
-                            <button
-                                key={option}
-                                onClick={() => handleMultiSelect(option)}
-                                className="px-4 py-3 text-left transition-all bg-white"
-                                style={isSelected
-                                    ? { border: '2px solid #FF4800', borderRadius: '6px', background: '#FFF5F0' }
-                                    : { border: '2px solid #CCC', borderRadius: '6px' }}
-                            >
-                                <div className="flex items-center justify-between">
-                                    <span className="text-sm font-medium" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>{option}</span>
-                                    {isSelected && (
-                                        <div className="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: '#FF4800' }}>
-                                            <Check className="w-3 h-3 text-white" />
-                                        </div>
-                                    )}
-                                </div>
-                            </button>
-                        );
-                    })}
-                </div>
-            )}
-
-            {question.type === 'text' && question.id === 'whatsapp' && (
-                <div className="flex gap-2">
-                    <div className="flex items-center px-3 py-3 font-medium text-sm shrink-0" style={{ border: '2px solid #CCC', borderRadius: '6px', background: '#F4F4F4', color: '#666', fontFamily: 'DM Sans, sans-serif' }}>
-                        +91
-                    </div>
-                    <input
-                        type="tel"
-                        inputMode="numeric"
-                        value={value || ''}
-                        onChange={handlePhoneChange}
-                        onKeyDown={handlePhoneKeyDown}
-                        placeholder="Enter 10-digit phone number"
-                        maxLength={10}
-                        className="flex-1 min-w-0 px-4 py-3 focus:outline-none transition text-sm bg-white"
-                        style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
-                        onFocus={e => (e.currentTarget.style.borderColor = '#FF4800')}
-                        onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
-                    />
-                </div>
-            )}
-
-            {question.type === 'text' && question.id !== 'whatsapp' && (
-                isTagInputQuestion ? (
-                    <div className="space-y-3">
-                        <div className="flex gap-2">
+                        <SuffixField suffix={(typeof value === 'number' || (value?.value !== undefined && value?.value !== null && String(value?.value) !== '')) ? waistUnit : undefined}>
                             <input
                                 type="text"
-                                value={tagDraft}
-                                onChange={handleTagDraftChange}
-                                onKeyDown={handleTagInputKeyDown}
-                                placeholder={question.placeholder || 'Type and press Enter'}
-                                className="flex-1 px-4 py-3 focus:outline-none transition bg-white"
-                                style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
-                                onFocus={e => (e.currentTarget.style.borderColor = '#FF4800')}
-                                onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
+                                inputMode="numeric"
+                                autoFocus
+                                value={
+                                    typeof value === 'number'
+                                        ? String(value)
+                                        : value?.value !== undefined && value?.value !== null && value?.value !== ''
+                                            ? String(value.value)
+                                            : ''
+                                }
+                                onChange={(e) => handleWaistChange(e.target.value, waistUnit, e.target)}
+                                onKeyDown={(e) => { handleHeightKeyDown(e); enterAdvances(e); }}
+                                placeholder={waistUnit === 'inch' ? 'Waist in inches' : 'Waist in cm'}
+                                className={fieldClass}
+                                style={fieldStyle(error)}
                             />
-                            <button
-                                type="button"
-                                onClick={addTag}
-                                className="px-4 py-3 text-white font-semibold transition"
-                                style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
-                                aria-label="Add item"
-                            >
-                                +
-                            </button>
-                        </div>
-
-                        {Array.isArray(value) && value.length > 0 && (
-                            <div className="flex flex-wrap gap-2">
-                                {value.map((tag) => (
-                                    <span
-                                        key={String(tag)}
-                                        className="inline-flex items-center gap-2 px-3 py-1.5 text-sm"
-                                        style={{ background: '#F4F4F4', border: '1px solid #DDD', borderRadius: '4px', color: '#111111', fontFamily: 'DM Sans, sans-serif' }}
-                                    >
-                                        {String(tag)}
-                                        <button
-                                            type="button"
-                                            onClick={() => removeTag(String(tag))}
-                                            className="w-4 h-4 rounded-full flex items-center justify-center text-xs"
-                                            style={{ background: '#111111', color: '#fff' }}
-                                            aria-label={`Remove ${String(tag)}`}
-                                        >
-                                            ×
-                                        </button>
-                                    </span>
-                                ))}
-                            </div>
-                        )}
+                        </SuffixField>
                     </div>
-                ) : (
-                    <input
-                        type="text"
-                        value={value || ''}
-                        onChange={handleTextChange}
-                        placeholder={question.placeholder}
-                        className="w-full px-4 py-3 focus:outline-none transition bg-white"
-                        style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
-                        onFocus={e => (e.currentTarget.style.borderColor = '#FF4800')}
-                        onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
-                    />
-                )
-            )}
+                )}
 
-            {question.type === 'number' && (
-                <input
-                    type="text"
-                    inputMode="numeric"
-                    value={value !== undefined && value !== null && value !== '' ? String(value) : ''}
-                    onChange={handleNumberChange}
-                    onKeyDown={handleNumberKeyDown}
-                    placeholder={question.placeholder}
-                    className="w-full px-4 py-3 focus:outline-none transition text-sm bg-white"
-                    style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
-                    onFocus={e => (e.currentTarget.style.borderColor = '#FF4800')}
-                    onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
-                />
-            )}
+                {question.type === 'single' && question.options && (
+                    <div className="flex flex-col gap-2.5" role="radiogroup" aria-label={heading}>
+                        {question.options.map((option) => (
+                            <OptionCard
+                                key={option}
+                                label={option}
+                                selected={value === option}
+                                shape="radio"
+                                hasError={error}
+                                onClick={() => handleSingleSelect(option)}
+                            />
+                        ))}
+                    </div>
+                )}
 
-            {question.type === 'goals' && question.options && (
-                <div className="overflow-x-auto">
-                    <table className="w-full" style={{ borderCollapse: 'collapse' }}>
-                        <thead>
-                            <tr style={{ background: '#F4F4F4', borderBottom: '1px solid #DDD' }}>
-                                <th className="text-left py-3 px-4 font-semibold text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>Goal</th>
-                                <th className="text-center py-3 px-4 font-semibold text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>
-                                    Primary
-                                    <span className="block text-xs font-normal mt-0.5" style={{ color: '#999' }}>(max 2)</span>
-                                </th>
-                                <th className="text-center py-3 px-4 font-semibold text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>Secondary</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {question.options.map((goal, index) => {
-                                const currentValue = value || { primary_goals: [], secondary_goals: [] };
-                                const primaryGoals = Array.isArray(currentValue.primary_goals) ? currentValue.primary_goals : [];
-                                const secondaryGoals = Array.isArray(currentValue.secondary_goals) ? currentValue.secondary_goals : [];
-                                const isPrimarySelected = primaryGoals.includes(goal);
-                                const isSecondarySelected = secondaryGoals.includes(goal);
-                                const isPrimaryDisabled = !isPrimarySelected && primaryGoals.length >= 2;
-                                const isSecondaryDisabled = primaryGoals.includes(goal);
+                {question.type === 'multi' && question.options && (
+                    <div>
+                        <p
+                            className="mb-3 text-[12px] uppercase tracking-[0.12em]"
+                            style={{ color: 'var(--q-muted)', fontFamily: 'var(--q-mono)' }}
+                        >
+                            Select all that apply
+                        </p>
+                        <div className="flex flex-col gap-2.5" role="group" aria-label={heading}>
+                            {question.options.map((option) => (
+                                <OptionCard
+                                    key={option}
+                                    label={option}
+                                    selected={normalizeMultiSelectAnswer(value).includes(option)}
+                                    shape="check"
+                                    hasError={error}
+                                    onClick={() => handleMultiSelect(option)}
+                                />
+                            ))}
+                        </div>
+                    </div>
+                )}
 
-                                return (
-                                    <tr key={goal} style={{ borderBottom: '1px solid #DDD' }}>
-                                        <td className="py-3 px-4 text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>
-                                            {index + 1}. {goal}
-                                        </td>
-                                        <td className="py-3 px-4 text-center">
+                {question.type === 'text' && question.id === 'whatsapp' && (
+                    <div className="flex gap-2.5">
+                        <div
+                            className="flex shrink-0 items-center rounded-[14px] px-4 text-[18px]"
+                            style={{ ...fieldStyle(), background: 'var(--q-cream-2)', color: 'var(--q-ink-2)' }}
+                        >
+                            +91
+                        </div>
+                        <input
+                            type="tel"
+                            inputMode="numeric"
+                            autoFocus
+                            value={value || ''}
+                            onChange={handlePhoneChange}
+                            onKeyDown={(e) => { handlePhoneKeyDown(e); enterAdvances(e); }}
+                            placeholder="10-digit number"
+                            maxLength={10}
+                            className={fieldClass}
+                            style={fieldStyle(error)}
+                        />
+                    </div>
+                )}
+
+                {question.type === 'text' && question.id !== 'whatsapp' && (
+                    isTagInputQuestion ? (
+                        <div className="space-y-3">
+                            <div className="flex gap-2.5">
+                                <input
+                                    type="text"
+                                    autoFocus
+                                    value={tagDraft}
+                                    onChange={handleTagDraftChange}
+                                    onKeyDown={handleTagInputKeyDown}
+                                    placeholder={question.placeholder || 'Type and press Enter'}
+                                    className={fieldClass}
+                                    style={fieldStyle(error)}
+                                />
+                                <button
+                                    type="button"
+                                    onClick={addTag}
+                                    className="flex shrink-0 items-center justify-center rounded-[14px] text-white transition active:scale-95"
+                                    style={{ width: 60, height: 60, background: 'var(--q-ink)' }}
+                                    aria-label="Add item"
+                                >
+                                    <Plus size={22} />
+                                </button>
+                            </div>
+                            {Array.isArray(value) && value.length > 0 && (
+                                <div className="flex flex-wrap gap-2">
+                                    {value.map((tag) => (
+                                        <span
+                                            key={String(tag)}
+                                            className="inline-flex items-center gap-1.5 rounded-full py-1.5 pl-3.5 pr-1.5 text-[14px]"
+                                            style={{ background: 'var(--q-paper)', border: '1px solid var(--q-hairline)', color: 'var(--q-ink)', fontFamily: 'var(--q-sans)' }}
+                                        >
+                                            {String(tag)}
                                             <button
                                                 type="button"
-                                                onClick={() => handlePrimaryGoalToggle(goal)}
-                                                disabled={isPrimaryDisabled}
-                                                className="w-5 h-5 rounded flex items-center justify-center mx-auto transition"
-                                                style={isPrimarySelected
-                                                    ? { background: '#FF4800', border: '2px solid #FF4800', accentColor: '#FF4800' }
-                                                    : isPrimaryDisabled
-                                                        ? { border: '2px solid #CCC', background: '#F4F4F4', cursor: 'not-allowed', opacity: 0.5 }
-                                                        : { border: '2px solid #CCC', background: '#fff', cursor: 'pointer' }}
+                                                onClick={() => removeTag(String(tag))}
+                                                className="flex h-6 w-6 items-center justify-center rounded-full transition"
+                                                style={{ background: 'var(--q-cream-2)', color: 'var(--q-ink-2)' }}
+                                                aria-label={`Remove ${String(tag)}`}
                                             >
-                                                {isPrimarySelected && (
-                                                    <Check className="w-3 h-3 text-white" />
-                                                )}
+                                                <X size={13} />
                                             </button>
-                                        </td>
-                                        <td className="py-3 px-4 text-center">
-                                            <button
-                                                type="button"
-                                                onClick={() => handleSecondaryGoalToggle(goal)}
-                                                disabled={isSecondaryDisabled}
-                                                className="w-5 h-5 rounded flex items-center justify-center mx-auto transition"
-                                                style={isSecondarySelected
-                                                    ? { background: '#FF4800', border: '2px solid #FF4800' }
-                                                    : isSecondaryDisabled
-                                                        ? { border: '2px solid #CCC', background: '#F4F4F4', cursor: 'not-allowed', opacity: 0.5 }
-                                                        : { border: '2px solid #CCC', background: '#fff', cursor: 'pointer' }}
-                                            >
-                                                {isSecondarySelected && (
-                                                    <Check className="w-3 h-3 text-white" />
-                                                )}
-                                            </button>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-                </div>
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    ) : (
+                        <input
+                            type="text"
+                            autoFocus
+                            value={value || ''}
+                            onChange={handleTextChange}
+                            onKeyDown={enterAdvances}
+                            placeholder={question.placeholder}
+                            className={fieldClass}
+                            style={fieldStyle(error)}
+                        />
+                    )
+                )}
+
+                {question.type === 'number' && (
+                    <SuffixField suffix={(value !== undefined && value !== null && String(value) !== '') ? NUMBER_SUFFIX[question.id] : undefined}>
+                        <input
+                            type="text"
+                            inputMode="numeric"
+                            autoFocus
+                            value={value !== undefined && value !== null && value !== '' ? String(value) : ''}
+                            onChange={handleNumberChange}
+                            onKeyDown={(e) => { handleNumberKeyDown(e); enterAdvances(e); }}
+                            placeholder={question.placeholder}
+                            className={fieldClass}
+                            style={fieldStyle(error)}
+                        />
+                    </SuffixField>
+                )}
+
+                {question.type === 'goals' && question.options && (
+                    <div className="space-y-2.5">
+                        <p
+                            className="text-[12px] uppercase tracking-[0.12em]"
+                            style={{ color: 'var(--q-muted)', fontFamily: 'var(--q-mono)' }}
+                        >
+                            Tap once for primary (up to 2), again for secondary
+                        </p>
+                        {question.options.map((goal) => {
+                            const currentValue = value || { primary_goals: [], secondary_goals: [] };
+                            const primaryGoals: string[] = Array.isArray(currentValue.primary_goals) ? currentValue.primary_goals : [];
+                            const secondaryGoals: string[] = Array.isArray(currentValue.secondary_goals) ? currentValue.secondary_goals : [];
+                            const isPrimary = primaryGoals.includes(goal);
+                            const isSecondary = secondaryGoals.includes(goal);
+                            const primaryFull = !isPrimary && primaryGoals.length >= 2;
+                            return (
+                                <div
+                                    key={goal}
+                                    className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3"
+                                    style={{
+                                        background: isPrimary || isSecondary ? 'var(--q-primary-soft)' : 'var(--q-paper)',
+                                        border: `1.5px solid ${isPrimary ? 'var(--q-primary)' : 'var(--q-hairline)'}`,
+                                    }}
+                                >
+                                    <span className="text-[16px]" style={{ color: 'var(--q-ink)', fontFamily: 'var(--q-sans)' }}>{goal}</span>
+                                    <span className="flex shrink-0 gap-1.5">
+                                        <GoalPill label="Primary" active={isPrimary} disabled={primaryFull} onClick={() => handlePrimaryGoalToggle(goal)} />
+                                        <GoalPill label="Secondary" active={isSecondary} disabled={isPrimary} onClick={() => handleSecondaryGoalToggle(goal)} />
+                                    </span>
+                                </div>
+                            );
+                        })}
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+function OptionCard({
+    label,
+    selected,
+    shape,
+    hasError,
+    onClick,
+}: {
+    label: string;
+    selected: boolean;
+    shape: 'radio' | 'check';
+    hasError?: boolean;
+    onClick: () => void;
+}) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            role={shape === 'radio' ? 'radio' : 'checkbox'}
+            aria-checked={selected}
+            className="group flex min-h-[60px] w-full items-center justify-between gap-3 rounded-2xl px-5 py-3.5 text-left transition duration-150 active:scale-[0.99]"
+            style={{
+                background: selected ? 'var(--q-primary-soft)' : 'var(--q-paper)',
+                border: `1.5px solid ${selected ? 'var(--q-primary)' : hasError ? 'var(--q-danger)' : 'var(--q-hairline)'}`,
+                boxShadow: selected ? '0 1px 0 0 var(--q-primary)' : 'none',
+            }}
+        >
+            <span
+                className="text-[16px] leading-snug"
+                style={{ color: 'var(--q-ink)', fontFamily: 'var(--q-sans)', fontWeight: selected ? 500 : 400 }}
+            >
+                {label}
+            </span>
+            <span
+                className="flex h-6 w-6 shrink-0 items-center justify-center transition"
+                style={{
+                    borderRadius: shape === 'radio' ? 999 : 7,
+                    background: selected ? 'var(--q-primary)' : 'transparent',
+                    border: selected ? 'none' : '1.5px solid var(--q-hairline)',
+                }}
+            >
+                {selected && <Check size={14} color="white" strokeWidth={3} />}
+            </span>
+        </button>
+    );
+}
+
+function UnitToggle<T extends string>({
+    value,
+    options,
+    onChange,
+}: {
+    value: T;
+    options: { value: T; label: string }[];
+    onChange: (value: T) => void;
+}) {
+    return (
+        <div
+            className="inline-flex rounded-full p-1"
+            role="tablist"
+            aria-label="Unit"
+            style={{ background: 'var(--q-cream-2)' }}
+        >
+            {options.map((opt) => {
+                const active = opt.value === value;
+                return (
+                    <button
+                        key={opt.value}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => onChange(opt.value)}
+                        className="rounded-full px-4 py-1.5 text-[14px] transition"
+                        style={{
+                            background: active ? 'var(--q-paper)' : 'transparent',
+                            color: active ? 'var(--q-ink)' : 'var(--q-muted)',
+                            fontFamily: 'var(--q-sans)',
+                            fontWeight: active ? 500 : 400,
+                            boxShadow: active ? '0 1px 2px rgba(0,0,0,0.06)' : 'none',
+                        }}
+                    >
+                        {opt.label}
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
+function SuffixField({ suffix, children }: { suffix?: string; children: React.ReactNode }) {
+    return (
+        <div className="relative flex-1">
+            {children}
+            {suffix && (
+                <span
+                    className="pointer-events-none absolute right-5 top-1/2 -translate-y-1/2 text-[15px]"
+                    style={{ color: 'var(--q-muted)', fontFamily: 'var(--q-sans)' }}
+                >
+                    {suffix}
+                </span>
             )}
         </div>
+    );
+}
+
+function GoalPill({ label, active, disabled, onClick }: { label: string; active: boolean; disabled?: boolean; onClick: () => void }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            disabled={disabled}
+            aria-pressed={active}
+            className="rounded-full px-3 py-1.5 text-[12px] transition disabled:cursor-not-allowed disabled:opacity-40"
+            style={{
+                background: active ? 'var(--q-primary)' : 'var(--q-cream-2)',
+                color: active ? 'white' : 'var(--q-ink-2)',
+                fontFamily: 'var(--q-sans)',
+                fontWeight: 500,
+            }}
+        >
+            {label}
+        </button>
     );
 }
