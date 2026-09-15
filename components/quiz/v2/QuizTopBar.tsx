@@ -29,7 +29,7 @@ export default function QuizTopBar({
 }: Props) {
     return (
         <header
-            className="sticky top-0 z-30"
+            className="sticky top-[var(--dev-banner-h)] z-30"
             style={{
                 background: 'color-mix(in oklch, var(--q-cream) 88%, transparent)',
                 backdropFilter: 'blur(10px)',

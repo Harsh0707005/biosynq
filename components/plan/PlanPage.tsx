@@ -223,9 +223,9 @@ export default function PlanPage() {
 
     return (
         <div className="plan-v2 bg-paper">
-            <div aria-hidden="true" className="fixed inset-x-0 top-0 z-[60] h-[3px] origin-left bg-primary" />
+            <div aria-hidden="true" className="fixed inset-x-0 top-[var(--dev-banner-h)] z-[60] h-[3px] origin-left bg-primary" />
 
-            <header className="fixed inset-x-0 top-[3px] z-50 border-b border-transparent bg-paper/90 backdrop-blur-sm transition-colors duration-300">
+            <header className="fixed inset-x-0 top-[calc(var(--dev-banner-h)_+_3px)] z-50 border-b border-transparent bg-paper/90 backdrop-blur-sm transition-colors duration-300">
                 <nav aria-label="Primary" className="mx-auto flex max-w-[1120px] items-center gap-4 px-6 py-3">
                     <a href="#report" className="flex items-center gap-2 tap">
                         <span className="sr-only">Uveraa home</span>
@@ -267,7 +267,7 @@ export default function PlanPage() {
 
             <main className="pb-32 pt-[104px]">
                 {/* Report hero */}
-                <section id="report" className="mx-auto max-w-[1120px] scroll-mt-[132px] px-6 pb-10 pt-6 sm:pb-14 sm:pt-12">
+                <section id="report" className="mx-auto max-w-[1120px] scroll-mt-[calc(var(--dev-banner-h)_+_132px)] px-6 pb-10 pt-6 sm:pb-14 sm:pt-12">
                     <div className="max-w-3xl">
                         <p className="eyebrow">Provisional report · not a diagnosis</p>
                         <h1 className="mt-3 text-[34px] leading-[1.05] sm:text-[52px]">
@@ -447,7 +447,7 @@ export default function PlanPage() {
                 </div>
 
                 {/* How it works */}
-                <section id="how" className="mx-auto max-w-[1120px] scroll-mt-[132px] px-6 py-10 sm:py-14">
+                <section id="how" className="mx-auto max-w-[1120px] scroll-mt-[calc(var(--dev-banner-h)_+_132px)] px-6 py-10 sm:py-14">
                     <div className="max-w-2xl">
                         <p className="eyebrow">How it works</p>
                         <h2 className="mt-2 text-[26px] sm:text-[34px]">Three steps, no guesswork</h2>
@@ -483,7 +483,7 @@ export default function PlanPage() {
                 </section>
 
                 {/* Demo */}
-                <section id="demo" className="mx-auto max-w-[1120px] scroll-mt-[132px] px-6 pb-4">
+                <section id="demo" className="mx-auto max-w-[1120px] scroll-mt-[calc(var(--dev-banner-h)_+_132px)] px-6 pb-4">
                     <div className="grid items-center gap-6 md:grid-cols-[0.9fr_1.1fr]">
                         <div>
                             <p className="eyebrow">See it in your hands</p>
@@ -510,7 +510,7 @@ export default function PlanPage() {
                 </section>
 
                 {/* Kit + sticky purchase */}
-                <section id="kit" className="mx-auto max-w-[1120px] scroll-mt-[132px] px-6 py-10 sm:py-14">
+                <section id="kit" className="mx-auto max-w-[1120px] scroll-mt-[calc(var(--dev-banner-h)_+_132px)] px-6 py-10 sm:py-14">
                     <div className="grid gap-8 lg:grid-cols-2 lg:items-start lg:gap-12">
                         <div>
                             <div className="flex items-start gap-3 sm:block">
@@ -567,7 +567,7 @@ export default function PlanPage() {
                             </div>
                         </div>
 
-                        <div className="surface p-6 lg:sticky lg:top-[132px]">
+                        <div className="surface p-6 lg:sticky lg:top-[calc(var(--dev-banner-h)_+_132px)]">
                             <p className="eyebrow">Your supplement package + kit</p>
                             <h3 className="mt-2 text-[26px] sm:text-[30px]">Your 30-day personalized supplement kit</h3>
                             <p className="mt-2 text-[15px] leading-relaxed text-ink-2">
@@ -760,7 +760,7 @@ export default function PlanPage() {
                 </aside>
 
                 {/* Founder */}
-                <section id="founder" className="mx-auto max-w-[1120px] scroll-mt-[132px] px-6 py-10 sm:py-14">
+                <section id="founder" className="mx-auto max-w-[1120px] scroll-mt-[calc(var(--dev-banner-h)_+_132px)] px-6 py-10 sm:py-14">
                     <div className="grid items-center gap-6 md:grid-cols-2 md:gap-12">
                         <div className="group relative overflow-hidden rounded-2xl border border-hairline bg-cream">
                             <img
@@ -791,7 +791,7 @@ export default function PlanPage() {
                 </section>
 
                 {/* Team */}
-                <section id="team" className="scroll-mt-[132px] bg-cream/70 py-10 sm:py-14">
+                <section id="team" className="scroll-mt-[calc(var(--dev-banner-h)_+_132px)] bg-cream/70 py-10 sm:py-14">
                     <div className="mx-auto max-w-[1120px] px-6">
                         <div className="max-w-2xl">
                             <p className="eyebrow">Who signs off</p>
@@ -843,7 +843,7 @@ export default function PlanPage() {
                 </section>
 
                 {/* Compare */}
-                <section id="why" className="mx-auto max-w-[1120px] scroll-mt-[132px] px-6 py-10 sm:py-14">
+                <section id="why" className="mx-auto max-w-[1120px] scroll-mt-[calc(var(--dev-banner-h)_+_132px)] px-6 py-10 sm:py-14">
                     <h2 className="text-[26px] sm:text-[34px]">The old way vs the Uveraa way</h2>
                     <div className="surface mt-5 overflow-hidden">
                         <div className="grid grid-cols-2 border-b border-hairline">
@@ -873,7 +873,7 @@ export default function PlanPage() {
                 </section>
 
                 {/* Reviews */}
-                <section id="reviews" className="scroll-mt-[132px] bg-cream/70 py-10 sm:py-14">
+                <section id="reviews" className="scroll-mt-[calc(var(--dev-banner-h)_+_132px)] bg-cream/70 py-10 sm:py-14">
                     <div className="mx-auto max-w-[1120px] px-6">
                         <div className="flex flex-wrap items-end justify-between gap-3">
                             <div className="min-w-0">
@@ -921,7 +921,7 @@ export default function PlanPage() {
                 </section>
 
                 {/* FAQ */}
-                <section id="faq" className="mx-auto max-w-3xl scroll-mt-[132px] px-6 py-10 sm:py-14">
+                <section id="faq" className="mx-auto max-w-3xl scroll-mt-[calc(var(--dev-banner-h)_+_132px)] px-6 py-10 sm:py-14">
                     <div>
                         <p className="eyebrow">Questions</p>
                         <h2 className="mt-2 text-[26px] sm:text-[34px]">Before you decide</h2>

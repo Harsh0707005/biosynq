@@ -729,7 +729,7 @@ export default function UserDashboardLayout({
 
     return (
         <div className="min-h-screen pb-28 md:pb-24" style={{ background: PAPER, color: '#1a1a18' }}>
-            <header className="sticky top-0 z-[90] text-white shadow-md" style={{ background: BLACK }}>
+            <header className="sticky top-[var(--dev-banner-h)] z-[90] text-white shadow-md" style={{ background: BLACK }}>
                 <div className="max-w-6xl mx-auto px-4 md:px-8 py-3.5 md:py-4 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-4 min-w-0">
                         <Link
@@ -769,7 +769,7 @@ export default function UserDashboardLayout({
                 </div>
             </header>
 
-            <nav className="sticky top-[52px] md:top-[60px] z-[80] bg-white border-b" style={{ borderColor: RULE }}>
+            <nav className="sticky top-[calc(var(--dev-banner-h)_+_52px)] md:top-[calc(var(--dev-banner-h)_+_60px)] z-[80] bg-white border-b" style={{ borderColor: RULE }}>
                 <div className="max-w-6xl mx-auto flex">{tabBtn('home', 'Home')}{tabBtn('kit', 'My Kit')}{tabBtn('health', 'Health')}{tabBtn('account', 'Account')}</div>
             </nav>
 

@@ -4,6 +4,8 @@ import Script from "next/script";
 import "./globals.css";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { MetaPixelPageView } from "@/components/analytics/MetaPixelPageView";
+import DevBanner from "@/components/DevBanner";
+import { isDevSafeMode } from "@/lib/env/devSafeMode";
 
 export const metadata: Metadata = {
   title: {
@@ -31,8 +33,12 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Dev runs on a copy of production data: mark every page, and keep its traffic out of the
+  // live analytics, ad pixel and session recordings (Clarity would record real customer data).
+  const devMode = isDevSafeMode();
+
   return (
-    <html lang="en">
+    <html lang="en" data-dev-banner={devMode ? "on" : undefined}>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
@@ -40,6 +46,9 @@ export default function RootLayout({
         <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300..700;1,300..700&family=Host+Grotesk:ital,wght@0,300..800;1,300..800&family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&family=Playfair+Display:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet" />
       </head>
       <body className="antialiased">
+        {devMode && <DevBanner />}
+        {!devMode && (
+        <>
         <noscript>
           <img
             height={1}
@@ -81,6 +90,8 @@ fbq('init', '${META_PIXEL_ID}');`}
         <Suspense fallback={null}>
           <MetaPixelPageView />
         </Suspense>
+        </>
+        )}
         <AuthProvider>
           {children}
         </AuthProvider>

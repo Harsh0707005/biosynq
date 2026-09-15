@@ -633,7 +633,7 @@ export default function Home() {
 
       {/* ── NAV ─────────────────────────────────────────────────────── */}
       <nav
-        className="fixed top-0 left-0 right-0 z-50 transition-all duration-300"
+        className="fixed top-[var(--dev-banner-h)] left-0 right-0 z-50 transition-all duration-300"
         style={{
           background: scrolled ? 'rgba(250,247,242,0.95)' : 'transparent',
           backdropFilter: scrolled ? 'blur(12px)' : 'none',

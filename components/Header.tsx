@@ -47,7 +47,7 @@ export default function Header({ currentPage = 'home', showLogin = true, onLogin
     };
 
     return (
-        <header className="glass-header fixed top-0 left-0 w-full z-50">
+        <header className="glass-header fixed top-[var(--dev-banner-h)] left-0 w-full z-50">
             <div className="container mx-auto px-4 sm:px-6 h-16 md:h-20 flex justify-between items-center gap-2 md:gap-4 relative">
                 {/* Brand */}
                 <Link href="/" className="flex items-center space-x-2 md:space-x-3 cursor-pointer z-50 shrink-0">
