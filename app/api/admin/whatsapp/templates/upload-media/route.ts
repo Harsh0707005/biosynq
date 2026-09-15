@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSession } from '@/lib/auth/adminSession';
+import { DevSafeModeBlockedError, isDevSafeMode, logDevSafeModeBlock } from '@/lib/env/devSafeMode';
 
 const DEFAULT_GRAPH_VERSION = process.env.WHATSAPP_GRAPH_VERSION || 'v17.0';
 
@@ -19,6 +20,12 @@ export async function POST(req: NextRequest) {
     const isAuthed = await getAdminSession();
     if (!isAuthed) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    // Uploads land on the real WhatsApp Business account, shared with production.
+    if (isDevSafeMode()) {
+        logDevSafeModeBlock('whatsapp_template_media_upload');
+        return NextResponse.json({ error: new DevSafeModeBlockedError('Uploading template media').message }, { status: 403 });
     }
 
     const accessToken = process.env.WHATSAPP_ACCESS_TOKEN;

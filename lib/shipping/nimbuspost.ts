@@ -10,6 +10,7 @@
  */
 
 import { buildNimbusPostTrackingUrl } from '@/lib/shipping/trackingUrl';
+import { DevSafeModeBlockedError, isDevSafeMode, logDevSafeModeBlock } from '@/lib/env/devSafeMode';
 
 const NIMBUSPOST_BASE_URL = 'https://api-v2.nimbuspost.com';
 const NIMBUSPOST_SHIPMENTS_URL = `${NIMBUSPOST_BASE_URL}/v2/shipments`;
@@ -221,6 +222,14 @@ export function buildNimbusPostRequestBody(input: NimbusPostBookingInput): Nimbu
 export async function sendNimbusPostShipmentRequest(
   body: NimbusPostRequestBody,
 ): Promise<NimbusPostSendResult> {
+  if (isDevSafeMode()) {
+    logDevSafeModeBlock('nimbuspost_booking');
+    return {
+      httpStatus: 403,
+      raw: { success: false, message: new DevSafeModeBlockedError('Courier booking').message },
+      success: false,
+    };
+  }
   const res = await fetch(NIMBUSPOST_SHIPMENTS_URL, {
     method: 'POST',
     headers: authHeaders(),

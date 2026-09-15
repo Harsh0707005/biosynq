@@ -3,6 +3,7 @@ import { sendWhatsAppTemplateMessage } from '@/lib/whatsapp/sendWhatsapp';
 import { normalizePhoneToE164 } from '@/lib/whatsapp/phone';
 import { prisma } from '@/lib/prisma/db';
 import { logAppError } from '@/lib/logging/appErrorLog';
+import { isDevAllowedPhone, logDevSafeModeBlock } from '@/lib/env/devSafeMode';
 
 const LOGIN_OTP_TEMPLATE_NAME =
     process.env.WHATSAPP_LOGIN_OTP_TEMPLATE_NAME || 'uveraa_login_otp';
@@ -31,6 +32,17 @@ export async function sendWhatsAppLoginOtp(rawPhone: string): Promise<SendLoginO
     const phoneNumber = normalizePhoneToE164(rawPhone);
     if (!phoneNumber) {
         return { ok: false, error: 'Invalid phone number', status: 400 };
+    }
+
+    // On dev the code would never arrive (sends to non-team numbers are simulated), so
+    // refuse up front rather than leave someone waiting for an OTP.
+    if (!isDevAllowedPhone(phoneNumber)) {
+        logDevSafeModeBlock('login_otp', { phoneNumber });
+        return {
+            ok: false,
+            error: 'This is the Uveraa dev site. Only team test numbers can log in here.',
+            status: 403,
+        };
     }
 
     const existing = await prisma.user.findUnique({

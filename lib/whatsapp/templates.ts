@@ -1,3 +1,4 @@
+import { DevSafeModeBlockedError, isDevSafeMode, logDevSafeModeBlock } from '@/lib/env/devSafeMode';
 type MetaTemplateStatus =
     | 'APPROVED'
     | 'PENDING'
@@ -158,6 +159,11 @@ export async function createWhatsAppTemplate(input: CreateWhatsAppTemplateInput)
     template?: WhatsAppTemplateSummary;
     error?: unknown;
 }> {
+    // Templates live on the real WhatsApp Business account, shared with production.
+    if (isDevSafeMode()) {
+        logDevSafeModeBlock('whatsapp_template_create', { name: input.name });
+        return { success: false, error: new DevSafeModeBlockedError('Creating WhatsApp templates') };
+    }
     if (shouldSimulate()) {
         return {
             success: true,
@@ -278,6 +284,10 @@ export async function updateWhatsAppTemplate(
     error?: unknown;
     httpStatus?: number;
 }> {
+    if (isDevSafeMode()) {
+        logDevSafeModeBlock('whatsapp_template_update', { hsmId });
+        return { success: false, error: new DevSafeModeBlockedError('Editing WhatsApp templates'), httpStatus: 403 };
+    }
     const id = String(hsmId ?? '').trim();
     if (!id) {
         return { success: false, error: new Error('Template ID is required'), httpStatus: 400 };
@@ -334,6 +344,16 @@ export async function updateWhatsAppTemplate(
 }
 
 function graphDelete(url: string): Promise<Response> {
+    // Every template delete path goes through here.
+    if (isDevSafeMode()) {
+        logDevSafeModeBlock('whatsapp_template_delete');
+        return Promise.resolve(
+            new Response(
+                JSON.stringify({ error: { message: new DevSafeModeBlockedError('Deleting WhatsApp templates').message } }),
+                { status: 403, headers: { 'Content-Type': 'application/json' } },
+            ),
+        );
+    }
     return fetch(url, {
         method: 'DELETE',
         headers: {
