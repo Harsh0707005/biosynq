@@ -17,8 +17,6 @@ export default function DevBanner() {
                 height: 'var(--dev-banner-h)',
                 fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
                 backgroundColor: '#fbbf24',
-                backgroundImage:
-                    'repeating-linear-gradient(135deg, rgba(0,0,0,0.09) 0 10px, transparent 10px 20px)',
                 boxShadow: '0 1px 0 rgba(0,0,0,0.18)',
             }}
         >
