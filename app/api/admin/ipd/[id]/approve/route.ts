@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 import { prisma } from '@/lib/prisma/db';
-import { applyAdminApproval, resetAdminApprovalFields } from '@/lib/ipd/adminApproval';
+import { applyAdminApproval, applyResubmitToDoctor, resetAdminApprovalFields } from '@/lib/ipd/adminApproval';
 import { notifyAllDoctorsNewCase } from '@/lib/whatsapp/journey/doctorMessages';
 import { sendUserReportGenerated, markIpdReleasedToUser } from '@/lib/whatsapp/journey/phase3Messages';
 import { generateAndStoreUserReport } from '@/lib/ipd/generateAndStoreUserReport';
@@ -40,6 +40,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
     const action = body.action === 'revoke' ? 'revoke'
         : body.action === 'release_to_user' ? 'release_to_user'
+        : body.action === 'resubmit_to_doctor' ? 'resubmit_to_doctor'
         : 'approve';
 
     const ipd = await prisma.iPD.findUnique({ where: { id } });
@@ -91,6 +92,47 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         return NextResponse.json({
             success: true,
             adminApproved: true,
+            adminApprovedAt: (clinicalEvaluation as Record<string, unknown>).adminApprovedAt,
+        });
+    }
+
+    // ── Send back to doctor review without regenerating ───────────────────────
+    if (action === 'resubmit_to_doctor') {
+        if (!['DOCTOR_APPROVED', 'ADMIN_APPROVED'].includes(ipd.state)) {
+            return NextResponse.json(
+                { error: `Cannot send IPD in state ${ipd.state} back to doctor review.` },
+                { status: 400 },
+            );
+        }
+
+        const clinicalEvaluation = applyResubmitToDoctor(ce) as Prisma.InputJsonValue;
+        await prisma.iPD.update({
+            where: { id },
+            data: {
+                clinicalEvaluation,
+                state: 'STACK_GENERATED',
+            },
+        });
+
+        await prisma.iPDChangeLog.create({
+            data: {
+                ipdId: id,
+                actor: 'admin',
+                action: 'admin_resubmit_to_doctor',
+                summary: `IPD sent back to doctor review without regenerating (was ${ipd.state})`,
+            },
+        });
+
+        after(() =>
+            notifyAllDoctorsNewCase(id).catch((err) =>
+                console.error('[resubmit_to_doctor] doctor WA notification failed:', err),
+            ),
+        );
+
+        return NextResponse.json({
+            success: true,
+            adminApproved: true,
+            state: 'STACK_GENERATED',
             adminApprovedAt: (clinicalEvaluation as Record<string, unknown>).adminApprovedAt,
         });
     }

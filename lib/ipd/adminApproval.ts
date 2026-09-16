@@ -76,6 +76,14 @@ export function applyAdminApproval(
     });
 }
 
+/** Re-open an already-approved IPD for doctor review without regenerating a new version. */
+export function applyResubmitToDoctor(
+    clinicalEvaluation: Record<string, unknown>,
+    approvedBy = 'admin',
+): Record<string, unknown> {
+    return applyAdminApproval(resetAdminApprovalFields(clinicalEvaluation), approvedBy);
+}
+
 export function initialClinicalEvaluationWithAdminGate(
     clinicalEvaluation: Record<string, unknown>,
 ): Record<string, unknown> {

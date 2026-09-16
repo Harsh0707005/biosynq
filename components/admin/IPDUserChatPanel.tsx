@@ -1,14 +1,28 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ExternalLink, LayoutTemplate, Loader2, MessageCircle, Send } from 'lucide-react';
+import { ExternalLink, LayoutTemplate, Loader2, MessageCircle, Send, X } from 'lucide-react';
+import Dropdown from '@/components/admin/Dropdown';
 import {
     ChatMessageBody,
     OutboundDeliveryTicks,
     type ChatMessage,
     type WhatsAppTemplate,
 } from '@/components/admin/whatsapp/chatMessageRendering';
+import {
+    buildSendTemplateComponents,
+    firstNameFromDisplayName,
+    hasBlankBodyOrHeaderText,
+    hidesButtonUrlVars,
+    isApprovedTemplate,
+    isServerBuiltTemplate,
+    listSendVariables,
+    serverBuiltHint,
+    shouldAutofillRecipientName,
+    templateBodyPreview,
+    templateHasMediaHeader,
+} from '@/components/admin/whatsapp/templateSend';
 
 interface IPDUserChatPanelProps {
     userName: string;
@@ -52,6 +66,10 @@ export default function IPDUserChatPanel({ userName, userPhone }: IPDUserChatPan
     const [draft, setDraft] = useState('');
     const [sending, setSending] = useState(false);
     const [sendError, setSendError] = useState<string | null>(null);
+    const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
+    const [selectedTemplateId, setSelectedTemplateId] = useState('');
+    const [templateValues, setTemplateValues] = useState<Record<string, string>>({});
+    const [headerMediaLink, setHeaderMediaLink] = useState('');
 
     const scrollRef = useRef<HTMLDivElement>(null);
     const conversationIdRef = useRef<string | null>(null);
@@ -114,7 +132,7 @@ export default function IPDUserChatPanel({ userName, userPhone }: IPDUserChatPan
         };
     }, [hasPhone, findConversation, fetchMessages]);
 
-    // Templates are only needed to render the actual body text of template messages.
+    // Loaded both to render template bubbles and to populate the send-template picker.
     useEffect(() => {
         let cancelled = false;
         fetch('/api/admin/whatsapp/templates')
@@ -161,6 +179,50 @@ export default function IPDUserChatPanel({ userName, userPhone }: IPDUserChatPan
         if (el) el.scrollTop = el.scrollHeight;
     }, [messages, messagesLoading]);
 
+    const approvedTemplates = useMemo(
+        () =>
+            templates
+                .filter(isApprovedTemplate)
+                .slice()
+                .sort((a, b) => a.name.localeCompare(b.name)),
+        [templates]
+    );
+    const selectedTemplate = useMemo(
+        () => approvedTemplates.find((t) => t.id === selectedTemplateId) || null,
+        [approvedTemplates, selectedTemplateId]
+    );
+    const sendVariables = useMemo(() => listSendVariables(selectedTemplate), [selectedTemplate]);
+    const hasMediaHeader = templateHasMediaHeader(selectedTemplate);
+    const serverBuilt = isServerBuiltTemplate(selectedTemplate?.name ?? '');
+    const autoLinkButtons = hidesButtonUrlVars(selectedTemplate?.name ?? '');
+    const visibleVariables = sendVariables.filter(
+        (variable) => !(variable.kind === 'buttonUrlVar' && autoLinkButtons)
+    );
+    const templateOptions = useMemo(
+        () =>
+            approvedTemplates.map((t) => ({
+                value: t.id,
+                label: `${t.name} · ${t.language}`,
+            })),
+        [approvedTemplates]
+    );
+
+    useEffect(() => {
+        setTemplateValues({});
+        setHeaderMediaLink('');
+        if (!selectedTemplate) return;
+        if (templateHasMediaHeader(selectedTemplate)) {
+            const saved = localStorage.getItem(`wa_media_url_${selectedTemplate.id}`);
+            if (saved) setHeaderMediaLink(saved);
+        }
+        if (shouldAutofillRecipientName(selectedTemplate.name) && userName.trim()) {
+            const firstVar = listSendVariables(selectedTemplate).find((v) => v.kind === 'placeholder');
+            if (firstVar) {
+                setTemplateValues({ [firstVar.key]: firstNameFromDisplayName(userName) || userName.trim() });
+            }
+        }
+    }, [selectedTemplate, userName]);
+
     async function handleSend(e: React.FormEvent) {
         e.preventDefault();
         const message = draft.trim();
@@ -191,6 +253,72 @@ export default function IPDUserChatPanel({ userName, userPhone }: IPDUserChatPan
             await fetchMessages(id, true);
         } catch (err) {
             setSendError(err instanceof Error ? err.message : 'Failed to send message');
+        } finally {
+            setSending(false);
+        }
+    }
+
+    async function refreshAfterOutbound() {
+        let id = conversationId;
+        if (!id) id = await findConversation();
+        if (!id) {
+            await new Promise((resolve) => window.setTimeout(resolve, 500));
+            id = await findConversation();
+        }
+        if (id) {
+            setConversationId(id);
+            await fetchMessages(id, true);
+        }
+    }
+
+    async function handleSendTemplate() {
+        if (sending || !hasPhone || !selectedTemplate) return;
+        if (hasMediaHeader && !headerMediaLink.trim()) {
+            setSendError('Media link is required for this template header.');
+            return;
+        }
+        const components = buildSendTemplateComponents(selectedTemplate, templateValues, headerMediaLink);
+        if (hasBlankBodyOrHeaderText(components)) {
+            setSendError('Fill in all template input fields before sending.');
+            return;
+        }
+
+        setSending(true);
+        setSendError(null);
+        try {
+            const res = await fetch('/api/admin/whatsapp/send-template', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    templateName: selectedTemplate.name,
+                    languageCode: selectedTemplate.language || 'en_US',
+                    to: userPhone,
+                    components: components.length ? components : undefined,
+                }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(data?.detail || data?.error || 'Failed to send template');
+            }
+            if (hasMediaHeader && headerMediaLink.trim()) {
+                localStorage.setItem(`wa_media_url_${selectedTemplate.id}`, headerMediaLink.trim());
+            }
+            const resultId =
+                Array.isArray(data?.results) && typeof data.results[0]?.conversationId === 'string'
+                    ? (data.results[0].conversationId as string)
+                    : null;
+            if (resultId) {
+                setConversationId(resultId);
+                await fetchMessages(resultId, true);
+            } else {
+                await refreshAfterOutbound();
+            }
+            setTemplatePickerOpen(false);
+            setSelectedTemplateId('');
+            setTemplateValues({});
+            setHeaderMediaLink('');
+        } catch (err) {
+            setSendError(err instanceof Error ? err.message : 'Failed to send template');
         } finally {
             setSending(false);
         }
@@ -229,7 +357,7 @@ export default function IPDUserChatPanel({ userName, userPhone }: IPDUserChatPan
                     <p className="text-xs text-red-600 text-center py-8 px-2">{resolveError}</p>
                 ) : !conversationId ? (
                     <p className="text-xs text-slate-400 text-center py-8 px-2">
-                        No WhatsApp conversation yet. Send a message to start one.
+                        No WhatsApp conversation yet. Send a message or template to start one.
                     </p>
                 ) : messages.length === 0 ? (
                     <p className="text-xs text-slate-400 text-center py-8 px-2">No messages in this conversation.</p>
@@ -287,7 +415,127 @@ export default function IPDUserChatPanel({ userName, userPhone }: IPDUserChatPan
 
             <form onSubmit={handleSend} className="p-3 border-t border-slate-100 bg-white shrink-0 space-y-1.5">
                 {sendError && <p className="text-xs text-red-600">{sendError}</p>}
+                {templatePickerOpen && (
+                    <div className="space-y-2 rounded-xl border border-teal-100 bg-teal-50/40 p-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-teal-800">
+                                Send template
+                            </p>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setTemplatePickerOpen(false);
+                                    setSendError(null);
+                                }}
+                                className="p-0.5 rounded text-teal-700 hover:bg-teal-100"
+                                aria-label="Close template picker"
+                            >
+                                <X size={14} />
+                            </button>
+                        </div>
+                        <Dropdown
+                            value={selectedTemplateId}
+                            onChange={setSelectedTemplateId}
+                            options={templateOptions}
+                            placeholder={
+                                approvedTemplates.length ? 'Choose template' : 'No approved templates'
+                            }
+                            searchable
+                            searchPlaceholder="Search templates…"
+                            disabled={sending || !hasPhone || approvedTemplates.length === 0}
+                        />
+                        {selectedTemplate && (
+                            <>
+                                <div className="space-y-2 max-h-36 overflow-y-auto">
+                                    {templateBodyPreview(selectedTemplate) && (
+                                        <p className="text-[11px] text-slate-500 line-clamp-3 whitespace-pre-wrap">
+                                            {templateBodyPreview(selectedTemplate)}
+                                        </p>
+                                    )}
+                                    {hasMediaHeader && (
+                                        <input
+                                            value={headerMediaLink}
+                                            onChange={(e) => setHeaderMediaLink(e.target.value)}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    void handleSendTemplate();
+                                                }
+                                            }}
+                                            placeholder="Header media URL (https://…)"
+                                            disabled={sending}
+                                            className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-teal-400"
+                                        />
+                                    )}
+                                    {serverBuilt ? (
+                                        <p className="text-[11px] text-slate-500">{serverBuiltHint(selectedTemplate.name)}</p>
+                                    ) : (
+                                        visibleVariables.map((variable, varIdx) => {
+                                            const isNameField =
+                                                shouldAutofillRecipientName(selectedTemplate.name) &&
+                                                variable.kind === 'placeholder' &&
+                                                (variable.key.endsWith('_pname') || varIdx === 0);
+                                            return (
+                                                <input
+                                                    key={variable.key}
+                                                    value={templateValues[variable.key] || ''}
+                                                    onChange={(e) =>
+                                                        setTemplateValues((prev) => ({
+                                                            ...prev,
+                                                            [variable.key]: e.target.value,
+                                                        }))
+                                                    }
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter') {
+                                                            e.preventDefault();
+                                                            void handleSendTemplate();
+                                                        }
+                                                    }}
+                                                    placeholder={isNameField ? 'Recipient name' : variable.label}
+                                                    disabled={sending}
+                                                    className="w-full px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-teal-400"
+                                                />
+                                            );
+                                        })
+                                    )}
+                                    {autoLinkButtons && !serverBuilt && (
+                                        <p className="text-[11px] text-slate-400">
+                                            Button links are generated automatically.
+                                        </p>
+                                    )}
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={handleSendTemplate}
+                                    disabled={sending || !hasPhone || resolving}
+                                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    {sending ? <Loader2 size={12} className="animate-spin" /> : <LayoutTemplate size={12} />}
+                                    {sending ? 'Sending…' : 'Send template'}
+                                </button>
+                            </>
+                        )}
+                    </div>
+                )}
                 <div className="flex gap-2">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setTemplatePickerOpen((open) => !open);
+                            setSendError(null);
+                        }}
+                        disabled={sending || !hasPhone || resolving}
+                        className={`p-2 rounded-xl border transition-colors shrink-0 disabled:opacity-50 disabled:cursor-not-allowed ${
+                            templatePickerOpen
+                                ? 'border-teal-400 bg-teal-50 text-teal-700'
+                                : 'border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-700'
+                        }`}
+                        aria-label="Send WhatsApp template"
+                        aria-pressed={templatePickerOpen}
+                        title="Send template"
+                    >
+                        <LayoutTemplate size={16} />
+                    </button>
                     <input
                         type="text"
                         value={draft}

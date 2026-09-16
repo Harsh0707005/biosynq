@@ -266,6 +266,7 @@ function AdminAuditLog({ logs }: { logs: NonNullable<IPDRow['changeLogs']> }) {
             case 'hold': return <AlertTriangle size={12} className="text-red-500" />;
             case 'stack_edit': return <Edit3 size={12} className="text-blue-500" />;
             case 'regenerate': return <Activity size={12} className="text-amber-500" />;
+            case 'admin_resubmit_to_doctor': return <Stethoscope size={12} className="text-teal-500" />;
             case 'chat_edit': return <Edit3 size={12} className="text-violet-500" />;
             case 'note': return <MessageSquare size={12} className="text-slate-500" />;
             default: return <History size={12} className="text-slate-400" />;
@@ -496,6 +497,30 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
             await fetchIPD();
         } catch {
             setApproveMsg({ ok: false, text: 'Network error during approval' });
+        } finally {
+            setApproveLoading(false);
+        }
+    }
+
+    async function handleSendToDoctorReview() {
+        if (!ipd || approveLoading) return;
+        setApproveLoading(true);
+        setApproveMsg(null);
+        try {
+            const res = await fetch(`/api/admin/ipd/${ipdId}/approve`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'resubmit_to_doctor' }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                setApproveMsg({ ok: false, text: data.error || 'Failed to send IPD to doctor review' });
+                return;
+            }
+            setApproveMsg({ ok: true, text: 'Sent to doctor review. Doctors have been notified.' });
+            await fetchIPD();
+        } catch {
+            setApproveMsg({ ok: false, text: 'Network error while sending to doctor review' });
         } finally {
             setApproveLoading(false);
         }
@@ -741,6 +766,7 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
     const savedIpdSections = asArr(ce?.ipdSections);
     const hasBloodReport = (ipd.bloodReports ?? []).some(br => br.fileUrl != null || br.results != null);
     const canReleaseToDoctor = ['STACK_GENERATED', 'ESCALATION_PENDING'].includes(ipd.state) && hasBloodReport;
+    const canResubmitToDoctor = ['DOCTOR_APPROVED', 'ADMIN_APPROVED'].includes(ipd.state);
     const savedStack = (asObj(ce?.stack) ?? { mandatory: [], optional: [] }) as {
         mandatory: unknown[];
         optional: unknown[];
@@ -1065,6 +1091,22 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                             Approve for doctor review
                         </button>
                     )}
+                    {canResubmitToDoctor && (
+                        <button
+                            type="button"
+                            onClick={handleSendToDoctorReview}
+                            disabled={approveLoading || isGenerating || !hasBloodReport}
+                            title={
+                                !hasBloodReport
+                                    ? 'Upload a blood test report before sending to doctor review'
+                                    : 'Send this IPD back to the doctor panel without regenerating'
+                            }
+                            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            {approveLoading ? <Loader2 size={13} className="animate-spin" /> : <Stethoscope size={13} />}
+                            Send to doctor review
+                        </button>
+                    )}
                     {ipd.state === 'DOCTOR_APPROVED' && (
                         <button
                             type="button"
@@ -1128,15 +1170,19 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                                 : 'Hidden from doctor panel — admin approval required'}
                         </p>
                         <p className="text-xs mt-0.5 opacity-90">
-                            {adminApproved
-                                ? adminApprovedAt
+                            {canResubmitToDoctor
+                                ? ipd.state === 'DOCTOR_APPROVED'
+                                    ? 'Doctor already signed off. Send this IPD back to doctor review without regenerating, or release it to the user.'
+                                    : 'Send this IPD back to doctor review without regenerating.'
+                                : adminApproved
+                                  ? adminApprovedAt
                                     ? `Approved ${fmtDateTime(adminApprovedAt)}`
                                     : 'Doctors can review this case in their queue.'
-                                : canReleaseToDoctor
-                                  ? 'Review the case, then click Approve for doctor review when ready.'
-                                  : !hasBloodReport
-                                  ? 'Upload a blood test report before approving for doctor review.'
-                                  : `Approval is only available when the case is Stack Generated or Escalation Pending (current: ${ipd.state.replace(/_/g, ' ')}).`}
+                                  : canReleaseToDoctor
+                                    ? 'Review the case, then click Approve for doctor review when ready.'
+                                    : !hasBloodReport
+                                      ? 'Upload a blood test report before approving for doctor review.'
+                                      : `Approval is only available when the case is Stack Generated or Escalation Pending (current: ${ipd.state.replace(/_/g, ' ')}).`}
                         </p>
                     </div>
                 </div>
