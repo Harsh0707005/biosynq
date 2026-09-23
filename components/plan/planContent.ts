@@ -1,14 +1,26 @@
 export const PLAN_ASSETS = {
     boxOpen: '/plan-assets/box-open.png',
-    boxClosed: '/plan-assets/box-closed.png',
-    flatlay: '/plan-assets/flatlay-sachets.png',
     boxLifestyle: '/plan-assets/box-lifestyle.jpg',
-    howBanner: '/plan-assets/lifestyle-how-banner.jpg',
     morning: '/plan-assets/lifestyle-morning.jpg',
-    onePouch: '/plan-assets/one-pouch-vs-bottles.jpg',
     teamDoctor: '/plan-assets/team-doctor.jpg',
     teamPharmacologist: '/plan-assets/team-pharmacologist.jpg',
     teamNutritionist: '/plan-assets/team-nutritionist.jpg',
+    product1: '/plan-assets/uveraa-product-1.webp',
+    product2: '/plan-assets/uveraa-product-2.webp',
+    product3: '/plan-assets/uveraa-product-3.webp',
+    product4: '/plan-assets/uveraa-product-4.webp',
+    thyrocareLogo: '/plan-assets/thyrocare-logo.png',
+} as const;
+
+/** The five-step explainer film that replaced the written step cards. */
+export const HOW_VIDEO = {
+    poster: '/plan-assets/Uveraa-five-step-mobile-poster.png',
+    desktopWebm: '/plan-assets/Uveraa-five-step-desktop.webm',
+    desktopMp4: '/plan-assets/Uveraa-five-step-desktop.mp4',
+    mobileWebm: '/plan-assets/Uveraa-five-step-mobile.webm',
+    mobileMp4: '/plan-assets/Uveraa-five-step-mobile.mp4',
+    label:
+        'How Uveraa works in five steps, from your assessment and blood work to clinical review and personalized kit dispatch',
 } as const;
 
 export const TIMING_SLOTS = [
@@ -28,21 +40,55 @@ export const INCLUDED = [
     'WhatsApp support',
 ] as const;
 
-export const HOW_STEPS = [
+/**
+ * The actives most questionnaires point to. Shown as "probable" on purpose: the real set is
+ * only settled once blood work is read, so no dose appears next to any of them here.
+ */
+export const PROBABLE_SUPPLEMENTS = [
+    { name: 'Vitamin D', body: 'Low sun exposure and afternoon fatigue are often linked to this.' },
+    { name: 'Magnesium', body: 'Night waking and muscle tightness are often linked to this.' },
+    { name: 'Omega-3', body: 'Low oily-fish intake is often linked to this signal.' },
+    { name: 'B-Complex', body: 'Mid-day energy dips are often linked to this group.' },
+    { name: 'Gut / Probiotic', body: 'Irregular digestion is often linked to microbiome balance.' },
+    { name: 'Iron / Ferritin', body: 'Breathlessness on stairs is often linked to iron stores.' },
+] as const;
+
+export const PACKAGE_DETAILS = [
     {
-        n: '01',
-        title: 'Choose how we read your markers',
-        body: 'Book a home collection or upload a recent report for automatic checking.',
+        title: '5–7 targeted supplements',
+        body: 'Your preliminary report points to 5–7 actives for your body. The exact set is confirmed after blood work — never a generic multivitamin.',
     },
     {
-        n: '02',
-        title: 'Your daily sachets are filled',
-        body: 'Your markers, medication and habits guide the exact nutrients and doses.',
+        title: 'Clinical-grade, nothing filler',
+        body: 'GMP-certified, FSSAI-approved and third-party tested. Doses stay within recognised safe upper limits — effective, never mega-dosed for show.',
     },
     {
-        n: '03',
-        title: 'A doctor finalizes it, then it ships',
-        body: 'Dispatch is 5–7 working days after doctor sign-off — never before.',
+        title: 'One price — ₹2,000, whatever it takes',
+        body: 'Whether your body needs 4 actives or 8, your introductory price stays ₹2,000. No per-supplement pricing or checkout upsells.',
+        note: 'No compromise on ingredient quality or efficacy to hit the price.',
+    },
+] as const;
+
+export const NEXT_STEPS = [
+    {
+        when: 'Day 0',
+        title: 'Order & markers',
+        body: 'Order today; Thyrocare collects your markers at home, or you upload a recent report.',
+    },
+    {
+        when: 'Days 1–30',
+        title: 'Your daily ritual',
+        body: 'One labelled sachet a day, printed with your name and the day number.',
+    },
+    {
+        when: 'Day 30',
+        title: 'Review & re-analysis',
+        body: 'Our supplement team reviews your progress and re-reads your markers with you.',
+    },
+    {
+        when: 'Months 2–3',
+        title: 'Refined kit',
+        body: 'Your formulation adapts to your new numbers. Most bodies need about 3 months of consistent, blood-guided dosing to see real change.',
     },
 ] as const;
 
@@ -148,8 +194,8 @@ export const FAQS: { q: string; a: string }[] = [
         a: 'Questionnaire answers surface likely deficiency signals. Blood markers confirm them so doses stay exact and safe — never guesswork from lifestyle answers alone.',
     },
     {
-        q: 'What does ₹2,000 cover?',
-        a: '₹2,000 is the flat introductory price for everyone. It covers your personalized 30-day supplement package and kit, and your blood work: either Thyrocare home collection (74+ biomarkers) or uploading a recent report. There is nothing extra to pay either way.',
+        q: 'What does ₹2,000 cover, and what is the ₹999 for?',
+        a: '₹2,000 is the introductory price of your personalized 30-day supplement package and kit, however many actives your body turns out to need. The ₹999 is Thyrocare home collection for a 74+ biomarker panel, down from ₹2,200. Upload a recent report instead and you pay the ₹2,000 alone.',
     },
     {
         q: 'Should I schedule blood work or upload my existing report?',
@@ -171,18 +217,23 @@ export const FAQS: { q: string; a: string }[] = [
 
 export const GALLERY = [
     {
-        src: PLAN_ASSETS.boxClosed,
-        alt: 'Uveraa kit box with a personalized daily sachet',
-        label: 'Show box',
+        src: PLAN_ASSETS.product1,
+        alt: 'Closed orange Uveraa kit beside a personalized daily sachet',
+        label: 'Show closed kit',
     },
     {
-        src: PLAN_ASSETS.boxOpen,
+        src: PLAN_ASSETS.product2,
         alt: 'Uveraa kit open, showing personalized daily sachets inside the lid',
-        label: 'Show open box',
+        label: 'Show open kit',
     },
     {
-        src: PLAN_ASSETS.flatlay,
-        alt: 'Flat lay of personalized daily sachets',
-        label: 'Show sachets',
+        src: PLAN_ASSETS.product3,
+        alt: 'Personalized daily sachets, each printed with a name and day number',
+        label: 'Show daily sachets',
+    },
+    {
+        src: PLAN_ASSETS.product4,
+        alt: 'Close-up of the sachet label showing ingredients and timing',
+        label: 'Show quality details',
     },
 ] as const;

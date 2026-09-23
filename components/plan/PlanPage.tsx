@@ -3,30 +3,37 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-    Activity,
     ArrowRight,
     BadgeCheck,
+    CalendarCheck,
     CalendarDays,
+    ChartLine,
     Check,
     ChevronDown,
     ClipboardCheck,
     Droplet,
-    Droplets,
+    Fish,
     FlaskConical,
     Globe,
     Info,
+    Leaf,
     Lock,
+    LockKeyhole,
     Microscope,
+    Moon,
     PackageCheck,
     Play,
     ShieldCheck,
     Sparkles,
     Star,
     Stethoscope,
+    Sun,
+    Zap,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import LoginModal from '@/components/LoginModal';
 import {
+    PLAN_BLOOD_PRICE_INR,
     PLAN_PACKAGE_LIST_PRICE_INR,
     PLAN_PACKAGE_PRICE_INR,
     PLAN_THYROCARE_LIST_PRICE_INR,
@@ -44,9 +51,12 @@ import {
     FAQS,
     FOUNDER_POINTS,
     GALLERY,
-    HOW_STEPS,
+    HOW_VIDEO,
     INCLUDED,
+    NEXT_STEPS,
+    PACKAGE_DETAILS,
     PLAN_ASSETS,
+    PROBABLE_SUPPLEMENTS,
     REVIEWS,
     TEAM,
     TEAM_GUARANTEES,
@@ -92,36 +102,11 @@ function ReviewsPill({ dark = false }: { dark?: boolean }) {
     );
 }
 
-function NoGuessworkStrip() {
-    const stages = [
-        { Icon: Droplets, label: 'Blood panel', delay: '0s' },
-        { Icon: Activity, label: 'Markers read', delay: '0.65s' },
-        { Icon: PackageCheck, label: 'Daily sachet filled', delay: '1.3s' },
-    ] as const;
-    return (
-        <div className="mt-5 rounded-2xl bg-cream px-4 py-4 sm:px-6" aria-label="Blood panel to personalized sachet process">
-            <p className="text-[14px] font-semibold text-ink">No guesswork</p>
-            <ol className="mt-3 grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-2">
-                {stages.map(({ Icon, label, delay }, i) => (
-                    <li key={label} className="contents">
-                        <div
-                            className="no-guesswork-stage flex min-w-0 flex-col items-center gap-2 text-center"
-                            style={{ animationDelay: delay }}
-                        >
-                            <span className="flex size-10 items-center justify-center rounded-full border border-clinical/20 bg-paper text-clinical">
-                                <Icon className="size-4" />
-                            </span>
-                            <span className="text-[11px] leading-tight text-ink-2 sm:text-[13px]">{label}</span>
-                        </div>
-                        {i < stages.length - 1 ? (
-                            <span className="no-guesswork-line h-px w-5 bg-clinical/35 sm:w-12" aria-hidden="true" />
-                        ) : null}
-                    </li>
-                ))}
-            </ol>
-        </div>
-    );
-}
+/** Icons for the probable supplements, in the order planContent lists them. */
+const SUPPLEMENT_ICONS = [Sun, Moon, Fish, Zap, Leaf, Droplet] as const;
+
+/** Icons for the post-purchase timeline, in the order planContent lists the steps. */
+const NEXT_STEP_ICONS = [CalendarCheck, PackageCheck, ChartLine, FlaskConical] as const;
 
 function ScoreRing({ score }: { score: number }) {
     const r = 78;
@@ -168,6 +153,9 @@ export default function PlanPage() {
     const [galleryIdx, setGalleryIdx] = useState(0);
     const [openFaq, setOpenFaq] = useState<number | null>(null);
     const [loginOpen, setLoginOpen] = useState(false);
+    const [showAllSignals, setShowAllSignals] = useState(false);
+    const [timingOpen, setTimingOpen] = useState(false);
+    const [methodOpen, setMethodOpen] = useState(false);
 
     const firstName = apiFirstName || firstNameFrom(user?.name);
     const { totalAmount } = useMemo(
@@ -243,29 +231,9 @@ export default function PlanPage() {
                         <ArrowRight className="size-3.5" />
                     </button>
                 </nav>
-                <div className="border-y border-hairline bg-cream-2/70">
-                    <ul className="mx-auto flex max-w-[1120px] items-center justify-start gap-5 overflow-x-auto px-6 py-1.5 text-[12px] text-ink-2 sm:justify-center sm:gap-7">
-                        <li className="flex shrink-0 items-center gap-1.5">
-                            <ShieldCheck className="size-3.5 text-clinical" strokeWidth={1.5} />
-                            GMP
-                        </li>
-                        <li className="flex shrink-0 items-center gap-1.5">
-                            <BadgeCheck className="size-3.5 text-clinical" strokeWidth={1.5} />
-                            FSSAI
-                        </li>
-                        <li className="flex shrink-0 items-center gap-1.5">
-                            <Stethoscope className="size-3.5 text-clinical" strokeWidth={1.5} />
-                            Doctor-reviewed
-                        </li>
-                        <li className="flex shrink-0 items-center gap-1.5">
-                            <FlaskConical className="size-3.5 text-clinical" strokeWidth={1.5} />
-                            Thyrocare partner
-                        </li>
-                    </ul>
-                </div>
             </header>
 
-            <main className="pb-32 pt-[104px]">
+            <main className="pb-32 pt-[75px]">
                 {/* Report hero */}
                 <section id="report" className="mx-auto max-w-[1120px] scroll-mt-[calc(var(--dev-banner-h)_+_132px)] px-6 pb-10 pt-6 sm:pb-14 sm:pt-12">
                     <div className="max-w-3xl">
@@ -279,8 +247,9 @@ export default function PlanPage() {
                         </p>
                     </div>
 
-                    <div className="mt-8 grid gap-6 lg:grid-cols-[auto_1fr] lg:items-center lg:gap-12">
-                        <div className="surface flex justify-center p-6">
+                    <div className="mt-8 grid gap-6 lg:grid-cols-[300px_1fr] lg:items-center lg:gap-10">
+                        <div className="surface overflow-hidden">
+                            <div className="flex justify-center p-5">
                             {reportState === 'ready' ? (
                                 <div className="flex flex-col items-center">
                                     <ScoreRing score={report.overallScore} />
@@ -330,6 +299,23 @@ export default function PlanPage() {
                                     )}
                                 </div>
                             )}
+                            </div>
+                            <div
+                                className="hero-signal-visual relative border-t border-hairline bg-cream px-5 py-4"
+                                aria-label="Questionnaire signals become a blood-confirmed supplement package"
+                            >
+                                <div className="flex items-center justify-between gap-2 text-[11px] text-ink-2">
+                                    <span className="flex items-center gap-1.5">
+                                        <ClipboardCheck className="size-3.5 text-clinical" strokeWidth={1.5} />
+                                        Your signals
+                                    </span>
+                                    <span aria-hidden="true" className="h-px flex-1 bg-hairline" />
+                                    <span className="flex items-center gap-1.5">
+                                        <Droplet className="size-3.5 text-clinical" strokeWidth={1.5} />
+                                        Blood-confirmed
+                                    </span>
+                                </div>
+                            </div>
                         </div>
 
                         <div>
@@ -357,6 +343,16 @@ export default function PlanPage() {
                             <div className="surface mt-5 p-5">
                                 <div className="flex items-baseline justify-between gap-3">
                                     <h2 className="text-[19px]">How your domains read today</h2>
+                                    {reportState === 'ready' ? (
+                                        <button
+                                            type="button"
+                                            aria-expanded={showAllSignals}
+                                            onClick={() => setShowAllSignals((v) => !v)}
+                                            className="h-auto cursor-pointer p-0 text-[13px] font-medium text-primary underline-offset-4 hover:underline"
+                                        >
+                                            {showAllSignals ? 'Hide signals' : 'See all signals'}
+                                        </button>
+                                    ) : null}
                                 </div>
                                 <ul className={`mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-2 ${reportState === 'ready' ? '' : 'opacity-40'}`}>
                                     {(reportState === 'ready'
@@ -373,6 +369,9 @@ export default function PlanPage() {
                                                             : 'text-[12.5px] text-muted-foreground'
                                                     }
                                                 >
+                                                    {showAllSignals && reportState === 'ready' ? (
+                                                        <span className="lab mr-1.5 text-ink">{d.score}/100</span>
+                                                    ) : null}
                                                     {d.band}
                                                 </span>
                                             </div>
@@ -400,7 +399,66 @@ export default function PlanPage() {
                         </div>
                     </div>
 
-                    <div className="mt-8">
+                    <div className="mt-7 rounded-2xl border border-hairline bg-paper p-5 sm:p-6">
+                        <div className="flex flex-wrap items-end justify-between gap-2">
+                            <div>
+                                <p className="eyebrow">Your probable supplements</p>
+                                <h2 className="mt-1 text-[22px] sm:text-[28px]">5–7 for your body</h2>
+                            </div>
+                            <button
+                                type="button"
+                                aria-expanded={methodOpen}
+                                onClick={() => setMethodOpen((v) => !v)}
+                                className="inline-flex min-h-11 cursor-pointer items-center gap-1 text-left text-[12.5px] font-medium text-clinical underline decoration-dotted underline-offset-4 transition-colors hover:text-ink"
+                            >
+                                How we read your report
+                                <Info className="size-3.5" strokeWidth={1.5} />
+                            </button>
+                        </div>
+                        {methodOpen ? (
+                            <p className="mt-3 rounded-xl bg-cream px-4 py-3 text-[12.5px] leading-relaxed text-ink-2">
+                                Your answers are scored across six domains, and the lowest-scoring ones point to the
+                                nutrients most likely to be short. That is a shortlist, not a prescription. Blood work
+                                confirms which of these your body is actually low on, and a doctor sets every dose
+                                before anything is filled.
+                            </p>
+                        ) : null}
+                        <ul className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                            {PROBABLE_SUPPLEMENTS.map((s, i) => {
+                                const Icon = SUPPLEMENT_ICONS[i] ?? Sparkles;
+                                return (
+                                    <li key={s.name} className="min-w-0 rounded-xl bg-cream p-3">
+                                        <div className="flex items-center gap-2">
+                                            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-paper text-clinical">
+                                                <Icon className="size-3.5" strokeWidth={1.6} />
+                                            </span>
+                                            <h3 className="min-w-0 text-[14px] leading-tight">{s.name}</h3>
+                                        </div>
+                                        <p className="mt-2 text-[12px] leading-relaxed text-ink-2">{s.body}</p>
+                                        <p className="mt-2 flex items-center gap-1 text-[10.5px] leading-tight text-blood">
+                                            <Lock className="size-3" />
+                                            Dosage locked until blood work
+                                        </p>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                        <p className="mt-4 flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
+                            <Lock className="size-3.5" />
+                            <span>
+                                <strong className="text-ink">Private to you</strong> — used only to build your package.
+                            </span>
+                        </p>
+                    </div>
+
+                    <div className="mt-4 border-l-2 border-clinical pl-4 text-[13px] leading-relaxed text-ink-2">
+                        <strong className="text-ink">Yours to keep — take it to your own doctor too.</strong> This
+                        report and your Thyrocare panel belong to you. Many members share them with their GP. We&apos;re not
+                        replacing your doctor &mdash; we&apos;re doing the blood-guided dosing math your bottles never
+                        did.
+                    </div>
+
+                    <div className="mt-6">
                         <div className="flex flex-wrap items-center gap-3">
                             <button type="button" onClick={scrollToKit} className={ctaClass}>
                                 Get my package
@@ -447,36 +505,28 @@ export default function PlanPage() {
                 </div>
 
                 {/* How it works */}
-                <section id="how" className="mx-auto max-w-[1120px] scroll-mt-[calc(var(--dev-banner-h)_+_132px)] px-6 py-10 sm:py-14">
-                    <div className="max-w-2xl">
-                        <p className="eyebrow">How it works</p>
-                        <h2 className="mt-2 text-[26px] sm:text-[34px]">Three steps, no guesswork</h2>
+                <section id="how" className="mx-auto max-w-[1120px] scroll-mt-[calc(var(--dev-banner-h)_+_132px)] px-6 py-8 sm:py-12">
+                    <h2 className="sr-only">How it works — five steps, no guesswork</h2>
+                    <div className="overflow-hidden">
+                        {/* Silent explainer film, so there is no speech to caption. */}
+                        <video
+                            className="block aspect-[4/5] w-full md:aspect-video"
+                            autoPlay
+                            muted
+                            loop
+                            playsInline
+                            controls
+                            preload="auto"
+                            poster={HOW_VIDEO.poster}
+                            aria-label={HOW_VIDEO.label}
+                        >
+                            <source media="(min-width: 768px)" src={HOW_VIDEO.desktopWebm} type="video/webm" />
+                            <source media="(min-width: 768px)" src={HOW_VIDEO.desktopMp4} type="video/mp4" />
+                            <source src={HOW_VIDEO.mobileWebm} type="video/webm" />
+                            <source src={HOW_VIDEO.mobileMp4} type="video/mp4" />
+                        </video>
                     </div>
-                    <ol className="-mx-6 mt-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-6 pb-2 [scrollbar-width:none] md:mx-0 md:mt-6 md:grid md:grid-cols-3 md:gap-4 md:overflow-visible md:px-0 md:pb-0">
-                        {HOW_STEPS.map((s) => (
-                            <li
-                                key={s.n}
-                                className="surface flex h-auto w-[78%] shrink-0 snap-start flex-col gap-1.5 p-4 transition-transform duration-200 hover:-translate-y-0.5 md:w-auto md:gap-2 md:p-5"
-                            >
-                                <span className="lab text-[13px] text-primary">{s.n}</span>
-                                <h3 className="text-[17px] leading-snug md:text-[19px]">{s.title}</h3>
-                                <p className="text-[13.5px] leading-relaxed text-ink-2 md:text-[14px]">{s.body}</p>
-                            </li>
-                        ))}
-                    </ol>
-                    <p className="mt-1 text-[12px] text-muted-foreground md:hidden">Swipe for all three steps</p>
-                    <NoGuessworkStrip />
-                    <div className="mt-4 overflow-hidden rounded-2xl border border-hairline md:mt-5">
-                        <img
-                            src={PLAN_ASSETS.howBanner}
-                            alt="A man sitting calmly at a wooden table in a sunlit home with a glass of water and a notebook"
-                            loading="lazy"
-                            width={1600}
-                            height={900}
-                            className="h-[104px] w-full object-cover sm:h-[260px]"
-                        />
-                    </div>
-                    <p className="mt-3 text-[13px] leading-relaxed text-ink-2 md:mt-4 md:text-[14px]">
+                    <p className="mt-2 text-[13px] leading-relaxed text-ink-2 md:mt-3 md:text-[14px]">
                         If a doctor decides you don&apos;t need supplementation yet, the package portion is refunded to
                         your original payment method within 7 working days.
                     </p>
@@ -514,16 +564,16 @@ export default function PlanPage() {
                     <div className="grid gap-8 lg:grid-cols-2 lg:items-start lg:gap-12">
                         <div>
                             <div className="flex items-start gap-3 sm:block">
-                                <div className="relative min-w-0 flex-1 overflow-hidden rounded-2xl border border-hairline bg-cream">
+                                <div className="relative h-[min(68svh,420px)] min-w-0 flex-1 overflow-hidden rounded-2xl border border-hairline bg-cream sm:aspect-[4/5] sm:h-auto">
                                     <img
                                         src={GALLERY[galleryIdx].src}
                                         alt={GALLERY[galleryIdx].alt}
                                         loading="lazy"
-                                        className="aspect-[4/3] w-full object-contain p-4 sm:aspect-square sm:p-6"
+                                        className="h-full w-full object-contain"
                                     />
                                 </div>
                                 <ul
-                                    className="flex w-[64px] shrink-0 flex-col gap-2 sm:mt-3 sm:grid sm:w-auto sm:grid-cols-3 sm:gap-3"
+                                    className="flex w-[64px] shrink-0 flex-col gap-2 sm:mt-3 sm:grid sm:w-auto sm:grid-cols-4 sm:gap-3"
                                     role="tablist"
                                     aria-label="Product gallery views"
                                 >
@@ -552,19 +602,6 @@ export default function PlanPage() {
                                     ))}
                                 </ul>
                             </div>
-                            <div className="mt-4 overflow-hidden rounded-2xl border border-hairline">
-                                <img
-                                    src={PLAN_ASSETS.onePouch}
-                                    alt="A single sachet and a glass of water on a linen table, beside a cluster of six supplement bottles"
-                                    loading="lazy"
-                                    width={1400}
-                                    height={1050}
-                                    className="h-[160px] w-full object-cover"
-                                />
-                                <p className="bg-paper px-4 py-3 text-[13.5px] text-ink-2">
-                                    One pouch a day — not six bottles on the shelf.
-                                </p>
-                            </div>
                         </div>
 
                         <div className="surface p-6 lg:sticky lg:top-[calc(var(--dev-banner-h)_+_132px)]">
@@ -582,50 +619,70 @@ export default function PlanPage() {
                                 </span>
                                 <span className="text-[12px] text-muted-foreground">introductory price</span>
                             </div>
-                            <p className="mt-2 text-[13px] leading-relaxed text-ink-2">
-                                Whatever your blood work calls for — four actives or eight — the price stays{' '}
-                                {formatInr(PLAN_PACKAGE_PRICE_INR)}.
-                            </p>
-                            <div className="mt-5 flex flex-wrap gap-2">
+                            <div className="mt-4 flex flex-wrap gap-2">
                                 <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-[12.5px] font-medium text-primary-hover">
                                     <Sparkles className="size-3" />
-                                    Signature feature
-                                </span>
-                                <span className="rounded-full bg-clinical/10 px-3 py-1 text-[12.5px] font-medium text-clinical">
                                     1 pouch, not 6 bottles
                                 </span>
+                                <span className="inline-flex items-center gap-1.5 rounded-full bg-clinical/10 px-3 py-1 text-[12.5px] font-medium text-clinical">
+                                    <Stethoscope className="size-3" />
+                                    Doctor-signed
+                                </span>
+                                <span className="inline-flex items-center gap-1.5 rounded-full bg-cream px-3 py-1 text-[12.5px] font-medium text-ink-2">
+                                    <CalendarDays className="size-3" />
+                                    Refined monthly
+                                </span>
                             </div>
-                            <p className="mt-4 text-[14.5px] leading-relaxed text-ink">
-                                Every sachet is printed with {firstName}&apos;s name and the day number, so the streak is
-                                impossible to lose.
-                            </p>
-                            <ul className="mt-3 grid grid-cols-3 gap-1.5">
-                                {TIMING_SLOTS.map((t) => (
-                                    <li
-                                        key={t}
-                                        className="rounded-lg border border-hairline bg-cream px-2 py-1.5 text-center text-[11px] leading-tight text-ink-2"
-                                    >
-                                        {t}
-                                    </li>
-                                ))}
-                            </ul>
+                            <button
+                                type="button"
+                                aria-expanded={timingOpen}
+                                onClick={() => setTimingOpen((v) => !v)}
+                                className="mt-3 inline-flex cursor-pointer items-center gap-2 text-[13px] font-medium text-ink"
+                            >
+                                <span>6 timed sachets a day</span>
+                                <ChevronDown
+                                    className={`size-3.5 text-muted-foreground transition-transform duration-200 ${
+                                        timingOpen ? 'rotate-180' : ''
+                                    }`}
+                                />
+                            </button>
+                            {timingOpen ? (
+                                <>
+                                    <p className="mt-2 text-[13px] leading-relaxed text-ink-2">
+                                        Every sachet is printed with {firstName}&apos;s name and the day number, so the
+                                        streak is impossible to lose.
+                                    </p>
+                                    <ul className="mt-2 grid grid-cols-3 gap-1.5">
+                                        {TIMING_SLOTS.map((t) => (
+                                            <li
+                                                key={t}
+                                                className="rounded-lg border border-hairline bg-cream px-2 py-1.5 text-center text-[11px] leading-tight text-ink-2"
+                                            >
+                                                {t}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </>
+                            ) : null}
                             <h4 className="mt-6 text-[15px]">What&apos;s included</h4>
-                            <ul className="mt-3 flex flex-wrap gap-2">
+                            <ul className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
                                 {INCLUDED.map((item) => (
                                     <li
                                         key={item}
-                                        className="inline-flex items-center gap-1.5 rounded-full bg-clinical/8 px-3 py-1.5 text-[13px] text-ink"
+                                        className="inline-flex min-w-0 items-start gap-1.5 text-[12.5px] leading-snug text-ink"
                                     >
-                                        <Check className="size-3.5 shrink-0 text-clinical" />
+                                        <Check className="mt-0.5 size-3.5 shrink-0 text-clinical" />
                                         {item}
                                     </li>
                                 ))}
                             </ul>
 
                             <fieldset className="mt-6 border-t border-hairline pt-5">
-                                <legend className="text-[17px] font-semibold text-ink">How we read your body</legend>
+                                <legend className="text-[18px] font-semibold text-ink">
+                                    Choose how we read your body
+                                </legend>
                                 <p className="mt-1 text-[13px] leading-relaxed text-ink-2">
-                                    Choose one. Your markers are required before your sachets are made.
+                                    Select your blood-work option. It is required to personalize your doses.
                                 </p>
                                 <div className="mt-3 space-y-2.5">
                                     <label
@@ -644,20 +701,49 @@ export default function PlanPage() {
                                                 onChange={() => setBloodOption('thyrocare')}
                                             />
                                             <span className="min-w-0 flex-1">
-                                                <span className="block text-[14px] font-semibold text-ink">
-                                                    Book Thyrocare home collection
+                                                <span className="block text-[14px] font-semibold leading-snug text-ink">
+                                                    Supplement Package + Blood Work
                                                 </span>
-                                                <span className="mt-1 block text-[12.5px] text-ink-2">
-                                                    <span className="lab">74+</span> biomarkers ·{' '}
-                                                    <span className="lab line-through">
-                                                        {formatInr(PLAN_THYROCARE_LIST_PRICE_INR)}
-                                                    </span>{' '}
-                                                    <span className="lab font-semibold text-clinical">Included</span>
+                                                <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+                                                    <img
+                                                        src={PLAN_ASSETS.thyrocareLogo}
+                                                        alt="Thyrocare"
+                                                        className="h-5 w-auto max-w-[94px] object-contain"
+                                                    />
+                                                    <span className="text-[11.5px] text-ink-2">
+                                                        Home collection · <span className="lab">74+</span> biomarkers
+                                                    </span>
+                                                </span>
+                                                <span className="mt-2 grid grid-cols-2 gap-2 text-[11.5px] leading-snug text-ink-2">
+                                                    <span>
+                                                        Package{' '}
+                                                        <span className="lab line-through">
+                                                            {formatInr(PLAN_PACKAGE_LIST_PRICE_INR)}
+                                                        </span>{' '}
+                                                        <strong className="lab text-clinical">
+                                                            {formatInr(PLAN_PACKAGE_PRICE_INR)}
+                                                        </strong>
+                                                    </span>
+                                                    <span>
+                                                        Blood work{' '}
+                                                        <span className="lab line-through">
+                                                            {formatInr(PLAN_THYROCARE_LIST_PRICE_INR)}
+                                                        </span>{' '}
+                                                        <strong className="lab text-clinical">
+                                                            {formatInr(PLAN_BLOOD_PRICE_INR)}
+                                                        </strong>
+                                                    </span>
+                                                </span>
+                                                <span className="mt-2 flex items-baseline justify-between gap-3 border-t border-clinical/15 pt-2 text-[12px] font-medium text-ink">
+                                                    Total today{' '}
+                                                    <strong className="lab text-[16px] text-clinical">
+                                                        {formatInr(PLAN_PACKAGE_PRICE_INR + PLAN_BLOOD_PRICE_INR)}
+                                                    </strong>
                                                 </span>
                                             </span>
                                         </div>
                                         {bloodOption === 'thyrocare' ? (
-                                            <div className="mt-3 border-t border-clinical/15 pt-3">
+                                            <div className="mt-3 border-t border-clinical/15 pl-7 pt-3">
                                                 <p className="flex items-center gap-1.5 text-[12.5px] font-medium text-ink">
                                                     <CalendarDays className="size-3.5" />
                                                     Choose a preferred window
@@ -699,12 +785,30 @@ export default function PlanPage() {
                                                 onChange={() => setBloodOption('upload')}
                                             />
                                             <span className="min-w-0 flex-1">
-                                                <span className="flex items-baseline justify-between gap-3 text-[14px] font-semibold text-ink">
-                                                    Upload a recent report{' '}
-                                                    <span className="lab text-clinical">Included</span>
+                                                <span className="block text-[14px] font-semibold leading-snug text-ink">
+                                                    Supplement Package + Existing Blood Work Upload
                                                 </span>
-                                                <span className="mt-1 block text-[12.5px] text-ink-2">
-                                                    Under 60 days old · auto-checked for required markers
+                                                <span className="mt-2 flex items-baseline justify-between gap-3 text-[11.5px] text-ink-2">
+                                                    <span>
+                                                        Package{' '}
+                                                        <span className="lab line-through">
+                                                            {formatInr(PLAN_PACKAGE_LIST_PRICE_INR)}
+                                                        </span>{' '}
+                                                        <strong className="lab text-clinical">
+                                                            {formatInr(PLAN_PACKAGE_PRICE_INR)}
+                                                        </strong>
+                                                    </span>
+                                                    <strong className="text-clinical">Upload free</strong>
+                                                </span>
+                                                <span className="mt-2 block text-[11.5px] leading-snug text-ink-2">
+                                                    Report under <span className="lab">60</span> days old · checked for
+                                                    required markers
+                                                </span>
+                                                <span className="mt-2 flex items-baseline justify-between gap-3 border-t border-clinical/15 pt-2 text-[12px] font-medium text-ink">
+                                                    Total today{' '}
+                                                    <strong className="lab text-[16px] text-clinical">
+                                                        {formatInr(PLAN_PACKAGE_PRICE_INR)}
+                                                    </strong>
                                                 </span>
                                             </span>
                                         </div>
@@ -712,9 +816,27 @@ export default function PlanPage() {
                                 </div>
                             </fieldset>
 
-                            <NoGuessworkStrip />
+                            <div className="mt-4 rounded-xl border border-clinical/20 bg-clinical/6 p-4">
+                                <div className="flex items-start gap-2.5">
+                                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-paper text-clinical">
+                                        <LockKeyhole className="size-4" strokeWidth={1.6} />
+                                    </span>
+                                    <div>
+                                        <h4 className="text-[14px]">
+                                            Your blood work &amp; health data are encrypted and private
+                                        </h4>
+                                        <p className="mt-1 text-[12.5px] leading-relaxed text-ink-2">
+                                            Used only to build and refine your package. Read by your doctor and clinical
+                                            team —{' '}
+                                            <strong className="text-ink">
+                                                never sold, never shared, never used for ads.
+                                            </strong>
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
 
-                            <div className="mt-5 flex items-end justify-between gap-3 border-t border-hairline pt-5">
+                            <div className="mt-4 flex items-end justify-between gap-3 border-t border-hairline pt-4">
                                 <span className="text-[13px] text-ink-2">Total today</span>
                                 <span className="lab text-[25px] leading-none text-clinical">
                                     {formatInr(totalAmount)}
@@ -739,6 +861,41 @@ export default function PlanPage() {
                             <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground">
                                 Payment reserves your package. Dispatch is 5–7 working days after doctor sign-off.
                             </p>
+                        </div>
+                    </div>
+                </section>
+
+                {/* What's actually in the package */}
+                <section id="package-details" className="bg-cream/70 py-10 sm:py-14">
+                    <div className="mx-auto max-w-[1120px] px-6">
+                        <div className="max-w-2xl">
+                            <p className="eyebrow">Inside your kit</p>
+                            <h2 className="mt-2 text-[26px] sm:text-[34px]">What&apos;s actually in your package</h2>
+                            <p className="mt-3 text-[14.5px] text-ink-2">
+                                No mystery box. Here&apos;s what {formatInr(PLAN_PACKAGE_PRICE_INR)} gets you.
+                            </p>
+                        </div>
+                        <div className="mt-6 grid gap-3 md:grid-cols-3 md:gap-4">
+                            {PACKAGE_DETAILS.map((card, i) => {
+                                const Icon = [PackageCheck, FlaskConical, BadgeCheck][i] ?? PackageCheck;
+                                return (
+                                    <article
+                                        key={card.title}
+                                        className="surface h-full bg-paper p-5 transition-transform duration-200 hover:-translate-y-0.5"
+                                    >
+                                        <span className="grid size-10 place-items-center rounded-lg bg-clinical/10 text-clinical">
+                                            <Icon className="size-5" strokeWidth={1.6} />
+                                        </span>
+                                        <h3 className="mt-4 text-[19px] leading-snug">{card.title}</h3>
+                                        <p className="mt-2 text-[13.5px] leading-relaxed text-ink-2">{card.body}</p>
+                                        {'note' in card && card.note ? (
+                                            <p className="mt-3 border-t border-hairline pt-3 text-[12.5px] leading-relaxed text-muted-foreground">
+                                                {card.note}
+                                            </p>
+                                        ) : null}
+                                    </article>
+                                );
+                            })}
                         </div>
                     </div>
                 </section>
@@ -790,6 +947,82 @@ export default function PlanPage() {
                     </div>
                 </section>
 
+                {/* Compare */}
+                <section id="why" className="mx-auto max-w-[1120px] scroll-mt-[calc(var(--dev-banner-h)_+_132px)] px-6 py-10 sm:py-14">
+                    <h2 className="text-[26px] sm:text-[34px]">The old way vs the Uveraa way</h2>
+                    <div className="surface mt-5 overflow-hidden">
+                        <div className="grid grid-cols-2 border-b border-hairline">
+                            <p className="px-4 py-3 text-[12.5px] text-muted-foreground sm:px-6">The old way</p>
+                            <p className="bg-clinical/8 px-4 py-3 text-[12.5px] font-medium text-clinical sm:px-6">
+                                The Uveraa way
+                            </p>
+                        </div>
+                        <ul>
+                            {COMPARE_ROWS.map(([oldWay, newWay], i) => (
+                                <li
+                                    key={oldWay}
+                                    className={`grid grid-cols-2 border-b border-hairline last:border-b-0 ${
+                                        i % 2 === 1 ? 'bg-cream/60' : ''
+                                    }`}
+                                >
+                                    <span className="px-4 py-3.5 text-[14px] leading-snug text-ink-2 sm:px-6 sm:text-[15px]">
+                                        {oldWay}
+                                    </span>
+                                    <span className="bg-clinical/8 px-4 py-3.5 text-[14px] font-medium leading-snug text-ink sm:px-6 sm:text-[15px]">
+                                        {newWay.replace('{name}', firstName)}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                </section>
+
+                {/* What happens next */}
+                <section id="next" className="mx-auto max-w-[1120px] scroll-mt-[calc(var(--dev-banner-h)_+_96px)] px-6 py-10 sm:py-14">
+                    <div className="max-w-2xl">
+                        <p className="eyebrow">What next</p>
+                        <h2 className="mt-2 text-[26px] sm:text-[34px]">What happens after you get your package</h2>
+                    </div>
+                    <ol className="next-timeline mt-7 grid gap-0 md:grid-cols-4">
+                        {NEXT_STEPS.map((step, i) => {
+                            const Icon = NEXT_STEP_ICONS[i] ?? PackageCheck;
+                            return (
+                                <li
+                                    key={step.title}
+                                    className="relative grid grid-cols-[44px_1fr] gap-3 pb-7 last:pb-0 md:block md:pb-0 md:pr-5"
+                                >
+                                    <span className="next-timeline-node relative z-10 grid size-10 place-items-center rounded-full border border-clinical/30 bg-paper text-clinical">
+                                        <Icon className="size-4" strokeWidth={1.7} />
+                                    </span>
+                                    <div className="md:mt-4">
+                                        <p className="lab text-[11px] text-primary">{step.when}</p>
+                                        <h3 className="mt-1 text-[17px] leading-snug">{step.title}</h3>
+                                        <p className="mt-1.5 text-[13px] leading-relaxed text-ink-2">{step.body}</p>
+                                    </div>
+                                    {i < NEXT_STEPS.length - 1 ? (
+                                        <span className="next-timeline-line" aria-hidden="true" />
+                                    ) : null}
+                                </li>
+                            );
+                        })}
+                    </ol>
+                    <div className="mt-7 grid gap-3 md:grid-cols-[1.4fr_1fr]">
+                        <p className="rounded-xl border border-hairline bg-cream px-5 py-4 text-[13.5px] leading-relaxed text-ink-2">
+                            It&apos;s an ongoing, adaptive program — kits continue{' '}
+                            <strong className="text-ink">monthly at {formatInr(PLAN_PACKAGE_PRICE_INR)}</strong>,
+                            refined each cycle. You can pause or stop anytime, and a doctor confirms you need each
+                            refinement before it ships.
+                        </p>
+                        <p className="flex items-start gap-2.5 rounded-xl border border-clinical/20 bg-clinical/6 px-5 py-4 text-[13px] leading-relaxed text-ink-2">
+                            <LockKeyhole className="mt-0.5 size-4 shrink-0 text-clinical" />
+                            <span>
+                                <strong className="text-ink">Your data stays private.</strong> It is encrypted and used
+                                only by the clinical team to build and refine your package.
+                            </span>
+                        </p>
+                    </div>
+                </section>
+
                 {/* Team */}
                 <section id="team" className="scroll-mt-[calc(var(--dev-banner-h)_+_132px)] bg-cream/70 py-10 sm:py-14">
                     <div className="mx-auto max-w-[1120px] px-6">
@@ -838,36 +1071,6 @@ export default function PlanPage() {
                                     </li>
                                 );
                             })}
-                        </ul>
-                    </div>
-                </section>
-
-                {/* Compare */}
-                <section id="why" className="mx-auto max-w-[1120px] scroll-mt-[calc(var(--dev-banner-h)_+_132px)] px-6 py-10 sm:py-14">
-                    <h2 className="text-[26px] sm:text-[34px]">The old way vs the Uveraa way</h2>
-                    <div className="surface mt-5 overflow-hidden">
-                        <div className="grid grid-cols-2 border-b border-hairline">
-                            <p className="px-4 py-3 text-[12.5px] text-muted-foreground sm:px-6">The old way</p>
-                            <p className="bg-clinical/8 px-4 py-3 text-[12.5px] font-medium text-clinical sm:px-6">
-                                The Uveraa way
-                            </p>
-                        </div>
-                        <ul>
-                            {COMPARE_ROWS.map(([oldWay, newWay], i) => (
-                                <li
-                                    key={oldWay}
-                                    className={`grid grid-cols-2 border-b border-hairline last:border-b-0 ${
-                                        i % 2 === 1 ? 'bg-cream/60' : ''
-                                    }`}
-                                >
-                                    <span className="px-4 py-3.5 text-[14px] leading-snug text-ink-2 sm:px-6 sm:text-[15px]">
-                                        {oldWay}
-                                    </span>
-                                    <span className="bg-clinical/8 px-4 py-3.5 text-[14px] font-medium leading-snug text-ink sm:px-6 sm:text-[15px]">
-                                        {newWay.replace('{name}', firstName)}
-                                    </span>
-                                </li>
-                            ))}
                         </ul>
                     </div>
                 </section>
