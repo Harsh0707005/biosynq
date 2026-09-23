@@ -156,6 +156,8 @@ export default function PlanPage() {
     const [showAllSignals, setShowAllSignals] = useState(false);
     const [timingOpen, setTimingOpen] = useState(false);
     const [methodOpen, setMethodOpen] = useState(false);
+    /** The film ships in two crops; the poster has to follow whichever one is playing. */
+    const [wideViewport, setWideViewport] = useState(false);
 
     const firstName = apiFirstName || firstNameFrom(user?.name);
     const { totalAmount } = useMemo(
@@ -194,6 +196,14 @@ export default function PlanPage() {
             cancelled = true;
         };
     }, [user, authLoading]);
+
+    useEffect(() => {
+        const mq = window.matchMedia('(min-width: 768px)');
+        const sync = () => setWideViewport(mq.matches);
+        sync();
+        mq.addEventListener('change', sync);
+        return () => mq.removeEventListener('change', sync);
+    }, []);
 
     const scrollToKit = () => {
         document.getElementById('kit')?.scrollIntoView({ behavior: 'smooth' });
@@ -517,7 +527,7 @@ export default function PlanPage() {
                             playsInline
                             controls
                             preload="auto"
-                            poster={HOW_VIDEO.poster}
+                            poster={wideViewport ? HOW_VIDEO.desktopPoster : HOW_VIDEO.poster}
                             aria-label={HOW_VIDEO.label}
                         >
                             <source media="(min-width: 768px)" src={HOW_VIDEO.desktopWebm} type="video/webm" />

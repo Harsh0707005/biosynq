@@ -14,7 +14,9 @@ export const PLAN_ASSETS = {
 
 /** The five-step explainer film that replaced the written step cards. */
 export const HOW_VIDEO = {
+    /** Posters match the two crops: 1080x1350 portrait below 768px, 1920x1080 above it. */
     poster: '/plan-assets/Uveraa-five-step-mobile-poster.png',
+    desktopPoster: '/plan-assets/Uveraa-five-step-desktop-poster.png',
     desktopWebm: '/plan-assets/Uveraa-five-step-desktop.webm',
     desktopMp4: '/plan-assets/Uveraa-five-step-desktop.mp4',
     mobileWebm: '/plan-assets/Uveraa-five-step-mobile.webm',
