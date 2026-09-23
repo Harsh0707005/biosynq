@@ -1,14 +1,14 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Header from '@/components/Header';
 import { useAuth } from '@/contexts/AuthContext';
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 import { GOAL_SELECTION_OPTIONS } from '@/lib/data/goalSelectionOptions';
-import { Check, ChevronRight } from 'lucide-react';
+import { Check } from 'lucide-react';
 
-type StepStage = 'details' | 'explainer' | 'next';
+type StepStage = 'details' | 'explainer';
 
 function normalizeIndianMobileToE164(mobileDigits: string): string | null {
   const digitsOnly = mobileDigits.replace(/\D/g, '');
@@ -36,12 +36,6 @@ function StartPageContent() {
     secondary_goals: string[];
   }>({ primary_goals: [], secondary_goals: [] });
   const [mobile, setMobile] = useState('');
-
-  const whatsappLink = useMemo(() => {
-    const phone = '919536199000';
-    const text = encodeURIComponent('hi');
-    return `https://wa.me/${phone}?text=${text}`;
-  }, []);
 
   // Pre-fill user data for WhatsApp users (already authenticated via magic link)
   useEffect(() => {
@@ -375,7 +369,7 @@ function StartPageContent() {
           </div>
         </div>
 
-        {/* Sticky CTA — WhatsApp users go directly to quiz, web users see the options stage */}
+        {/* Sticky CTA — straight into the questionnaire, no channel choice in between */}
         <div
           className="fixed bottom-0 left-0 right-0 z-40 border-t"
           style={{
@@ -387,7 +381,7 @@ function StartPageContent() {
         >
           <div className="mx-auto px-6 pt-3" style={{ maxWidth: '780px' }}>
             <button
-              onClick={() => fromWhatsapp ? router.push('/quiz') : setStage('next')}
+              onClick={handleContinueHere}
               className="w-full py-3 text-white text-sm font-semibold transition"
               style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
             >
@@ -601,28 +595,6 @@ function StartPageContent() {
           </div>
         ) : null}
 
-        {stage === 'next' ? (
-          <div className="flex flex-col items-center gap-3">
-            <button
-              onClick={handleContinueHere}
-              className="inline-flex items-center justify-center gap-2 px-7 py-3 text-sm font-semibold w-full max-w-xs transition"
-              style={{ border: '2px solid #111111', borderRadius: '6px', color: '#111111', background: '#fff', fontFamily: 'DM Sans, sans-serif' }}
-            >
-              Continue with questionnaire
-              <ChevronRight size={16} />
-            </button>
-            <a
-              href={whatsappLink}
-              className="inline-flex items-center justify-center gap-2 px-7 py-3 text-sm font-semibold text-white hover:opacity-95 w-full max-w-xs"
-              style={{ backgroundColor: '#25D366', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" className="shrink-0">
-                <path d="M20.52 3.48A11.78 11.78 0 0 0 12.04 0C5.53 0 .24 5.29.24 11.8a11.6 11.6 0 0 0 1.58 5.9L0 24l6.46-1.7a11.85 11.85 0 0 0 5.58 1.43h.01c6.51 0 11.8-5.29 11.8-11.8 0-3.15-1.23-6.11-3.33-8.2ZM12.05 21.3h-.01a9.5 9.5 0 0 1-4.84-1.3l-.35-.2-3.83 1 1.02-3.73-.22-.38a9.47 9.47 0 0 1-1.4-4.95c0-5.25 4.28-9.53 9.54-9.53 2.55 0 4.95.99 6.75 2.78a9.44 9.44 0 0 1 2.8 6.75c0 5.25-4.28 9.54-9.56 9.56Zm5.41-7.16c-.3-.15-1.77-.87-2.04-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.95 1.17-.18.2-.35.23-.65.08-.3-.15-1.26-.46-2.39-1.47-.88-.78-1.47-1.74-1.64-2.04-.17-.3-.02-.46.13-.61.14-.14.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.38-.02-.53-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.5-.17 0-.37-.02-.57-.02-.2 0-.53.08-.8.38-.27.3-1.05 1.03-1.05 2.5 0 1.47 1.08 2.9 1.23 3.1.15.2 2.13 3.25 5.15 4.55.72.31 1.28.49 1.72.63.72.23 1.37.2 1.89.12.58-.09 1.77-.72 2.02-1.42.25-.7.25-1.3.17-1.42-.08-.12-.27-.2-.57-.35Z" />
-              </svg>
-              Continue on WhatsApp
-            </a>
-          </div>
-        ) : null}
       </div>
     </div>
   );
