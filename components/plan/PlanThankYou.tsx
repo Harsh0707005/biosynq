@@ -269,11 +269,10 @@ export default function PlanThankYou() {
             <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
 
             <header className="border-b border-hairline">
-                <div className="mx-auto flex max-w-[760px] items-center justify-between px-6 py-4">
+                <div className="mx-auto flex max-w-[760px] items-center px-6 py-4">
                     <Link href="/" className="text-[20px] font-medium lowercase tracking-[-0.03em] text-ink">
                         uveraa
                     </Link>
-                    <span className="text-[12.5px] text-muted-foreground">Order confirmed</span>
                 </div>
             </header>
 
