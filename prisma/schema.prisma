@@ -611,6 +611,10 @@ model BloodReport {
   textualExtract   String?   @db.Text
   textualExtractAt DateTime?
 
+  /// Result of checking an uploaded report against the required markers, for the plan flow.
+  /// { ok, checkedAt, present[], missing[{key,label}], markersRead }
+  markerCheck Json?
+
   /// Admin sidebar: false until any admin opens/views this blood report.
   isOpened Boolean @default(false)
 

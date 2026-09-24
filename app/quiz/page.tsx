@@ -24,6 +24,7 @@ import {
 import {
     getQuizScreensForPart,
     PART1_COMPLETE_PATH,
+    PLAN_THANK_YOU_PATH,
 } from '@/lib/quiz/quizParts';
 import {
     buildQuizSteps,
@@ -210,7 +211,9 @@ function QuizPageInner() {
         };
     }, [user, quizPart, progressQuestionId]);
 
-    // Part 2 requires a paid (non-pending/failed) order
+    // Part 2 waits for the blood-work step: paid, and markers either booked or uploaded and
+    // accepted. Anyone earlier than that belongs on the thank-you page, which is where the
+    // upload and booking live.
     useEffect(() => {
         if (quizPart !== 2) {
             setPart2AccessChecked(true);
@@ -223,21 +226,20 @@ function QuizPageInner() {
         }
 
         let cancelled = false;
-        const checkPayment = async () => {
+        const checkBloodStep = async () => {
             try {
-                const res = await fetch('/api/dashboard');
+                const res = await fetch('/api/plan/blood-step');
                 if (!res.ok) {
                     if (!cancelled) router.push(PART1_COMPLETE_PATH);
                     return;
                 }
-                const dash = await res.json();
-                const orders = Array.isArray(dash?.orders) ? dash.orders : [];
-                const hasPaid = orders.some(
-                    (o: { status?: string }) =>
-                        o?.status && !['pending', 'failed'].includes(o.status),
-                );
-                if (!hasPaid) {
+                const step = await res.json();
+                if (!step?.paid) {
                     if (!cancelled) router.push(PART1_COMPLETE_PATH);
+                    return;
+                }
+                if (!step?.ready) {
+                    if (!cancelled) router.push(PLAN_THANK_YOU_PATH);
                     return;
                 }
                 if (!cancelled) setPart2AccessChecked(true);
@@ -245,7 +247,7 @@ function QuizPageInner() {
                 if (!cancelled) router.push(PART1_COMPLETE_PATH);
             }
         };
-        checkPayment();
+        checkBloodStep();
         return () => {
             cancelled = true;
         };

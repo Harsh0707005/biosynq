@@ -1,0 +1,149 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma/db';
+import { getSession } from '@/lib/session';
+import { notifyAdminsBloodTestScheduled } from '@/lib/whatsapp/journey/adminMessages';
+import {
+    isBookingDateBlockedByNextDayCutoff,
+    parseBookingDateToIstKey,
+} from '@/lib/time/ist';
+import { getPlanBloodStep } from '@/lib/plan/bloodStep';
+import { formatInr } from '@/lib/plan/pricing';
+
+/**
+ * Book the home collection for someone who has paid for it: either at checkout, or as a top-up
+ * after their own report came up short.
+ *
+ * The plan flow needs its own route because /api/booking/create refuses anyone who has ever
+ * uploaded a report, and here a turned-down upload is exactly why they are booking.
+ */
+export async function POST(req: NextRequest) {
+    try {
+        const session = await getSession();
+        if (!session?.userId) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
+        const step = await getPlanBloodStep(session.userId);
+        if (!step.paid) {
+            return NextResponse.json({ error: 'Complete your payment first.' }, { status: 402 });
+        }
+        if (step.status === 'scheduled') {
+            return NextResponse.json({ error: 'You already have a collection booked.' }, { status: 409 });
+        }
+        if (!step.collectionPaid) {
+            return NextResponse.json(
+                {
+                    error: `Home collection costs ${formatInr(step.topUpAmount)}. Please pay for it first.`,
+                    code: 'COLLECTION_NOT_PAID',
+                    amount: step.topUpAmount,
+                },
+                { status: 402 },
+            );
+        }
+
+        const body = await req.json().catch(() => ({}));
+        const { date, time, address, mainAddress, city, state, pincode } = body ?? {};
+
+        if (!date || !time || !address) {
+            return NextResponse.json(
+                { error: 'Address, date and time are all needed.' },
+                { status: 400 },
+            );
+        }
+
+        const slotDateKey = parseBookingDateToIstKey(String(date));
+        if (!slotDateKey) {
+            return NextResponse.json({ error: 'Invalid date' }, { status: 400 });
+        }
+        // After 22:00 IST the whole of the next IST day is closed for collection.
+        if (isBookingDateBlockedByNextDayCutoff(slotDateKey)) {
+            return NextResponse.json(
+                {
+                    error: 'Bookings for tomorrow close at 10:00 PM IST. Please choose another date.',
+                },
+                { status: 400 },
+            );
+        }
+
+        let scheduledDateTime = new Date(`${slotDateKey} ${String(time).split(' - ')[0]}`);
+        if (Number.isNaN(scheduledDateTime.getTime())) {
+            scheduledDateTime = new Date(`${slotDateKey}T09:00:00`);
+        }
+        if (Number.isNaN(scheduledDateTime.getTime())) {
+            scheduledDateTime = new Date();
+        }
+
+        // Their own report is being replaced by the collection, so it stops standing in the way.
+        if (step.report && step.report.reportType === 'uploaded') {
+            await prisma.bloodReport.update({
+                where: { id: step.report.id },
+                data: {
+                    status: 'cancelled',
+                    notes: 'Superseded by a home collection after the marker check',
+                },
+            });
+        }
+
+        const appointmentId = `APT_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+        const notes = [
+            'Plan checkout booking',
+            `Address: ${String(address).trim()}`,
+            `Requested date: ${slotDateKey}`,
+            `Requested time: ${time}`,
+        ].join('\n');
+
+        const created = await prisma.bloodReport.create({
+            data: {
+                userId: session.userId,
+                reportType: 'thyrocare',
+                status: 'scheduled',
+                appointmentId,
+                appointmentDate: scheduledDateTime,
+                notes,
+                paymentType: 'prepaid',
+                collectionAddress: String(address).trim(),
+                collectionMainAddress:
+                    typeof mainAddress === 'string' && mainAddress.trim() ? mainAddress.trim() : null,
+                collectionCity: typeof city === 'string' && city.trim() ? city.trim() : null,
+                collectionState: typeof state === 'string' && state.trim() ? state.trim() : null,
+                collectionPincode: typeof pincode === 'string' && pincode.trim() ? pincode.trim() : null,
+                requestedDate: slotDateKey,
+                requestedTime: String(time),
+            },
+        });
+
+        const user = await prisma.user.findUnique({
+            where: { id: session.userId },
+            select: { name: true, phoneNumber: true, whatsappNumber: true },
+        });
+        const fullAddress = [
+            String(address).trim(),
+            typeof mainAddress === 'string' ? mainAddress.trim() : '',
+            typeof city === 'string' ? city.trim() : '',
+            typeof state === 'string' ? state.trim() : '',
+            typeof pincode === 'string' ? pincode.trim() : '',
+        ]
+            .filter(Boolean)
+            .join(', ');
+
+        void notifyAdminsBloodTestScheduled({
+            userId: session.userId,
+            patientName: user?.name || 'Unknown patient',
+            patientPhone: user?.phoneNumber || user?.whatsappNumber || null,
+            date: slotDateKey,
+            time: String(time),
+            address: fullAddress,
+            paymentType: 'Prepaid',
+        });
+
+        return NextResponse.json({
+            success: true,
+            appointmentId: created.appointmentId,
+            scheduledFor: `${slotDateKey} at ${time}`,
+            step: await getPlanBloodStep(session.userId),
+        });
+    } catch (error) {
+        console.error('[plan/blood-step/schedule]', error);
+        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    }
+}

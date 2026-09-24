@@ -1,0 +1,181 @@
+/**
+ * Where someone stands in the blood-work step that sits between paying for the plan and the
+ * rest of the questionnaire.
+ *
+ * The step is finished when we have markers on the way: either a home collection is booked,
+ * or they uploaded a report that covers the markers the plan is built on. Part 2 of the
+ * questionnaire waits for that, so this is the one place that decides it.
+ */
+import { prisma } from '@/lib/prisma/db';
+import { PLAN_BLOOD_PRICE_INR } from '@/lib/plan/pricing';
+import { parseStoredMarkerCheck, type MissingMarkerGroup } from '@/lib/blood-report/requiredMarkers';
+
+export type PlanBloodStepStatus =
+    /** No paid plan order yet, so the step has not started. */
+    | 'not_paid'
+    /** They paid for collection; we still need the address and slot. */
+    | 'awaiting_schedule'
+    /** They paid for the package alone; we are waiting for their own report. */
+    | 'awaiting_upload'
+    /** A report is uploaded and we are reading it. */
+    | 'checking'
+    /** We read it and it does not carry everything the plan needs. */
+    | 'markers_missing'
+    /** We could not read the file at all. */
+    | 'unreadable'
+    /** Their report covers the markers. */
+    | 'report_accepted'
+    /** A home collection is booked. */
+    | 'scheduled';
+
+export interface PlanBloodStep {
+    status: PlanBloodStepStatus;
+    /** True once markers are on the way, which is what unlocks Part 2. */
+    ready: boolean;
+    paid: boolean;
+    /** What they chose at checkout, from the paid order. */
+    bloodOption: 'thyrocare' | 'upload' | null;
+    /** Collection window they picked on the plan page, if any. */
+    collectionWindow: string | null;
+    missing: MissingMarkerGroup[];
+    markersRead: number;
+    /** Collection is already paid for when they chose it at checkout, or topped up later. */
+    collectionPaid: boolean;
+    topUpAmount: number;
+    report: {
+        id: string;
+        reportType: string;
+        status: string;
+        requestedDate: string | null;
+        requestedTime: string | null;
+        collectionAddress: string | null;
+    } | null;
+}
+
+/** Statuses that mean the order was actually paid for, matching the rest of the app. */
+const UNPAID_ORDER_STATUSES = ['pending', 'failed', 'created', 'expired'];
+
+type PlanOrderSnapshot = {
+    checkoutKind?: unknown;
+    bloodOption?: unknown;
+    collectionWindow?: unknown;
+};
+
+function readSnapshot(value: unknown): PlanOrderSnapshot | null {
+    if (!value || typeof value !== 'object') return null;
+    return value as PlanOrderSnapshot;
+}
+
+export async function getPlanBloodStep(userId: string): Promise<PlanBloodStep> {
+    const orders = await prisma.order.findMany({
+        where: { userId, status: { notIn: UNPAID_ORDER_STATUSES } },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true, paidStackSnapshot: true, createdAt: true },
+    });
+
+    let bloodOption: 'thyrocare' | 'upload' | null = null;
+    let collectionWindow: string | null = null;
+    let collectionPaid = false;
+    let paid = orders.length > 0;
+
+    for (const order of orders) {
+        const snapshot = readSnapshot(order.paidStackSnapshot);
+        if (!snapshot) continue;
+        if (snapshot.checkoutKind === 'blood_topup') {
+            collectionPaid = true;
+            continue;
+        }
+        if (snapshot.checkoutKind === 'flat_package' && bloodOption === null) {
+            bloodOption = snapshot.bloodOption === 'thyrocare' ? 'thyrocare' : 'upload';
+            collectionWindow =
+                typeof snapshot.collectionWindow === 'string' ? snapshot.collectionWindow : null;
+            if (bloodOption === 'thyrocare') collectionPaid = true;
+        }
+    }
+
+    // An older kit order with no plan snapshot still counts as paid; they just never made the
+    // blood choice on the plan page, so treat them as owing us a report.
+    if (paid && bloodOption === null) bloodOption = 'upload';
+
+    const booking = await prisma.bloodReport.findFirst({
+        where: { userId, reportType: 'thyrocare', status: { not: 'cancelled' } },
+        orderBy: { createdAt: 'desc' },
+    });
+
+    if (booking) {
+        return {
+            status: 'scheduled',
+            ready: true,
+            paid,
+            bloodOption,
+            collectionWindow,
+            missing: [],
+            markersRead: 0,
+            collectionPaid: true,
+            topUpAmount: PLAN_BLOOD_PRICE_INR,
+            report: {
+                id: booking.id,
+                reportType: booking.reportType,
+                status: booking.status,
+                requestedDate: booking.requestedDate,
+                requestedTime: booking.requestedTime,
+                collectionAddress: booking.collectionAddress,
+            },
+        };
+    }
+
+    const upload = await prisma.bloodReport.findFirst({
+        where: { userId, reportType: 'uploaded', status: { not: 'cancelled' } },
+        orderBy: { createdAt: 'desc' },
+    });
+
+    const base = {
+        paid,
+        bloodOption,
+        collectionWindow,
+        collectionPaid,
+        topUpAmount: PLAN_BLOOD_PRICE_INR,
+    };
+
+    if (!paid) {
+        return { ...base, status: 'not_paid', ready: false, missing: [], markersRead: 0, report: null };
+    }
+
+    if (!upload) {
+        return {
+            ...base,
+            status: bloodOption === 'thyrocare' ? 'awaiting_schedule' : 'awaiting_upload',
+            ready: false,
+            missing: [],
+            markersRead: 0,
+            report: null,
+        };
+    }
+
+    const report = {
+        id: upload.id,
+        reportType: upload.reportType,
+        status: upload.status,
+        requestedDate: upload.requestedDate,
+        requestedTime: upload.requestedTime,
+        collectionAddress: upload.collectionAddress,
+    };
+
+    const check = parseStoredMarkerCheck(upload.markerCheck);
+    if (!check) {
+        return { ...base, status: 'checking', ready: false, missing: [], markersRead: 0, report };
+    }
+    if (check.ok) {
+        return { ...base, status: 'report_accepted', ready: true, missing: [], markersRead: check.markersRead, report };
+    }
+    return {
+        ...base,
+        // Nothing read at all means the file could not be opened, which needs different wording
+        // from a report that is simply missing panels.
+        status: check.markersRead === 0 ? 'unreadable' : 'markers_missing',
+        ready: false,
+        missing: check.missing,
+        markersRead: check.markersRead,
+        report,
+    };
+}

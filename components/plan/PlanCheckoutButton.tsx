@@ -50,7 +50,8 @@ export function PlanCheckoutButton({
                 body: JSON.stringify({ orderId, paymentId, signature, isMock }),
             });
             if (response.ok) {
-                router.push('/quiz?part=2');
+                // The blood-work step comes next, then the rest of the questionnaire.
+                router.push('/plan/thank-you');
             } else {
                 const err = await response.json().catch(() => ({}));
                 alert(err.error || 'Payment verification failed');
