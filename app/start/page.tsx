@@ -8,7 +8,18 @@ import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 import { GOAL_SELECTION_OPTIONS } from '@/lib/data/goalSelectionOptions';
 import { Check } from 'lucide-react';
 
-type StepStage = 'details' | 'explainer';
+const MAX_PRIMARY_GOALS = 2;
+const MAX_SECONDARY_GOALS = 4;
+
+/**
+ * Keep the last ten digits of whatever was typed, pasted or autofilled. Chrome fills the
+ * full "+91 79877 35322" into a field that already shows +91, and taking the first ten
+ * digits of that left people with a mangled number they had to fix by hand.
+ */
+function toTenDigitMobile(raw: string): string {
+  const digitsOnly = raw.replace(/\D/g, '');
+  return digitsOnly.length > 10 ? digitsOnly.slice(-10) : digitsOnly;
+}
 
 function normalizeIndianMobileToE164(mobileDigits: string): string | null {
   const digitsOnly = mobileDigits.replace(/\D/g, '');
@@ -23,7 +34,6 @@ function StartPageContent() {
 
   const { user, login } = useAuth();
 
-  const [stage, setStage] = useState<StepStage>('details');
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
 
@@ -48,7 +58,6 @@ function StartPageContent() {
   // Redirect existing authenticated users — skip when coming from WhatsApp
   useEffect(() => {
     if (!user) return;
-    if (stage !== 'details') return;
     if (fromWhatsapp) return; // WhatsApp users stay on the details form
 
     let cancelled = false;
@@ -97,7 +106,7 @@ function StartPageContent() {
     return () => {
       cancelled = true;
     };
-  }, [user, router, stage, fromWhatsapp]);
+  }, [user, router, fromWhatsapp]);
 
   const canSubmitDetails = fromWhatsapp
     ? name.trim().length > 0 &&
@@ -121,7 +130,7 @@ function StartPageContent() {
         primary_goals: primaryGoals.filter((g) => g !== goal),
         secondary_goals: secondaryGoals,
       });
-    } else if (primaryGoals.length < 2) {
+    } else if (primaryGoals.length < MAX_PRIMARY_GOALS) {
       setGoals({
         primary_goals: [...primaryGoals, goal],
         secondary_goals: secondaryGoals.filter((g) => g !== goal),
@@ -142,7 +151,7 @@ function StartPageContent() {
         primary_goals: primaryGoals,
         secondary_goals: secondaryGoals.filter((g) => g !== goal),
       });
-    } else {
+    } else if (secondaryGoals.length < MAX_SECONDARY_GOALS) {
       setGoals({
         primary_goals: primaryGoals,
         secondary_goals: [...secondaryGoals, goal],
@@ -191,7 +200,7 @@ function StartPageContent() {
       }
 
       persistPrefillResponses();
-      setStage('explainer');
+      router.push('/quiz');
     } catch (error: any) {
       setErrorMessage(error?.message || 'Something went wrong. Please try again.');
     } finally {
@@ -235,7 +244,7 @@ function StartPageContent() {
       }
 
       persistPrefillResponses();
-      setStage('explainer');
+      router.push('/quiz');
     } catch (error: any) {
       setErrorMessage(error?.message || 'Failed to save details. Please try again.');
     } finally {
@@ -263,139 +272,6 @@ function StartPageContent() {
     router.push('/quiz');
   };
 
-  if (stage === 'explainer') {
-    return (
-      <div style={{ minHeight: '100vh', background: '#FFFFFF' }}>
-        <Header currentPage="home" showLogin={false} />
-        <div style={{ paddingTop: 'calc(var(--header-h) + 40px)' }}>
-          <div style={{ maxWidth: '780px', margin: '0 auto', padding: '40px 24px', paddingBottom: 'calc(9rem + env(safe-area-inset-bottom, 0px))' }}>
-
-            {/* Time banner */}
-            <div className="flex items-center gap-5 p-6" style={{ background: '#F4F4F4', borderRadius: '8px' }}>
-              <div className="shrink-0 flex flex-col items-center justify-center" style={{ width: '90px', height: '90px', borderRadius: '50%', background: '#111111', color: '#FFFFFF' }}>
-                <span style={{ fontFamily: 'DM Serif Display, Georgia, serif', fontSize: '32px', lineHeight: 1 }}>8</span>
-                <span style={{ fontFamily: 'DM Sans, sans-serif', fontSize: '10px', textTransform: 'uppercase', letterSpacing: '1px', color: 'rgba(255,255,255,0.6)', marginTop: '2px' }}>MIN</span>
-              </div>
-              <div>
-                <p className="font-semibold text-sm" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>This assessment takes 8–10 minutes</p>
-                <p className="text-sm mt-1 leading-relaxed" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>Not because we couldn't make it shorter. Because we chose not to.</p>
-              </div>
-            </div>
-
-            {/* Founder note */}
-            <div className="mt-8">
-              <p className="mb-4 font-semibold" style={{ fontFamily: 'DM Sans, sans-serif', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1px', color: '#999' }}>BEFORE YOU START</p>
-              <div className="p-5" style={{ background: '#FFFFFF', border: '1px solid #DDD', borderRadius: '6px' }}>
-                <div className="space-y-3 text-sm leading-relaxed" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>
-                  <p>We skipped the 90-second quiz. Every question scores seven biological indices and shapes what's in your sachet — <strong className="font-semibold" style={{ color: '#111111' }}>not a template. Your biology.</strong></p>
-                  <p>Eight honest minutes. That's all we need.</p>
-                </div>
-                <div className="mt-4 pt-4 flex items-center gap-3" style={{ borderTop: '1px solid #EEE' }}>
-                  <div className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-sm font-semibold" style={{ background: '#F4F4F4', color: '#999', fontFamily: 'DM Serif Display, Georgia, serif' }}>P</div>
-                  <div>
-                    <p className="text-sm font-semibold" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>Prateek Siyal</p>
-                    <p style={{ fontFamily: 'DM Sans, sans-serif', fontSize: '11px', color: '#999' }}>Founder, Uveraa</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* What we'll cover */}
-            <div className="mt-8">
-              <p className="mb-4 font-semibold" style={{ fontFamily: 'DM Sans, sans-serif', fontSize: '12px', textTransform: 'uppercase', letterSpacing: '1px', color: '#999' }}>WHAT WE'LL COVER</p>
-              <div className="flex flex-col gap-3">
-                {[
-                  { icon: '👤', label: 'Profile & Goals', desc: 'Who you are, what you want to fix', time: '~1 min' },
-                  { icon: '⚡', label: 'Energy, Sleep & Stress', desc: 'Your vitality patterns across the day', time: '~2 min' },
-                  { icon: '🫁', label: 'Body Symptoms', desc: 'Digestion, immunity, skin, recovery', time: '~1 min' },
-                  { icon: '🔬', label: 'Hormonal Health', desc: 'Cycles, mood, reproductive health', time: '~1 min' },
-                  { icon: '🥗', label: 'Lifestyle & Nutrition', desc: 'Diet, exercise, habits, routines', time: '~2 min' },
-                  { icon: '🛡️', label: 'Health Background', desc: 'Medical history, medications, allergies', time: '~1 min' },
-                ].map((s) => (
-                  <div key={s.label} className="flex items-center gap-3 p-4" style={{ background: '#FFFFFF', border: '1px solid #DDD', borderRadius: '6px' }}>
-                    <span className="text-lg shrink-0" style={{ minWidth: '24px' }}>{s.icon}</span>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>{s.label}</p>
-                      <p className="text-xs mt-0.5" style={{ fontFamily: 'DM Sans, sans-serif', color: '#999' }}>{s.desc}</p>
-                    </div>
-                    <span className="text-xs font-medium shrink-0" style={{ fontFamily: 'DM Sans, sans-serif', color: '#FF4800' }}>{s.time}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* What happens after */}
-            <div className="mt-8">
-              <p className="mb-6" style={{ fontFamily: 'DM Serif Display, Georgia, serif', fontSize: '18px', color: '#111111' }}>What happens after</p>
-              <div className="space-y-6">
-                {[
-                  { n: '1', title: 'Complete this assessment', sub: '8–10 minutes · 6 clinical areas', tag: 'Right now', tagBg: '#F4F4F4', tagColor: '#FF4800', active: true },
-                  { n: '2', title: 'Get your free Body Score + likely deficiencies', sub: 'Instantly after you finish. Your biological health across 5 domains, plus a report on nutrient gaps behind your symptoms.', tag: 'Free · Instant', tagBg: '#F4F4F4', tagColor: '#FF4800', active: false },
-                  { n: '3', title: 'Upload blood report or schedule one', sub: "Already have a blood report? Upload it. Or we'll arrange a home collection. This separates a generic plan from one built on your actual biology.", tag: 'Crucial for accuracy', tagBg: '#FFF5F0', tagColor: '#FF4800', active: false, highlight: true },
-                  { n: '4', title: 'Review, activate & receive your 30-day kit', sub: "See your full plan — every supplement, why it's there. Once you activate, your kit ships within 3 days as pre-curated daily sachets.", active: false },
-                ].map((step) => (
-                  <div key={step.n} className={`flex items-start gap-4 ${step.highlight ? 'p-4' : ''}`}
-                    style={step.highlight ? { background: '#FFF5F0', borderLeft: '4px solid #FF4800', borderRadius: '4px' } : {}}>
-                    <div className="flex flex-col items-center shrink-0">
-                      <div className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-semibold"
-                        style={step.active
-                          ? { background: '#111111', color: '#FFFFFF' }
-                          : step.highlight
-                            ? { background: '#FF4800', color: '#FFFFFF' }
-                            : { background: '#F4F4F4', border: '1.5px solid #CCC', color: '#666', fontFamily: 'DM Sans, sans-serif' }}>
-                        {step.n}
-                      </div>
-                      {step.n !== '4' && <div className="w-px flex-1 min-h-[20px] mt-1" style={{ background: '#DDD' }} />}
-                    </div>
-                    <div className="flex-1 pt-1 pb-1">
-                      <p className="text-sm font-semibold" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>{step.title}</p>
-                      <p className="text-xs mt-1 leading-relaxed" style={{ fontFamily: 'DM Sans, sans-serif', color: '#666' }}>{step.sub}</p>
-                      {step.tag && (
-                        <span className="inline-block mt-2 text-xs font-semibold px-2 py-1" style={{ background: step.tagBg, color: step.tagColor, borderRadius: '3px' }}>
-                          {step.tag}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Closing line */}
-            <p className="mt-10 text-center italic text-base" style={{ fontFamily: 'DM Serif Display, Georgia, serif', color: '#666' }}>
-              Fill this honestly. Share your blood work. The rest is on us.
-            </p>
-
-          </div>
-        </div>
-
-        {/* Sticky CTA — straight into the questionnaire, no channel choice in between */}
-        <div
-          className="fixed bottom-0 left-0 right-0 z-40 border-t"
-          style={{
-            background: 'rgba(255,255,255,0.95)',
-            borderColor: '#EEE',
-            backdropFilter: 'blur(8px)',
-            paddingBottom: 'max(12px, env(safe-area-inset-bottom, 0px))',
-          }}
-        >
-          <div className="mx-auto px-6 pt-3" style={{ maxWidth: '780px' }}>
-            <button
-              onClick={handleContinueHere}
-              className="w-full py-3 text-white text-sm font-semibold transition"
-              style={{ background: '#111111', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif' }}
-            >
-              Start My Biology Assessment →
-            </button>
-            <p className="text-center mt-3 text-xs" style={{ fontFamily: 'DM Sans, sans-serif', color: '#999' }}>
-              Your answers are clinically reviewed, not shared, and used only to build your plan.
-            </p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-screen" style={{ background: '#FFFFFF' }}>
       <Header currentPage="home" showLogin={false} />
@@ -413,9 +289,8 @@ function StartPageContent() {
           </div>
         ) : null}
 
-        {stage === 'details' ? (
-          <div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5">
+        <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5">
               {/* Name */}
               <div className="sm:col-span-2">
                 <label className="block text-sm font-semibold mb-2" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>Name</label>
@@ -499,7 +374,7 @@ function StartPageContent() {
                     </div>
                     <input
                       value={mobile}
-                      onChange={(e) => setMobile(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                      onChange={(e) => setMobile(toTenDigitMobile(e.target.value))}
                       className="flex-1 px-4 py-3 focus:outline-none transition bg-white"
                       style={{ border: '2px solid #CCC', borderRadius: '6px', fontFamily: 'DM Sans, sans-serif', fontSize: '14px' }}
                       onFocus={e => (e.currentTarget.style.borderColor = '#FF4800')}
@@ -518,7 +393,7 @@ function StartPageContent() {
                   Primary & secondary goals
                 </label>
                 <p className="text-xs mb-3" style={{ fontFamily: 'DM Sans, sans-serif', color: '#999' }}>
-                  Pick up to two primary goals and any secondary goals that apply.
+                  Pick up to two primary goals and up to four secondary goals.
                 </p>
                 <div className="overflow-x-auto" style={{ border: '1px solid #DDD', borderRadius: '6px' }}>
                   <table className="w-full" style={{ borderCollapse: 'collapse' }}>
@@ -528,15 +403,19 @@ function StartPageContent() {
                         <th className="text-center py-3 px-4 text-sm font-semibold" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>
                           Primary<br /><span className="text-xs font-normal" style={{ color: '#999' }}>(max 2)</span>
                         </th>
-                        <th className="text-center py-3 px-4 text-sm font-semibold" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>Secondary</th>
+                        <th className="text-center py-3 px-4 text-sm font-semibold" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>
+                          Secondary<br /><span className="text-xs font-normal" style={{ color: '#999' }}>(max {MAX_SECONDARY_GOALS})</span>
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
                       {GOAL_SELECTION_OPTIONS.map((goal, index) => {
                         const isPrimarySelected = goals.primary_goals.includes(goal);
                         const isSecondarySelected = goals.secondary_goals.includes(goal);
-                        const isPrimaryDisabled = !isPrimarySelected && goals.primary_goals.length >= 2;
-                        const isSecondaryDisabled = goals.primary_goals.includes(goal);
+                        const isPrimaryDisabled = !isPrimarySelected && goals.primary_goals.length >= MAX_PRIMARY_GOALS;
+                        const isSecondaryDisabled =
+                          goals.primary_goals.includes(goal) ||
+                          (!isSecondarySelected && goals.secondary_goals.length >= MAX_SECONDARY_GOALS);
 
                         return (
                           <tr key={goal} style={{ borderBottom: '1px solid #DDD' }}>
@@ -591,9 +470,8 @@ function StartPageContent() {
                   {loading ? 'Saving…' : 'Next →'}
                 </button>
               </div>
-            </div>
           </div>
-        ) : null}
+        </div>
 
       </div>
     </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
     ArrowRight,
@@ -102,6 +102,9 @@ function ReviewsPill({ dark = false }: { dark?: boolean }) {
     );
 }
 
+/** The explainer film plays at double speed; 22 seconds of it is slow to sit through. */
+const HOW_VIDEO_SPEED = 2;
+
 /** Icons for the probable supplements, in the order planContent lists them. */
 const SUPPLEMENT_ICONS = [Sun, Moon, Fish, Zap, Leaf, Droplet] as const;
 
@@ -158,6 +161,7 @@ export default function PlanPage() {
     const [methodOpen, setMethodOpen] = useState(false);
     /** The film ships in two crops; the poster has to follow whichever one is playing. */
     const [wideViewport, setWideViewport] = useState(false);
+    const howVideoRef = useRef<HTMLVideoElement | null>(null);
 
     const firstName = apiFirstName || firstNameFrom(user?.name);
     const { totalAmount } = useMemo(
@@ -204,6 +208,19 @@ export default function PlanPage() {
         mq.addEventListener('change', sync);
         return () => mq.removeEventListener('change', sync);
     }, []);
+
+    // The explainer runs 22 seconds at its own pace, which reads as slow on the page.
+    useEffect(() => {
+        const video = howVideoRef.current;
+        if (!video) return;
+        const setRate = () => {
+            video.playbackRate = HOW_VIDEO_SPEED;
+        };
+        setRate();
+        // Switching sources at a breakpoint resets the rate, so reapply it on load.
+        video.addEventListener('loadedmetadata', setRate);
+        return () => video.removeEventListener('loadedmetadata', setRate);
+    }, [wideViewport]);
 
     const scrollToKit = () => {
         document.getElementById('kit')?.scrollIntoView({ behavior: 'smooth' });
@@ -520,6 +537,7 @@ export default function PlanPage() {
                     <div className="overflow-hidden">
                         {/* Silent explainer film, so there is no speech to caption. */}
                         <video
+                            ref={howVideoRef}
                             className="block aspect-[4/5] w-full md:aspect-video"
                             autoPlay
                             muted

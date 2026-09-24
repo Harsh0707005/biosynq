@@ -763,7 +763,7 @@ export default function Home() {
               Stop Guessing<br />Supplements..
             </h1>
             <p className="text-sm sm:text-base md:text-lg max-w-md mb-8 leading-relaxed" style={{ color: C.white }}>
-              Personalised body supplement packs built from your biology — advanced monthly scientific AI‑backed intake analysis.
+              Personalized supplements kit built from your bloodwork &amp; lifestyle. Backed by Science &amp; In-house Clinical Team.
             </p>
             <div className="flex items-center gap-4 flex-wrap">
               <button

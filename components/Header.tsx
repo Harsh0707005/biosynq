@@ -27,7 +27,7 @@ export default function Header({ currentPage = 'home', showLogin = true, onLogin
             return (
                 <>
                     <a href="#hero"      className={navLinkClass()} style={{ color: currentPage === 'home' ? '#1e4a30' : undefined }} onClick={() => setIsMobileMenuOpen(false)}>Home</a>
-                    <a href="#features"  className={navLinkClass()} onClick={() => setIsMobileMenuOpen(false)}>Features</a>
+                    <a href="#how-it-works" className={navLinkClass()} onClick={() => setIsMobileMenuOpen(false)}>How it works</a>
                     <a href="#assistant" className={navLinkClass()} onClick={() => setIsMobileMenuOpen(false)}>AI Assistant</a>
                     <a href="#contact"   className={navLinkClass()} onClick={() => setIsMobileMenuOpen(false)}>Contact</a>
                 </>
@@ -37,6 +37,9 @@ export default function Header({ currentPage = 'home', showLogin = true, onLogin
                 <>
                     <Link href="/" className={navLinkClass('home')} style={currentPage === 'home' ? { color: '#1e4a30' } : undefined} onClick={() => setIsMobileMenuOpen(false)}>
                         Home
+                    </Link>
+                    <Link href="/#how-it-works" className={navLinkClass()} onClick={() => setIsMobileMenuOpen(false)}>
+                        How it works
                     </Link>
                     <Link href="/dashboard" className={navLinkClass('dashboard')} style={currentPage === 'dashboard' ? { color: '#1e4a30' } : undefined} onClick={() => setIsMobileMenuOpen(false)}>
                         Dashboard

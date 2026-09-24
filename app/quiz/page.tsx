@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, ChevronLeft } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { QUIZ_MASTER_GROUP_LABELS } from '@/lib/data/quizQuestions';
 import type { QuizQuestion, QuizScreen } from '@/lib/types/quiz';
@@ -28,7 +28,6 @@ import {
 import {
     buildQuizSteps,
     questionProgress,
-    questionStepKey,
     resolveStepIndex,
     type QuizStep,
 } from '@/lib/quiz/questionSteps';
@@ -36,8 +35,6 @@ import {
 const QUIZ_PROGRESS_QUESTION_ID = '__lifestyle_progress__';
 const QUIZ_PROGRESS_PART2_QUESTION_ID = '__lifestyle_progress_part2__';
 
-/** Pause after a single-choice tap so the selection registers before the page moves on. */
-const AUTO_ADVANCE_MS = 320;
 /** Typed answers save once the person stops typing rather than on every keystroke. */
 const TYPED_SAVE_DEBOUNCE_MS = 600;
 /** Long enough for the checklist to read, never used to pad a request that already finished. */
@@ -67,6 +64,34 @@ const isEmptyAnswer = (answer: unknown) =>
 
 const TYPED_TYPES = new Set<QuizQuestion['type']>(['text', 'number', 'height', 'waist']);
 
+/**
+ * How much of the layout viewport the on-screen keyboard is covering. Android keeps fixed
+ * elements pinned to the layout viewport, so the Continue button ends up behind the keyboard
+ * exactly when someone is typing an answer.
+ */
+function useKeyboardInset(): number {
+    const [inset, setInset] = useState(0);
+
+    useEffect(() => {
+        const vv = window.visualViewport;
+        if (!vv) return;
+        const sync = () => {
+            const covered = window.innerHeight - (vv.height + vv.offsetTop);
+            // Browser chrome collapsing moves this by a few pixels; only a keyboard is this big.
+            setInset(covered > 80 ? Math.round(covered) : 0);
+        };
+        sync();
+        vv.addEventListener('resize', sync);
+        vv.addEventListener('scroll', sync);
+        return () => {
+            vv.removeEventListener('resize', sync);
+            vv.removeEventListener('scroll', sync);
+        };
+    }, []);
+
+    return inset;
+}
+
 function QuizPageInner() {
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -86,7 +111,6 @@ function QuizPageInner() {
     const [invalid, setInvalid] = useState(false);
     const [calculating, setCalculating] = useState(false);
     const prevMilestoneRef = useRef<number | null>(null);
-    const advanceTimer = useRef<number | null>(null);
     const typedSaveTimers = useRef<Map<string, number>>(new Map());
     const dismissNudge = useCallback(() => setNudgePercent(null), []);
 
@@ -256,6 +280,7 @@ function QuizPageInner() {
     const index = resolveStepIndex(steps, position.key, position.screenIndex);
     const step: QuizStep | undefined = steps[index];
     const isLastStep = index === steps.length - 1;
+    const keyboardInset = useKeyboardInset();
     const { answered, total, percent } = questionProgress(steps, index);
     const progressMilestone = getQuizProgressMilestone(percent);
 
@@ -281,7 +306,6 @@ function QuizPageInner() {
     useEffect(() => {
         const timers = typedSaveTimers.current;
         return () => {
-            if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
             timers.forEach((id) => window.clearTimeout(id));
         };
     }, []);
@@ -371,16 +395,6 @@ function QuizPageInner() {
      * timer, so it must rebuild the steps from the answers it was scheduled with: answering
      * can reveal a follow-up, and a step list captured before the answer would skip it.
      */
-    const advanceFrom = useCallback(
-        (fromKey: string, answers: Answers) => {
-            const list = buildQuizSteps(quizScreens, answers, shouldSkipQuestion);
-            const from = list.findIndex((s) => s.key === fromKey);
-            if (from < 0 || from >= list.length - 1) return;
-            goTo(from + 1, list);
-        },
-        [quizScreens, shouldSkipQuestion, goTo],
-    );
-
     const handleAnswer = (question: QuizQuestion, answer: unknown) => {
         const updated: Answers = { ...responses, [question.id]: answer };
 
@@ -410,28 +424,9 @@ function QuizPageInner() {
                 saveResponse(question.id, answer);
             }
         }
-
-        // One tap is the whole answer for a single choice, so move on without a Continue.
-        // The last question is left for an explicit tap: finishing should never be a surprise.
-        if (question.type === 'single' && !isLastStep) {
-            if (advanceTimer.current) window.clearTimeout(advanceTimer.current);
-            const fromKey = questionStepKey(question.id);
-            advanceTimer.current = window.setTimeout(() => {
-                advanceTimer.current = null;
-                advanceFrom(fromKey, updated);
-            }, AUTO_ADVANCE_MS);
-        }
-    };
-
-    const cancelPendingAdvance = () => {
-        if (advanceTimer.current) {
-            window.clearTimeout(advanceTimer.current);
-            advanceTimer.current = null;
-        }
     };
 
     const handleBack = () => {
-        cancelPendingAdvance();
         if (index > 0) goTo(index - 1);
     };
 
@@ -456,7 +451,6 @@ function QuizPageInner() {
     };
 
     const handleSubmit = async () => {
-        cancelPendingAdvance();
         setCalculating(true);
         const startedAt = Date.now();
         const waitForScreen = () =>
@@ -538,7 +532,6 @@ function QuizPageInner() {
     };
 
     const handleContinue = () => {
-        cancelPendingAdvance();
         if (!step) return;
 
         if (step.kind === 'question' && !isQuestionAnswered(step.question, responses)) {
@@ -656,18 +649,36 @@ function QuizPageInner() {
 
                     {step.kind === 'question' && (
                         <div
-                            className="fixed inset-x-0 bottom-0 z-30"
+                            className="fixed inset-x-0 z-30"
                             style={{
+                                bottom: keyboardInset,
                                 background: 'linear-gradient(to top, var(--q-cream) 70%, transparent)',
-                                paddingBottom: 'max(16px, env(safe-area-inset-bottom, 0px))',
+                                paddingBottom: keyboardInset
+                                    ? '12px'
+                                    : 'max(16px, env(safe-area-inset-bottom, 0px))',
                             }}
                         >
-                            <div className="mx-auto max-w-[560px] px-6 pt-6">
+                            <div className="mx-auto flex max-w-[560px] items-center gap-2.5 px-6 pt-6">
+                                {index > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={handleBack}
+                                        className="flex h-14 shrink-0 items-center justify-center gap-1.5 rounded-full px-5 text-[15px] font-medium transition active:scale-[0.99]"
+                                        style={{
+                                            border: '1px solid var(--q-hairline)',
+                                            color: 'var(--q-ink)',
+                                            fontFamily: 'var(--q-sans)',
+                                        }}
+                                    >
+                                        <ChevronLeft size={18} />
+                                        Previous
+                                    </button>
+                                )}
                                 <button
                                     type="button"
                                     onClick={handleContinue}
                                     disabled={restoringFromServer}
-                                    className="group flex h-14 w-full items-center justify-center gap-2 rounded-full text-[16px] font-medium text-white transition active:scale-[0.99] disabled:opacity-40"
+                                    className="group flex h-14 flex-1 items-center justify-center gap-2 rounded-full text-[16px] font-medium text-white transition active:scale-[0.99] disabled:opacity-40"
                                     style={{
                                         background: isLastStep ? 'var(--q-primary)' : 'var(--q-ink)',
                                         fontFamily: 'var(--q-sans)',
@@ -677,9 +688,11 @@ function QuizPageInner() {
                                         ? quizPart === 1
                                             ? 'See my preliminary report'
                                             : 'Finish my assessment'
-                                        : 'Continue'}
+                                        : 'Next'}
                                     <ArrowRight size={18} className="transition group-hover:translate-x-0.5" />
                                 </button>
+                            </div>
+                            <div className="mx-auto max-w-[560px] px-6">
                                 <p
                                     className="mt-2.5 text-center text-[12px]"
                                     style={{ color: 'var(--q-muted)', fontFamily: 'var(--q-sans)' }}
