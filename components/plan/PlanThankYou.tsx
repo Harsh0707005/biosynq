@@ -35,6 +35,7 @@ type BloodStep = {
     markersRead: number;
     collectionPaid: boolean;
     topUpAmount: number;
+    canRetryRead: boolean;
     report: {
         id: string;
         reportType: string;
@@ -139,6 +140,25 @@ export default function PlanThankYou() {
         } finally {
             setBusy(false);
             if (fileRef.current) fileRef.current.value = '';
+        }
+    };
+
+    const handleRecheck = async () => {
+        setBusy(true);
+        setMessage(null);
+        try {
+            const res = await fetch('/api/plan/blood-step/recheck', { method: 'POST' });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                setMessage(data?.error || 'We could not read that report again.');
+                return;
+            }
+            if (data?.step) setStep(data.step as BloodStep);
+            else await loadStep();
+        } catch {
+            setMessage('We could not read that report again.');
+        } finally {
+            setBusy(false);
         }
     };
 
@@ -326,12 +346,23 @@ export default function PlanThankYou() {
                                             </>
                                         ) : (
                                             <p className="mt-2 text-[13.5px] leading-relaxed text-ink-2">
-                                                Please upload it again as a clear PDF or photo, or book a
-                                                home collection instead.
+                                                {step.canRetryRead
+                                                    ? 'Your file is saved, we just did not get through reading it. Try that again, upload a clearer copy, or book a home collection instead.'
+                                                    : 'Please upload it again as a clear PDF or photo, or book a home collection instead.'}
                                             </p>
                                         )}
 
                                         <div className="mt-4 flex flex-wrap items-center gap-3">
+                                            {step.canRetryRead && (
+                                                <button
+                                                    type="button"
+                                                    onClick={handleRecheck}
+                                                    disabled={busy}
+                                                    className="inline-flex items-center gap-2 rounded-full bg-ink px-5 py-3 text-[14px] font-medium text-cream disabled:opacity-50"
+                                                >
+                                                    {busy ? 'Reading…' : 'Read my report again'}
+                                                </button>
+                                            )}
                                             <button
                                                 type="button"
                                                 onClick={() => fileRef.current?.click()}

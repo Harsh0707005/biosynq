@@ -40,6 +40,8 @@ export interface PlanBloodStep {
     collectionWindow: string | null;
     missing: MissingMarkerGroup[];
     markersRead: number;
+    /** A stored report is waiting on a verdict, so reading it again is worth offering. */
+    canRetryRead: boolean;
     /** Collection is already paid for when they chose it at checkout, or topped up later. */
     collectionPaid: boolean;
     topUpAmount: number;
@@ -107,6 +109,7 @@ export async function getPlanBloodStep(userId: string): Promise<PlanBloodStep> {
         return {
             status: 'scheduled',
             ready: true,
+            canRetryRead: false,
             paid,
             bloodOption,
             collectionWindow,
@@ -136,6 +139,7 @@ export async function getPlanBloodStep(userId: string): Promise<PlanBloodStep> {
         collectionWindow,
         collectionPaid,
         topUpAmount: PLAN_BLOOD_PRICE_INR,
+        canRetryRead: Boolean(upload?.fileUrl && !upload?.markerCheck),
     };
 
     if (!paid) {

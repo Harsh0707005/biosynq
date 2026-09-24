@@ -7,7 +7,10 @@
  */
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma/db';
-import { saveBloodReportTextExtractFromBytes } from '@/lib/blood-report/bloodReportContext';
+import {
+    ensureBloodReportTextExtract,
+    saveBloodReportTextExtractFromBytes,
+} from '@/lib/blood-report/bloodReportContext';
 import { parseBloodReportToLabs } from '@/lib/blood-report/parseBloodReportToLabs';
 import { checkRequiredMarkers, type MarkerCheckResult } from '@/lib/blood-report/requiredMarkers';
 import { sendBloodReportMarkersMissingEmail } from '@/lib/email/bloodReportCheckEmails';
@@ -37,20 +40,25 @@ function timeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> 
 export async function runPlanMarkerCheck(input: {
     userId: string;
     reportId: string;
-    bytes: Buffer;
-    contentType: string;
-    filename: string;
+    /** The freshly uploaded file. Left out when picking up a report already in storage. */
+    bytes?: Buffer;
+    contentType?: string;
+    filename?: string;
 }): Promise<MarkerCheckResult> {
     let markers: Array<{ name?: unknown }> | null = null;
 
     try {
+        // Transcribe the bytes we were handed, or pick up where an interrupted read left off:
+        // ensureBloodReportTextExtract returns the stored transcription when there is one.
         const text = await timeout(
-            saveBloodReportTextExtractFromBytes({
-                reportId: input.reportId,
-                bytes: input.bytes,
-                contentType: input.contentType,
-                filename: input.filename,
-            }),
+            input.bytes
+                ? saveBloodReportTextExtractFromBytes({
+                      reportId: input.reportId,
+                      bytes: input.bytes,
+                      contentType: input.contentType || 'application/octet-stream',
+                      filename: input.filename || 'blood-report',
+                  })
+                : ensureBloodReportTextExtract(input.reportId),
             READ_BUDGET_MS,
             'blood report transcription',
         );
@@ -91,7 +99,7 @@ export async function runPlanMarkerCheck(input: {
             userId: input.userId,
             patientName: user?.name || 'Unknown patient',
             patientPhone: user?.phoneNumber || user?.whatsappNumber || null,
-            filename: input.filename,
+            filename: input.filename || 'Blood report',
         });
         await sendBloodWorkUploaded(input.userId).catch((err) =>
             console.error('[planMarkerCheck] whatsapp notice failed:', err),
