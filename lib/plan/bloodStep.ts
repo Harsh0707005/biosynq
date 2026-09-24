@@ -9,6 +9,7 @@
 import { prisma } from '@/lib/prisma/db';
 import { PLAN_BLOOD_PRICE_INR } from '@/lib/plan/pricing';
 import { parseStoredMarkerCheck, type MissingMarkerGroup } from '@/lib/blood-report/requiredMarkers';
+import { MARKER_CHECK_TIMEOUT_MS } from '@/lib/blood-report/planMarkerCheck';
 
 export type PlanBloodStepStatus =
     /** No paid plan order yet, so the step has not started. */
@@ -76,7 +77,7 @@ export async function getPlanBloodStep(userId: string): Promise<PlanBloodStep> {
     let bloodOption: 'thyrocare' | 'upload' | null = null;
     let collectionWindow: string | null = null;
     let collectionPaid = false;
-    let paid = orders.length > 0;
+    const paid = orders.length > 0;
 
     for (const order of orders) {
         const snapshot = readSnapshot(order.paidStackSnapshot);
@@ -163,7 +164,11 @@ export async function getPlanBloodStep(userId: string): Promise<PlanBloodStep> {
 
     const check = parseStoredMarkerCheck(upload.markerCheck);
     if (!check) {
-        return { ...base, status: 'checking', ready: false, missing: [], markersRead: 0, report };
+        // No verdict yet. It is only still being read for as long as a read can take; past that
+        // the reader died with it, and the person needs to be told rather than left polling.
+        const waiting = Date.now() - upload.updatedAt.getTime();
+        const status = waiting > MARKER_CHECK_TIMEOUT_MS ? 'unreadable' : 'checking';
+        return { ...base, status, ready: false, missing: [], markersRead: 0, report };
     }
     if (check.ok) {
         return { ...base, status: 'report_accepted', ready: true, missing: [], markersRead: check.markersRead, report };
