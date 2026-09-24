@@ -7,7 +7,7 @@ import { finalizePaidOrderExtras } from '@/lib/payment/persistPaidOrder';
 import { consumePromoForRazorpayOrder } from '@/lib/payment/promoCodes';
 import { sendPhase3PaymentConfirmed } from '@/lib/whatsapp/journey/phase3Messages';
 import { notifyUserOrderStatusEmail } from '@/lib/email/orderLifecycleEmails';
-import { generateUvOrderId } from '@/lib/payment/uvOrderId';
+import { withUvOrderId } from '@/lib/payment/uvOrderId';
 import { notifyAdminsOrderEnteredOps } from '@/lib/ops/notifyAdminsOrderEnteredOps';
 
 function queuePaymentConfirmedEmails(userId: string, order: {
@@ -56,7 +56,6 @@ export async function POST(req: NextRequest) {
         const { orderId, paymentId, signature, isMock } = await req.json();
 
         if (isMock) {
-            const uvOrderId = await generateUvOrderId();
             let paidOrder: {
                 id: string;
                 uvOrderId: string | null;
@@ -65,7 +64,7 @@ export async function POST(req: NextRequest) {
                 shippingAddress: string | null;
             } | null = null;
             try {
-                const updated = await prisma.order.update({
+                const updated = await withUvOrderId((uvOrderId) => prisma.order.update({
                     where: { orderId: orderId },
                     data: {
                         status: 'NEW',
@@ -80,7 +79,7 @@ export async function POST(req: NextRequest) {
                         shippingAddress: true,
                         promoCodeId: true,
                     },
-                });
+                }));
                 await finalizePaidOrderExtras(session.userId, updated.id);
                 if (updated.promoCodeId) {
                     await consumePromoForRazorpayOrder(orderId);
@@ -88,7 +87,7 @@ export async function POST(req: NextRequest) {
                 paidOrder = updated;
             } catch {
                 try {
-                    const created = await prisma.order.create({
+                    const created = await withUvOrderId((uvOrderId) => prisma.order.create({
                         data: {
                             userId: session.userId,
                             orderId: orderId,
@@ -99,7 +98,7 @@ export async function POST(req: NextRequest) {
                             paymentGateway: 'mock',
                             paymentId: paymentId || 'mock_payment_id',
                         },
-                    });
+                    }));
                     paidOrder = created;
                 } catch (createError) {
                     console.error('Bypass DB create failed (ignoring for dev mode):', createError);
@@ -132,8 +131,7 @@ export async function POST(req: NextRequest) {
             .digest('hex');
 
         if (generated_signature === signature) {
-            const uvOrderId = await generateUvOrderId();
-            const updated = await prisma.order.update({
+            const updated = await withUvOrderId((uvOrderId) => prisma.order.update({
                 where: { orderId: orderId },
                 data: {
                     status: 'NEW',
@@ -148,7 +146,7 @@ export async function POST(req: NextRequest) {
                     shippingAddress: true,
                     promoCodeId: true,
                 },
-            });
+            }));
             await finalizePaidOrderExtras(session.userId, updated.id);
             if (updated.promoCodeId) {
                 await consumePromoForRazorpayOrder(orderId);
