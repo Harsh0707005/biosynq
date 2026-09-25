@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isDevSafeMode, logDevSafeModeBlock } from "@/lib/env/devSafeMode";
 
 const GRAPH_VERSION = "v21.0";
 const META_PIXEL_ID = "936431505844161";
 
 export async function POST(req: NextRequest) {
+  // Dev traffic must not show up as conversions on the live ad pixel.
+  if (isDevSafeMode()) {
+    logDevSafeModeBlock('meta_capi_event');
+    return NextResponse.json({ ok: true, skipped: 'dev_safe_mode' });
+  }
   const pixelId = META_PIXEL_ID;
   const accessToken = process.env.META_CAPI_ACCESS_TOKEN?.trim();
 

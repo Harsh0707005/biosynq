@@ -8,6 +8,7 @@ import {
     S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { isDevSafeMode, logDevSafeModeBlock } from '@/lib/env/devSafeMode';
 
 const DEFAULT_PRESIGN_TTL_SECONDS = 3600;
 
@@ -110,6 +111,11 @@ export async function getPresignedDownloadUrl(key: string, expiresInSeconds?: nu
 }
 
 export async function deleteFromS3(key: string): Promise<void> {
+    // Dev shares the production bucket, and its rows point at production's objects.
+    if (isDevSafeMode()) {
+        logDevSafeModeBlock('s3_delete', { key });
+        return;
+    }
     await getS3Client().send(
         new DeleteObjectCommand({
             Bucket: getS3Bucket(),

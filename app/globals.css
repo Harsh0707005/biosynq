@@ -26,6 +26,18 @@
 
 :root {
   --header-h: 80px;
+  /* Height of the dev-environment banner. 0 on production, so offsets using it are no-ops. */
+  --dev-banner-h: 0px;
+}
+
+/* Set on <html> by app/layout.tsx when DEV_SAFE_MODE is on. */
+html[data-dev-banner="on"] {
+  --dev-banner-h: 26px;
+}
+
+/* Push normal page flow below the banner. Fixed and sticky bars offset themselves. */
+html[data-dev-banner="on"] body {
+  padding-top: var(--dev-banner-h);
 }
 
 body {

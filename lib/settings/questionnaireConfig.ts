@@ -44,6 +44,7 @@ function sanitizeQuestion(input: unknown): QuizQuestion | null {
   }
   if (typeof raw.placeholder === 'string') q.placeholder = raw.placeholder;
   if (typeof raw.microPrompt === 'string') q.microPrompt = raw.microPrompt;
+  if (raw.part === 1 || raw.part === 2) q.part = raw.part;
 
   if (raw.conditional && typeof raw.conditional === 'object') {
     const conditional = raw.conditional as Record<string, unknown>;
@@ -109,6 +110,7 @@ function normalizeToWebsiteFlow(candidate: QuizScreen[]): QuizScreen[] {
           placeholder: configured.placeholder ?? baseQuestion.placeholder,
           microPrompt: configured.microPrompt ?? baseQuestion.microPrompt,
           conditional: configured.conditional ?? baseQuestion.conditional,
+          part: configured.part ?? baseQuestion.part,
         };
       })
       .filter((q) => !ALWAYS_SKIPPED_QUESTION_IDS.has(q.id));

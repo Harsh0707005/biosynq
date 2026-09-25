@@ -24,6 +24,8 @@ export async function GET(request: NextRequest) {
                 gender: session.user.gender,
                 hasCompletedOnboarding: session.user.hasCompletedOnboarding,
                 hasCompletedQuiz: session.user.hasCompletedQuiz,
+                hasCompletedQuizPart1: session.user.hasCompletedQuizPart1,
+                hasCompletedQuizPart2: session.user.hasCompletedQuizPart2,
                 phoneVerified: true,
             },
         });

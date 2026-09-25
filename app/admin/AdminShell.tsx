@@ -182,13 +182,13 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     };
 
     return (
-        <div className="flex h-screen bg-slate-50 overflow-hidden">
+        <div className="flex h-[calc(100vh_-_var(--dev-banner-h))] bg-slate-50 overflow-hidden">
             {sidebarOpen && (
                 <div className="fixed inset-0 z-20 bg-black/20 lg:hidden" onClick={() => setSidebarOpen(false)} />
             )}
 
             {/* Sidebar */}
-            <aside className={`fixed inset-y-0 left-0 z-30 w-60 bg-white border-r border-slate-100 flex flex-col transform transition-transform duration-200 lg:relative lg:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+            <aside className={`fixed top-[var(--dev-banner-h)] bottom-0 lg:top-0 left-0 z-30 w-60 bg-white border-r border-slate-100 flex flex-col transform transition-transform duration-200 lg:relative lg:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
                 {/* Brand */}
                 <div className="flex items-center gap-2.5 px-5 py-4 border-b border-slate-100">
                     <div className="flex-1 min-w-0">

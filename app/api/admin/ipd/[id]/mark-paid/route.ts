@@ -2,7 +2,7 @@ import { NextRequest, NextResponse, after } from 'next/server';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 import { prisma } from '@/lib/prisma/db';
-import { generateUvOrderId } from '@/lib/payment/uvOrderId';
+import { withUvOrderId } from '@/lib/payment/uvOrderId';
 import { finalizePaidOrderExtras } from '@/lib/payment/persistPaidOrder';
 import { getFoundersDiscountAmount } from '@/lib/payment/foundersDiscount';
 import { getCurrentKitPricing } from '@/lib/pricing/getCurrentKitPricing';
@@ -98,8 +98,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const originalAmount = Math.round(amount);
     const payableAmount = Math.max(0, originalAmount - foundersDiscountAmount);
 
-    const uvOrderId = await generateUvOrderId();
-    const order = await prisma.order.create({
+    const order = await withUvOrderId((uvOrderId) => prisma.order.create({
         data: {
             userId: ipd.userId,
             orderId: `admin_paid_${Date.now()}`,
@@ -115,7 +114,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                 ? `Marked paid by admin: ${body.note.trim()}`
                 : 'Marked paid by admin (offline payment)',
         },
-    });
+    }));
 
     // Builds the paid stack snapshot from the approved IPD + allocates the UV patient id,
     // exactly as a Razorpay-verified payment would.
@@ -126,7 +125,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             ipdId: id,
             actor: 'admin',
             action: 'admin_mark_paid',
-            summary: `Payment recorded manually — order ${uvOrderId} created (₹${payableAmount})`,
+            summary: `Payment recorded manually — order ${order.uvOrderId} created (₹${payableAmount})`,
         },
     });
 

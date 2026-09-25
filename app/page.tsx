@@ -633,7 +633,7 @@ export default function Home() {
 
       {/* ── NAV ─────────────────────────────────────────────────────── */}
       <nav
-        className="fixed top-0 left-0 right-0 z-50 transition-all duration-300"
+        className="fixed top-[var(--dev-banner-h)] left-0 right-0 z-50 transition-all duration-300"
         style={{
           background: scrolled ? 'rgba(250,247,242,0.95)' : 'transparent',
           backdropFilter: scrolled ? 'blur(12px)' : 'none',
@@ -763,7 +763,7 @@ export default function Home() {
               Stop Guessing<br />Supplements..
             </h1>
             <p className="text-sm sm:text-base md:text-lg max-w-md mb-8 leading-relaxed" style={{ color: C.white }}>
-              Personalised body supplement packs built from your biology — advanced monthly scientific AI‑backed intake analysis.
+              Personalized supplements kit built from your bloodwork &amp; lifestyle. Backed by Science &amp; In-house Clinical Team.
             </p>
             <div className="flex items-center gap-4 flex-wrap">
               <button

@@ -5,6 +5,8 @@ export interface QuizQuestion {
     question: string;
     type: 'single' | 'multi' | 'text' | 'number' | 'height' | 'waist' | 'goals';
     optional?: boolean;
+    /** Which half of the split questionnaire this question belongs to. */
+    part?: 1 | 2;
     options?: string[];
     placeholder?: string;
     microPrompt?: string;

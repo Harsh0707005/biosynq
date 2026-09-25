@@ -3,6 +3,7 @@ import { isMessageTypeAllowed, type MessageType } from '@/lib/messaging/messageP
 import { logOutboundWhatsAppMessage } from '@/lib/whatsapp/messages';
 import { isAutomationPausedForPhone } from '@/lib/whatsapp/adminPresence';
 import { formatForWhatsApp } from '@/lib/whatsapp/formatMessage';
+import { isDevAllowedPhone, logDevSafeModeBlock } from '@/lib/env/devSafeMode';
 
 type WhatsAppPayload =
     | {
@@ -166,8 +167,13 @@ const hasApiKeys = (): boolean => {
     return Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
 };
 
-const shouldSimulate = (): boolean => {
+const shouldSimulate = (to?: string): boolean => {
     if (process.env.WHATSAPP_SIMULATE === 'true') return true;
+    // Dev runs on a copy of prod data: only the team's numbers are really messaged.
+    if (to !== undefined && !isDevAllowedPhone(to)) {
+        logDevSafeModeBlock('whatsapp_send', { to });
+        return true;
+    }
     return !hasApiKeys();
 };
 
@@ -253,7 +259,7 @@ const sendWhatsAppPayload = async (
                           contentText: undefined,
                       };
 
-    if (shouldSimulate()) {
+    if (shouldSimulate(payload.to)) {
         console.log('[WhatsApp Simulation] Sending payload:', JSON.stringify(payload, null, 2));
         await logOutboundWhatsAppMessage({
             to: payload.to,

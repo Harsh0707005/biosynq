@@ -1,6 +1,7 @@
 import { Resend } from 'resend';
 import type { Prisma } from '@prisma/client';
 import { isMessageTypeAllowed, type MessageType } from '@/lib/messaging/messagePreferences';
+import { isDevAllowedEmail, isDevSafeMode, logDevSafeModeBlock } from '@/lib/env/devSafeMode';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -74,6 +75,15 @@ export async function sendEmail({
   let toArray = (Array.isArray(to) ? to : [to])
     .map((e) => e.trim())
     .filter(Boolean);
+
+  if (isDevSafeMode()) {
+    const devAllowed = toArray.filter((addr) => isDevAllowedEmail(addr));
+    if (devAllowed.length === 0) {
+      logDevSafeModeBlock('email_send', { to: toArray, subject, templateKey });
+      return { success: true as const, skipped: true as const, id: undefined };
+    }
+    toArray = devAllowed;
+  }
 
   if (messageType) {
     const allowedFlags = await Promise.all(

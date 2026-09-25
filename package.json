@@ -15,7 +15,9 @@
     "test:resend": "python3 scripts/test-resend.py",
     "test:agent-guards": "tsx scripts/test-agent-guards.ts",
     "test:agent": "tsx scripts/test-agent-behaviour.ts",
-    "test:reminder-slots": "tsx scripts/test-reminder-slots.ts"
+    "test:reminder-slots": "tsx scripts/test-reminder-slots.ts",
+    "test:quiz-steps": "tsx scripts/test-quiz-steps.ts",
+    "test:dev-safe-mode": "tsx scripts/test-dev-safe-mode.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1052.0",

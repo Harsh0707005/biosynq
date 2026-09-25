@@ -10,6 +10,7 @@
  */
 
 import { buildRapidShypTrackingUrl } from '@/lib/shipping/trackingUrl';
+import { DevSafeModeBlockedError, isDevSafeMode, logDevSafeModeBlock } from '@/lib/env/devSafeMode';
 
 const RAPIDSHYP_WRAPPER_URL = 'https://api.rapidshyp.com/rapidshyp/apis/v1/wrapper';
 const RAPIDSHYP_CREATE_PICKUP_LOCATION_URL = 'https://api.rapidshyp.com/rapidshyp/apis/v1/create/pickup_location';
@@ -92,6 +93,15 @@ export interface RapidShypSendResult {
   /** Raw parsed JSON response body, exactly as RapidShyp returned it — kept for the log. */
   raw: Record<string, unknown>;
   success: boolean;
+}
+
+/** Same shape as an API-level failure, so callers show and log it like any other refusal. */
+function devBlockedResult(action: string): RapidShypSendResult {
+  return {
+    httpStatus: 403,
+    raw: { status: 'FAILED', remarks: new DevSafeModeBlockedError(action).message },
+    success: false,
+  };
 }
 
 /** Reads a fetch Response body as text first, then tries to parse it as JSON — so a
@@ -198,6 +208,10 @@ export function buildRapidShypRequestBody(input: RapidShypBookingInput): RapidSh
  * plus the raw response so it can be logged. Throws only on config/network problems.
  */
 export async function sendRapidShypRequest(body: RapidShypRequestBody): Promise<RapidShypSendResult> {
+  if (isDevSafeMode()) {
+    logDevSafeModeBlock('rapidshyp_booking');
+    return devBlockedResult('Courier booking');
+  }
   const apiKey = process.env.RAPIDSHYP_API_KEY;
   if (!apiKey) {
     throw new RapidShypConfigError('RAPIDSHYP_API_KEY is not set.');
@@ -268,6 +282,10 @@ export interface RapidShypPickupLocationInput {
 export async function createRapidShypPickupLocation(
   input: RapidShypPickupLocationInput,
 ): Promise<RapidShypSendResult> {
+  if (isDevSafeMode()) {
+    logDevSafeModeBlock('rapidshyp_pickup_location');
+    return devBlockedResult('Creating a courier pickup location');
+  }
   const apiKey = process.env.RAPIDSHYP_API_KEY;
   if (!apiKey) {
     throw new RapidShypConfigError('RAPIDSHYP_API_KEY is not set.');
