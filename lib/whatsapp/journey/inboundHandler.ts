@@ -664,13 +664,12 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
         log('no_match', { conversationId, text });
     }
 
-    // AI support agent — allowlisted phones only.
-    // Everyone else: stay silent (no keyword/canned reply). A human replies from admin chat.
+    // AI support agent — answers everyone, unless it has been narrowed back to a pilot list or
+    // switched off entirely. Anyone it does not answer waits on a human, never on silence.
     const agentForThisPhone = isAiAgentEnabled() && isAiAgentAllowedPhone(waPhoneNumber);
     if (isAiAgentEnabled() && !agentForThisPhone) {
-        // Staying silent is deliberate while the agent is piloted on a few numbers, but the
-        // earlier journey steps do reply to everyone, so an unanswered question here reads as
-        // the chat going dead. Raise it for a human instead of dropping it on the floor.
+        // Narrowed to a pilot list and this number is not on it. The earlier journey steps do
+        // reply to everyone, so an unanswered question here reads as the chat going dead.
         log('auto_reply_suppressed', { conversationId, reason: 'phone_not_allowlisted' });
         await ensureOpenInboxItem({
             conversationId,

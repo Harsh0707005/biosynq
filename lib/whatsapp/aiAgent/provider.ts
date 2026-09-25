@@ -69,19 +69,19 @@ export function isAiAgentEnabled(): boolean {
     return process.env.AI_AGENT_ENABLED !== 'false';
 }
 
-/** Pre-release testers only. Override with AI_AGENT_ALLOWED_PHONES (comma-separated). */
-const DEFAULT_AI_AGENT_ALLOWED_PHONES = [
-    '+919714881000',
-    '+919753444464',
-    '+917721856852',
-    '+917828029856',
-];
-
-function allowedPhoneKeys(): Set<string> {
+/**
+ * Who the agent answers.
+ *
+ * Everyone, unless AI_AGENT_ALLOWED_PHONES names a few numbers. The agent was piloted on a
+ * handful of team phones; that list is gone, and setting the variable is how it goes back to
+ * a pilot without a deploy. AI_AGENT_ENABLED=false silences it entirely.
+ */
+function allowedPhoneKeys(): Set<string> | null {
     const raw = process.env.AI_AGENT_ALLOWED_PHONES?.trim();
-    const list = raw
-        ? raw.split(/[,;\s]+/).map((s) => s.trim()).filter(Boolean)
-        : DEFAULT_AI_AGENT_ALLOWED_PHONES;
+    if (!raw) return null;
+
+    const list = raw.split(/[,;\s]+/).map((s) => s.trim()).filter(Boolean);
+    if (list.length === 0) return null;
 
     const keys = new Set<string>();
     for (const item of list) {
@@ -98,9 +98,12 @@ function allowedPhoneKeys(): Set<string> {
 }
 
 export function isAiAgentAllowedPhone(phone: string): boolean {
+    const keys = allowedPhoneKeys();
+    // No list configured means no restriction: the agent replies to whoever writes in.
+    if (!keys) return true;
+
     const digits = extractDigits(phone);
     if (!digits) return false;
-    const keys = allowedPhoneKeys();
     const e164 = normalizePhoneToE164(phone);
     if (e164 && keys.has(e164)) return true;
     if (keys.has(digits)) return true;
