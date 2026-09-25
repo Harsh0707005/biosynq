@@ -110,6 +110,17 @@ export interface MarkerCheckResult {
     missing: MissingMarkerGroup[];
     /** How many markers the parser read, so a failed check can be told apart from an unreadable file. */
     markersRead: number;
+    /** The name printed on the report, when it shows one. */
+    nameOnReport?: string | null;
+    /** Whether that name is the person we know. */
+    nameMatch?: 'match' | 'mismatch' | 'unknown';
+    /** Collection date as YYYY-MM-DD, when the report shows one. */
+    reportDate?: string | null;
+    reportAgeDays?: number | null;
+    /** Older than the recommended window, so we ask before using it. */
+    stale?: boolean;
+    /** Set when the person has looked at those warnings and chosen to go ahead anyway. */
+    confirmedAt?: string | null;
 }
 
 /** A marker counts as present when its name matches, whatever value the lab printed. */
@@ -154,5 +165,12 @@ export function parseStoredMarkerCheck(value: unknown): MarkerCheckResult | null
             .filter((m): m is MissingMarkerGroup => !!m && typeof m === 'object' && typeof (m as MissingMarkerGroup).label === 'string')
             .map((m) => ({ key: String(m.key ?? ''), label: m.label })),
         markersRead: typeof raw.markersRead === 'number' ? raw.markersRead : 0,
+        nameOnReport: typeof raw.nameOnReport === 'string' ? raw.nameOnReport : null,
+        nameMatch:
+            raw.nameMatch === 'match' || raw.nameMatch === 'mismatch' ? raw.nameMatch : 'unknown',
+        reportDate: typeof raw.reportDate === 'string' ? raw.reportDate : null,
+        reportAgeDays: typeof raw.reportAgeDays === 'number' ? raw.reportAgeDays : null,
+        stale: raw.stale === true,
+        confirmedAt: typeof raw.confirmedAt === 'string' ? raw.confirmedAt : null,
     };
 }

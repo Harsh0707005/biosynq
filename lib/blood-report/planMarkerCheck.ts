@@ -13,6 +13,12 @@ import {
 } from '@/lib/blood-report/bloodReportContext';
 import { parseBloodReportToLabs } from '@/lib/blood-report/parseBloodReportToLabs';
 import { checkRequiredMarkers, type MarkerCheckResult } from '@/lib/blood-report/requiredMarkers';
+import {
+    compareReportName,
+    extractReportIdentity,
+    isReportStale,
+    reportAgeInDays,
+} from '@/lib/blood-report/reportIdentity';
 import { sendBloodReportMarkersMissingEmail } from '@/lib/email/bloodReportCheckEmails';
 import { enqueueAndDispatch } from '@/lib/ipd/worker';
 import { sendBloodWorkUploaded } from '@/lib/whatsapp/journey/phase2Messages';
@@ -46,6 +52,10 @@ export async function runPlanMarkerCheck(input: {
     filename?: string;
 }): Promise<MarkerCheckResult> {
     let markers: Array<{ name?: unknown }> | null = null;
+    let identity: { nameOnReport: string | null; reportDate: string | null } = {
+        nameOnReport: null,
+        reportDate: null,
+    };
 
     try {
         // Transcribe the bytes we were handed, or pick up where an interrupted read left off:
@@ -68,22 +78,46 @@ export async function runPlanMarkerCheck(input: {
                 where: { id: input.userId },
                 select: { gender: true, age: true },
             });
-            markers = await timeout(
-                parseBloodReportToLabs(text, {
-                    reportId: input.reportId,
-                    patientGender: user?.gender ?? null,
-                    patientAge: user?.age ?? null,
-                }),
-                READ_BUDGET_MS,
-                'blood report marker parse',
-            );
+            // Markers and header facts are independent reads, so neither waits on the other.
+            const [parsed, read] = await Promise.all([
+                timeout(
+                    parseBloodReportToLabs(text, {
+                        reportId: input.reportId,
+                        patientGender: user?.gender ?? null,
+                        patientAge: user?.age ?? null,
+                    }),
+                    READ_BUDGET_MS,
+                    'blood report marker parse',
+                ),
+                timeout(extractReportIdentity(text), READ_BUDGET_MS, 'blood report header read')
+                    .catch((err) => {
+                        // Missing header facts must not cost them a report that has the markers.
+                        console.error('[planMarkerCheck] could not read the report header:', err);
+                        return { nameOnReport: null, reportDate: null };
+                    }),
+            ]);
+            markers = parsed;
+            identity = read;
         }
     } catch (error) {
         // A failed read is a report we could not check, which the page words as unreadable.
         console.error('[planMarkerCheck] could not read report:', error);
     }
 
-    const check = checkRequiredMarkers(markers);
+    const account = await prisma.user.findUnique({
+        where: { id: input.userId },
+        select: { name: true },
+    });
+
+    const check: MarkerCheckResult = {
+        ...checkRequiredMarkers(markers),
+        nameOnReport: identity.nameOnReport,
+        nameMatch: compareReportName(identity.nameOnReport, account?.name),
+        reportDate: identity.reportDate,
+        reportAgeDays: reportAgeInDays(identity.reportDate),
+        stale: isReportStale(identity.reportDate),
+        confirmedAt: null,
+    };
 
     await prisma.bloodReport.update({
         where: { id: input.reportId },

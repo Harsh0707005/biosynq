@@ -25,6 +25,7 @@ type BloodStep = {
         | 'checking'
         | 'markers_missing'
         | 'unreadable'
+        | 'needs_confirmation'
         | 'report_accepted'
         | 'scheduled';
     ready: boolean;
@@ -36,6 +37,12 @@ type BloodStep = {
     collectionPaid: boolean;
     topUpAmount: number;
     canRetryRead: boolean;
+    nameOnReport: string | null;
+    nameMatch: 'match' | 'mismatch' | 'unknown';
+    reportDate: string | null;
+    reportAgeDays: number | null;
+    stale: boolean;
+    staleAfterDays: number;
     report: {
         id: string;
         reportType: string;
@@ -50,6 +57,28 @@ const SLOTS = [
     { label: '7–9 AM', value: '07:00 AM - 09:00 AM' },
     { label: '9–11 AM', value: '09:00 AM - 11:00 AM' },
 ] as const;
+
+/** "12 March 2026" reads better on a page than 2026-03-12. */
+function formatReportDate(value: string | null): string | null {
+    if (!value) return null;
+    const date = new Date(`${value}T00:00:00Z`);
+    if (Number.isNaN(date.getTime())) return null;
+    return date.toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+    });
+}
+
+function describeAge(days: number | null): string | null {
+    if (days === null) return null;
+    if (days < 60) return `${days} days old`;
+    const months = Math.round(days / 30);
+    if (months < 12) return `about ${months} months old`;
+    const years = Math.round(months / 12);
+    return `about ${years} year${years > 1 ? 's' : ''} old`;
+}
 
 function firstNameFrom(name?: string | null): string {
     const part = (name || '').trim().split(/\s+/)[0];
@@ -157,6 +186,25 @@ export default function PlanThankYou() {
             else await loadStep();
         } catch {
             setMessage('We could not read that report again.');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const handleConfirm = async () => {
+        setBusy(true);
+        setMessage(null);
+        try {
+            const res = await fetch('/api/plan/blood-step/confirm', { method: 'POST' });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                setMessage(data?.error || 'We could not record that. Please try again.');
+                return;
+            }
+            if (data?.step) setStep(data.step as BloodStep);
+            else await loadStep();
+        } catch {
+            setMessage('We could not record that. Please try again.');
         } finally {
             setBusy(false);
         }
@@ -488,7 +536,12 @@ export default function PlanThankYou() {
                                 <h2 className="mt-1 text-[22px]">Upload your recent report</h2>
                                 <p className="mt-2 text-[13.5px] leading-relaxed text-ink-2">
                                     A PDF or a clear photo works. We read it straight away and tell you
-                                    if anything your plan needs is missing.
+                                    if anything your plan needs is missing. We also check the name and
+                                    date on it.
+                                </p>
+                                <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground">
+                                    For best results a recent blood report is recommended, taken within
+                                    the last {Math.round(step.staleAfterDays / 30)} months.
                                 </p>
                                 <button
                                     type="button"
@@ -525,6 +578,81 @@ export default function PlanThankYou() {
                             </div>
                         )}
 
+                        {step.status === 'needs_confirmation' && (
+                            <div className="rounded-2xl border border-gold/40 bg-gold/10 p-5 sm:p-6">
+                                <p className="flex items-center gap-2 text-[15px] font-medium text-ink">
+                                    <CircleAlert className="size-4" />
+                                    Before we use this report
+                                </p>
+                                <p className="mt-2 text-[13.5px] leading-relaxed text-ink-2">
+                                    It has every panel your plan needs. Two things to check with you
+                                    first.
+                                </p>
+
+                                <ul className="mt-3 grid gap-2">
+                                    {step.stale && (
+                                        <li className="rounded-xl bg-paper px-4 py-3 text-[13.5px] leading-relaxed text-ink-2">
+                                            <strong className="text-ink">
+                                                This report is {describeAge(step.reportAgeDays)}
+                                            </strong>
+                                            {formatReportDate(step.reportDate)
+                                                ? `, taken on ${formatReportDate(step.reportDate)}.`
+                                                : '.'}{' '}
+                                            Your markers move, so anything over{' '}
+                                            {Math.round(step.staleAfterDays / 30)} months may no longer
+                                            describe your body today.
+                                        </li>
+                                    )}
+                                    {step.nameMatch === 'mismatch' && (
+                                        <li className="rounded-xl bg-paper px-4 py-3 text-[13.5px] leading-relaxed text-ink-2">
+                                            <strong className="text-ink">
+                                                The name on it reads {step.nameOnReport}
+                                            </strong>
+                                            , which does not match your account name
+                                            {user?.name ? ` (${user.name})` : ''}. If the lab wrote your
+                                            name differently, carry on. If this is someone else&apos;s
+                                            report, please upload your own.
+                                        </li>
+                                    )}
+                                </ul>
+
+                                <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground">
+                                    For best results a recent blood report is recommended.
+                                </p>
+
+                                <div className="mt-4 flex flex-wrap items-center gap-3">
+                                    <button
+                                        type="button"
+                                        onClick={handleConfirm}
+                                        disabled={busy}
+                                        className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-3 text-[14px] font-medium text-primary-foreground disabled:opacity-50"
+                                    >
+                                        Use this report anyway
+                                        <ArrowRight className="size-4" />
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => fileRef.current?.click()}
+                                        disabled={busy}
+                                        className="inline-flex items-center gap-2 rounded-full border border-hairline bg-paper px-5 py-3 text-[14px] font-medium text-ink disabled:opacity-50"
+                                    >
+                                        <Upload className="size-4" />
+                                        Upload a different report
+                                    </button>
+                                    {!step.collectionPaid && (
+                                        <button
+                                            type="button"
+                                            onClick={startTopUp}
+                                            disabled={busy}
+                                            className="text-[13.5px] font-medium text-primary-hover underline underline-offset-4 disabled:opacity-50"
+                                        >
+                                            Book fresh blood work for {formatInr(step.topUpAmount)}
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
                         {step.status === 'checking' && (
                             <div className="surface flex items-center gap-3 p-5 sm:p-6">
                                 <Loader2 className="size-5 animate-spin text-clinical" />
@@ -545,6 +673,12 @@ export default function PlanThankYou() {
                                         ? 'Your report covers everything we need'
                                         : 'Your home collection is booked'}
                                 </p>
+                                {step.status === 'report_accepted' && step.reportDate && (
+                                    <p className="mt-2 text-[13.5px] text-ink-2">
+                                        Taken on {formatReportDate(step.reportDate)}
+                                        {step.nameOnReport ? `, for ${step.nameOnReport}` : ''}.
+                                    </p>
+                                )}
                                 {step.status === 'scheduled' && step.report?.requestedDate && (
                                     <p className="mt-2 text-[13.5px] text-ink-2">
                                         {step.report.requestedDate}

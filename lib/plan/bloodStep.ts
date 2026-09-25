@@ -10,6 +10,7 @@ import { prisma } from '@/lib/prisma/db';
 import { PLAN_BLOOD_PRICE_INR } from '@/lib/plan/pricing';
 import { parseStoredMarkerCheck, type MissingMarkerGroup } from '@/lib/blood-report/requiredMarkers';
 import { MARKER_CHECK_TIMEOUT_MS } from '@/lib/blood-report/planMarkerCheck';
+import { REPORT_STALE_DAYS } from '@/lib/blood-report/reportIdentity';
 
 export type PlanBloodStepStatus =
     /** No paid plan order yet, so the step has not started. */
@@ -24,6 +25,8 @@ export type PlanBloodStepStatus =
     | 'markers_missing'
     /** We could not read the file at all. */
     | 'unreadable'
+    /** It has the markers, but it is old or carries another name, so we ask before using it. */
+    | 'needs_confirmation'
     /** Their report covers the markers. */
     | 'report_accepted'
     /** A home collection is booked. */
@@ -40,6 +43,15 @@ export interface PlanBloodStep {
     collectionWindow: string | null;
     missing: MissingMarkerGroup[];
     markersRead: number;
+    /** Name printed on the report, and whether it is the person we know. */
+    nameOnReport: string | null;
+    nameMatch: 'match' | 'mismatch' | 'unknown';
+    /** When the report was taken, and how old that makes it. */
+    reportDate: string | null;
+    reportAgeDays: number | null;
+    stale: boolean;
+    /** How old a report may be before we ask about it, so the page can say the same number. */
+    staleAfterDays: number;
     /** A stored report is waiting on a verdict, so reading it again is worth offering. */
     canRetryRead: boolean;
     /** Collection is already paid for when they chose it at checkout, or topped up later. */
@@ -110,6 +122,12 @@ export async function getPlanBloodStep(userId: string): Promise<PlanBloodStep> {
             status: 'scheduled',
             ready: true,
             canRetryRead: false,
+            nameOnReport: null,
+            nameMatch: 'unknown',
+            reportDate: null,
+            reportAgeDays: null,
+            stale: false,
+            staleAfterDays: REPORT_STALE_DAYS,
             paid,
             bloodOption,
             collectionWindow,
@@ -140,6 +158,12 @@ export async function getPlanBloodStep(userId: string): Promise<PlanBloodStep> {
         collectionPaid,
         topUpAmount: PLAN_BLOOD_PRICE_INR,
         canRetryRead: Boolean(upload?.fileUrl && !upload?.markerCheck),
+        nameOnReport: null,
+        nameMatch: 'unknown' as const,
+        reportDate: null,
+        reportAgeDays: null,
+        stale: false,
+        staleAfterDays: REPORT_STALE_DAYS,
     };
 
     if (!paid) {
@@ -175,7 +199,26 @@ export async function getPlanBloodStep(userId: string): Promise<PlanBloodStep> {
         return { ...base, status, ready: false, missing: [], markersRead: 0, report };
     }
     if (check.ok) {
-        return { ...base, status: 'report_accepted', ready: true, missing: [], markersRead: check.markersRead, report };
+        const verdict = {
+            ...base,
+            missing: [],
+            markersRead: check.markersRead,
+            report,
+            nameOnReport: check.nameOnReport ?? null,
+            nameMatch: check.nameMatch ?? ('unknown' as const),
+            reportDate: check.reportDate ?? null,
+            reportAgeDays: check.reportAgeDays ?? null,
+            stale: check.stale === true,
+        };
+
+        // An old report or someone else's name is theirs to judge, not ours to refuse. We ask
+        // once; after that the report stands.
+        const needsAsking =
+            !check.confirmedAt && (verdict.stale || verdict.nameMatch === 'mismatch');
+
+        return needsAsking
+            ? { ...verdict, status: 'needs_confirmation' as const, ready: false }
+            : { ...verdict, status: 'report_accepted' as const, ready: true };
     }
     return {
         ...base,
@@ -186,5 +229,10 @@ export async function getPlanBloodStep(userId: string): Promise<PlanBloodStep> {
         missing: check.missing,
         markersRead: check.markersRead,
         report,
+        nameOnReport: check.nameOnReport ?? null,
+        nameMatch: check.nameMatch ?? ('unknown' as const),
+        reportDate: check.reportDate ?? null,
+        reportAgeDays: check.reportAgeDays ?? null,
+        stale: check.stale === true,
     };
 }
