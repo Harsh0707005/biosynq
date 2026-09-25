@@ -10,6 +10,8 @@ export const PLAN_ASSETS = {
     product3: '/plan-assets/uveraa-product-3.webp',
     product4: '/plan-assets/uveraa-product-4.webp',
     thyrocareLogo: '/plan-assets/thyrocare-logo.png',
+    founderVideo: '/plan-assets/founder-video.mp4',
+    founderPoster: '/plan-assets/founder-poster.jpg',
 } as const;
 
 /** The five-step explainer film that replaced the written step cards. */
@@ -37,10 +39,39 @@ export const TIMING_SLOTS = [
 export const INCLUDED = [
     'Personalized daily sachets',
     'Your deficiency report',
-    'Dashboard access',
     'Monthly refinement',
     'WhatsApp support',
+    'Doctors & nutritionist support',
 ] as const;
+
+/** Said on the report itself, where people decide whether any of this is trustworthy. */
+export const REPORT_USPS = [
+    {
+        title: 'No guesswork',
+        body: 'Your data is analysed by our clinical team for a science backed output.',
+    },
+    {
+        title: 'Private and encrypted',
+        body: 'All your data is confidential, encrypted, and used only to build your package.',
+    },
+] as const;
+
+/** The small print behind each number on the report, opened from the info buttons. */
+export const REPORT_TOOLTIPS = {
+    score: {
+        label: 'How is my score calculated?',
+        title: 'How your score is calculated',
+        body: 'is a provisional read from your questionnaire answers across 6 domains — energy, sleep, stress, gut, skin & hair, and hormonal. It weighs how many deficiency signals appeared and how strong each one is. It is a starting signal, not a diagnosis — blood work confirms the real numbers and a doctor sets your final doses.',
+    },
+    deficiencySignals: {
+        label: 'What is a deficiency signal?',
+        body: 'A pattern in your answers that commonly tracks with a low nutrient marker. Blood work confirms it before any dose is set.',
+    },
+    highPriority: {
+        label: 'What counts as high priority?',
+        body: 'Signals your doctor looks at first because they affect energy, sleep or medication safety.',
+    },
+} as const;
 
 /**
  * The actives most questionnaires point to. Shown as "probable" on purpose: the real set is
@@ -57,17 +88,17 @@ export const PROBABLE_SUPPLEMENTS = [
 
 export const PACKAGE_DETAILS = [
     {
-        title: '5–7 targeted supplements',
-        body: 'Your preliminary report points to 5–7 actives for your body. The exact set is confirmed after blood work — never a generic multivitamin.',
+        title: 'At least 5 supplements · 1-month kit',
+        body: 'You receive at least five targeted supplements for the month. Your blood work decides the final combination and doses — never a generic multivitamin.',
     },
     {
-        title: 'Clinical-grade, nothing filler',
-        body: 'GMP-certified, FSSAI-approved and third-party tested. Doses stay within recognised safe upper limits — effective, never mega-dosed for show.',
+        title: 'Doctor + nutritionist consultation',
+        body: 'One consultation call each month to review your progress, answer dosage questions and guide the next refinement of your kit.',
     },
     {
         title: 'One price — ₹2,000, whatever it takes',
-        body: 'Whether your body needs 4 actives or 8, your introductory price stays ₹2,000. No per-supplement pricing or checkout upsells.',
-        note: 'No compromise on ingredient quality or efficacy to hit the price.',
+        body: 'Whether your body needs 5 supplements or more, your introductory price stays ₹2,000. No per-supplement pricing or checkout upsells.',
+        note: 'GMP-certified, FSSAI-approved and third-party tested — with no compromise on ingredient quality or efficacy.',
     },
 ] as const;
 

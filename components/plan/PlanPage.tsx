@@ -24,6 +24,7 @@ import {
     PackageCheck,
     Play,
     ShieldCheck,
+    X,
     Sparkles,
     Star,
     Stethoscope,
@@ -48,6 +49,8 @@ import {
 import { PlanCheckoutButton } from '@/components/plan/PlanCheckoutButton';
 import {
     COMPARE_ROWS,
+    REPORT_TOOLTIPS,
+    REPORT_USPS,
     FAQS,
     FOUNDER_POINTS,
     GALLERY,
@@ -60,7 +63,6 @@ import {
     REVIEWS,
     TEAM,
     TEAM_GUARANTEES,
-    TIMING_SLOTS,
 } from '@/components/plan/planContent';
 
 function firstNameFrom(name?: string | null): string {
@@ -104,6 +106,111 @@ function ReviewsPill({ dark = false }: { dark?: boolean }) {
 
 /** The explainer film plays at double speed; 22 seconds of it is slow to sit through. */
 const HOW_VIDEO_SPEED = 2;
+
+/**
+ * The small orange "i" beside a number, and the note it opens.
+ *
+ * It pulses because people were walking past these numbers without ever learning what they
+ * meant. Click rather than hover: on a phone there is no hover, and this is the only way in.
+ */
+function InfoNote({ label, children }: { label: string; children: React.ReactNode }) {
+    const [open, setOpen] = useState(false);
+
+    return (
+        <span className="relative inline-flex">
+            <button
+                type="button"
+                aria-label={label}
+                aria-expanded={open}
+                onClick={() => setOpen((v) => !v)}
+                onBlur={() => setOpen(false)}
+                className="plan-info-pulse inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary/10 text-primary transition-all hover:scale-110 hover:bg-primary/15 hover:text-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            >
+                <Info className="size-4" aria-hidden="true" />
+            </button>
+            {open ? (
+                <span
+                    role="note"
+                    className="absolute bottom-full left-0 z-30 mb-2 w-[240px] rounded-xl border border-hairline bg-paper p-3 text-left text-[13px] font-normal leading-relaxed text-ink-2 shadow-lg"
+                >
+                    {children}
+                </span>
+            ) : null}
+        </span>
+    );
+}
+
+/**
+ * A quiet way into the founder's film, parked out of the way of the page. It can be dismissed,
+ * because a floating button that cannot be closed is just in the way.
+ */
+function FounderVideoButton() {
+    const [dismissed, setDismissed] = useState(false);
+    const [open, setOpen] = useState(false);
+
+    if (dismissed) return null;
+
+    return (
+        <>
+            <div className="fixed bottom-28 left-4 z-50 md:bottom-6">
+                <div className="relative">
+                    <button
+                        type="button"
+                        onClick={() => setOpen(true)}
+                        aria-label="Play founder video"
+                        className="flex size-14 items-center justify-center rounded-full border border-hairline bg-paper shadow-[0_10px_30px_-18px_rgba(25,21,16,0.7)] transition-transform hover:scale-105 tap"
+                    >
+                        <Play className="size-5 text-primary" aria-hidden="true" />
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setDismissed(true)}
+                        aria-label="Dismiss founder video"
+                        className="absolute -right-1 -top-1 grid size-6 place-items-center rounded-full border border-hairline bg-paper text-muted-foreground"
+                    >
+                        <X className="size-3" aria-hidden="true" />
+                    </button>
+                </div>
+            </div>
+
+            {open ? (
+                <div
+                    className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/60 p-4"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="A word from our founder"
+                    onClick={() => setOpen(false)}
+                >
+                    <div
+                        className="w-full max-w-lg rounded-2xl border border-hairline bg-paper p-4"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between gap-3">
+                            <h2 className="text-[20px]">A word from our founder</h2>
+                            <button
+                                type="button"
+                                onClick={() => setOpen(false)}
+                                aria-label="Close"
+                                className="grid size-8 place-items-center rounded-full border border-hairline text-ink-2"
+                            >
+                                <X className="size-4" />
+                            </button>
+                        </div>
+                        {/* Speech, but the founder is on screen saying it; no transcript track exists. */}
+                        <video
+                            className="mt-3 w-full rounded-xl"
+                            src={PLAN_ASSETS.founderVideo}
+                            poster={PLAN_ASSETS.founderPoster}
+                            controls
+                            autoPlay
+                            playsInline
+                        />
+                    </div>
+                </div>
+            ) : null}
+        </>
+    );
+}
 
 /** Icons for the probable supplements, in the order planContent lists them. */
 const SUPPLEMENT_ICONS = [Sun, Moon, Fish, Zap, Leaf, Droplet] as const;
@@ -157,7 +264,6 @@ export default function PlanPage() {
     const [openFaq, setOpenFaq] = useState<number | null>(null);
     const [loginOpen, setLoginOpen] = useState(false);
     const [showAllSignals, setShowAllSignals] = useState(false);
-    const [timingOpen, setTimingOpen] = useState(false);
     const [methodOpen, setMethodOpen] = useState(false);
     /** The film ships in two crops; the poster has to follow whichever one is playing. */
     const [wideViewport, setWideViewport] = useState(false);
@@ -283,7 +389,18 @@ export default function PlanPage() {
                                     <p className="sr-only">
                                         Provisional body score {report.overallScore} out of 100. {report.label}.
                                     </p>
-                                    <p className="mt-4 text-[13px] text-muted-foreground">Provisional body score</p>
+                                    <p className="mt-4 flex items-center gap-1 text-[13px] text-muted-foreground">
+                                        Provisional body score
+                                        <InfoNote label={REPORT_TOOLTIPS.score.label}>
+                                            <strong className="block text-ink">
+                                                {REPORT_TOOLTIPS.score.title}
+                                            </strong>
+                                            <span className="mt-1 block">
+                                                Your <strong className="text-ink">{report.overallScore}/100</strong>{' '}
+                                                {REPORT_TOOLTIPS.score.body}
+                                            </span>
+                                        </InfoNote>
+                                    </p>
                                     <p className="mt-1 rounded-full bg-primary/10 px-3 py-1 text-[13.5px] font-medium text-primary-hover">
                                         {report.label}
                                     </p>
@@ -351,18 +468,18 @@ export default function PlanPage() {
                                     <p className="lab text-[30px] leading-none text-ink">{reportState === 'ready' ? report.deficiencySignals : '—'}</p>
                                     <p className="mt-1.5 flex items-center gap-1 text-[13px] text-muted-foreground">
                                         Deficiency signals
-                                        <span className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground">
-                                            <Info className="size-3.5" />
-                                        </span>
+                                        <InfoNote label={REPORT_TOOLTIPS.deficiencySignals.label}>
+                                            {REPORT_TOOLTIPS.deficiencySignals.body}
+                                        </InfoNote>
                                     </p>
                                 </li>
                                 <li>
                                     <p className="lab text-[30px] leading-none text-ink">{reportState === 'ready' ? report.highPriority : '—'}</p>
                                     <p className="mt-1.5 flex items-center gap-1 text-[13px] text-muted-foreground">
                                         High priority
-                                        <span className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground">
-                                            <Info className="size-3.5" />
-                                        </span>
+                                        <InfoNote label={REPORT_TOOLTIPS.highPriority.label}>
+                                            {REPORT_TOOLTIPS.highPriority.body}
+                                        </InfoNote>
                                     </p>
                                 </li>
                             </ul>
@@ -418,6 +535,12 @@ export default function PlanPage() {
                                         </li>
                                     ))}
                                 </ul>
+                                {showAllSignals && reportState === 'ready' ? (
+                                    <p className="mt-5 border-t border-hairline pt-4 text-[13px] leading-relaxed text-ink-2">
+                                        All 6 questionnaire signals are reflected in the probable supplement list
+                                        below. Blood work determines what is included and at what dose.
+                                    </p>
+                                ) : null}
                                 <p className="mt-4 flex items-center gap-1.5 text-[12.5px] text-blood">
                                     <Droplet className="size-3.5" />
                                     Dosage stays locked until your blood work is read.
@@ -425,6 +548,28 @@ export default function PlanPage() {
                             </div>
                         </div>
                     </div>
+
+                    <ul className="mt-6 grid gap-3 sm:grid-cols-2">
+                        {REPORT_USPS.map((usp, i) => {
+                            const Icon = [Microscope, LockKeyhole][i] ?? ShieldCheck;
+                            return (
+                                <li
+                                    key={usp.title}
+                                    className="flex items-start gap-2.5 rounded-xl border border-clinical/20 bg-clinical/6 px-4 py-3"
+                                >
+                                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-paper text-clinical">
+                                        <Icon className="size-4" strokeWidth={1.6} />
+                                    </span>
+                                    <span>
+                                        <strong className="block text-[13.5px] text-ink">{usp.title}</strong>
+                                        <span className="mt-0.5 block text-[12.5px] leading-relaxed text-ink-2">
+                                            {usp.body}
+                                        </span>
+                                    </span>
+                                </li>
+                            );
+                        })}
+                    </ul>
 
                     <div className="mt-7 rounded-2xl border border-hairline bg-paper p-5 sm:p-6">
                         <div className="flex flex-wrap items-end justify-between gap-2">
@@ -478,13 +623,6 @@ export default function PlanPage() {
                         </p>
                     </div>
 
-                    <div className="mt-4 border-l-2 border-clinical pl-4 text-[13px] leading-relaxed text-ink-2">
-                        <strong className="text-ink">Yours to keep — take it to your own doctor too.</strong> This
-                        report and your Thyrocare panel belong to you. Many members share them with their GP. We&apos;re not
-                        replacing your doctor &mdash; we&apos;re doing the blood-guided dosing math your bottles never
-                        did.
-                    </div>
-
                     <div className="mt-6">
                         <div className="flex flex-wrap items-center gap-3">
                             <button type="button" onClick={scrollToKit} className={ctaClass}>
@@ -492,6 +630,12 @@ export default function PlanPage() {
                                 <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
                             </button>
                             <ReviewsPill />
+                            <a
+                                href="#team"
+                                className="inline-flex min-h-11 items-center text-[13px] font-medium text-clinical underline decoration-dotted underline-offset-4 transition-colors hover:text-ink"
+                            >
+                                See clinical team
+                            </a>
                         </div>
                         <p className="mt-3 flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
                             <Lock className="size-3.5" />
@@ -661,37 +805,6 @@ export default function PlanPage() {
                                     Refined monthly
                                 </span>
                             </div>
-                            <button
-                                type="button"
-                                aria-expanded={timingOpen}
-                                onClick={() => setTimingOpen((v) => !v)}
-                                className="mt-3 inline-flex cursor-pointer items-center gap-2 text-[13px] font-medium text-ink"
-                            >
-                                <span>6 timed sachets a day</span>
-                                <ChevronDown
-                                    className={`size-3.5 text-muted-foreground transition-transform duration-200 ${
-                                        timingOpen ? 'rotate-180' : ''
-                                    }`}
-                                />
-                            </button>
-                            {timingOpen ? (
-                                <>
-                                    <p className="mt-2 text-[13px] leading-relaxed text-ink-2">
-                                        Every sachet is printed with {firstName}&apos;s name and the day number, so the
-                                        streak is impossible to lose.
-                                    </p>
-                                    <ul className="mt-2 grid grid-cols-3 gap-1.5">
-                                        {TIMING_SLOTS.map((t) => (
-                                            <li
-                                                key={t}
-                                                className="rounded-lg border border-hairline bg-cream px-2 py-1.5 text-center text-[11px] leading-tight text-ink-2"
-                                            >
-                                                {t}
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </>
-                            ) : null}
                             <h4 className="mt-6 text-[15px]">What&apos;s included</h4>
                             <ul className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
                                 {INCLUDED.map((item) => (
@@ -738,6 +851,7 @@ export default function PlanPage() {
                                                         alt="Thyrocare"
                                                         className="h-5 w-auto max-w-[94px] object-contain"
                                                     />
+                                                    <strong className="text-[11.5px] text-ink">NABL Certified</strong>
                                                     <span className="text-[11.5px] text-ink-2">
                                                         Home collection · <span className="lab">74+</span> biomarkers
                                                     </span>
@@ -1036,10 +1150,10 @@ export default function PlanPage() {
                     </ol>
                     <div className="mt-7 grid gap-3 md:grid-cols-[1.4fr_1fr]">
                         <p className="rounded-xl border border-hairline bg-cream px-5 py-4 text-[13.5px] leading-relaxed text-ink-2">
-                            It&apos;s an ongoing, adaptive program — kits continue{' '}
-                            <strong className="text-ink">monthly at {formatInr(PLAN_PACKAGE_PRICE_INR)}</strong>,
-                            refined each cycle. You can pause or stop anytime, and a doctor confirms you need each
-                            refinement before it ships.
+                            Your kit adapts as your body changes. Each month, the clinical team reviews your
+                            progress before refining the next{' '}
+                            <strong className="text-ink">{formatInr(PLAN_PACKAGE_PRICE_INR)} monthly kit</strong>.
+                            Pause or stop anytime before the next shipment.
                         </p>
                         <p className="flex items-start gap-2.5 rounded-xl border border-clinical/20 bg-clinical/6 px-5 py-4 text-[13px] leading-relaxed text-ink-2">
                             <LockKeyhole className="mt-0.5 size-4 shrink-0 text-clinical" />
@@ -1309,6 +1423,8 @@ export default function PlanPage() {
                     Not intended to diagnose, treat, cure or prevent any disease. Blood work fulfilled via Thyrocare.
                 </p>
             </footer>
+
+            <FounderVideoButton />
 
             <LoginModal
                 isOpen={loginOpen}

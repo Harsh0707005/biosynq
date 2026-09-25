@@ -7,7 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { QUIZ_MASTER_GROUP_LABELS } from '@/lib/data/quizQuestions';
 import type { QuizQuestion, QuizScreen } from '@/lib/types/quiz';
 import QuestionCard from '@/components/quiz/QuestionCard';
-import QuizMilestoneNudge from '@/components/quiz/QuizMilestoneNudge';
+import HalfwayReviews from '@/components/quiz/v2/HalfwayReviews';
 import QuizTopBar from '@/components/quiz/v2/QuizTopBar';
 import SectionIntro from '@/components/quiz/v2/SectionIntro';
 import CalculatingScreen from '@/components/quiz/v2/CalculatingScreen';
@@ -601,19 +601,13 @@ function QuizPageInner() {
                         total={total}
                     />
 
-                    {nudgePercent != null && (
-                        <QuizMilestoneNudge
-                            percent={nudgePercent}
-                            message="Great Work! You're 50% Done"
-                            onDismiss={dismissNudge}
-                        />
-                    )}
-
                     <main
                         className="mx-auto max-w-[560px] px-6 pt-6"
                         style={{ paddingBottom: 'calc(8rem + env(safe-area-inset-bottom, 0px))' }}
                     >
-                        {step.kind === 'intro' ? (
+                        {nudgePercent != null ? (
+                            <HalfwayReviews percent={nudgePercent} onContinue={dismissNudge} />
+                        ) : step.kind === 'intro' ? (
                             <SectionIntro
                                 key={step.key}
                                 groupIndex={step.groupIndex}
@@ -649,7 +643,7 @@ function QuizPageInner() {
                         )}
                     </main>
 
-                    {step.kind === 'question' && (
+                    {step.kind === 'question' && nudgePercent == null && (
                         <div
                             className="fixed inset-x-0 z-30"
                             style={{
