@@ -47,14 +47,17 @@ function StartPageContent() {
     secondary_goals: string[];
   }>({ primary_goals: [], secondary_goals: [] });
   const [mobile, setMobile] = useState('');
-  const detailsRef = useRef<HTMLDivElement | null>(null);
   const nameRef = useRef<HTMLInputElement | null>(null);
+  /**
+   * The hero is a screen of its own, not a banner above the form. People arriving from
+   * WhatsApp have already been sold the idea and only need the form.
+   */
+  const [showHero, setShowHero] = useState(!fromWhatsapp);
 
-  /** The hero's CTA: bring the form into view and put the cursor where it starts. */
-  const scrollToDetails = () => {
-    detailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    // Focusing immediately fights the smooth scroll on iOS, so let it land first.
-    window.setTimeout(() => nameRef.current?.focus({ preventScroll: true }), 500);
+  const startAssessment = () => {
+    setShowHero(false);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    window.setTimeout(() => nameRef.current?.focus({ preventScroll: true }), 120);
   };
 
   // Pre-fill user data for WhatsApp users (already authenticated via magic link)
@@ -286,14 +289,14 @@ function StartPageContent() {
     <div className="min-h-screen" style={{ background: '#FFFFFF' }}>
       <Header currentPage="home" showLogin={false} />
 
-      <div style={{ paddingTop: 'var(--header-h)' }}>
-        <StartHero onStart={scrollToDetails} />
-      </div>
-
+      {showHero ? (
+        <div style={{ paddingTop: 'var(--header-h)' }}>
+          <StartHero onStart={startAssessment} />
+        </div>
+      ) : (
       <div
-        ref={detailsRef}
-        className="mx-auto scroll-mt-[var(--header-h)] px-4 sm:px-6 py-10"
-        style={{ maxWidth: '780px' }}
+        className="mx-auto px-4 sm:px-6 py-10"
+        style={{ maxWidth: '780px', paddingTop: 'calc(var(--header-h) + 40px)' }}
       >
         <h1 className="mb-1" style={{ fontFamily: 'DM Serif Display, Georgia, serif', fontSize: '32px', color: '#111111' }}>
           Start the questionnaire
@@ -494,6 +497,7 @@ function StartPageContent() {
         </div>
 
       </div>
+      )}
     </div>
   );
 }

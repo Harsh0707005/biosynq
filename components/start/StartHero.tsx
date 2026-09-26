@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { ArrowDown, FlaskConical, ShieldCheck, Stethoscope, Volume2, VolumeX } from 'lucide-react';
+import { ArrowRight, FlaskConical, ShieldCheck, Stethoscope, Volume2, VolumeX } from 'lucide-react';
 
 const ORANGE = '#FF4800';
 const INK = '#111111';
@@ -17,7 +17,7 @@ const TRUST = [
 ] as const;
 
 type Props = {
-    /** Scrolls to the form and puts the cursor in it. */
+    /** Leaves the hero and opens the questionnaire. */
     onStart: () => void;
 };
 
@@ -78,7 +78,7 @@ export default function StartHero({ onStart }: Props) {
                             style={{ background: ORANGE }}
                         >
                             Start my assessment
-                            <ArrowDown size={16} />
+                            <ArrowRight size={16} />
                         </button>
                         <p className="text-[12.5px] leading-snug" style={{ color: '#8a8a84' }}>
                             Free · About 3 minutes · No payment required
