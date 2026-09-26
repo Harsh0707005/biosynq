@@ -1,12 +1,13 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Header from '@/components/Header';
 import { useAuth } from '@/contexts/AuthContext';
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 import { GOAL_SELECTION_OPTIONS } from '@/lib/data/goalSelectionOptions';
 import { Check } from 'lucide-react';
+import StartHero from '@/components/start/StartHero';
 
 const MAX_PRIMARY_GOALS = 2;
 const MAX_SECONDARY_GOALS = 4;
@@ -46,6 +47,15 @@ function StartPageContent() {
     secondary_goals: string[];
   }>({ primary_goals: [], secondary_goals: [] });
   const [mobile, setMobile] = useState('');
+  const detailsRef = useRef<HTMLDivElement | null>(null);
+  const nameRef = useRef<HTMLInputElement | null>(null);
+
+  /** The hero's CTA: bring the form into view and put the cursor where it starts. */
+  const scrollToDetails = () => {
+    detailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Focusing immediately fights the smooth scroll on iOS, so let it land first.
+    window.setTimeout(() => nameRef.current?.focus({ preventScroll: true }), 500);
+  };
 
   // Pre-fill user data for WhatsApp users (already authenticated via magic link)
   useEffect(() => {
@@ -275,7 +285,16 @@ function StartPageContent() {
   return (
     <div className="min-h-screen" style={{ background: '#FFFFFF' }}>
       <Header currentPage="home" showLogin={false} />
-      <div className="mx-auto px-4 sm:px-6 py-10" style={{ maxWidth: '780px', paddingTop: 'calc(var(--header-h) + 40px)' }}>
+
+      <div style={{ paddingTop: 'var(--header-h)' }}>
+        <StartHero onStart={scrollToDetails} />
+      </div>
+
+      <div
+        ref={detailsRef}
+        className="mx-auto scroll-mt-[var(--header-h)] px-4 sm:px-6 py-10"
+        style={{ maxWidth: '780px' }}
+      >
         <h1 className="mb-1" style={{ fontFamily: 'DM Serif Display, Georgia, serif', fontSize: '32px', color: '#111111' }}>
           Start the questionnaire
         </h1>
@@ -295,6 +314,7 @@ function StartPageContent() {
               <div className="sm:col-span-2">
                 <label className="block text-sm font-semibold mb-2" style={{ fontFamily: 'DM Sans, sans-serif', color: '#111111' }}>Name</label>
                 <input
+                  ref={nameRef}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="w-full px-4 py-3 focus:outline-none transition bg-white"
