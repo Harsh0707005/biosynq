@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Script from 'next/script';
+import { RAZORPAY_METHOD_DISPLAY } from '@/lib/payment/checkoutDisplay';
 
 type Props = {
     amountInr: number;
@@ -94,6 +95,7 @@ export default function KitPaymentButton({
                     contact: phoneNumber || '',
                 },
                 theme: { color: '#1e4a30' },
+                config: RAZORPAY_METHOD_DISPLAY,
             };
 
             const Rzp = (window as unknown as { Razorpay: new (o: Record<string, unknown>) => { open: () => void } })

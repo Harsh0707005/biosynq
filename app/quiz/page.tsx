@@ -14,7 +14,6 @@ import CalculatingScreen from '@/components/quiz/v2/CalculatingScreen';
 import { QUIZ_FONTS_HREF, QUIZ_THEME_VARS } from '@/components/quiz/v2/theme';
 import {
     getQuizProgressMilestone,
-    MILESTONE_NUDGE_PERCENT,
 } from '@/lib/quiz/progressMilestones';
 import {
     markMilestoneNudgeShown,
@@ -48,7 +47,7 @@ const CALCULATING_MIN_MS = 2600;
 const DISPLAY_QUESTION: Record<string, string> = {
     height: 'How tall are you?',
     weight: 'What do you weigh?',
-    waist_cm: "What's your waist size?",
+    waist_cm: "What's your waist size? (your denims size, e.g. 32\")",
 };
 
 type Position = { key: string | null; screenIndex: number | null };
@@ -111,7 +110,6 @@ function QuizPageInner() {
     const [nudgePercent, setNudgePercent] = useState<number | null>(null);
     const [invalid, setInvalid] = useState(false);
     const [calculating, setCalculating] = useState(false);
-    const prevMilestoneRef = useRef<number | null>(null);
     const typedSaveTimers = useRef<Map<string, number>>(new Map());
     const dismissNudge = useCallback(() => setNudgePercent(null), []);
 
@@ -292,17 +290,10 @@ function QuizPageInner() {
 
         syncQuizMilestoneTracking(progressMilestone);
 
-        const prev = prevMilestoneRef.current;
-        if (
-            progressMilestone === MILESTONE_NUDGE_PERCENT &&
-            prev != null &&
-            prev < MILESTONE_NUDGE_PERCENT &&
-            shouldShowMilestoneNudge(progressMilestone)
-        ) {
+        if (shouldShowMilestoneNudge(progressMilestone)) {
             markMilestoneNudgeShown(progressMilestone);
             setNudgePercent(progressMilestone);
         }
-        prevMilestoneRef.current = progressMilestone;
     }, [progressMilestone, steps.length, restoringFromServer]);
 
     useEffect(() => {
@@ -659,7 +650,7 @@ function QuizPageInner() {
                                     <button
                                         type="button"
                                         onClick={handleBack}
-                                        className="flex h-14 shrink-0 items-center justify-center gap-1.5 rounded-full px-5 text-[15px] font-medium transition active:scale-[0.99]"
+                                        className="flex h-14 shrink-0 items-center justify-center gap-1 rounded-full px-4 text-[14.5px] font-medium transition active:scale-[0.99] sm:gap-1.5 sm:px-5 sm:text-[15px]"
                                         style={{
                                             border: '1px solid var(--q-hairline)',
                                             color: 'var(--q-ink)',
@@ -674,7 +665,7 @@ function QuizPageInner() {
                                     type="button"
                                     onClick={handleContinue}
                                     disabled={restoringFromServer}
-                                    className="group flex h-14 flex-1 items-center justify-center gap-2 rounded-full text-[16px] font-medium text-white transition active:scale-[0.99] disabled:opacity-40"
+                                    className="group flex h-14 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[14.5px] font-medium text-white transition active:scale-[0.99] disabled:opacity-40 sm:gap-2 sm:px-6 sm:text-[16px]"
                                     style={{
                                         background: isLastStep ? 'var(--q-primary)' : 'var(--q-ink)',
                                         fontFamily: 'var(--q-sans)',
@@ -685,7 +676,7 @@ function QuizPageInner() {
                                             ? 'See my preliminary report'
                                             : 'Finish my assessment'
                                         : 'Next'}
-                                    <ArrowRight size={18} className="transition group-hover:translate-x-0.5" />
+                                    <ArrowRight size={17} className="shrink-0 transition group-hover:translate-x-0.5" />
                                 </button>
                             </div>
                             <div className="mx-auto max-w-[560px] px-6">

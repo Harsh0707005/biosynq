@@ -103,6 +103,12 @@ export default function StartHero({ onStart }: Props) {
                 </div>
 
                 <div className="relative mx-auto w-full max-w-[340px] sm:max-w-[380px] lg:mx-0 lg:ml-auto">
+                    <p
+                        className="mb-2 text-[11px] uppercase tracking-[0.14em]"
+                        style={{ color: ORANGE, fontFamily: 'DM Mono, ui-monospace, monospace' }}
+                    >
+                        Founder&apos;s message
+                    </p>
                     <div
                         className="relative overflow-hidden rounded-2xl"
                         style={{ border: `1px solid ${HAIRLINE}`, background: CREAM }}
@@ -117,7 +123,7 @@ export default function StartHero({ onStart }: Props) {
                             loop
                             playsInline
                             preload="metadata"
-                            aria-label="How Uveraa picks supplements from your blood work"
+                            aria-label="Uveraa's founder on why supplements chosen without blood work fail"
                         />
                         <button
                             type="button"

@@ -47,6 +47,7 @@ import {
     type ProvisionalReport,
 } from '@/lib/plan/provisionalScores';
 import { PlanCheckoutButton } from '@/components/plan/PlanCheckoutButton';
+import UveraaLogo from '@/components/UveraaLogo';
 import {
     COMPARE_ROWS,
     REPORT_TOOLTIPS,
@@ -123,18 +124,26 @@ function InfoNote({ label, children }: { label: string; children: React.ReactNod
                 aria-label={label}
                 aria-expanded={open}
                 onClick={() => setOpen((v) => !v)}
-                onBlur={() => setOpen(false)}
                 className="plan-info-pulse inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary/10 text-primary transition-all hover:scale-110 hover:bg-primary/15 hover:text-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
             >
                 <Info className="size-4" aria-hidden="true" />
             </button>
             {open ? (
-                <span
-                    role="note"
-                    className="absolute bottom-full left-0 z-30 mb-2 w-[240px] rounded-xl border border-hairline bg-paper p-3 text-left text-[13px] font-normal leading-relaxed text-ink-2 shadow-lg"
-                >
-                    {children}
-                </span>
+                <>
+                    {/* On a phone these notes ran off the edge of the screen when the button sat
+                        near it, so below sm the note is a sheet pinned to the bottom instead. */}
+                    <span
+                        aria-hidden="true"
+                        onClick={() => setOpen(false)}
+                        className="fixed inset-0 z-40 bg-ink/20 sm:hidden"
+                    />
+                    <span
+                        role="note"
+                        className="fixed inset-x-4 bottom-4 z-50 block rounded-xl border border-hairline bg-paper p-4 text-left text-[13.5px] font-normal leading-relaxed text-ink-2 shadow-lg sm:absolute sm:inset-x-auto sm:bottom-full sm:left-0 sm:z-30 sm:mb-2 sm:w-[240px] sm:p-3 sm:text-[13px]"
+                    >
+                        {children}
+                    </span>
+                </>
             ) : null}
         </span>
     );
@@ -349,8 +358,7 @@ export default function PlanPage() {
             <header className="fixed inset-x-0 top-[calc(var(--dev-banner-h)_+_3px)] z-50 border-b border-transparent bg-paper/90 backdrop-blur-sm transition-colors duration-300">
                 <nav aria-label="Primary" className="mx-auto flex max-w-[1120px] items-center gap-4 px-6 py-3">
                     <a href="#report" className="flex items-center gap-2 tap">
-                        <span className="sr-only">Uveraa home</span>
-                        <span className="text-[20px] font-medium lowercase tracking-[-0.03em] text-ink">uveraa</span>
+                        <UveraaLogo size={26} />
                     </a>
                     <p className="mx-auto hidden text-[13px] text-muted-foreground md:block">
                         Your supplement package + kit
@@ -1355,7 +1363,7 @@ export default function PlanPage() {
             <footer className="border-t border-hairline bg-cream-2/50">
                 <div className="mx-auto grid max-w-[1120px] gap-8 px-6 py-10 sm:grid-cols-4">
                     <div>
-                        <p className="text-[20px] font-medium lowercase tracking-[-0.03em] text-ink">uveraa</p>
+                        <UveraaLogo size={28} />
                         <p className="mt-2 text-[13px] text-ink-2">Your Body. Your Truth.</p>
                     </div>
                     <div>
@@ -1372,9 +1380,9 @@ export default function PlanPage() {
                                 </a>
                             </li>
                             <li>
-                                <a href="/" className="hover:text-ink">
+                                <Link href="/contact" className="hover:text-ink">
                                     Contact
-                                </a>
+                                </Link>
                             </li>
                         </ul>
                     </div>
@@ -1402,19 +1410,19 @@ export default function PlanPage() {
                         <p className="text-[13px] font-semibold text-ink">Legal</p>
                         <ul className="mt-2 space-y-1.5 text-[13px] text-ink-2">
                             <li>
-                                <a href="/privacy" className="hover:text-ink">
+                                <Link href="/privacy" className="hover:text-ink">
                                     Privacy
-                                </a>
+                                </Link>
                             </li>
                             <li>
-                                <a href="/terms" className="hover:text-ink">
+                                <Link href="/terms" className="hover:text-ink">
                                     Terms
-                                </a>
+                                </Link>
                             </li>
                             <li>
-                                <a href="/refund" className="hover:text-ink">
+                                <Link href="/refund" className="hover:text-ink">
                                     Refund policy
-                                </a>
+                                </Link>
                             </li>
                         </ul>
                     </div>

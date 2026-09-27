@@ -6,6 +6,7 @@ import Script from 'next/script';
 import { useAuth } from '@/contexts/AuthContext';
 import { Check, ShieldCheck, Star } from 'lucide-react';
 import Image from 'next/image';
+import { RAZORPAY_METHOD_DISPLAY } from '@/lib/payment/checkoutDisplay';
 
 declare global {
     interface Window {
@@ -86,6 +87,7 @@ export default function CheckoutPage() {
                 theme: {
                     color: '#0d9488',
                 },
+                config: RAZORPAY_METHOD_DISPLAY,
             };
 
             if (!window.Razorpay) {

@@ -75,14 +75,32 @@ export function syncQuizMilestoneTracking(milestone: number) {
     trackQuizMilestone(milestone);
 }
 
+/**
+ * The halfway moment, once per session.
+ *
+ * Keyed separately from the old toast: anyone who saw that earlier in the same session had the
+ * old key set, and would never have seen what replaced it.
+ */
+const HALFWAY_SHOWN_KEY = 'quiz_halfway_shown_v2';
+
 export function shouldShowMilestoneNudge(milestone: number): boolean {
-    if (milestone !== 50) return false;
+    // Past halfway counts, not just landing exactly on it: a question that is skipped by a
+    // condition can step progress straight from 46% to 54% and miss the crossing entirely.
+    if (milestone < 50 || milestone >= 100) return false;
     if (typeof window === 'undefined') return false;
-    return !sessionStorage.getItem('quiz_nudge_50_shown');
+    try {
+        return !sessionStorage.getItem(HALFWAY_SHOWN_KEY);
+    } catch {
+        // Private browsing can refuse storage; showing it again is better than never showing it.
+        return true;
+    }
 }
 
 export function markMilestoneNudgeShown(milestone: number) {
-    if (milestone === 50) {
-        sessionStorage.setItem('quiz_nudge_50_shown', '1');
+    if (milestone < 50) return;
+    try {
+        sessionStorage.setItem(HALFWAY_SHOWN_KEY, '1');
+    } catch {
+        // Nothing to do: the screen has been shown, it just will not be remembered.
     }
 }

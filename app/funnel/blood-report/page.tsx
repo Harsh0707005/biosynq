@@ -13,6 +13,7 @@ import {
   getIstClock,
   isBookingDateBlockedByNextDayCutoff,
 } from '@/lib/time/ist';
+import { RAZORPAY_METHOD_DISPLAY } from '@/lib/payment/checkoutDisplay';
 
 type Mode = 'choose' | 'upload' | 'schedule' | 'manage' | 'success';
 const DEFAULT_THYROCARE_BOOKING_PRICE_INR = 1200;
@@ -517,6 +518,7 @@ function FunnelBloodReportContent({ forcedInitialMode }: { forcedInitialMode?: M
           },
         },
         theme: { color: FOREST },
+                config: RAZORPAY_METHOD_DISPLAY,
       };
 
       const rzp = new window.Razorpay(options);

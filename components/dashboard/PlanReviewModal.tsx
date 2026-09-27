@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import Script from 'next/script';
 import { ChevronDown, PackagePlus, X } from 'lucide-react';
 import { formatStackDuration } from '@/lib/stack-generation/stackDuration';
+import { RAZORPAY_METHOD_DISPLAY } from '@/lib/payment/checkoutDisplay';
 
 interface StackItem {
     skuCode: string;
@@ -330,6 +331,7 @@ export default function PlanReviewModal({
                 modal: { ondismiss: () => setPaying(false) },
                 prefill: { name: formName.trim() || '', contact: formPhone.trim() || '', email: formEmail.trim() || '' },
                 theme: { color: BLACK },
+                config: RAZORPAY_METHOD_DISPLAY,
             });
             rzp.open();
         } catch (e) {

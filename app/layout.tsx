@@ -9,7 +9,7 @@ import { isDevSafeMode } from "@/lib/env/devSafeMode";
 
 export const metadata: Metadata = {
   title: {
-    default: "Uveraa – AI Powered Health Platform",
+    default: "Buy Supplements Online backed by your blood work | Uveraa",
     template: "%s | Uveraa",
   },
   description:
@@ -24,6 +24,10 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  // Android used to leave the layout viewport full height behind the keyboard, so fixed bars
+  // and sticky headers sat underneath it and the page looked broken while typing. Resizing the
+  // content instead keeps every layout honest about the space it actually has.
+  interactiveWidget: "resizes-content",
 };
 
 const META_PIXEL_ID = "936431505844161";

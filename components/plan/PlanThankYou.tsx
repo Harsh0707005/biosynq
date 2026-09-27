@@ -13,7 +13,9 @@ import {
     Upload,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import UveraaLogo from '@/components/UveraaLogo';
 import { formatInr } from '@/lib/plan/pricing';
+import { RAZORPAY_METHOD_DISPLAY } from '@/lib/payment/checkoutDisplay';
 
 type MissingMarker = { key: string; label: string };
 
@@ -291,6 +293,7 @@ export default function PlanThankYou() {
                 order_id: order.orderId,
                 prefill: { name: user?.name || '', contact: user?.phoneNumber || '' },
                 theme: { color: '#1e4a30' },
+                config: RAZORPAY_METHOD_DISPLAY,
                 handler: (response: {
                     razorpay_payment_id: string;
                     razorpay_signature: string;
@@ -318,8 +321,8 @@ export default function PlanThankYou() {
 
             <header className="border-b border-hairline">
                 <div className="mx-auto flex max-w-[760px] items-center px-6 py-4">
-                    <Link href="/" className="text-[20px] font-medium lowercase tracking-[-0.03em] text-ink">
-                        uveraa
+                    <Link href="/">
+                        <UveraaLogo size={26} />
                     </Link>
                 </div>
             </header>

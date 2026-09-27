@@ -5,6 +5,7 @@ import Script from 'next/script';
 import { useRouter } from 'next/navigation';
 import type { PlanBloodOption } from '@/lib/plan/pricing';
 import { resolvePlanCheckoutAmount } from '@/lib/plan/pricing';
+import { RAZORPAY_METHOD_DISPLAY } from '@/lib/payment/checkoutDisplay';
 
 type Props = {
     bloodOption: PlanBloodOption;
@@ -121,6 +122,7 @@ export function PlanCheckoutButton({
                     contact: phoneNumber || '',
                 },
                 theme: { color: '#1e4a30' },
+                config: RAZORPAY_METHOD_DISPLAY,
             };
 
             const rzp = new window.Razorpay(options);

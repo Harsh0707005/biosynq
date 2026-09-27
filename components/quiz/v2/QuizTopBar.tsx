@@ -1,6 +1,7 @@
 'use client';
 
 import { ChevronLeft } from 'lucide-react';
+import UveraaLogo from '@/components/UveraaLogo';
 
 type Props = {
     canGoBack: boolean;
@@ -48,12 +49,7 @@ export default function QuizTopBar({
                     <ChevronLeft size={22} />
                 </button>
 
-                <span
-                    className="text-[19px] font-medium lowercase tracking-[-0.03em]"
-                    style={{ color: 'var(--q-ink)', fontFamily: 'var(--q-sans)' }}
-                >
-                    uveraa
-                </span>
+                <UveraaLogo size={24} />
 
                 <span
                     className="min-w-10 text-right text-[12px] tabular-nums"
