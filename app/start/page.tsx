@@ -8,19 +8,10 @@ import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 import { GOAL_SELECTION_OPTIONS } from '@/lib/data/goalSelectionOptions';
 import { Check } from 'lucide-react';
 import StartHero from '@/components/start/StartHero';
+import { toTenDigitMobile } from '@/lib/phone/indianMobile';
 
 const MAX_PRIMARY_GOALS = 2;
 const MAX_SECONDARY_GOALS = 4;
-
-/**
- * Keep the last ten digits of whatever was typed, pasted or autofilled. Chrome fills the
- * full "+91 79877 35322" into a field that already shows +91, and taking the first ten
- * digits of that left people with a mangled number they had to fix by hand.
- */
-function toTenDigitMobile(raw: string): string {
-  const digitsOnly = raw.replace(/\D/g, '');
-  return digitsOnly.length > 10 ? digitsOnly.slice(-10) : digitsOnly;
-}
 
 function normalizeIndianMobileToE164(mobileDigits: string): string | null {
   const digitsOnly = mobileDigits.replace(/\D/g, '');
@@ -280,11 +271,6 @@ function StartPageContent() {
     localStorage.setItem('quiz_responses', JSON.stringify(prefill));
   };
 
-  const handleContinueHere = () => {
-    persistPrefillResponses();
-    router.push('/quiz');
-  };
-
   return (
     <div className="min-h-screen" style={{ background: '#FFFFFF' }}>
       <Header currentPage="home" showLogin={false} />
@@ -404,6 +390,7 @@ function StartPageContent() {
                       onBlur={e => (e.currentTarget.style.borderColor = '#CCC')}
                       placeholder="10-digit number"
                       inputMode="numeric"
+                      maxLength={10}
                       autoComplete="tel"
                     />
                   </div>

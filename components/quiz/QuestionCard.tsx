@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { QuizQuestion } from '@/lib/types/quiz';
 import { normalizeMultiSelectAnswer } from '@/lib/quiz/formatAnswer';
 import { Check, Plus, X } from 'lucide-react';
+import { toTenDigitMobile } from '@/lib/phone/indianMobile';
 
 interface QuestionCardProps {
     question: QuizQuestion;
@@ -117,10 +118,8 @@ export default function QuestionCard({
 
     // Phone number handler - only allows numbers
     const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        // Only allow numbers
-        const sanitized = e.target.value.replace(/\D/g, '');
-        // Limit to 10 digits
-        const limited = sanitized.slice(0, 10);
+        // Ten digits, whether they typed them or the browser filled in a +91 number.
+        const limited = toTenDigitMobile(e.target.value);
         e.target.value = limited;
         onChange(limited);
     };

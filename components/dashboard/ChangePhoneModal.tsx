@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import CountryCodeDropdown from '@/components/CountryCodeDropdown';
 import OTPInput from '@/components/OTPInput';
+import { toTenDigitMobile } from '@/lib/phone/indianMobile';
 
 const RULE = '#EEE';
 const BLACK = '#111111';
@@ -10,16 +11,8 @@ const ORANGE = '#FF4800';
 
 type Step = 'phone' | 'otp';
 
-function digitsOnly(value: string): string {
-    return value.replace(/\D/g, '');
-}
-
 function toLocalTenDigit(phone: string): string {
-    let digits = digitsOnly(phone);
-    if (digits.startsWith('91') && digits.length > 10) {
-        digits = digits.slice(-10);
-    }
-    return digits.slice(0, 10);
+    return toTenDigitMobile(phone);
 }
 
 interface ChangePhoneModalProps {
@@ -207,7 +200,7 @@ export default function ChangePhoneModal({
                                     inputMode="numeric"
                                     maxLength={10}
                                     value={phoneNumber}
-                                    onChange={(e) => setPhoneNumber(digitsOnly(e.target.value).slice(0, 10))}
+                                    onChange={(e) => setPhoneNumber(toTenDigitMobile(e.target.value))}
                                     disabled={loading}
                                     placeholder="10-digit mobile"
                                     className="flex-1 rounded-xl border px-3 py-2.5 text-sm outline-none focus:border-[#111111]/40 disabled:bg-[#F4F4F4]"

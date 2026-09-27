@@ -6,6 +6,7 @@ import { initializeRecaptcha, sendOTP, verifyOTP } from '@/lib/firebase/auth';
 import { useAuth } from '@/contexts/AuthContext';
 import OTPInput from '@/components/OTPInput';
 import CountryCodeDropdown from '@/components/CountryCodeDropdown';
+import { toTenDigitMobile } from '@/lib/phone/indianMobile';
 
 const BLACK = '#111111';
 const ORANGE = '#FF4800';
@@ -22,16 +23,8 @@ function isWhatsAppOtpEnabled(): boolean {
 
 type Step = 'confirm' | 'otp';
 
-function digitsOnly(value: string): string {
-    return value.replace(/\D/g, '');
-}
-
 function toLocalTenDigit(phone: string): string {
-    let digits = digitsOnly(phone);
-    if (digits.startsWith('91') && digits.length > 10) {
-        digits = digits.slice(-10);
-    }
-    return digits.slice(0, 10);
+    return toTenDigitMobile(phone);
 }
 
 function maskPhone(local: string): string {
@@ -379,7 +372,7 @@ export default function ReportUnlockOtp({
                                         inputMode="numeric"
                                         placeholder="10-digit mobile"
                                         value={phoneNumber}
-                                        onChange={(e) => setPhoneNumber(digitsOnly(e.target.value).slice(0, 10))}
+                                        onChange={(e) => setPhoneNumber(toTenDigitMobile(e.target.value))}
                                         maxLength={10}
                                         disabled={loading}
                                         autoFocus

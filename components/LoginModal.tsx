@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import OTPInput from './OTPInput';
 import CountryCodeDropdown from './CountryCodeDropdown';
 import { X } from 'lucide-react';
+import { toTenDigitMobile } from '@/lib/phone/indianMobile';
 
 /** Client-side channel switch — set NEXT_PUBLIC_AUTH_OTP_PROVIDER=firebase to revert to SMS. */
 function isWhatsAppOtpEnabled(): boolean {
@@ -115,8 +116,8 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
             
             // If initial phone number is provided, show confirmation step
             if (initialPhoneNumber) {
-                setPhoneNumber(initialPhoneNumber.replace(/\D/g, ''));
-                setConfirmedPhoneNumber(initialPhoneNumber.replace(/\D/g, ''));
+                setPhoneNumber(toTenDigitMobile(initialPhoneNumber));
+                setConfirmedPhoneNumber(toTenDigitMobile(initialPhoneNumber));
                 setStep('confirm');
                 setIsEditingPhone(false);
             } else {
@@ -652,7 +653,7 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                                         type="tel"
                                         placeholder="Phone Number"
                                         value={phoneNumber}
-                                        onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ''))}
+                                        onChange={(e) => setPhoneNumber(toTenDigitMobile(e.target.value))}
                                         className="flex-1 min-w-0 px-3 md:px-4 py-2.5 md:py-3 border-2 border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-500 text-sm md:text-base"
                                         maxLength={10}
                                         disabled={loading}
@@ -733,7 +734,7 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                                 type="tel"
                                 placeholder="Phone Number"
                                 value={phoneNumber}
-                                onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ''))}
+                                onChange={(e) => setPhoneNumber(toTenDigitMobile(e.target.value))}
                                 className="flex-1 min-w-0 px-3 md:px-4 py-2.5 md:py-3 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-cyan-500 text-sm md:text-base"
                                 required
                                 maxLength={10}
