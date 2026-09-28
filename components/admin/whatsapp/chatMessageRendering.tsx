@@ -64,6 +64,41 @@ export function readInteractiveBodyText(rawPayload: unknown): string | null {
     return typeof body === 'string' && body.trim() ? body.trim() : null;
 }
 
+/** Option labels on an outbound reply-button or list message, for the admin bubble. */
+export function readInteractiveChoiceOptions(rawPayload: unknown): string[] {
+    const interactive = (rawPayload as { interactive?: { type?: string; action?: Record<string, unknown> } } | null)
+        ?.interactive;
+    if (!interactive?.action) return [];
+
+    if (interactive.type === 'button') {
+        const buttons = interactive.action.buttons;
+        if (!Array.isArray(buttons)) return [];
+        return buttons
+            .map((button) => {
+                const title = (button as { reply?: { title?: unknown } })?.reply?.title;
+                return typeof title === 'string' ? title.trim() : '';
+            })
+            .filter(Boolean);
+    }
+
+    if (interactive.type === 'list') {
+        const sections = interactive.action.sections;
+        if (!Array.isArray(sections)) return [];
+        return sections.flatMap((section) => {
+            const rows = (section as { rows?: unknown }).rows;
+            if (!Array.isArray(rows)) return [];
+            return rows
+                .map((row) => {
+                    const title = (row as { title?: unknown }).title;
+                    return typeof title === 'string' ? title.trim() : '';
+                })
+                .filter(Boolean);
+        });
+    }
+
+    return [];
+}
+
 export interface InboundMediaMeta {
     mediaId: string | null;
     mediaMimeType: string | null;
@@ -311,6 +346,7 @@ export function ChatMessageBody({
     const previewText =
         renderTemplateBodyContent(message, templates) ?? getChatMessagePreview(message);
     const showText = !media || !isRedundantMediaLabel(previewText, media);
+    const choiceOptions = readInteractiveChoiceOptions(message.rawPayload);
 
     const mediaNode = (() => {
         if (!media) return null;
@@ -443,6 +479,22 @@ export function ChatMessageBody({
                 <p className="whitespace-pre-wrap break-words">
                     {renderWhatsAppFormattedText(previewText)}
                 </p>
+            )}
+            {choiceOptions.length > 0 && (
+                <div className="mt-2 space-y-1">
+                    {choiceOptions.map((option, index) => (
+                        <div
+                            key={`${option}-${index}`}
+                            className={`rounded-lg border px-2 py-1 text-center text-xs ${
+                                outbound
+                                    ? 'border-white/40 bg-white/10 text-white'
+                                    : 'border-slate-200 bg-slate-50 text-slate-700'
+                            }`}
+                        >
+                            {option}
+                        </div>
+                    ))}
+                </div>
             )}
         </>
     );

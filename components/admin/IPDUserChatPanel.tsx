@@ -10,6 +10,8 @@ import {
     type ChatMessage,
     type WhatsAppTemplate,
 } from '@/components/admin/whatsapp/chatMessageRendering';
+import { ChatChoicePanel, ChatChoiceToggle, chatChoiceError } from '@/components/admin/whatsapp/ChatChoiceComposer';
+import { buildMultipleChoiceText, normalizeChoiceOptions, type AdminChoiceMode } from '@/lib/whatsapp/adminChoice';
 import {
     buildSendTemplateComponents,
     firstNameFromDisplayName,
@@ -64,6 +66,9 @@ export default function IPDUserChatPanel({ userName, userPhone }: IPDUserChatPan
     const [messagesLoading, setMessagesLoading] = useState(false);
     const [templates, setTemplates] = useState<WhatsAppTemplate[]>([]);
     const [draft, setDraft] = useState('');
+    const [choiceEnabled, setChoiceEnabled] = useState(false);
+    const [choiceMode, setChoiceMode] = useState<AdminChoiceMode>('single');
+    const [choiceOptions, setChoiceOptions] = useState<string[]>(['', '']);
     const [sending, setSending] = useState(false);
     const [sendError, setSendError] = useState<string | null>(null);
     const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
@@ -226,7 +231,18 @@ export default function IPDUserChatPanel({ userName, userPhone }: IPDUserChatPan
     async function handleSend(e: React.FormEvent) {
         e.preventDefault();
         const message = draft.trim();
-        if (!message || sending || !hasPhone) return;
+        if (sending || !hasPhone) return;
+        const optionError = chatChoiceError(choiceEnabled, choiceMode, choiceOptions);
+        if (optionError) {
+            setSendError(optionError);
+            return;
+        }
+        if (!message) return;
+        const options = normalizeChoiceOptions(choiceOptions);
+        if (choiceEnabled && choiceMode === 'multiple' && buildMultipleChoiceText(message, options).length > 1024) {
+            setSendError('Message plus options is too long (max 1024 characters).');
+            return;
+        }
         setSending(true);
         setSendError(null);
         try {
@@ -245,11 +261,19 @@ export default function IPDUserChatPanel({ userName, userPhone }: IPDUserChatPan
             const res = await fetch(`/api/admin/whatsapp/chats/${id}/send`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message }),
+                body: JSON.stringify({
+                    message,
+                    ...(choiceEnabled ? { choice: { mode: choiceMode, options } } : {}),
+                }),
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(data?.detail || data?.error || 'Failed to send message');
             setDraft('');
+            if (choiceEnabled) {
+                setChoiceEnabled(false);
+                setChoiceMode('single');
+                setChoiceOptions(['', '']);
+            }
             await fetchMessages(id, true);
         } catch (err) {
             setSendError(err instanceof Error ? err.message : 'Failed to send message');
@@ -415,6 +439,19 @@ export default function IPDUserChatPanel({ userName, userPhone }: IPDUserChatPan
 
             <form onSubmit={handleSend} className="p-3 border-t border-slate-100 bg-white shrink-0 space-y-1.5">
                 {sendError && <p className="text-xs text-red-600">{sendError}</p>}
+                <ChatChoicePanel
+                    enabled={choiceEnabled}
+                    mode={choiceMode}
+                    onModeChange={setChoiceMode}
+                    options={choiceOptions}
+                    onOptionsChange={setChoiceOptions}
+                    disabled={sending}
+                />
+                {chatChoiceError(choiceEnabled, choiceMode, choiceOptions) && (
+                    <p className="text-[11px] text-amber-700">
+                        {chatChoiceError(choiceEnabled, choiceMode, choiceOptions)}
+                    </p>
+                )}
                 {templatePickerOpen && (
                     <div className="space-y-2 rounded-xl border border-teal-100 bg-teal-50/40 p-2.5">
                         <div className="flex items-center justify-between gap-2">
@@ -523,6 +560,7 @@ export default function IPDUserChatPanel({ userName, userPhone }: IPDUserChatPan
                         onClick={() => {
                             setTemplatePickerOpen((open) => !open);
                             setSendError(null);
+                            setChoiceEnabled(false);
                         }}
                         disabled={sending || !hasPhone || resolving}
                         className={`p-2 rounded-xl border transition-colors shrink-0 disabled:opacity-50 disabled:cursor-not-allowed ${
@@ -536,6 +574,16 @@ export default function IPDUserChatPanel({ userName, userPhone }: IPDUserChatPan
                     >
                         <LayoutTemplate size={16} />
                     </button>
+                    <ChatChoiceToggle
+                        variant="field"
+                        enabled={choiceEnabled}
+                        disabled={sending || !hasPhone || resolving}
+                        onEnabledChange={(next) => {
+                            setChoiceEnabled(next);
+                            setSendError(null);
+                            if (next) setTemplatePickerOpen(false);
+                        }}
+                    />
                     <input
                         type="text"
                         value={draft}
@@ -547,7 +595,13 @@ export default function IPDUserChatPanel({ userName, userPhone }: IPDUserChatPan
                     />
                     <button
                         type="submit"
-                        disabled={sending || !hasPhone || resolving || !draft.trim()}
+                        disabled={
+                            sending ||
+                            !hasPhone ||
+                            resolving ||
+                            !draft.trim() ||
+                            Boolean(chatChoiceError(choiceEnabled, choiceMode, choiceOptions))
+                        }
                         className="p-2 rounded-xl bg-teal-500 text-white hover:bg-teal-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
                         aria-label="Send WhatsApp message"
                     >

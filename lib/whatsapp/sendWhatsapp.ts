@@ -542,6 +542,7 @@ export const sendWhatsAppListMessage = async (
             rows: Array<{ id: string; title: string; description?: string }>;
         }>;
         bypassAutomationPause?: boolean;
+        source?: WhatsAppSendOptions['source'];
     }
 ): Promise<WhatsAppSendResult> => {
     const payload: WhatsAppPayload = {
@@ -577,6 +578,7 @@ export const sendWhatsAppListMessage = async (
 
     return sendWhatsAppPayload(payload, false, {
         bypassAutomationPause: options.bypassAutomationPause,
+        source: options.source,
     });
 };
 

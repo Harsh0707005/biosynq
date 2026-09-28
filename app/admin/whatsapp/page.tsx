@@ -38,6 +38,8 @@ import {
     type WhatsAppTemplate,
 } from '@/components/admin/whatsapp/chatMessageRendering';
 import { normalizePhoneForWhatsApp } from '@/lib/whatsapp/phoneNormalize';
+import { buildMultipleChoiceText, normalizeChoiceOptions, type AdminChoiceMode } from '@/lib/whatsapp/adminChoice';
+import { ChatChoicePanel, ChatChoiceToggle, chatChoiceError } from '@/components/admin/whatsapp/ChatChoiceComposer';
 
 const CHAT_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const CHAT_DOCUMENT_MIME_TYPES = new Set(['application/pdf']);
@@ -665,6 +667,9 @@ export function WhatsAppAdminScreen({
     const [chatSending, setChatSending] = useState(false);
     const [chatSendError, setChatSendError] = useState<string | null>(null);
     const [chatAttachment, setChatAttachment] = useState<ChatAttachmentDraft | null>(null);
+    const [choiceEnabled, setChoiceEnabled] = useState(false);
+    const [choiceMode, setChoiceMode] = useState<AdminChoiceMode>('single');
+    const [choiceOptions, setChoiceOptions] = useState<string[]>(['', '']);
     const chatDraftRef = useRef<HTMLTextAreaElement>(null);
     const chatAttachInputRef = useRef<HTMLInputElement>(null);
     const [automationPausedForActiveChat, setAutomationPausedForActiveChat] = useState(false);
@@ -979,6 +984,12 @@ export function WhatsAppAdminScreen({
             return;
         }
 
+        if (choiceEnabled) {
+            setChatSendError('Remove choices before attaching a file.');
+            e.target.value = '';
+            return;
+        }
+
         setChatSendError(null);
         setChatAttachment((prev) => {
             if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
@@ -1001,7 +1012,25 @@ export function WhatsAppAdminScreen({
         e.preventDefault();
         if (!activeChatId || chatSending) return;
         const message = chatDraft.trim();
-        const attachment = chatAttachment;
+        const attachment = choiceEnabled ? null : chatAttachment;
+        const optionError = chatChoiceError(choiceEnabled, choiceMode, choiceOptions);
+        if (optionError) {
+            setChatSendError(optionError);
+            return;
+        }
+        if (choiceEnabled && !message) {
+            setChatSendError('Write the question before sending choices.');
+            return;
+        }
+        const options = normalizeChoiceOptions(choiceOptions);
+        if (
+            choiceEnabled &&
+            choiceMode === 'multiple' &&
+            buildMultipleChoiceText(message, options).length > 1024
+        ) {
+            setChatSendError('Message plus options is too long (max 1024 characters).');
+            return;
+        }
         if (!message && !attachment) return;
 
         setChatSendError(null);
@@ -1035,6 +1064,7 @@ export function WhatsAppAdminScreen({
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     message: message || undefined,
+                    ...(choiceEnabled ? { choice: { mode: choiceMode, options } } : {}),
                     ...(mediaUrl
                         ? {
                               mediaUrl,
@@ -1049,6 +1079,11 @@ export function WhatsAppAdminScreen({
             if (!res.ok) throw new Error(data?.error || 'Failed to send message');
             setChatDraft('');
             clearChatAttachment();
+            if (choiceEnabled) {
+                setChoiceEnabled(false);
+                setChoiceMode('single');
+                setChoiceOptions(['', '']);
+            }
             await fetchChatMessages(activeChatId);
             await fetchChats(chatSearch);
         } catch (err) {
@@ -3519,8 +3554,30 @@ export function WhatsAppAdminScreen({
                                         >
                                             <Code size={14} />
                                         </button>
+                                        <ChatChoiceToggle
+                                            enabled={choiceEnabled}
+                                            disabled={chatSending}
+                                            onEnabledChange={(next) => {
+                                                setChoiceEnabled(next);
+                                                setChatSendError(null);
+                                                if (next) clearChatAttachment();
+                                            }}
+                                        />
                                         <span className="hidden sm:inline text-[10px] text-slate-300 ml-1">Enter to send · Shift+Enter for a new line</span>
                                     </div>
+                                    <ChatChoicePanel
+                                        enabled={choiceEnabled}
+                                        mode={choiceMode}
+                                        onModeChange={setChoiceMode}
+                                        options={choiceOptions}
+                                        onOptionsChange={setChoiceOptions}
+                                        disabled={chatSending}
+                                    />
+                                    {chatChoiceError(choiceEnabled, choiceMode, choiceOptions) && (
+                                        <p className="text-[11px] text-amber-700 mb-2">
+                                            {chatChoiceError(choiceEnabled, choiceMode, choiceOptions)}
+                                        </p>
+                                    )}
                                     {chatAttachment && (
                                         <div className="mb-2 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2">
                                             {chatAttachment.kind === 'image' && chatAttachment.previewUrl ? (
@@ -3566,8 +3623,8 @@ export function WhatsAppAdminScreen({
                                         <button
                                             type="button"
                                             onClick={() => chatAttachInputRef.current?.click()}
-                                            disabled={chatSending}
-                                            title="Attach image or PDF"
+                                            disabled={chatSending || choiceEnabled}
+                                            title={choiceEnabled ? 'Remove choices to attach a file' : 'Attach image or PDF'}
                                             className="h-11 w-11 sm:h-auto sm:w-auto p-2.5 sm:p-2 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-700 hover:bg-slate-50 disabled:opacity-50 shrink-0 flex items-center justify-center"
                                         >
                                             <Paperclip size={18} className="sm:w-4 sm:h-4" />
@@ -3588,7 +3645,11 @@ export function WhatsAppAdminScreen({
                                         />
                                         <button
                                             type="submit"
-                                            disabled={chatSending || (!chatDraft.trim() && !chatAttachment)}
+                                            disabled={
+                                                chatSending ||
+                                                Boolean(chatChoiceError(choiceEnabled, choiceMode, choiceOptions)) ||
+                                                (choiceEnabled ? !chatDraft.trim() : (!chatDraft.trim() && !chatAttachment))
+                                            }
                                             className="h-11 min-w-[44px] sm:h-auto sm:min-w-0 px-3.5 sm:px-4 py-2 rounded-lg bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 disabled:opacity-50 transition-all duration-150 shrink-0 flex items-center justify-center gap-1.5"
                                             aria-label="Send message"
                                         >

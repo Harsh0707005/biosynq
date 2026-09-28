@@ -23,6 +23,7 @@ import {
     BOOKING_DATETIME_PROMPT,
 } from '@/lib/whatsapp/journey/quickReplies';
 import { isAutomationPausedForConversation, wasLastOutboundFromAdminChat } from '@/lib/whatsapp/adminPresence';
+import { isAdminChoiceButtonId } from '@/lib/whatsapp/adminChoice';
 import {
     handleMedicineReminderButton,
     handleWorkoutTimeReply,
@@ -578,6 +579,17 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
     // Journey CTAs (Know Test / Yes / No / Book blood) must still fire even when the last
     // outbound was typed by an admin — otherwise one manual paste permanently kills the flow.
     if (incoming.interactiveReplyId || incoming.interactiveReplyTitle) {
+        // Options an admin attached in the inbox. The tap is already logged; do not
+        // treat the label as a journey button or hand it to the agent.
+        if (isAdminChoiceButtonId(incoming.interactiveReplyId)) {
+            log('admin_choice_selected', {
+                conversationId,
+                replyId: incoming.interactiveReplyId,
+                title: incoming.interactiveReplyTitle,
+            });
+            return;
+        }
+
         const quickReplyHandled = await handleQuickReplyTap(incoming, conversationId, waPhoneNumber);
         if (quickReplyHandled) return;
 

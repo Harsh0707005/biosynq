@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminSession } from '@/lib/auth/adminSession';
 import { prisma } from '@/lib/prisma/db';
+import { buildMultipleChoiceText, parseAdminChoice, adminChoiceButtonId } from '@/lib/whatsapp/adminChoice';
 import {
     sendWhatsAppDocumentMessage,
     sendWhatsAppImageMessage,
+    sendWhatsAppListMessage,
+    sendWhatsAppReplyButtons,
     sendWhatsAppTextMessage,
 } from '@/lib/whatsapp/sendWhatsapp';
 
@@ -58,6 +61,19 @@ export async function POST(
     const mediaType = String((body as { mediaType?: unknown }).mediaType ?? '').trim();
     const mimeType = String((body as { mimeType?: unknown }).mimeType ?? '').trim();
     const filename = String((body as { filename?: unknown }).filename ?? '').trim();
+    const choiceInput = (body as { choice?: unknown }).choice;
+
+    if (choiceInput && mediaUrl) {
+        return NextResponse.json({ error: 'Choices cannot be sent with an attachment' }, { status: 400 });
+    }
+
+    const parsedChoice = choiceInput ? parseAdminChoice(choiceInput) : null;
+    if (parsedChoice && !parsedChoice.ok) {
+        return NextResponse.json({ error: parsedChoice.error }, { status: 400 });
+    }
+    if (parsedChoice?.ok && !message) {
+        return NextResponse.json({ error: 'A message is required when sending choices' }, { status: 400 });
+    }
 
     if (!message && !mediaUrl) {
         return NextResponse.json({ error: 'Message or attachment is required' }, { status: 400 });
@@ -78,6 +94,52 @@ export async function POST(
         bypassAutomationPause: true as const,
         source: 'ADMIN_CHAT' as const,
     };
+
+    if (parsedChoice?.ok) {
+        const { mode, options } = parsedChoice.choice;
+        if (mode === 'multiple' && buildMultipleChoiceText(message, options).length > 1024) {
+            return NextResponse.json(
+                { error: 'Message plus options is too long (max 1024 characters)' },
+                { status: 400 }
+            );
+        }
+        const buttons = options.map((title, index) => ({
+            id: adminChoiceButtonId(index),
+            title,
+        }));
+        const result =
+            mode === 'multiple'
+                ? await sendWhatsAppTextMessage(
+                      conversation.waPhoneNumber,
+                      buildMultipleChoiceText(message, options),
+                      false,
+                      sendOptions
+                  )
+                : options.length <= 3
+                  ? await sendWhatsAppReplyButtons(
+                        conversation.waPhoneNumber,
+                        message,
+                        buttons,
+                        'Tap one option',
+                        sendOptions
+                    )
+                  : await sendWhatsAppListMessage(conversation.waPhoneNumber, {
+                        bodyText: message,
+                        footerText: 'Tap one option',
+                        buttonText: 'Choose',
+                        sections: [{ rows: buttons }],
+                        bypassAutomationPause: true,
+                        source: 'ADMIN_CHAT',
+                    });
+
+        if (!result.success) {
+            return NextResponse.json(
+                { error: 'Failed to send choices', detail: result.error },
+                { status: 500 }
+            );
+        }
+        return NextResponse.json({ success: true, messageId: result.messageId, choice: mode });
+    }
 
     if (!mediaUrl) {
         const result = await sendWhatsAppTextMessage(conversation.waPhoneNumber, message, false, sendOptions);
