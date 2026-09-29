@@ -13,6 +13,7 @@ import {
 } from '@/lib/whatsapp/medicineReminders/messages';
 import { finalizePendingAdherenceDefaults } from '@/lib/whatsapp/medicineReminders/adherence';
 import { activeReminderSlotsForUser } from '@/lib/whatsapp/medicineReminders/activeSlots';
+import { month1TrackerHasEnded } from '@/lib/whatsapp/medicineReminders/month1';
 
 const log = (tag: string, data?: Record<string, unknown>) =>
     console.log(`[whatsapp:medicineReminders:tick:${tag}]`, JSON.stringify(data ?? {}));
@@ -31,6 +32,7 @@ function addMinutesToHHMM(hhmm: string, addMinutes: number): string | null {
  * Recipients: reminders switch on, and a paid kit marked delivered.
  * Day 1 on the tracker is not required — people often have the kit and the
  * Account toggle on without ever tapping "start Day 1".
+ * Once Month 1 (the first 30 IST days from Day 1) has ended, reminders stop.
  * All windows evaluated in Asia/Kolkata. Safe to call every 15 minutes.
  */
 export async function runMedicineRemindersTick(
@@ -63,6 +65,7 @@ export async function runMedicineRemindersTick(
         select: {
             id: true,
             workoutTime: true,
+            day1StartDate: true,
         },
     });
 
@@ -79,6 +82,11 @@ export async function runMedicineRemindersTick(
 
     for (const user of users) {
         try {
+            if (month1TrackerHasEnded(user.day1StartDate, now)) {
+                log('month1_ended_skipping', { userId: user.id, dateKey: clock.dateKey });
+                continue;
+            }
+
             // Only remind for slots this user's delivered kit actually contains. Null means
             // the stack could not be resolved, in which case nothing is sent rather than
             // falling back to reminding them about everything.

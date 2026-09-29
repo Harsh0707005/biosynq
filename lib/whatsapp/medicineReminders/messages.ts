@@ -14,6 +14,7 @@ import {
     firstNameFromFullName,
 } from '@/lib/whatsapp/medicineReminders/constants';
 import { userHasPaidDeliveredKit } from '@/lib/whatsapp/medicineReminders/eligibility';
+import { month1TrackerHasEnded } from '@/lib/whatsapp/medicineReminders/month1';
 import { activeReminderSlotsForUser } from '@/lib/whatsapp/medicineReminders/activeSlots';
 import type { TimingSlotId } from '@/lib/ops/skuOpsMeta';
 
@@ -156,6 +157,10 @@ export async function sendSlotMedicineReminder(
         const ctx = await resolveUserSendCtx(userId);
         if (!ctx) return false;
         if (ctx.user.whatsappRemindersEnabled === false) return false;
+        if (month1TrackerHasEnded(ctx.user.day1StartDate)) {
+            log('slot_skipped_month1_ended', { userId, slotId, dateKey });
+            return false;
+        }
         if (!(await userHasPaidDeliveredKit(userId))) {
             log('slot_skipped_kit_not_delivered', { userId, slotId, dateKey });
             return false;
@@ -211,6 +216,10 @@ export async function sendDayEndAdherencePrompt(userId: string, dateKey?: string
         const ctx = await resolveUserSendCtx(userId);
         if (!ctx) return false;
         if (ctx.user.whatsappRemindersEnabled === false) return false;
+        if (month1TrackerHasEnded(ctx.user.day1StartDate)) {
+            log('day_end_skipped_month1_ended', { userId, dateKey: day });
+            return false;
+        }
         if (!(await userHasPaidDeliveredKit(userId))) {
             log('day_end_skipped_kit_not_delivered', { userId, dateKey: day });
             return false;
