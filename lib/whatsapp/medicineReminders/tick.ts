@@ -4,16 +4,18 @@ import { logAppError } from '@/lib/logging/appErrorLog';
 import {
     AFTER_WORKOUT_OFFSET_MINUTES,
     DAY_END_ADHERENCE_TIME_IST,
+    MONTH1_COMPLETE_NOTICE_FROM_IST,
     REMINDER_SLOTS,
 } from '@/lib/whatsapp/medicineReminders/constants';
 import { paidDeliveredKitOrderWhere } from '@/lib/whatsapp/medicineReminders/eligibility';
 import {
     sendDayEndAdherencePrompt,
+    sendMonth1CompleteNotice,
     sendSlotMedicineReminder,
 } from '@/lib/whatsapp/medicineReminders/messages';
 import { finalizePendingAdherenceDefaults } from '@/lib/whatsapp/medicineReminders/adherence';
 import { activeReminderSlotsForUser } from '@/lib/whatsapp/medicineReminders/activeSlots';
-import { month1TrackerHasEnded } from '@/lib/whatsapp/medicineReminders/month1';
+import { isMonth1CompletionDay, month1TrackerHasEnded } from '@/lib/whatsapp/medicineReminders/month1';
 
 const log = (tag: string, data?: Record<string, unknown>) =>
     console.log(`[whatsapp:medicineReminders:tick:${tag}]`, JSON.stringify(data ?? {}));
@@ -32,7 +34,8 @@ function addMinutesToHHMM(hhmm: string, addMinutes: number): string | null {
  * Recipients: reminders switch on, and a paid kit marked delivered.
  * Day 1 on the tracker is not required — people often have the kit and the
  * Account toggle on without ever tapping "start Day 1".
- * Once Month 1 (the first 30 IST days from Day 1) has ended, reminders stop.
+ * On day 30 a one-time completion notice goes out (from 09:00 IST, then any later tick that day)
+ * and dose reminders stop. They stay off after that.
  * All windows evaluated in Asia/Kolkata. Safe to call every 15 minutes.
  */
 export async function runMedicineRemindersTick(
@@ -82,6 +85,18 @@ export async function runMedicineRemindersTick(
 
     for (const user of users) {
         try {
+            const noticeFrom = hhmmToMinutes(MONTH1_COMPLETE_NOTICE_FROM_IST);
+            if (
+                isMonth1CompletionDay(user.day1StartDate, now) &&
+                noticeFrom !== null &&
+                clock.minutesSinceMidnight >= noticeFrom
+            ) {
+                const sent = await sendMonth1CompleteNotice(user.id);
+                if (sent) {
+                    actions.push(`month1_complete:${user.id.slice(-6)}`);
+                }
+            }
+
             if (month1TrackerHasEnded(user.day1StartDate, now)) {
                 log('month1_ended_skipping', { userId: user.id, dateKey: clock.dateKey });
                 continue;

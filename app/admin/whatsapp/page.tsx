@@ -1577,6 +1577,7 @@ export function WhatsAppAdminScreen({
         'payment_template_detailed',
         'user_month2_ready',
         'user_mark_day1',
+        'user_month1_complete',
         'day_tracker_confirmation_marked',
         'day_tracker_confirmation_not_marked',
         'user_reminder_activate_optin',
@@ -1590,6 +1591,8 @@ export function WhatsAppAdminScreen({
                 return 'First name and assumed day (started the day after kit delivery) are filled per recipient. Recipients who already marked Day 1, or have no delivered kit, are skipped with an error.';
             case 'user_mark_day1':
                 return 'First name and Day 1 tracker magic link are filled per recipient automatically.';
+            case 'user_month1_complete':
+                return 'First name and start-day tracker link are filled per recipient automatically.';
             case 'user_month2_ready':
                 return 'First name and Month 2 Review & Pay magic link are filled per recipient automatically.';
             case 'payment_template_detailed':

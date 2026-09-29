@@ -63,6 +63,10 @@ const USER_MONTH2_READY_TEMPLATE_NAME = 'user_month2_ready';
 // logs the user in and opens the kit tracker (`?to=day1`). Not automated.
 const USER_MARK_DAY1_TEMPLATE_NAME = 'user_mark_day1';
 
+// user_month1_complete — automated on tracker day 30. Same shape as user_mark_day1:
+// body {{1}} = first name, URL button logs in and opens the tracker (`?to=day1`).
+const USER_MONTH1_COMPLETE_TEMPLATE_NAME = 'user_month1_complete';
+
 // day_tracker_confirmation_marked — admin-only confirm for users who marked Day 1.
 // Body {{1}} = first name, {{2}} = current cycle day from User.day1StartDate.
 const DAY_TRACKER_CONFIRMATION_MARKED_TEMPLATE_NAME = 'day_tracker_confirmation_marked';
@@ -464,7 +468,9 @@ export async function POST(req: NextRequest) {
     const needsStartQuestionnaireButton = templateName === START_QUESTIONNAIRE_BUTTON_TEMPLATE_NAME;
     const needsPaymentDetailedComponents = templateName === PAYMENT_TEMPLATE_DETAILED_NAME;
     const needsMonth2ReadyComponents = templateName === USER_MONTH2_READY_TEMPLATE_NAME;
-    const needsMarkDay1Components = templateName === USER_MARK_DAY1_TEMPLATE_NAME;
+    const needsMarkDay1Components =
+        templateName === USER_MARK_DAY1_TEMPLATE_NAME ||
+        templateName === USER_MONTH1_COMPLETE_TEMPLATE_NAME;
     const needsDayTrackerMarkedComponents = templateName === DAY_TRACKER_CONFIRMATION_MARKED_TEMPLATE_NAME;
     const needsDayTrackerNotMarkedComponents =
         templateName === DAY_TRACKER_CONFIRMATION_NOT_MARKED_TEMPLATE_NAME;

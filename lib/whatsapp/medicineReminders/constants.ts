@@ -9,6 +9,8 @@ export const MEDICINE_REMINDER_TEMPLATES = {
     SLOT_REMINDER: 'user_medicine_reminder',
     /** Template 3 — end-of-day adherence */
     DAY_END_ADHERENCE: 'user_day_end_adherence',
+    /** Day 30 — Month 1 complete, dose reminders stop */
+    MONTH1_COMPLETE: 'user_month1_complete',
 } as const;
 
 export const MEDICINE_REMINDER_TEMPLATE_LANGUAGE = 'en';
@@ -88,6 +90,9 @@ export const FIXED_SLOT_TIMES_IST: Partial<Record<TimingSlotId, string>> = {
 };
 
 export const DAY_END_ADHERENCE_TIME_IST = '22:30';
+
+/** Day-30 completion notice can go out from this IST time, then catch up later that day. */
+export const MONTH1_COMPLETE_NOTICE_FROM_IST = '09:00';
 
 /**
  * After Workout is scheduled from the user's workout time + this offset (minutes).

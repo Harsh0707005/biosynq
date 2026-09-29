@@ -6,6 +6,7 @@ import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/j
 import { isAutomationPausedForConversation } from '@/lib/whatsapp/adminPresence';
 import { logAppError } from '@/lib/logging/appErrorLog';
 import { getIstClock } from '@/lib/time/ist';
+import { generateMagicLink } from '@/lib/whatsapp/journey/magicLink';
 import {
     ADHERENCE_MEDICINE_KEYS,
     CTX_AWAITING_WORKOUT_TIME,
@@ -14,7 +15,7 @@ import {
     firstNameFromFullName,
 } from '@/lib/whatsapp/medicineReminders/constants';
 import { userHasPaidDeliveredKit } from '@/lib/whatsapp/medicineReminders/eligibility';
-import { month1TrackerHasEnded } from '@/lib/whatsapp/medicineReminders/month1';
+import { isMonth1CompletionDay, month1TrackerHasEnded } from '@/lib/whatsapp/medicineReminders/month1';
 import { activeReminderSlotsForUser } from '@/lib/whatsapp/medicineReminders/activeSlots';
 import type { TimingSlotId } from '@/lib/ops/skuOpsMeta';
 
@@ -142,6 +143,62 @@ export async function askForWorkoutTime(waPhoneNumber: string, conversationId: s
         false,
         { messageType: 'medicineReminder' },
     );
+}
+
+/**
+ * Day 30 — Month 1 is complete, so dose reminders are off.
+ * Deduped once per Day 1 start. Includes a login link to pick the next start day.
+ */
+export async function sendMonth1CompleteNotice(userId: string): Promise<boolean> {
+    try {
+        const ctx = await resolveUserSendCtx(userId);
+        if (!ctx) return false;
+        if (ctx.user.whatsappRemindersEnabled === false) return false;
+        if (!ctx.user.day1StartDate || !isMonth1CompletionDay(ctx.user.day1StartDate)) {
+            log('month1_complete_skipped_not_day30', { userId });
+            return false;
+        }
+        if (!(await userHasPaidDeliveredKit(userId))) {
+            log('month1_complete_skipped_kit_not_delivered', { userId });
+            return false;
+        }
+        if (await isAutomationPausedForConversation(ctx.conversationId)) return false;
+
+        const startKey = getIstClock(ctx.user.day1StartDate).dateKey;
+        const eventKey = `medicine_month1_complete:${startKey}`;
+        if (await hasAutomationEventFired(ctx.conversationId, eventKey)) return false;
+
+        const token = await generateMagicLink(ctx.waPhoneNumber, ctx.conversationId);
+        const result = await sendWhatsAppTemplateMessage(ctx.waPhoneNumber, {
+            templateName: MEDICINE_REMINDER_TEMPLATES.MONTH1_COMPLETE,
+            languageCode: MEDICINE_REMINDER_TEMPLATE_LANGUAGE,
+            messageType: 'medicineReminder',
+            components: [
+                {
+                    type: 'body',
+                    parameters: [{ type: 'text', text: ctx.firstName }],
+                },
+                {
+                    type: 'button',
+                    sub_type: 'url',
+                    index: '0',
+                    parameters: [{ type: 'text', text: `${token}?to=day1` }],
+                },
+            ],
+        });
+
+        if (!result.success) {
+            log('month1_complete_send_failed', { userId, error: result.error });
+            return false;
+        }
+
+        await recordAutomationEvent(ctx.conversationId, eventKey, { userId, startKey });
+        log('month1_complete_sent', { userId, startKey });
+        return true;
+    } catch (err) {
+        logAppError('whatsapp.medicineReminders.month1_complete', err, { userId });
+        return false;
+    }
 }
 
 /**

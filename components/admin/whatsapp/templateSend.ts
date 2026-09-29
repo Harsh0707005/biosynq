@@ -7,6 +7,7 @@ export const SERVER_BUILT_TEMPLATE_NAMES = [
     'payment_template_detailed',
     'user_month2_ready',
     'user_mark_day1',
+    'user_month1_complete',
     'day_tracker_confirmation_marked',
     'day_tracker_confirmation_not_marked',
     'user_reminder_activate_optin',
@@ -81,6 +82,8 @@ export function serverBuiltHint(name: string): string {
             return 'First name and assumed day are filled automatically. Users who already marked Day 1 are skipped.';
         case 'user_mark_day1':
             return 'First name and Day 1 tracker link are filled automatically.';
+        case 'user_month1_complete':
+            return 'First name and start-day tracker link are filled automatically.';
         case 'user_month2_ready':
             return 'First name and Month 2 Review & Pay link are filled automatically.';
         case 'payment_template_detailed':

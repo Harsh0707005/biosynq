@@ -11,18 +11,36 @@ export function istCalendarDaysSince(start: Date, now: Date = new Date()): numbe
     return Math.floor((todayMs - startMs) / (24 * 60 * 60 * 1000));
 }
 
+/** 1-based day inside the first tracker cycle, or null if Day 1 was never started. Does not wrap into Month 2. */
+export function month1CycleDay(
+    day1StartDate: Date | string | null | undefined,
+    now: Date = new Date(),
+): number | null {
+    if (!day1StartDate) return null;
+    const start = day1StartDate instanceof Date ? day1StartDate : new Date(day1StartDate);
+    if (Number.isNaN(start.getTime())) return null;
+    const diffDays = istCalendarDaysSince(start, now);
+    if (diffDays === null || diffDays < 0) return null;
+    return diffDays + 1;
+}
+
+/** IST calendar day 30 of the first cycle — the day the completion notice goes out. */
+export function isMonth1CompletionDay(
+    day1StartDate: Date | string | null | undefined,
+    now: Date = new Date(),
+): boolean {
+    return month1CycleDay(day1StartDate, now) === KIT_MONTH_DAYS;
+}
+
 /**
- * True once the first 30-day tracker cycle is over.
- * Cycle days 1–30 still receive reminders. Users who never started Day 1 have not ended Month 1.
+ * True on day 30 and after. Dose reminders run on days 1–29.
+ * Day 30 sends the completion notice instead. Users who never started Day 1 have not ended Month 1.
  */
 export function month1TrackerHasEnded(
     day1StartDate: Date | string | null | undefined,
     now: Date = new Date(),
 ): boolean {
-    if (!day1StartDate) return false;
-    const start = day1StartDate instanceof Date ? day1StartDate : new Date(day1StartDate);
-    if (Number.isNaN(start.getTime())) return false;
-    const diffDays = istCalendarDaysSince(start, now);
-    if (diffDays === null) return false;
-    return diffDays >= KIT_MONTH_DAYS;
+    const day = month1CycleDay(day1StartDate, now);
+    if (day === null) return false;
+    return day >= KIT_MONTH_DAYS;
 }
