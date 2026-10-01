@@ -19,6 +19,10 @@ import {
   pincodeFromWarehouseAddress,
   type NimbusPostRateQuote,
 } from '@/lib/shipping/nimbuspost';
+import {
+  SUGGESTED_PACKAGE as SHIPROCKET_PACKAGE,
+  fetchShiprocketRates,
+} from '@/lib/shipping/shiprocket';
 
 /** One serviceable courier option for the Ops courier selector. */
 export interface ShippingCourierOption {
@@ -257,6 +261,94 @@ async function resolveNimbusPickupPincode(warehouseId: string | null | undefined
 }
 
 /** Estimated NimbusPost shipping charge for an ops order (cheapest serviceable courier). */
+/** Shiprocket quotes freight in rupees already, so there is no paise conversion here. */
+function fromShiprocketQuote(quote: {
+  courierId: string;
+  courierName: string;
+  totalFreightInr: number;
+  etd: string;
+  estimatedDeliveryDays: string;
+}): ShippingCourierOption | null {
+  if (!quote.courierId) return null;
+  const tatDays = Number(quote.estimatedDeliveryDays);
+  return {
+    id: quote.courierId,
+    courierName: quote.courierName,
+    chargeInr: quote.totalFreightInr,
+    edd: quote.etd || undefined,
+    tatDays: Number.isFinite(tatDays) ? tatDays : undefined,
+  };
+}
+
+export async function getShiprocketShippingCharge(
+  orderId: string,
+  packageOverride?: ShippingRatesPackageOverride,
+): Promise<ShippingChargeDisplay> {
+  const dims = resolvePackage(SHIPROCKET_PACKAGE, packageOverride);
+  const pkg = {
+    weightGrams: dims.weightGrams,
+    lengthCm: dims.lengthCm,
+    breadthCm: dims.breadthCm,
+    heightCm: dims.heightCm,
+  };
+
+  const order = await loadOrderBasics(orderId);
+  if (!order) return emptyCharge({ package: pkg, unavailableReason: 'Order not found' });
+
+  const deliveryPincode = await resolveDeliveryPincode(order);
+  if (!deliveryPincode) {
+    return emptyCharge({
+      package: pkg,
+      unavailableReason: 'Delivery pincode missing — add one in the shipping address fields.',
+    });
+  }
+
+  const settings = await prisma.shiprocketPickupSettings.findUnique({ where: { id: 'singleton' } });
+  const pickupPincode = settings?.pincode?.trim() || null;
+  if (!pickupPincode) {
+    return emptyCharge({
+      package: pkg,
+      deliveryPincode,
+      unavailableReason:
+        'Pickup pincode missing — choose a Shiprocket pickup location in Admin → Settings.',
+    });
+  }
+
+  const rates = await fetchShiprocketRates({
+    pickupPincode,
+    deliveryPincode,
+    weightKg: pkg.weightGrams / 1000,
+    declaredValue: order.amount,
+  });
+
+  const quotes = rates.quotes
+    .map(fromShiprocketQuote)
+    .filter((q): q is ShippingCourierOption => q != null);
+
+  if (!rates.ok || quotes.length === 0) {
+    return emptyCharge({
+      package: pkg,
+      pickupPincode,
+      deliveryPincode,
+      unavailableReason: rates.error || 'Shipping charge unavailable',
+    });
+  }
+
+  const cheapest = quotes[0];
+  return {
+    available: true,
+    chargeInr: cheapest.chargeInr,
+    courierName: cheapest.courierName,
+    courierCount: quotes.length,
+    cheapestId: cheapest.id,
+    quotes,
+    pickupPincode,
+    deliveryPincode,
+    package: pkg,
+    unavailableReason: null,
+  };
+}
+
 export async function getNimbusPostShippingCharge(
   orderId: string,
   packageOverride?: ShippingRatesPackageOverride,

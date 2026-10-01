@@ -625,6 +625,7 @@ export async function sendUserOrderShipped(userId: string, orderId: string): Pro
                 trackingNumber: true,
                 rapidshypShipment: true,
                 nimbuspostShipment: true,
+                shiprocketShipment: true,
             },
         });
         if (!order) {

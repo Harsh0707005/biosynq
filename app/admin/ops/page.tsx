@@ -93,6 +93,23 @@ interface OpsOrder {
         } | null;
     } | null;
     nimbuspostBookingError?: string | null;
+    shiprocketShipment?: {
+        orderId: string | null;
+        shipmentId: string | null;
+        awb: string | null;
+        courierName: string | null;
+        courierId?: string | null;
+        labelURL: string | null;
+        trackingURL?: string | null;
+        pickupScheduledDate?: string | null;
+        previousAwb?: string | null;
+        rebookedFrom?: {
+            orderId: string | null;
+            awb: string | null;
+            courierName: string | null;
+        } | null;
+    } | null;
+    shiprocketBookingError?: string | null;
     city?: string | null;
     thyrocareAddress?: {
         mainAddress: string | null;
@@ -874,6 +891,7 @@ function OrderDetail({
     const [stickerPoll, setStickerPoll] = useState(0);
     const [bookingModalOpen, setBookingModalOpen] = useState(false);
     const [nimbusBookingModalOpen, setNimbusBookingModalOpen] = useState(false);
+    const [shiprocketBookingModalOpen, setShiprocketBookingModalOpen] = useState(false);
     const [editingStack, setEditingStack] = useState(false);
     const [rapidshypCharge, setRapidshypCharge] = useState<ShippingChargeState>({
         status: 'loading',
@@ -889,9 +907,17 @@ function OrderDetail({
         courierCount: 0,
         reason: null,
     });
+    const [shiprocketCharge, setShiprocketCharge] = useState<ShippingChargeState>({
+        status: 'loading',
+        chargeInr: null,
+        courierName: null,
+        courierCount: 0,
+        reason: null,
+    });
 
     const isRebook = Boolean(order.rapidshypShipment || order.rapidshypBookingError);
     const isNimbusRebook = Boolean(order.nimbuspostShipment || order.nimbuspostBookingError);
+    const isShiprocketRebook = Boolean(order.shiprocketShipment || order.shiprocketBookingError);
 
     const refreshStickerStatus = useCallback(async () => {
         const res = await fetch(`/api/admin/ops/orders/${order.id}/stickers/status`);
@@ -976,6 +1002,34 @@ function OrderDetail({
             .catch(() => {
                 if (!cancelled) {
                     setRapidshypCharge({
+                        status: 'unavailable',
+                        chargeInr: null,
+                        courierName: null,
+                        courierCount: 0,
+                        reason: 'Shipping charge unavailable',
+                    });
+                }
+            });
+
+        fetch(`/api/admin/ops/orders/${order.id}/shiprocket/rates`)
+            .then(async (r) => {
+                const data = await r.json().catch(() => ({}));
+                if (cancelled) return;
+                if (!r.ok) {
+                    setShiprocketCharge({
+                        status: 'unavailable',
+                        chargeInr: null,
+                        courierName: null,
+                        courierCount: 0,
+                        reason: (data as { error?: string }).error ?? 'Shipping charge unavailable',
+                    });
+                    return;
+                }
+                setShiprocketCharge(mapCharge(data));
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setShiprocketCharge({
                         status: 'unavailable',
                         chargeInr: null,
                         courierName: null,
@@ -1408,6 +1462,76 @@ function OrderDetail({
                                     {isNimbusRebook ? 'Re-book with NimbusPost' : 'Book with NimbusPost'}
                                 </button>
                             </div>
+
+                            {/* Shiprocket */}
+                            <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 space-y-2">
+                                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Shiprocket</p>
+                                <ShippingChargeLine charge={shiprocketCharge} />
+                                {order.shiprocketShipment ? (
+                                    <div className="space-y-1.5">
+                                        <div className="flex items-center gap-1.5 text-emerald-700">
+                                            <PackageCheck size={13} />
+                                            <span className="text-xs font-semibold">
+                                                {order.shiprocketShipment.courierName ?? 'Courier booked'}
+                                            </span>
+                                        </div>
+                                        {order.shiprocketShipment.awb && (
+                                            <p className="text-xs text-slate-700">
+                                                AWB: <span className="font-mono font-medium">{order.shiprocketShipment.awb}</span>
+                                            </p>
+                                        )}
+                                        {order.shiprocketShipment.previousAwb && (
+                                            <p className="text-[10px] text-slate-400">
+                                                Rebooked from prior AWB{' '}
+                                                <span className="font-mono">{order.shiprocketShipment.previousAwb}</span>
+                                            </p>
+                                        )}
+                                        <div className="flex flex-wrap gap-2 pt-1">
+                                            {order.shiprocketShipment.labelURL && (
+                                                <a
+                                                    href={order.shiprocketShipment.labelURL}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="text-[11px] font-semibold text-teal-700 hover:underline"
+                                                >
+                                                    Shipping label →
+                                                </a>
+                                            )}
+                                            {(order.shiprocketShipment.trackingURL || order.shiprocketShipment.awb) && (
+                                                <a
+                                                    href={
+                                                        order.shiprocketShipment.trackingURL ||
+                                                        `https://shiprocket.co/tracking/${order.shiprocketShipment.awb}`
+                                                    }
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="text-[11px] font-semibold text-teal-700 hover:underline"
+                                                >
+                                                    Track →
+                                                </a>
+                                            )}
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <p className="text-xs text-slate-400 italic">
+                                        Not booked yet — review and confirm the details before booking.
+                                    </p>
+                                )}
+                                {order.shiprocketBookingError && (
+                                    <p className="text-[11px] text-red-600">{order.shiprocketBookingError}</p>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={(e) => {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        setShiprocketBookingModalOpen(true);
+                                    }}
+                                    className="w-full px-2 py-1.5 rounded-md bg-slate-50 border border-slate-200 text-slate-700 text-[11px] font-semibold hover:bg-slate-100 transition"
+                                >
+                                    {isShiprocketRebook ? 'Re-book with Shiprocket' : 'Book with Shiprocket'}
+                                </button>
+                            </div>
                         </div>
                     )}
                 </div>
@@ -1530,6 +1654,18 @@ function OrderDetail({
                     onBooked={(updated) => {
                         onUpdated({ ...order, ...updated });
                         setNimbusBookingModalOpen(false);
+                    }}
+                />
+            )}
+            {shiprocketBookingModalOpen && (
+                <ShiprocketBookingModal
+                    orderId={order.id}
+                    mode={isShiprocketRebook ? 'rebook' : 'book'}
+                    onClose={() => setShiprocketBookingModalOpen(false)}
+                    onToast={onToast}
+                    onBooked={(updated) => {
+                        onUpdated({ ...order, ...updated });
+                        setShiprocketBookingModalOpen(false);
                     }}
                 />
             )}
@@ -1887,6 +2023,357 @@ function RapidShypBookingModal({
 }
 
 // ── NimbusPost booking confirmation modal ─────────────────────────────────────
+
+function ShiprocketBookingModal({
+    orderId,
+    mode,
+    onClose,
+    onBooked,
+    onToast,
+}: {
+    orderId: string;
+    mode: 'book' | 'rebook';
+    onClose: () => void;
+    onBooked: (updated: Partial<OpsOrder>) => void;
+    onToast: (msg: string, type?: 'success' | 'error') => void;
+}) {
+    const [loading, setLoading] = useState(true);
+    const [requestBody, setRequestBody] = useState<Record<string, unknown> | null>(null);
+    const [previewError, setPreviewError] = useState('');
+    const [booking, setBooking] = useState(false);
+    const [bookError, setBookError] = useState('');
+    const [pkgForm, setPkgForm] = useState({ packageWeight: '', packageLength: '', packageBreadth: '', packageHeight: '' });
+    const [courierQuotes, setCourierQuotes] = useState<CourierOption[]>([]);
+    const [cheapestCourierId, setCheapestCourierId] = useState<string | null>(null);
+    const [selectedCourierId, setSelectedCourierId] = useState('');
+    const [courierRatesLoading, setCourierRatesLoading] = useState(false);
+    const [courierRatesReason, setCourierRatesReason] = useState<string | null>(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        fetch(`/api/admin/ops/orders/${orderId}/shiprocket/preview${mode === 'rebook' ? '?rebook=1' : ''}`)
+            .then(async (res) => {
+                const data = await res.json();
+                if (cancelled) return;
+                if (!res.ok) {
+                    setPreviewError(data.error ?? 'Could not build booking preview');
+                } else {
+                    setRequestBody(data.requestBody);
+                    // Shiprocket's body is flat, and its weight is in kilograms while this
+                    // form works in grams like the other two couriers.
+                    const pkg = data.requestBody as Record<string, number> | undefined;
+                    if (pkg) {
+                        setPkgForm({
+                            packageWeight: String(Math.round(Number(pkg.weight ?? 0) * 1000) || ''),
+                            packageLength: String(pkg.length ?? ''),
+                            packageBreadth: String(pkg.breadth ?? ''),
+                            packageHeight: String(pkg.height ?? ''),
+                        });
+                    }
+                }
+            })
+            .catch(() => { if (!cancelled) setPreviewError('Could not build booking preview'); })
+            .finally(() => { if (!cancelled) setLoading(false); });
+        return () => { cancelled = true; };
+    }, [orderId, mode]);
+
+    const pkgValues = {
+        packageWeight: parseFloat(pkgForm.packageWeight),
+        packageLength: parseFloat(pkgForm.packageLength),
+        packageBreadth: parseFloat(pkgForm.packageBreadth),
+        packageHeight: parseFloat(pkgForm.packageHeight),
+    };
+    const pkgValid = Object.values(pkgValues).every((v) => Number.isFinite(v) && v > 0);
+
+    useEffect(() => {
+        if (!pkgValid) {
+            setCourierQuotes([]);
+            setCheapestCourierId(null);
+            setSelectedCourierId('');
+            setCourierRatesReason(null);
+            return;
+        }
+        let cancelled = false;
+        const t = setTimeout(() => {
+            setCourierRatesLoading(true);
+            const qs = new URLSearchParams({
+                packageWeight: String(pkgValues.packageWeight),
+                packageLength: String(pkgValues.packageLength),
+                packageBreadth: String(pkgValues.packageBreadth),
+                packageHeight: String(pkgValues.packageHeight),
+            });
+            fetch(`/api/admin/ops/orders/${orderId}/shiprocket/rates?${qs}`)
+                .then(async (res) => {
+                    const data = await res.json().catch(() => ({}));
+                    if (cancelled) return;
+                    const quotes = Array.isArray(data.quotes) ? (data.quotes as CourierOption[]) : [];
+                    const cheapestId = typeof data.cheapestId === 'string' ? data.cheapestId : quotes[0]?.id ?? null;
+                    setCourierQuotes(quotes);
+                    setCheapestCourierId(cheapestId);
+                    setCourierRatesReason(data.unavailableReason ?? null);
+                    setSelectedCourierId((prev) => {
+                        if (prev && quotes.some((q) => q.id === prev)) return prev;
+                        return cheapestId ?? '';
+                    });
+                })
+                .catch(() => {
+                    if (!cancelled) {
+                        setCourierQuotes([]);
+                        setCheapestCourierId(null);
+                        setCourierRatesReason('Shipping charge unavailable');
+                    }
+                })
+                .finally(() => {
+                    if (!cancelled) setCourierRatesLoading(false);
+                });
+        }, 350);
+        return () => {
+            cancelled = true;
+            clearTimeout(t);
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch on typed package fields
+    }, [orderId, pkgForm.packageWeight, pkgForm.packageLength, pkgForm.packageBreadth, pkgForm.packageHeight, pkgValid]);
+
+    const confirm = async (e?: React.FormEvent | React.MouseEvent) => {
+        e?.preventDefault();
+        e?.stopPropagation();
+        if (booking) return;
+        if (!pkgValid) {
+            setBookError('Enter a valid package weight and dimensions (all greater than 0).');
+            return;
+        }
+        setBooking(true);
+        setBookError('');
+        const endpoint =
+            mode === 'rebook'
+                ? `/api/admin/ops/orders/${orderId}/shiprocket/rebook`
+                : `/api/admin/ops/orders/${orderId}/shiprocket`;
+        try {
+            const res = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    ...pkgValues,
+                    courierId: selectedCourierId || undefined,
+                }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error ?? (mode === 'rebook' ? 'Rebook failed' : 'Booking failed'));
+            onToast(
+                mode === 'rebook'
+                    ? `Rebooked with Shiprocket${data.order?.trackingNumber ? ` · AWB ${data.order.trackingNumber}` : ''}`
+                    : `Booked with Shiprocket${data.order?.trackingNumber ? ` · AWB ${data.order.trackingNumber}` : ''}`,
+                'success',
+            );
+            onBooked(data.order);
+        } catch (err) {
+            const message = err instanceof Error ? err.message : (mode === 'rebook' ? 'Rebook failed' : 'Booking failed');
+            setBookError(message);
+            onToast(message, 'error');
+        } finally {
+            setBooking(false);
+        }
+    };
+
+    const items = (requestBody?.order_items as Array<Record<string, unknown>> | undefined) ?? [];
+    const selectedCourier = courierQuotes.find((q) => q.id === selectedCourierId) ?? null;
+
+    return (
+        <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
+            onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!booking) onClose();
+            }}
+        >
+            <div
+                className="bg-white rounded-2xl shadow-xl max-w-lg w-full max-h-[85vh] overflow-y-auto"
+                onClick={(e) => e.stopPropagation()}
+            >
+                <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                        {mode === 'rebook' ? 'Confirm Shiprocket rebook' : 'Confirm Shiprocket booking'}
+                    </h3>
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.preventDefault();
+                            if (!booking) onClose();
+                        }}
+                        className="text-slate-400 hover:text-slate-600 text-sm"
+                    >
+                        ✕
+                    </button>
+                </div>
+
+                <form onSubmit={confirm} className="contents">
+                    <div className="px-5 py-4 space-y-4">
+                        {loading ? (
+                            <div className="flex items-center justify-center py-10">
+                                <Loader2 size={18} className="animate-spin text-teal-600" />
+                            </div>
+                        ) : previewError ? (
+                            <p className="text-sm text-red-600">{previewError}</p>
+                        ) : (
+                            <>
+                                <p className="text-xs text-slate-500">
+                                    {mode === 'rebook'
+                                        ? 'Creates a new Shiprocket booking under a new order id (works after a cancelled shipment). Review details, then confirm.'
+                                        : 'This is exactly what will be sent to Shiprocket. Review it, then confirm to create the order, assign an AWB and fetch a label.'}
+                                </p>
+
+                                <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+                                    {[
+                                        ['Order id', requestBody?.order_id],
+                                        ['Order date', requestBody?.order_date],
+                                        ['Payment method', requestBody?.payment_method],
+                                        ['Pickup location', requestBody?.pickup_location],
+                                        [
+                                            'Courier',
+                                            selectedCourier
+                                                ? `${selectedCourier.courierName ?? selectedCourier.id}${
+                                                    selectedCourierId === cheapestCourierId ? ' (cheapest)' : ''
+                                                  } · ${fmtCharge(selectedCourier.chargeInr)}`
+                                                : selectedCourierId || 'Provider default',
+                                        ],
+                                        ['courier_id', selectedCourierId || '—'],
+                                    ].map(([k, v]) => (
+                                        <div key={k as string} className="flex justify-between gap-3 px-3 py-2 text-xs">
+                                            <span className="text-slate-400 shrink-0">{String(k)}</span>
+                                            <span className="text-slate-700 font-medium text-right">{String(v ?? '—')}</span>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <div>
+                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Ship to</p>
+                                    <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700 space-y-0.5">
+                                        <p className="font-semibold">{String(requestBody?.billing_customer_name ?? '')}</p>
+                                        <p>{String(requestBody?.billing_address ?? '')}</p>
+                                        {requestBody?.billing_address_2 ? <p>{String(requestBody.billing_address_2)}</p> : null}
+                                        <p>
+                                            {[requestBody?.billing_city, requestBody?.billing_state]
+                                                .filter(Boolean)
+                                                .map(String)
+                                                .join(', ')}
+                                            {requestBody?.billing_pincode != null ? ` · ${String(requestBody.billing_pincode)}` : ''}
+                                        </p>
+                                        <p>Phone: {String(requestBody?.billing_phone ?? '—')}</p>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                                        Items ({items.length})
+                                    </p>
+                                    <div className="space-y-1">
+                                        {items.map((item, i) => (
+                                            <div key={i} className="flex justify-between text-xs rounded-lg bg-slate-50 border border-slate-200 px-3 py-1.5">
+                                                <span className="text-slate-700">{String(item.name)}</span>
+                                                <span className="text-slate-400">×{String(item.units)}</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                                        Package weight &amp; dimensions
+                                    </p>
+                                    <p className="text-[10px] text-slate-400 mb-2">
+                                        Enter the actual box for this shipment — sent to Shiprocket exactly as typed here.
+                                    </p>
+                                    <div className="grid grid-cols-4 gap-2">
+                                        <div>
+                                            <label className="text-[10px] text-slate-400 block mb-1">Weight (gm)</label>
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                step="any"
+                                                value={pkgForm.packageWeight}
+                                                onChange={(e) => setPkgForm((p) => ({ ...p, packageWeight: e.target.value }))}
+                                                className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:outline-none focus:border-teal-400"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] text-slate-400 block mb-1">Length (cm)</label>
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                step="any"
+                                                value={pkgForm.packageLength}
+                                                onChange={(e) => setPkgForm((p) => ({ ...p, packageLength: e.target.value }))}
+                                                className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:outline-none focus:border-teal-400"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] text-slate-400 block mb-1">Breadth (cm)</label>
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                step="any"
+                                                value={pkgForm.packageBreadth}
+                                                onChange={(e) => setPkgForm((p) => ({ ...p, packageBreadth: e.target.value }))}
+                                                className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:outline-none focus:border-teal-400"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="text-[10px] text-slate-400 block mb-1">Height (cm)</label>
+                                            <input
+                                                type="number"
+                                                min="0"
+                                                step="any"
+                                                value={pkgForm.packageHeight}
+                                                onChange={(e) => setPkgForm((p) => ({ ...p, packageHeight: e.target.value }))}
+                                                className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs focus:outline-none focus:border-teal-400"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <CourierSelector
+                                    quotes={courierQuotes}
+                                    cheapestId={cheapestCourierId}
+                                    selectedId={selectedCourierId}
+                                    onChange={setSelectedCourierId}
+                                    loading={courierRatesLoading}
+                                    unavailableReason={courierRatesReason}
+                                />
+
+                                {bookError && <p className="text-xs text-red-600">{bookError}</p>}
+                            </>
+                        )}
+                    </div>
+
+                    <div className="px-5 py-4 border-t border-slate-100 flex gap-2">
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.preventDefault();
+                                if (!booking) onClose();
+                            }}
+                            className="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50 transition"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={loading || booking || !requestBody || !pkgValid}
+                            className="flex-1 px-3 py-2 rounded-lg bg-teal-600 text-white text-sm font-semibold hover:bg-teal-700 disabled:opacity-50 transition"
+                        >
+                            {booking
+                                ? (mode === 'rebook' ? 'Rebooking…' : 'Booking…')
+                                : (mode === 'rebook' ? 'Confirm & Rebook' : 'Confirm & Book')}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    );
+}
+
+// ── Main page ─────────────────────────────────────────────────────────────────
 
 function NimbusPostBookingModal({
     orderId,

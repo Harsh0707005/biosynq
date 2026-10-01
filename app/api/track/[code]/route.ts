@@ -25,6 +25,7 @@ export async function GET(
     trackingNumber: true,
     rapidshypShipment: true,
     nimbuspostShipment: true,
+    shiprocketShipment: true,
   } as const;
 
   let order = await prisma.order.findUnique({ where: { id: code }, select });

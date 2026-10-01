@@ -1,15 +1,18 @@
 /**
- * Public tracking-page URL construction for RapidShyp + NimbusPost.
+ * Public tracking-page URL construction for RapidShyp, NimbusPost and Shiprocket.
  *
  * RapidShyp: their marketing site opens `https://app.rapidshyp.com/t/{AWB}`
  * (see trackBy() in https://www.rapidshyp.com/assets/js/main.js).
  *
  * NimbusPost: create+book returns `tracking_url` / `tracking_short_url`; public
  * fallback is `https://ship.nimbuspost.com/tracking?awb={AWB}`.
+ *
+ * Shiprocket: no URL comes back from the API, so it is always built from the AWB.
  */
 
 export const RAPIDSHYP_PUBLIC_TRACKING_BASE = 'https://app.rapidshyp.com/t/';
 export const NIMBUSPOST_PUBLIC_TRACKING_PAGE = 'https://ship.nimbuspost.com/tracking';
+export const SHIPROCKET_PUBLIC_TRACKING_BASE = 'https://shiprocket.co/tracking/';
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -32,10 +35,16 @@ export function buildNimbusPostTrackingUrl(awb: string): string {
   return `${NIMBUSPOST_PUBLIC_TRACKING_PAGE}?awb=${encodeURIComponent(awb.trim())}`;
 }
 
+/** Shiprocket buyer tracking page for an AWB. */
+export function buildShiprocketTrackingUrl(awb: string): string {
+  return `${SHIPROCKET_PUBLIC_TRACKING_BASE}${encodeURIComponent(awb.trim())}`;
+}
+
 export interface OrderTrackingFields {
   trackingNumber?: string | null;
   rapidshypShipment?: unknown;
   nimbuspostShipment?: unknown;
+  shiprocketShipment?: unknown;
 }
 
 /**
@@ -51,6 +60,14 @@ export function resolveOrderTrackingUrl(order: OrderTrackingFields): string | nu
     if (full) return full;
     const awb = nonEmptyString(nimbus.awb) ?? nonEmptyString(order.trackingNumber);
     if (awb) return buildNimbusPostTrackingUrl(awb);
+  }
+
+  const shiprocket = asRecord(order.shiprocketShipment);
+  if (shiprocket) {
+    const stored = nonEmptyString(shiprocket.trackingURL);
+    if (stored) return stored;
+    const awb = nonEmptyString(shiprocket.awb) ?? nonEmptyString(order.trackingNumber);
+    if (awb) return buildShiprocketTrackingUrl(awb);
   }
 
   const rapid = asRecord(order.rapidshypShipment);

@@ -11,64 +11,64 @@ datasource db {
 }
 
 model User {
-  id                     String                  @id @default(cuid())
-  phoneNumber            String                  @unique
-  firebaseUid            String?                 @unique
-  name                   String
+  id                       String                  @id @default(cuid())
+  phoneNumber              String                  @unique
+  firebaseUid              String?                 @unique
+  name                     String
   /// Collected at checkout (Review & Pay step) — not required for auth, editable.
-  email                  String?
-  age                    Int?
-  gender                 String?
-  whatsappNumber         String?
-  heightCm               Float?
-  weightKg               Float?
-  waistCm                Float?
-  hasCompletedOnboarding Boolean                 @default(false)
-  hasCompletedQuiz       Boolean                 @default(false)
+  email                    String?
+  age                      Int?
+  gender                   String?
+  whatsappNumber           String?
+  heightCm                 Float?
+  weightKg                 Float?
+  waistCm                  Float?
+  hasCompletedOnboarding   Boolean                 @default(false)
+  hasCompletedQuiz         Boolean                 @default(false)
   /// Completed the Part 1 (foundational) questionnaire half.
-  hasCompletedQuizPart1  Boolean                 @default(false)
+  hasCompletedQuizPart1    Boolean                 @default(false)
   /// Completed the Part 2 (post-payment) questionnaire half.
-  hasCompletedQuizPart2  Boolean                 @default(false)
+  hasCompletedQuizPart2    Boolean                 @default(false)
   /// Sequential patient ID for labels: UV-2026-0001
-  uvPatientId            String?                 @unique
+  uvPatientId              String?                 @unique
   /// User-chosen start of their 30-day supplement cycle — set via dashboard ("start
   /// today" or a backdated pick), not auto-derived from createdAt/kit release. Null
   /// until the user starts Day 1.
-  day1StartDate          DateTime?
+  day1StartDate            DateTime?
   /// When admins were alerted that Month 1 ends in ~8 days (tracker day 22 window).
   month1EndingD8NotifiedAt DateTime?
   /// When admins were alerted that Month 1 ends in ~5 days (tracker day 25 window).
   month1EndingD5NotifiedAt DateTime?
   /// WhatsApp medicine reminders opt-in record (Template 1 button or dashboard switch).
   /// Informational only — sends are gated by `whatsappRemindersEnabled`.
-  remindersEnabled       Boolean                 @default(false)
-  reminderOptInAt        DateTime?
+  remindersEnabled         Boolean                 @default(false)
+  reminderOptInAt          DateTime?
   /// User workout time in IST as "HH:MM" (24h) — used for During/After Workout slots.
-  workoutTime            String?
+  workoutTime              String?
   /// Dashboard master switch for WhatsApp reminders (medicine reminders + adherence check-ins).
   /// Single source of truth for the reminder cron. Default ON for new & existing users;
   /// code must treat NULL/missing as enabled.
-  whatsappRemindersEnabled Boolean               @default(true)
+  whatsappRemindersEnabled Boolean                 @default(true)
   /// Admin sidebar: false until any admin opens/views this user row.
-  isOpened               Boolean                 @default(false)
-  createdAt              DateTime                @default(now())
-  updatedAt              DateTime                @updatedAt
-  sessions               Session[]
-  questionnaireResponse  QuestionnaireResponse?
-  quizResponses          QuizResponse[]
-  healthReports          HealthReport[]
-  orders                 Order[]
-  bloodReports           BloodReport[]
-  secondaryQuizResponses SecondaryQuizResponse[]
-  consultations          Consultation[]
-  supplementLogs         SupplementLog[]
-  dailyAdherence         DailyAdherence[]
-  whatsappConversations  WhatsAppConversation[]
-  whatsappMessages       WhatsAppMessage[]
-  emailLogs              EmailLog[]
-  assessments            UserAssessment[]
-  ipds                   IPD[]
-  generationJobs         IPDGenerationJob[]
+  isOpened                 Boolean                 @default(false)
+  createdAt                DateTime                @default(now())
+  updatedAt                DateTime                @updatedAt
+  sessions                 Session[]
+  questionnaireResponse    QuestionnaireResponse?
+  quizResponses            QuizResponse[]
+  healthReports            HealthReport[]
+  orders                   Order[]
+  bloodReports             BloodReport[]
+  secondaryQuizResponses   SecondaryQuizResponse[]
+  consultations            Consultation[]
+  supplementLogs           SupplementLog[]
+  dailyAdherence           DailyAdherence[]
+  whatsappConversations    WhatsAppConversation[]
+  whatsappMessages         WhatsAppMessage[]
+  emailLogs                EmailLog[]
+  assessments              UserAssessment[]
+  ipds                     IPD[]
+  generationJobs           IPDGenerationJob[]
 
   @@index([uvPatientId])
   @@index([isOpened])
@@ -181,18 +181,25 @@ model Order {
   nimbuspostShipment     Json?
   nimbuspostBookingError String? // last booking failure message, cleared on success
 
+  // Shiprocket courier booking — the third option ops can pick when booking a shipment.
+  shiprocketOrderId      String? // Shiprocket's own order_id from create/adhoc
+  /// { orderId, shipmentId, awb, courierName, courierId, labelURL, trackingURL, pickupScheduledDate, bookedAt, ... }
+  shiprocketShipment     Json?
+  shiprocketBookingError String? // last booking failure message, cleared on success
+
   /// Admin ops unread: false until an admin expands the order row
   isOpened Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user             User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  appliedPromoCode PromoCode?          @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
-  rapidshypLogs    RapidShypBookingLog[]
-  nimbuspostLogs   NimbusPostBookingLog[]
+  user                    User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appliedPromoCode        PromoCode?               @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
+  rapidshypLogs           RapidShypBookingLog[]
+  nimbuspostLogs          NimbusPostBookingLog[]
+  shiprocketLogs          ShiprocketBookingLog[]
   nimbuspostWebhookEvents NimbusPostWebhookEvent[]
-  emailLogs        EmailLog[]
+  emailLogs               EmailLog[]
 
   @@index([userId, status])
   @@index([uvOrderId])
@@ -201,6 +208,7 @@ model Order {
   @@index([isOpened])
   @@index([trackingNumber])
   @@index([nimbuspostOrderId])
+  @@index([shiprocketOrderId])
 }
 
 /// Audit log of every RapidShyp booking attempt (ops-confirmed), success or failure —
@@ -268,6 +276,41 @@ model NimbusPostBookingLog {
 
 /// Singleton — NimbusPost warehouse used as pickup for every NimbusPost booking.
 /// Selected from GET /v2/warehouses (or entered manually) in Admin → Settings.
+/// One row per booking attempt, successful or not, so a failure can be read back later.
+model ShiprocketBookingLog {
+  id String @id @default(cuid())
+
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  requestBody  Json? // null when we failed before building it
+  responseBody Json? // null when the request never left the app
+  httpStatus   Int?
+  success      Boolean
+  errorMessage String?
+
+  createdAt DateTime @default(now())
+
+  @@index([orderId])
+  @@index([createdAt])
+}
+
+/// Which of the account's pickup locations Shiprocket should collect from.
+model ShiprocketPickupSettings {
+  id String @id @default("singleton")
+
+  /// Shiprocket matches on the label, not the id, so the name is what gets sent.
+  pickupLocationName String?
+  pickupLocationId   String?
+  pincode            String?
+  city               String?
+  state              String?
+  selectedAt         DateTime?
+  lastError          String?
+
+  updatedAt DateTime @updatedAt
+}
+
 model NimbusPostWarehouseSettings {
   id String @id @default("singleton")
 
@@ -299,9 +342,9 @@ model NimbusPostWebhookSettings {
 /// Audit + idempotency log for inbound NimbusPost Partner API v2 webhook deliveries.
 /// Dedupe key is `deliveryId` (= `x-nimbus-delivery` header); deliveries are at-least-once.
 model NimbusPostWebhookEvent {
-  id               String   @id @default(cuid())
+  id               String    @id @default(cuid())
   /// Unique event id from `x-nimbus-delivery` — primary idempotency key.
-  deliveryId       String   @unique
+  deliveryId       String    @unique
   /// `x-nimbus-event`: order.created | order.updated | tracking.updated
   eventType        String
   /// Raw flat WebhookEventPayload.status (space-separated, e.g. "in transit").
@@ -313,13 +356,13 @@ model NimbusPostWebhookEvent {
   rawPayload       Json
   /// Linked Biosync order when we resolved one.
   orderId          String?
-  order            Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  order            Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
   /// Biosync ops status we mapped to, if any (SHIPPED | DELIVERED).
   mappedStatus     String?
   /// processed | ignored_unmapped | ignored_no_forward | ignored_no_order | duplicate | error
   processingResult String
   errorMessage     String?
-  createdAt        DateTime @default(now())
+  createdAt        DateTime  @default(now())
   processedAt      DateTime?
 
   @@index([awbNumber])
@@ -329,23 +372,23 @@ model NimbusPostWebhookEvent {
 }
 
 model PromoCode {
-  id        String   @id @default(cuid())
-  code      String   @unique
-  type      String // 'PERCENT' | 'FIXED'
-  value     Float
-  isActive  Boolean  @default(true)
+  id             String    @id @default(cuid())
+  code           String    @unique
+  type           String // 'PERCENT' | 'FIXED'
+  value          Float
+  isActive       Boolean   @default(true)
   /// Null = unlimited-use code; set (>=1) = one-off / limited-use code.
-  maxUses   Int?
+  maxUses        Int?
   /// How many orders have consumed this code.
-  usedCount Int      @default(0)
+  usedCount      Int       @default(0)
   /// Optional expiry — code is invalid after this timestamp.
-  expiresAt DateTime?
+  expiresAt      DateTime?
   /// When true, code can be used on first-kit (Month 1) checkout.
-  eligibleMonth1 Boolean @default(true)
+  eligibleMonth1 Boolean   @default(true)
   /// When true, code can be used on Month 2 renewal checkout.
-  eligibleMonth2 Boolean @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  eligibleMonth2 Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   orders Order[]
 }
@@ -378,31 +421,31 @@ model AuthOtp {
 }
 
 model WhatsAppConversation {
-  id                    String    @id @default(cuid())
-  waPhoneNumber         String    @unique
+  id                     String    @id @default(cuid())
+  waPhoneNumber          String    @unique
   /// sales_chat | questionnaire_in_progress | awaiting_blood_report | escalated | completed
-  state                 String    @default("sales_chat")
-  onboardingCursor      Int       @default(0)
-  onboardingResponses   Json?
-  context               Json?
-  userId                String?
-  lastInboundAt         DateTime?
+  state                  String    @default("sales_chat")
+  onboardingCursor       Int       @default(0)
+  onboardingResponses    Json?
+  context                Json?
+  userId                 String?
+  lastInboundAt          DateTime?
   /// First outbound: Meta template welcome (founding cohort). Null = not sent yet.
-  foundingWelcomeSentAt DateTime?
+  foundingWelcomeSentAt  DateTime?
   /// welcome_sent | benefits_shown | awaiting_name | waitlist_done
-  foundingFlowStep      String?
-  foundingDraftName     String?
-  foundingDraftGender   String?
-  foundingDraftAge      Int?
+  foundingFlowStep       String?
+  foundingDraftName      String?
+  foundingDraftGender    String?
+  foundingDraftAge       Int?
   /// Deterministic journey phase (UVERAA_AUTOMATED_JOURNEY_SPEC): 1 lead, 2 questionnaire, 3 blood work/plan, 4 payment/delivery, 5 first 30 days
-  phase                 Int       @default(1)
-  phaseEnteredAt        DateTime  @default(now())
+  phase                  Int       @default(1)
+  phaseEnteredAt         DateTime  @default(now())
   /// While set in the future, programmed/automated WhatsApp sends are suppressed (admin has chat open).
-  automationPausedUntil DateTime?
+  automationPausedUntil  DateTime?
   /// Latest WhatsAppMessage.id the admin has opened/read in chat (null = never read).
   adminLastReadMessageId String?
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 
   user             User?                     @relation(fields: [userId], references: [id], onDelete: SetNull)
   messages         WhatsAppMessage[]
@@ -628,9 +671,9 @@ model BloodReport {
 }
 
 model SupplementLog {
-  id      String   @id @default(cuid())
-  userId  String
-  takenAt DateTime @default(now())
+  id          String   @id @default(cuid())
+  userId      String
+  takenAt     DateTime @default(now())
   /// IST calendar day "YYYY-MM-DD" — set for per-medicine adherence rows.
   dateKey     String?
   /// Stable medicine key (e.g. omega_3) — null for legacy whole-day "taken" taps.
@@ -788,16 +831,16 @@ model IPDChangeLog {
 }
 
 model Doctor {
-  id                   String   @id @default(cuid())
-  name                 String
-  email                String   @unique
-  phone                String?
+  id                 String   @id @default(cuid())
+  name               String
+  email              String   @unique
+  phone              String?
   /// Medical council / state registration number (MCI / State Council Reg. No.)
-  registrationNumber   String?
-  passwordHash         String
-  isActive             Boolean  @default(true)
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  registrationNumber String?
+  passwordHash       String
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 }
 
 /// OpenAI uploaded artifacts (rulebooks, master docs, skills, etc.) tracked in the DB.

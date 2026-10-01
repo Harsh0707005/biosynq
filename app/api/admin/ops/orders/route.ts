@@ -166,6 +166,8 @@ export async function GET(req: NextRequest) {
             rapidshypBookingError: o.rapidshypBookingError,
             nimbuspostShipment: o.nimbuspostShipment,
             nimbuspostBookingError: o.nimbuspostBookingError,
+            shiprocketShipment: o.shiprocketShipment,
+            shiprocketBookingError: o.shiprocketBookingError,
             city: cityMap.get(o.userId) ?? null,
             thyrocareAddress: thyrocareAddressMap.get(o.userId) ?? null,
             hasPaidStack: Boolean(parsePaidStackSnapshot(o.paidStackSnapshot)),

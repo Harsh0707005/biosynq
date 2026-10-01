@@ -5,6 +5,7 @@ import NimbusPostWebhookSection from '@/components/admin/NimbusPostWebhookSectio
 import PricingConfigSection from '@/components/admin/PricingConfigSection';
 import AdminNotificationsSection from '@/components/admin/AdminNotificationsSection';
 import RecipientMessagePreferencesSection from '@/components/admin/RecipientMessagePreferencesSection';
+import ShiprocketPickupLocationSection from '@/components/admin/ShiprocketPickupLocationSection';
 
 export default function AdminSettingsPage() {
     return (
@@ -32,6 +33,12 @@ export default function AdminSettingsPage() {
 
             <section>
                 <NimbusPostWarehouseSection />
+            </section>
+
+            <hr className="border-slate-100" />
+
+            <section>
+                <ShiprocketPickupLocationSection />
             </section>
 
             <hr className="border-slate-100" />
