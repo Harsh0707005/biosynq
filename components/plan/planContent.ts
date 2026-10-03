@@ -182,7 +182,7 @@ export const REVIEWS = [
         tenure: '2 months in',
         stars: 5,
         quote:
-            "I'd been on three random bottles for a year. The panel showed my D was the real problem — one sachet a day and the 4pm crash is gone.",
+            "I'd been on three random bottles for a year. The panel showed my Vitamin D was the real problem — one sachet a day and the 4pm crash is gone.",
         marker: 'Vitamin D 14 → 38 ng/mL',
     },
     {
