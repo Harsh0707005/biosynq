@@ -9,6 +9,7 @@ import { sendEmail } from '@/lib/email/resend';
 import { appBaseUrl, escapeHtml, plainTextSignOff, renderBrandedEmail } from '@/lib/email/brandedLayout';
 import { formatInr, PLAN_BLOOD_PRICE_INR } from '@/lib/plan/pricing';
 import type { MissingMarkerGroup } from '@/lib/blood-report/requiredMarkers';
+import { PLAN_THANK_YOU_PATH } from '@/lib/quiz/quizParts';
 
 function firstName(name?: string | null): string {
     const part = (name || '').trim().split(/\s+/)[0];
@@ -38,7 +39,7 @@ export async function sendBloodReportMarkersMissingEmail(input: {
         const user = await recipient(input.userId);
         if (!user) return false;
 
-        const url = `${appBaseUrl()}/plan/thank-you`;
+        const url = `${appBaseUrl()}${PLAN_THANK_YOU_PATH}`;
         const listHtml = input.missing
             .map(
                 (m) =>

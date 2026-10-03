@@ -13,6 +13,22 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      // The thank-you page moved; old links were sent by email and WhatsApp, so they keep working.
+      {
+        source: "/plan/thank-you",
+        destination: "/plan/thank-you-spb",
+        permanent: true,
+      },
+      {
+        source: "/thank-you",
+        destination: "/plan/thank-you-spb",
+        permanent: true,
+      },
+      {
+        source: "/thank-you-spb",
+        destination: "/plan/thank-you-spb",
+        permanent: true,
+      },
       {
         source: "/report/deficiencies",
         destination: "/quiz/complete/funnel-analysis-report-generated",

@@ -5,6 +5,7 @@ import Script from 'next/script';
 import { useRouter } from 'next/navigation';
 import type { PlanBloodOption } from '@/lib/plan/pricing';
 import { resolvePlanCheckoutAmount } from '@/lib/plan/pricing';
+import { PLAN_THANK_YOU_PATH } from '@/lib/quiz/quizParts';
 import { RAZORPAY_METHOD_DISPLAY } from '@/lib/payment/checkoutDisplay';
 
 type Props = {
@@ -55,7 +56,7 @@ export function PlanCheckoutButton({
             });
             if (response.ok) {
                 // The blood-work step comes next, then the rest of the questionnaire.
-                router.push('/plan/thank-you');
+                router.push(PLAN_THANK_YOU_PATH);
             } else {
                 const err = await response.json().catch(() => ({}));
                 alert(err.error || 'Payment verification failed');
@@ -94,7 +95,7 @@ export function PlanCheckoutButton({
             // A promo covering the whole price leaves nothing to charge: the order is already
             // created and paid, so go straight on.
             if (orderData.free) {
-                router.push('/plan/thank-you');
+                router.push(PLAN_THANK_YOU_PATH);
                 return;
             }
 

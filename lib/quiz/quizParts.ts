@@ -5,7 +5,7 @@ import type { QuizScreen } from '@/lib/types/quiz';
 export const PART1_COMPLETE_PATH = '/plan';
 
 /** After payment, the blood-work step lives here, and Part 2 waits for it. */
-export const PLAN_THANK_YOU_PATH = '/plan/thank-you';
+export const PLAN_THANK_YOU_PATH = '/plan/thank-you-spb';
 
 /**
  * Screens containing only questions for the given questionnaire part.

@@ -268,7 +268,6 @@ export default function PlanPage() {
     const reportState = !authLoading && !user ? 'unavailable' : fetchedReportState;
     const [apiFirstName, setApiFirstName] = useState<string | null>(null);
     const [bloodOption, setBloodOption] = useState<PlanBloodOption>('thyrocare');
-    const [collectionWindow, setCollectionWindow] = useState<'7–9 AM' | '9–11 AM'>('7–9 AM');
     const [galleryIdx, setGalleryIdx] = useState(0);
     const [openFaq, setOpenFaq] = useState<number | null>(null);
     const [loginOpen, setLoginOpen] = useState(false);
@@ -968,31 +967,6 @@ export default function PlanPage() {
                                                 </span>
                                             </span>
                                         </div>
-                                        {bloodOption === 'thyrocare' ? (
-                                            <div className="mt-3 border-t border-clinical/15 pl-7 pt-3">
-                                                <p className="flex items-center gap-1.5 text-[12.5px] font-medium text-ink">
-                                                    <CalendarDays className="size-3.5" />
-                                                    Choose a preferred window
-                                                </p>
-                                                <div className="mt-2 grid grid-cols-2 gap-2">
-                                                    {(['7–9 AM', '9–11 AM'] as const).map((w) => (
-                                                        <button
-                                                            key={w}
-                                                            type="button"
-                                                            aria-pressed={collectionWindow === w}
-                                                            onClick={() => setCollectionWindow(w)}
-                                                            className={
-                                                                collectionWindow === w
-                                                                    ? 'h-auto rounded-lg px-2 py-2 text-[11.5px] bg-clinical text-clinical-foreground hover:bg-clinical'
-                                                                    : 'h-auto rounded-lg border border-input px-2 py-2 text-[11.5px] bg-paper text-ink-2'
-                                                            }
-                                                        >
-                                                            {w}
-                                                        </button>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        ) : null}
                                     </label>
 
                                     <label
@@ -1147,8 +1121,7 @@ export default function PlanPage() {
                             <div id="buy-now" className="scroll-mt-[calc(var(--dev-banner-h)_+_140px)]">
                                 <PlanCheckoutButton
                                     bloodOption={bloodOption}
-                                    collectionWindow={collectionWindow}
-                                    promoCode={promo?.code ?? null}
+                                        promoCode={promo?.code ?? null}
                                     userName={user?.name || ''}
                                     phoneNumber={user?.phoneNumber || ''}
                                     isLoggedIn={!!user}
@@ -1493,8 +1466,7 @@ export default function PlanPage() {
                             <div className="mt-7 flex flex-col items-center gap-3">
                                 <PlanCheckoutButton
                                     bloodOption={bloodOption}
-                                    collectionWindow={collectionWindow}
-                                    promoCode={promo?.code ?? null}
+                                        promoCode={promo?.code ?? null}
                                     userName={user?.name || ''}
                                     phoneNumber={user?.phoneNumber || ''}
                                     isLoggedIn={!!user}
