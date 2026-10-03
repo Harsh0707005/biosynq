@@ -16,6 +16,7 @@ import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 import { pickLatestReleasedIpd } from '@/lib/ipd/pickLatestReleasedIpd';
 import { parsePaidStackSnapshot } from '@/lib/ops/paidStackSnapshot';
 import { getLatestThyrocareAddress } from '@/lib/ops/thyrocareAddress';
+import { getKitConfirmationState } from '@/lib/plan/kitConfirmation';
 
 export async function GET(req: NextRequest) {
     try {
@@ -480,6 +481,9 @@ export async function GET(req: NextRequest) {
             day1StartDate: user.day1StartDate,
             whatsappRemindersEnabled: user.whatsappRemindersEnabled ?? true,
             kitPayment,
+            // The first kit is already paid for by the package, so what the dashboard asks for
+            // at plan release is a confirmation and an address, not money.
+            kitConfirmation: await getKitConfirmationState(session.userId),
         });
 
     } catch (error) {

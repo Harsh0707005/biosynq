@@ -49,6 +49,11 @@ interface Props {
     foundersDiscount?: boolean;
     /** 1 = first kit checkout, 2 = Month 2 renewal (same stack/pricing). */
     cycleMonth?: 1 | 2;
+    /**
+     * 'pay' is a checkout. 'confirm' is the first kit, already covered by the ₹2,000 package:
+     * same review and the same address form, with nothing to pay at the end of it.
+     */
+    mode?: 'pay' | 'confirm';
     onClose: () => void;
     onPaymentSuccess: () => void;
 }
@@ -78,9 +83,11 @@ export default function PlanReviewModal({
     addressPrefill,
     foundersDiscount,
     cycleMonth = 1,
+    mode = 'pay',
     onClose,
     onPaymentSuccess,
 }: Props) {
+    const confirmOnly = mode === 'confirm';
     const [selected, setSelected] = useState<Set<string>>(
         () => new Set(ipdStack.optional.map((item) => item.skuCode))
     );
@@ -217,6 +224,35 @@ export default function PlanReviewModal({
         fetchPrice([...selected], promoCode, checked);
     };
 
+    const handleConfirm = async () => {
+        setPaying(true);
+        setPayError('');
+        try {
+            const res = await fetch('/api/kit/confirm', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: formName.trim(),
+                    phone: formPhone.trim(),
+                    address: formAddress.trim(),
+                    city: formCity.trim(),
+                    state: formState.trim(),
+                    pincode: formPincode.trim(),
+                    includeDeliveryBox,
+                    // Nothing optional is offered in this mode, so nothing optional is sent.
+                    selectedOptionalSkuCodes: [],
+                }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data?.error || 'Could not confirm your kit');
+            onPaymentSuccess();
+        } catch (err) {
+            setPayError(err instanceof Error ? err.message : 'Could not confirm your kit');
+        } finally {
+            setPaying(false);
+        }
+    };
+
     const handlePay = async () => {
         if (!priceData || paying || loadingPrice || !checkoutDetailsComplete) return;
         setPayError('');
@@ -340,7 +376,7 @@ export default function PlanReviewModal({
         }
     };
 
-    const optionalCount = ipdStack.optional.length;
+    const optionalCount = confirmOnly ? 0 : ipdStack.optional.length;
     const selectedCount = selected.size;
     const displayPrice = priceData?.payablePrice ?? null;
     const promoDiscount = priceData?.discountAmount ?? 0;
@@ -460,8 +496,8 @@ export default function PlanReviewModal({
                             </div>
                         </div>
 
-                        {/* Optional add-ons */}
-                        {optionalCount > 0 && (
+                        {/* Optional add-ons — only ever offered as a paid extra. */}
+                        {optionalCount > 0 && !confirmOnly && (
                             <div
                                 className="rounded-2xl p-4 border-2"
                                 style={{ background: ORANGE_LIGHT, borderColor: ORANGE }}
@@ -799,7 +835,9 @@ export default function PlanReviewModal({
                                     className="mt-0.5 w-4 h-4 shrink-0 accent-black cursor-pointer"
                                 />
                                 <span className="text-xs text-[#555] leading-snug">
-                                    I agree to the payment terms and conditions.
+                                    {confirmOnly
+                                        ? 'I confirm these are the supplements I want, sent to this address.'
+                                        : 'I agree to the payment terms and conditions.'}
                                 </span>
                             </label>
                         </div>
@@ -814,7 +852,7 @@ export default function PlanReviewModal({
                         {step === 'review' ? (
                         <div className="space-y-3">
                             {/* Expandable price breakdown — collapsed by default */}
-                            {priceBreakdownOpen && priceData && (
+                            {priceBreakdownOpen && priceData && !confirmOnly && (
                                 <div
                                     className="rounded-xl border px-3.5 py-3 space-y-2"
                                     style={{ borderColor: RULE, background: GREY }}
@@ -877,7 +915,12 @@ export default function PlanReviewModal({
                             )}
 
                             <div className="flex items-center gap-4">
-                                {/* Price display — tap to expand breakdown */}
+                                {confirmOnly ? (
+                                    <p className="flex-1 min-w-0 text-[11px] leading-snug text-[#555]">
+                                        Covered by your ₹2,000 package. Nothing more to pay for this kit.
+                                    </p>
+                                ) : (
+                                /* Price display — tap to expand breakdown */
                                 <button
                                     type="button"
                                     className="flex-1 min-w-0 text-left rounded-lg -mx-1 px-1 py-0.5 transition-colors hover:bg-[#FAFAFA] disabled:hover:bg-transparent"
@@ -916,20 +959,23 @@ export default function PlanReviewModal({
                                             </div>
                                         )}
                                 </button>
+                                )}
 
                                 {/* Continue to checkout details */}
                                 <button
                                     type="button"
-                                    disabled={loadingPrice || displayPrice == null}
+                                    disabled={!confirmOnly && (loadingPrice || displayPrice == null)}
                                     onClick={() => setStep('checkout-details')}
                                     className="shrink-0 rounded-xl py-3.5 px-6 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
                                     style={{ background: BLACK }}
                                 >
-                                    {loadingPrice
-                                        ? 'Loading…'
-                                        : displayPrice != null
-                                          ? `Pay ${fmt(displayPrice)}`
-                                          : 'Pay'}
+                                    {confirmOnly
+                                        ? 'Confirm my supplements'
+                                        : loadingPrice
+                                          ? 'Loading…'
+                                          : displayPrice != null
+                                            ? `Pay ${fmt(displayPrice)}`
+                                            : 'Pay'}
                                 </button>
                             </div>
                         </div>
@@ -947,11 +993,19 @@ export default function PlanReviewModal({
                             <button
                                 type="button"
                                 disabled={paying || !checkoutDetailsComplete}
-                                onClick={handlePay}
+                                onClick={confirmOnly ? handleConfirm : handlePay}
                                 className="flex-1 rounded-xl py-3.5 px-6 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
                                 style={{ background: BLACK }}
                             >
-                                {paying ? 'Processing…' : displayPrice != null ? `Continue to payment · ${fmt(displayPrice)}` : 'Continue to payment'}
+                                {paying
+                                    ? confirmOnly
+                                        ? 'Confirming…'
+                                        : 'Processing…'
+                                    : confirmOnly
+                                      ? 'Confirm and send my kit'
+                                      : displayPrice != null
+                                        ? `Continue to payment · ${fmt(displayPrice)}`
+                                        : 'Continue to payment'}
                             </button>
                         </div>
                         )}

@@ -9,12 +9,16 @@ import {
     CalendarDays,
     Check,
     CircleAlert,
+    LayoutDashboard,
     Loader2,
+    Mail,
+    MessageCircle,
     Upload,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import UveraaLogo from '@/components/UveraaLogo';
-import { formatInr } from '@/lib/plan/pricing';
+import { PLAN_BLOOD_PRICE_INR, PLAN_PACKAGE_PRICE_INR, formatInr } from '@/lib/plan/pricing';
+import { REQUIRED_MARKER_GROUPS } from '@/lib/blood-report/requiredMarkers';
 import { RAZORPAY_METHOD_DISPLAY } from '@/lib/payment/checkoutDisplay';
 
 type MissingMarker = { key: string; label: string };
@@ -109,6 +113,8 @@ export default function PlanThankYou() {
     const [pincode, setPincode] = useState('');
     const [date, setDate] = useState(earliestCollectionDate());
     const [slot, setSlot] = useState<string>(SLOTS[0].value);
+    /** The address form stays folded away until they say they want to book. */
+    const [schedulerOpen, setSchedulerOpen] = useState(false);
 
     const loadStep = useCallback(async () => {
         try {
@@ -315,79 +321,337 @@ export default function PlanThankYou() {
         }
     };
 
+    const paidThyrocare = step?.bloodOption === 'thyrocare';
+    const paidToday = PLAN_PACKAGE_PRICE_INR + (paidThyrocare ? PLAN_BLOOD_PRICE_INR : 0);
+
+    /** The four steps differ by scenario: one starts at a home visit, the other at a report check. */
+    const nextSteps = paidThyrocare
+        ? [
+              { title: 'Home collection', body: 'A Thyrocare phlebotomist visits in your chosen slot.' },
+              { title: 'Results in 24–48 hours', body: 'Your markers appear in your dashboard.' },
+              { title: 'Clinical review', body: 'A doctor and nutritionist set each dose for you.' },
+              { title: 'Your kit ships', body: 'Labelled daily sachets, packed for one month.' },
+          ]
+        : [
+              { title: 'Report check', body: 'We read your report and check it carries every marker we dose on.' },
+              { title: 'Clinical review', body: 'A doctor and nutritionist read your markers and set each dose.' },
+              { title: 'Your kit is made', body: 'Labelled daily sachets, packed for one month.' },
+              { title: 'Delivered', body: 'Tracking arrives on WhatsApp and email.' },
+          ];
+
+    const scheduleForm = (
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <label className="sm:col-span-2 block">
+                <span className="text-[13px] font-medium text-ink">Full address</span>
+                <textarea
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    rows={2}
+                    placeholder="Flat, building, street, landmark"
+                    className="mt-1.5 w-full rounded-xl border border-hairline bg-paper px-3 py-2.5 text-[14px] text-ink outline-none focus:border-clinical"
+                />
+            </label>
+            <label className="block">
+                <span className="text-[13px] font-medium text-ink">City</span>
+                <input
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-hairline bg-paper px-3 py-2.5 text-[14px] text-ink outline-none focus:border-clinical"
+                />
+            </label>
+            <label className="block">
+                <span className="text-[13px] font-medium text-ink">State</span>
+                <input
+                    value={state}
+                    onChange={(e) => setState(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-hairline bg-paper px-3 py-2.5 text-[14px] text-ink outline-none focus:border-clinical"
+                />
+            </label>
+            <label className="block">
+                <span className="text-[13px] font-medium text-ink">Pincode</span>
+                <input
+                    value={pincode}
+                    onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    inputMode="numeric"
+                    className="mt-1.5 w-full rounded-xl border border-hairline bg-paper px-3 py-2.5 text-[14px] text-ink outline-none focus:border-clinical"
+                />
+            </label>
+            <label className="block">
+                <span className="text-[13px] font-medium text-ink">Date</span>
+                <input
+                    type="date"
+                    value={date}
+                    min={earliestCollectionDate()}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="mt-1.5 w-full rounded-xl border border-hairline bg-paper px-3 py-2.5 text-[14px] text-ink outline-none focus:border-clinical"
+                />
+            </label>
+            <div className="sm:col-span-2">
+                <span className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
+                    <CalendarDays className="size-3.5" />
+                    Preferred window
+                </span>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                    {SLOTS.map((s) => (
+                        <button
+                            key={s.value}
+                            type="button"
+                            aria-pressed={slot === s.value}
+                            onClick={() => setSlot(s.value)}
+                            className={
+                                slot === s.value
+                                    ? 'rounded-lg bg-clinical px-3 py-2.5 text-[13px] text-clinical-foreground'
+                                    : 'rounded-lg border border-hairline bg-paper px-3 py-2.5 text-[13px] text-ink-2'
+                            }
+                        >
+                            {s.label}
+                        </button>
+                    ))}
+                </div>
+            </div>
+            <button
+                type="button"
+                onClick={handleSchedule}
+                disabled={busy}
+                className="sm:col-span-2 mt-1 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-4 text-[16px] font-medium text-primary-foreground disabled:opacity-50"
+            >
+                {busy ? 'Booking…' : 'Confirm my slot'}
+                <ArrowRight className="size-4" />
+            </button>
+        </div>
+    );
+
     return (
         <div className="plan-v2 min-h-screen bg-paper">
             <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
 
             <header className="border-b border-hairline">
-                <div className="mx-auto flex max-w-[760px] items-center px-6 py-4">
+                <div className="mx-auto grid max-w-[1120px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 py-3.5">
                     <Link href="/">
                         <UveraaLogo size={26} />
+                    </Link>
+                    <Link
+                        href="/dashboard"
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-hairline px-3.5 py-2 text-[12.5px] text-ink"
+                    >
+                        <LayoutDashboard className="size-3.5" />
+                        Dashboard
                     </Link>
                 </div>
             </header>
 
-            <main className="mx-auto max-w-[760px] px-6 pb-20 pt-10 sm:pt-14">
-                <p className="eyebrow">Payment received</p>
-                <h1 className="mt-3 text-[32px] leading-[1.1] sm:text-[44px]">
-                    Thank you, {firstName}.
-                </h1>
-                <p className="mt-4 max-w-xl text-[16px] leading-relaxed text-ink-2">
-                    Your package is reserved. One step left before the rest of your questionnaire:
-                    we need your blood markers, because they set every dose in your kit.
-                </p>
-
+            <main className="mx-auto max-w-[760px] px-5 pb-28 pt-7 sm:pt-10">
                 {loadError ? (
-                    <div className="surface mt-8 p-5 text-[14px] text-ink-2">
+                    <div className="rounded-3xl border border-hairline bg-cream p-6 text-[14px] text-ink-2">
                         We could not load your order just now. Please refresh the page.
                     </div>
                 ) : !step ? (
-                    <div className="surface mt-8 flex items-center gap-2 p-5 text-[14px] text-ink-2">
+                    <div className="flex items-center gap-2 rounded-3xl border border-hairline bg-cream p-6 text-[14px] text-ink-2">
                         <Loader2 className="size-4 animate-spin" />
                         Loading your order…
                     </div>
+                ) : step.status === 'not_paid' ? (
+                    <section className="rounded-3xl border border-hairline bg-cream p-6 sm:p-8">
+                        <h1 className="text-[26px] leading-tight sm:text-[32px]">
+                            We cannot find a payment on your account
+                        </h1>
+                        <p className="mt-3 text-[14.5px] leading-relaxed text-ink-2">
+                            If you just paid, give it a moment and refresh. Otherwise you can pick up
+                            where you left off.
+                        </p>
+                        <Link
+                            href="/plan"
+                            className="mt-5 inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3.5 text-[15px] font-medium text-primary-foreground"
+                        >
+                            Back to your plan
+                            <ArrowRight className="size-4" />
+                        </Link>
+                    </section>
                 ) : (
-                    <div className="mt-8">
-                        {step.status === 'not_paid' && (
-                            <div className="surface p-5 sm:p-6">
-                                <h2 className="text-[19px]">We cannot find a payment on your account</h2>
-                                <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
-                                    If you just paid, give it a moment and refresh. Otherwise you can
-                                    pick up where you left off.
-                                </p>
-                                <Link
-                                    href="/plan"
-                                    className="mt-4 inline-flex items-center gap-2 rounded-full bg-primary px-5 py-3 text-[15px] font-medium text-primary-foreground"
-                                >
-                                    Back to your plan
-                                    <ArrowRight className="size-4" />
-                                </Link>
-                            </div>
-                        )}
+                    <>
+                        {/* What they paid for */}
+                        <section className="rounded-3xl border border-hairline bg-cream p-6 sm:p-8">
+                            <p className="inline-flex items-center gap-2 rounded-full bg-paper px-3 py-1.5 text-[12px] text-ink-2">
+                                <Check className="size-3.5 text-clinical" />
+                                Payment received
+                            </p>
+                            <h1 className="mt-4 text-[28px] leading-tight sm:text-[38px]">
+                                Thank you, {firstName}. Your package is confirmed.
+                            </h1>
+                            <p className="mt-3 text-[14.5px] leading-relaxed text-ink-2">
+                                {paidThyrocare
+                                    ? `You paid ${formatInr(paidToday)} for your Supplement Package + Blood Work. One step is left: book your home blood collection so your clinical team can set your doses.`
+                                    : `You paid ${formatInr(paidToday)} for your Supplement Package. One step is left: your blood report has to clear our marker check before your clinical team can set your doses.`}
+                            </p>
+                            <dl className="mt-5 grid gap-3 sm:grid-cols-2">
+                                <div className="rounded-2xl border border-hairline bg-paper px-4 py-3">
+                                    <dt className="text-[11.5px] uppercase tracking-[0.08em] text-muted-foreground">
+                                        Order
+                                    </dt>
+                                    <dd className="mt-1 text-[14.5px] text-ink">
+                                        {paidThyrocare ? 'Package + home blood work' : 'Package + uploaded report'}
+                                    </dd>
+                                </div>
+                                <div className="rounded-2xl border border-hairline bg-paper px-4 py-3">
+                                    <dt className="text-[11.5px] uppercase tracking-[0.08em] text-muted-foreground">
+                                        Paid today
+                                    </dt>
+                                    <dd className="lab mt-1 text-[14.5px] text-ink">{formatInr(paidToday)}</dd>
+                                </div>
+                            </dl>
+                        </section>
 
-                        {(step.status === 'awaiting_schedule' || step.status === 'markers_missing' ||
-                            step.status === 'unreadable') && (
-                            <>
+                        {/* The one step left */}
+                        <section
+                            className={`mt-5 overflow-hidden rounded-3xl border-2 bg-paper ${
+                                step.ready ? 'border-clinical/40' : 'border-primary/50'
+                            }`}
+                        >
+                            <div className={`px-6 py-3 sm:px-8 ${step.ready ? 'bg-clinical/10' : 'bg-primary/10'}`}>
+                                <p
+                                    className={`inline-flex items-center gap-2 text-[12.5px] font-medium ${
+                                        step.ready ? 'text-clinical' : 'text-primary'
+                                    }`}
+                                >
+                                    {step.ready ? <Check className="size-3.5" /> : <CircleAlert className="size-3.5" />}
+                                    {step.ready
+                                        ? 'Your markers are on their way'
+                                        : "Don't close this page yet — one step left"}
+                                </p>
+                            </div>
+
+                            <div className="px-6 py-6 sm:px-8 sm:py-7">
+                                {/* Collection paid for, slot not booked yet */}
+                                {step.status === 'awaiting_schedule' && (
+                                    <>
+                                        <h2 className="text-[22px] leading-snug sm:text-[26px]">
+                                            Schedule your blood collection
+                                        </h2>
+                                        <p className="mt-2.5 text-[14.5px] leading-relaxed text-ink-2">
+                                            Pick a slot for your home visit. Nothing is made or shipped until your
+                                            markers are in, so your package waits here until you book.
+                                        </p>
+                                        {schedulerOpen ? (
+                                            scheduleForm
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={() => setSchedulerOpen(true)}
+                                                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-4 text-[16px] font-medium text-primary-foreground sm:w-auto"
+                                            >
+                                                <CalendarDays className="size-4" />
+                                                Schedule my blood work
+                                            </button>
+                                        )}
+                                        <div className="mt-5 rounded-2xl border border-hairline bg-cream p-4">
+                                            <p className="text-[12.5px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+                                                Please read
+                                            </p>
+                                            <p className="mt-2 text-[13.5px] leading-relaxed text-ink-2">
+                                                Slots fill quickly. If you don&apos;t book within 7 days, we&apos;ll
+                                                follow up on WhatsApp and email, but your package can&apos;t be built
+                                                until your sample is collected.
+                                            </p>
+                                        </div>
+                                    </>
+                                )}
+
+                                {/* Their own report, not uploaded yet */}
+                                {step.status === 'awaiting_upload' && (
+                                    <>
+                                        <h2 className="text-[22px] leading-snug sm:text-[26px]">
+                                            Upload your blood report
+                                        </h2>
+                                        <p className="mt-2.5 text-[14.5px] leading-relaxed text-ink-2">
+                                            A PDF or a clear photo works. Your report should be from the last{' '}
+                                            {Math.round(step.staleAfterDays / 30)} months and carry the markers we dose
+                                            on. If one is missing or it is older, we&apos;ll ask for a newer report or
+                                            offer home blood work for {formatInr(step.topUpAmount)}.
+                                        </p>
+                                        <button
+                                            type="button"
+                                            onClick={() => fileRef.current?.click()}
+                                            disabled={busy}
+                                            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-4 text-[16px] font-medium text-primary-foreground disabled:opacity-50 sm:w-auto"
+                                        >
+                                            {busy ? (
+                                                <>
+                                                    <Loader2 className="size-4 animate-spin" />
+                                                    Reading your report…
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Upload className="size-4" />
+                                                    Upload my report
+                                                </>
+                                            )}
+                                        </button>
+
+                                        <div className="mt-5 rounded-2xl border border-hairline bg-cream p-4">
+                                            <p className="text-[12.5px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
+                                                We check your report for
+                                            </p>
+                                            <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
+                                                {REQUIRED_MARKER_GROUPS.map((group) => (
+                                                    <li
+                                                        key={group.key}
+                                                        className="flex items-start gap-1.5 text-[13px] leading-snug text-ink-2"
+                                                    >
+                                                        <Check className="mt-0.5 size-3.5 shrink-0 text-clinical" />
+                                                        {group.label}
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                            {!step.collectionPaid && (
+                                                <p className="mt-3 border-t border-hairline pt-3 text-[13px] leading-relaxed text-ink-2">
+                                                    No recent report?{' '}
+                                                    <button
+                                                        type="button"
+                                                        onClick={startTopUp}
+                                                        disabled={busy}
+                                                        className="font-medium text-primary-hover underline underline-offset-4 disabled:opacity-50"
+                                                    >
+                                                        Add home blood work for {formatInr(step.topUpAmount)}
+                                                    </button>
+                                                </p>
+                                            )}
+                                        </div>
+                                    </>
+                                )}
+
+                                {/* Reading it */}
+                                {step.status === 'checking' && (
+                                    <div className="flex items-start gap-3">
+                                        <Loader2 className="mt-0.5 size-5 shrink-0 animate-spin text-clinical" />
+                                        <div>
+                                            <h2 className="text-[22px] leading-snug">Reading your report</h2>
+                                            <p className="mt-2 text-[14px] text-ink-2">
+                                                This takes a minute or two. You can stay on this page.
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Read, and short */}
                                 {(step.status === 'markers_missing' || step.status === 'unreadable') && (
-                                    <div className="rounded-2xl border border-blood/30 bg-blood/5 p-5 sm:p-6">
-                                        <p className="flex items-center gap-2 text-[15px] font-medium text-blood">
-                                            <CircleAlert className="size-4" />
+                                    <>
+                                        <h2 className="text-[22px] leading-snug sm:text-[26px]">
                                             {step.status === 'unreadable'
                                                 ? 'We could not read that file'
                                                 : 'Your report is missing a few panels'}
-                                        </p>
+                                        </h2>
                                         {step.status === 'markers_missing' ? (
                                             <>
-                                                <p className="mt-2 text-[13.5px] leading-relaxed text-ink-2">
-                                                    We read {step.markersRead} markers from your report.
-                                                    These are the ones your plan needs that we could not
-                                                    find. We have emailed you this list too.
+                                                <p className="mt-2.5 text-[14.5px] leading-relaxed text-ink-2">
+                                                    We read {step.markersRead} markers from your report. These are the
+                                                    ones your plan needs that we could not find. We have emailed you
+                                                    this list too.
                                                 </p>
-                                                <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
+                                                <ul className="mt-4 grid gap-1.5 sm:grid-cols-2">
                                                     {step.missing.map((m) => (
                                                         <li
                                                             key={m.key}
-                                                            className="rounded-lg bg-paper px-3 py-2 text-[13px] text-ink"
+                                                            className="rounded-lg bg-cream px-3 py-2 text-[13px] text-ink"
                                                         >
                                                             {m.label}
                                                         </li>
@@ -395,14 +659,14 @@ export default function PlanThankYou() {
                                                 </ul>
                                             </>
                                         ) : (
-                                            <p className="mt-2 text-[13.5px] leading-relaxed text-ink-2">
+                                            <p className="mt-2.5 text-[14.5px] leading-relaxed text-ink-2">
                                                 {step.canRetryRead
-                                                    ? 'Your file is saved, we just did not get through reading it. Try that again, upload a clearer copy, or book a home collection instead.'
-                                                    : 'Please upload it again as a clear PDF or photo, or book a home collection instead.'}
+                                                    ? 'Your file is saved, we just did not get through reading it. Try that again, upload a clearer copy, or book home blood work instead.'
+                                                    : 'Please upload it again as a clear PDF or photo, or book home blood work instead.'}
                                             </p>
                                         )}
 
-                                        <div className="mt-4 flex flex-wrap items-center gap-3">
+                                        <div className="mt-5 flex flex-wrap items-center gap-3">
                                             {step.canRetryRead && (
                                                 <button
                                                     type="button"
@@ -434,278 +698,201 @@ export default function PlanThankYou() {
                                                 </button>
                                             )}
                                         </div>
-                                    </div>
-                                )}
 
-                                {step.collectionPaid && (
-                                    <div className="surface mt-5 p-5 sm:p-6">
-                                        <p className="eyebrow">Home collection</p>
-                                        <h2 className="mt-1 text-[22px]">Where should we collect your sample?</h2>
-                                        <p className="mt-2 text-[13.5px] leading-relaxed text-ink-2">
-                                            A Thyrocare phlebotomist comes to you. Fasting is not needed
-                                            unless we tell you otherwise.
-                                        </p>
-
-                                        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                                            <label className="sm:col-span-2 block">
-                                                <span className="text-[13px] font-medium text-ink">Full address</span>
-                                                <textarea
-                                                    value={address}
-                                                    onChange={(e) => setAddress(e.target.value)}
-                                                    rows={2}
-                                                    placeholder="Flat, building, street, landmark"
-                                                    className="mt-1.5 w-full rounded-xl border border-hairline bg-paper px-3 py-2.5 text-[14px] text-ink outline-none focus:border-clinical"
-                                                />
-                                            </label>
-                                            <label className="block">
-                                                <span className="text-[13px] font-medium text-ink">City</span>
-                                                <input
-                                                    value={city}
-                                                    onChange={(e) => setCity(e.target.value)}
-                                                    className="mt-1.5 w-full rounded-xl border border-hairline bg-paper px-3 py-2.5 text-[14px] text-ink outline-none focus:border-clinical"
-                                                />
-                                            </label>
-                                            <label className="block">
-                                                <span className="text-[13px] font-medium text-ink">State</span>
-                                                <input
-                                                    value={state}
-                                                    onChange={(e) => setState(e.target.value)}
-                                                    className="mt-1.5 w-full rounded-xl border border-hairline bg-paper px-3 py-2.5 text-[14px] text-ink outline-none focus:border-clinical"
-                                                />
-                                            </label>
-                                            <label className="block">
-                                                <span className="text-[13px] font-medium text-ink">Pincode</span>
-                                                <input
-                                                    value={pincode}
-                                                    onChange={(e) =>
-                                                        setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))
-                                                    }
-                                                    inputMode="numeric"
-                                                    className="mt-1.5 w-full rounded-xl border border-hairline bg-paper px-3 py-2.5 text-[14px] text-ink outline-none focus:border-clinical"
-                                                />
-                                            </label>
-                                            <label className="block">
-                                                <span className="text-[13px] font-medium text-ink">Date</span>
-                                                <input
-                                                    type="date"
-                                                    value={date}
-                                                    min={earliestCollectionDate()}
-                                                    onChange={(e) => setDate(e.target.value)}
-                                                    className="mt-1.5 w-full rounded-xl border border-hairline bg-paper px-3 py-2.5 text-[14px] text-ink outline-none focus:border-clinical"
-                                                />
-                                            </label>
-                                            <div className="sm:col-span-2">
-                                                <span className="flex items-center gap-1.5 text-[13px] font-medium text-ink">
-                                                    <CalendarDays className="size-3.5" />
-                                                    Preferred window
-                                                </span>
-                                                <div className="mt-2 grid grid-cols-2 gap-2">
-                                                    {SLOTS.map((s) => (
-                                                        <button
-                                                            key={s.value}
-                                                            type="button"
-                                                            aria-pressed={slot === s.value}
-                                                            onClick={() => setSlot(s.value)}
-                                                            className={
-                                                                slot === s.value
-                                                                    ? 'rounded-lg bg-clinical px-3 py-2.5 text-[13px] text-clinical-foreground'
-                                                                    : 'rounded-lg border border-hairline bg-paper px-3 py-2.5 text-[13px] text-ink-2'
-                                                            }
-                                                        >
-                                                            {s.label}
-                                                        </button>
-                                                    ))}
-                                                </div>
+                                        {/* Paid for collection after a short report: book the slot here. */}
+                                        {step.collectionPaid && (
+                                            <div className="mt-6 border-t border-hairline pt-5">
+                                                <h3 className="text-[18px]">Book your home collection</h3>
+                                                {schedulerOpen ? (
+                                                    scheduleForm
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSchedulerOpen(true)}
+                                                        className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-4 text-[16px] font-medium text-primary-foreground sm:w-auto"
+                                                    >
+                                                        <CalendarDays className="size-4" />
+                                                        Schedule my blood work
+                                                    </button>
+                                                )}
                                             </div>
+                                        )}
+                                    </>
+                                )}
+
+                                {/* Read, usable, but old or in another name */}
+                                {step.status === 'needs_confirmation' && (
+                                    <>
+                                        <h2 className="text-[22px] leading-snug sm:text-[26px]">
+                                            Before we use this report
+                                        </h2>
+                                        <p className="mt-2.5 text-[14.5px] leading-relaxed text-ink-2">
+                                            It has every panel your plan needs. Two things to check with you first.
+                                        </p>
+                                        <ul className="mt-4 grid gap-2">
+                                            {step.stale && (
+                                                <li className="rounded-xl bg-cream px-4 py-3 text-[13.5px] leading-relaxed text-ink-2">
+                                                    <strong className="text-ink">
+                                                        This report is {describeAge(step.reportAgeDays)}
+                                                    </strong>
+                                                    {formatReportDate(step.reportDate)
+                                                        ? `, taken on ${formatReportDate(step.reportDate)}.`
+                                                        : '.'}{' '}
+                                                    Your markers move, so anything over{' '}
+                                                    {Math.round(step.staleAfterDays / 30)} months may no longer
+                                                    describe your body today.
+                                                </li>
+                                            )}
+                                            {step.nameMatch === 'mismatch' && (
+                                                <li className="rounded-xl bg-cream px-4 py-3 text-[13.5px] leading-relaxed text-ink-2">
+                                                    <strong className="text-ink">
+                                                        The name on it reads {step.nameOnReport}
+                                                    </strong>
+                                                    , which does not match your account name
+                                                    {user?.name ? ` (${user.name})` : ''}. If the lab wrote your name
+                                                    differently, carry on. If this is someone else&apos;s report,
+                                                    please upload your own.
+                                                </li>
+                                            )}
+                                        </ul>
+                                        <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground">
+                                            For best results a recent blood report is recommended.
+                                        </p>
+                                        <div className="mt-5 flex flex-wrap items-center gap-3">
+                                            <button
+                                                type="button"
+                                                onClick={handleConfirm}
+                                                disabled={busy}
+                                                className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-3 text-[14px] font-medium text-primary-foreground disabled:opacity-50"
+                                            >
+                                                Use this report anyway
+                                                <ArrowRight className="size-4" />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => fileRef.current?.click()}
+                                                disabled={busy}
+                                                className="inline-flex items-center gap-2 rounded-full border border-hairline bg-paper px-5 py-3 text-[14px] font-medium text-ink disabled:opacity-50"
+                                            >
+                                                <Upload className="size-4" />
+                                                Upload a different report
+                                            </button>
+                                            {!step.collectionPaid && (
+                                                <button
+                                                    type="button"
+                                                    onClick={startTopUp}
+                                                    disabled={busy}
+                                                    className="text-[13.5px] font-medium text-primary-hover underline underline-offset-4 disabled:opacity-50"
+                                                >
+                                                    Book fresh blood work for {formatInr(step.topUpAmount)}
+                                                </button>
+                                            )}
                                         </div>
+                                    </>
+                                )}
 
-                                        <button
-                                            type="button"
-                                            onClick={handleSchedule}
-                                            disabled={busy}
-                                            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-3.5 text-[15px] font-medium text-primary-foreground disabled:opacity-50 sm:w-auto"
+                                {/* Done: markers are coming */}
+                                {(step.status === 'report_accepted' || step.status === 'scheduled') && (
+                                    <>
+                                        <h2 className="text-[22px] leading-snug sm:text-[26px]">
+                                            {step.status === 'report_accepted'
+                                                ? 'Your report covers everything we need'
+                                                : 'Your home collection is booked'}
+                                        </h2>
+                                        {step.status === 'report_accepted' && step.reportDate && (
+                                            <p className="mt-2.5 text-[14px] text-ink-2">
+                                                Taken on {formatReportDate(step.reportDate)}
+                                                {step.nameOnReport ? `, for ${step.nameOnReport}` : ''}.
+                                            </p>
+                                        )}
+                                        {step.status === 'scheduled' && step.report?.requestedDate && (
+                                            <p className="mt-2.5 text-[14px] text-ink-2">
+                                                {step.report.requestedDate}
+                                                {step.report.requestedTime ? `, ${step.report.requestedTime}` : ''}. We
+                                                will confirm on WhatsApp.
+                                            </p>
+                                        )}
+                                        <p className="mt-3 text-[14.5px] leading-relaxed text-ink-2">
+                                            Last step: the rest of your questionnaire. It is the shorter half, and it
+                                            decides the detail of your formulation.
+                                        </p>
+                                        <Link
+                                            href="/quiz?part=2"
+                                            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-4 text-[16px] font-medium text-primary-foreground sm:w-auto"
                                         >
-                                            {busy ? 'Booking…' : 'Book my collection'}
+                                            Continue my questionnaire
                                             <ArrowRight className="size-4" />
-                                        </button>
-                                    </div>
+                                        </Link>
+                                    </>
                                 )}
-                            </>
-                        )}
 
-                        {step.status === 'awaiting_upload' && (
-                            <div className="surface p-5 sm:p-6">
-                                <p className="eyebrow">Your blood work</p>
-                                <h2 className="mt-1 text-[22px]">Upload your recent report</h2>
+                                {message && <p className="mt-4 text-[13.5px] text-blood">{message}</p>}
+                            </div>
+                        </section>
+
+                        {/* What happens next */}
+                        <section className="mt-5 rounded-3xl border border-hairline bg-paper p-6 sm:p-8">
+                            <h2 className="text-[20px] sm:text-[24px]">What happens next</h2>
+                            <ol className="mt-4 space-y-4">
+                                {nextSteps.map((s, i) => (
+                                    <li key={s.title} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3.5">
+                                        <span className="lab grid size-8 shrink-0 place-items-center rounded-full border border-hairline bg-cream text-[12px]">
+                                            {String(i + 1).padStart(2, '0')}
+                                        </span>
+                                        <div className="min-w-0">
+                                            <p className="text-[15px] font-medium text-ink">{s.title}</p>
+                                            <p className="mt-0.5 text-[13.5px] leading-relaxed text-ink-2">{s.body}</p>
+                                        </div>
+                                    </li>
+                                ))}
+                            </ol>
+                        </section>
+
+                        <section className="mt-5 grid gap-4 sm:grid-cols-2">
+                            <div className="rounded-3xl border border-hairline bg-cream p-6">
+                                <LayoutDashboard className="size-5 text-clinical" />
+                                <h2 className="mt-3 text-[18px]">Sign in to your dashboard</h2>
                                 <p className="mt-2 text-[13.5px] leading-relaxed text-ink-2">
-                                    A PDF or a clear photo works. We read it straight away and tell you
-                                    if anything your plan needs is missing. We also check the name and
-                                    date on it.
-                                </p>
-                                <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground">
-                                    For best results a recent blood report is recommended, taken within
-                                    the last {Math.round(step.staleAfterDays / 30)} months.
-                                </p>
-                                <button
-                                    type="button"
-                                    onClick={() => fileRef.current?.click()}
-                                    disabled={busy}
-                                    className="mt-4 inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3.5 text-[15px] font-medium text-primary-foreground disabled:opacity-50"
-                                >
-                                    {busy ? (
-                                        <>
-                                            <Loader2 className="size-4 animate-spin" />
-                                            Reading your report…
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Upload className="size-4" />
-                                            Choose file
-                                        </>
-                                    )}
-                                </button>
-                                {!step.collectionPaid && (
-                                    <p className="mt-4 border-t border-hairline pt-4 text-[13px] leading-relaxed text-ink-2">
-                                        No recent report? Add a Thyrocare home collection for{' '}
-                                        {formatInr(step.topUpAmount)}.{' '}
-                                        <button
-                                            type="button"
-                                            onClick={startTopUp}
-                                            disabled={busy}
-                                            className="font-medium text-primary-hover underline underline-offset-4"
-                                        >
-                                            Pay and book
-                                        </button>
-                                    </p>
-                                )}
-                            </div>
-                        )}
-
-                        {step.status === 'needs_confirmation' && (
-                            <div className="rounded-2xl border border-gold/40 bg-gold/10 p-5 sm:p-6">
-                                <p className="flex items-center gap-2 text-[15px] font-medium text-ink">
-                                    <CircleAlert className="size-4" />
-                                    Before we use this report
-                                </p>
-                                <p className="mt-2 text-[13.5px] leading-relaxed text-ink-2">
-                                    It has every panel your plan needs. Two things to check with you
-                                    first.
-                                </p>
-
-                                <ul className="mt-3 grid gap-2">
-                                    {step.stale && (
-                                        <li className="rounded-xl bg-paper px-4 py-3 text-[13.5px] leading-relaxed text-ink-2">
-                                            <strong className="text-ink">
-                                                This report is {describeAge(step.reportAgeDays)}
-                                            </strong>
-                                            {formatReportDate(step.reportDate)
-                                                ? `, taken on ${formatReportDate(step.reportDate)}.`
-                                                : '.'}{' '}
-                                            Your markers move, so anything over{' '}
-                                            {Math.round(step.staleAfterDays / 30)} months may no longer
-                                            describe your body today.
-                                        </li>
-                                    )}
-                                    {step.nameMatch === 'mismatch' && (
-                                        <li className="rounded-xl bg-paper px-4 py-3 text-[13.5px] leading-relaxed text-ink-2">
-                                            <strong className="text-ink">
-                                                The name on it reads {step.nameOnReport}
-                                            </strong>
-                                            , which does not match your account name
-                                            {user?.name ? ` (${user.name})` : ''}. If the lab wrote your
-                                            name differently, carry on. If this is someone else&apos;s
-                                            report, please upload your own.
-                                        </li>
-                                    )}
-                                </ul>
-
-                                <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground">
-                                    For best results a recent blood report is recommended.
-                                </p>
-
-                                <div className="mt-4 flex flex-wrap items-center gap-3">
-                                    <button
-                                        type="button"
-                                        onClick={handleConfirm}
-                                        disabled={busy}
-                                        className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-3 text-[14px] font-medium text-primary-foreground disabled:opacity-50"
-                                    >
-                                        Use this report anyway
-                                        <ArrowRight className="size-4" />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => fileRef.current?.click()}
-                                        disabled={busy}
-                                        className="inline-flex items-center gap-2 rounded-full border border-hairline bg-paper px-5 py-3 text-[14px] font-medium text-ink disabled:opacity-50"
-                                    >
-                                        <Upload className="size-4" />
-                                        Upload a different report
-                                    </button>
-                                    {!step.collectionPaid && (
-                                        <button
-                                            type="button"
-                                            onClick={startTopUp}
-                                            disabled={busy}
-                                            className="text-[13.5px] font-medium text-primary-hover underline underline-offset-4 disabled:opacity-50"
-                                        >
-                                            Book fresh blood work for {formatInr(step.topUpAmount)}
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-                        )}
-
-                        {step.status === 'checking' && (
-                            <div className="surface flex items-center gap-3 p-5 sm:p-6">
-                                <Loader2 className="size-5 animate-spin text-clinical" />
-                                <div>
-                                    <h2 className="text-[19px]">Reading your report</h2>
-                                    <p className="mt-1 text-[13.5px] text-ink-2">
-                                        This takes a few seconds. You can stay on this page.
-                                    </p>
-                                </div>
-                            </div>
-                        )}
-
-                        {(step.status === 'report_accepted' || step.status === 'scheduled') && (
-                            <div className="surface p-5 sm:p-6">
-                                <p className="flex items-center gap-2 text-[15px] font-medium text-clinical">
-                                    <Check className="size-4" />
-                                    {step.status === 'report_accepted'
-                                        ? 'Your report covers everything we need'
-                                        : 'Your home collection is booked'}
-                                </p>
-                                {step.status === 'report_accepted' && step.reportDate && (
-                                    <p className="mt-2 text-[13.5px] text-ink-2">
-                                        Taken on {formatReportDate(step.reportDate)}
-                                        {step.nameOnReport ? `, for ${step.nameOnReport}` : ''}.
-                                    </p>
-                                )}
-                                {step.status === 'scheduled' && step.report?.requestedDate && (
-                                    <p className="mt-2 text-[13.5px] text-ink-2">
-                                        {step.report.requestedDate}
-                                        {step.report.requestedTime ? `, ${step.report.requestedTime}` : ''}
-                                        . We will confirm on WhatsApp.
-                                    </p>
-                                )}
-                                <p className="mt-3 text-[14px] leading-relaxed text-ink-2">
-                                    Last step: the rest of your questionnaire. It is the shorter half,
-                                    and it decides the detail of your formulation.
+                                    Track your blood work, results, clinical review and delivery in one place.
                                 </p>
                                 <Link
-                                    href="/quiz?part=2"
-                                    className="mt-4 inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3.5 text-[15px] font-medium text-primary-foreground"
+                                    href="/dashboard"
+                                    className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-ink/20 px-4 py-2.5 text-[13.5px] text-ink"
                                 >
-                                    Continue my questionnaire
-                                    <ArrowRight className="size-4" />
+                                    Open my dashboard
                                 </Link>
                             </div>
-                        )}
+                            <div className="rounded-3xl border border-hairline bg-paper p-6">
+                                <Mail className="size-5 text-clinical" />
+                                <h2 className="mt-3 text-[18px]">We&apos;ve also sent everything to you</h2>
+                                <ul className="mt-2 space-y-2 text-[13.5px] leading-relaxed text-ink-2">
+                                    {[
+                                        'Order confirmation and next steps by email',
+                                        'Reminders and updates on WhatsApp',
+                                        'Your report and markers stay private to your clinical team',
+                                    ].map((line) => (
+                                        <li key={line} className="flex gap-2">
+                                            <Check className="mt-0.5 size-3.5 shrink-0 text-clinical" />
+                                            <span className="min-w-0">{line}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        </section>
 
-                        {message && (
-                            <p className="mt-4 text-[13.5px] text-blood">{message}</p>
-                        )}
+                        <section className="mt-5 rounded-3xl border border-hairline bg-cream p-6 sm:p-8">
+                            <h2 className="text-[18px]">Questions? We&apos;re one message away.</h2>
+                            <p className="mt-2 text-[13.5px] leading-relaxed text-ink-2">
+                                Our care team answers on WhatsApp, 9 AM to 9 PM.
+                            </p>
+                            <a
+                                href="https://wa.me/919536199000"
+                                className="mt-4 inline-flex items-center gap-2 rounded-full border border-ink/20 px-4 py-2.5 text-[13.5px] text-ink"
+                            >
+                                <MessageCircle className="size-4" />
+                                Chat on WhatsApp
+                            </a>
+                        </section>
 
                         <input
                             ref={fileRef}
@@ -717,12 +904,7 @@ export default function PlanThankYou() {
                                 if (file) void handleUpload(file);
                             }}
                         />
-
-                        <p className="mt-6 text-[12.5px] leading-relaxed text-muted-foreground">
-                            Your report is private to you and your clinical team. A doctor signs every
-                            formulation before anything is filled.
-                        </p>
-                    </div>
+                    </>
                 )}
             </main>
         </div>

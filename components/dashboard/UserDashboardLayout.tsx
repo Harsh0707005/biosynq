@@ -96,6 +96,13 @@ export interface UserDashboardData {
         tier: string | null;
         currency: string;
     };
+    /** The first kit is paid for by the package; this is whether they have confirmed it yet. */
+    kitConfirmation?: {
+        required: boolean;
+        orderId: string | null;
+        confirmedAt: string | null;
+        shippingAddress: string | null;
+    } | null;
     email?: string | null;
     /** Structured address prefill for checkout — from the user's latest Thyrocare booking, if any. */
     checkoutAddressPrefill?: {
@@ -600,6 +607,13 @@ export default function UserDashboardLayout({
 
     const paymentCycleMonth: 1 | 2 = month1Paid && !month2Paid ? 2 : 1;
 
+    /**
+     * The ₹2,000 package already paid for the first kit. Once a doctor releases the plan, what
+     * is left is the person agreeing to it and telling us where to send it.
+     */
+    const kitConfirmation = data.kitConfirmation ?? null;
+    const needsKitConfirmation = Boolean(kitConfirmation?.required && data.ipdStack);
+
     useEffect(() => {
         if (!payDeepLink || !showKitPayment || !data.ipdStack) return;
         // Only open when the deep-link cycle matches what's currently payable.
@@ -842,6 +856,43 @@ export default function UserDashboardLayout({
                                         })}
                                     </div>
                         </section>
+
+                        {needsKitConfirmation && data.ipdStack ? (
+                            <section
+                                className="rounded-2xl border overflow-hidden shadow-sm"
+                                style={{ borderColor: '#DDD' }}
+                            >
+                                <div
+                                    className="flex items-center gap-3 px-4 md:px-5 py-3.5"
+                                    style={{ background: GREY, borderBottom: `1px solid #DDD` }}
+                                >
+                                    <div
+                                        className="w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0"
+                                        style={{ background: BLACK }}
+                                        aria-hidden
+                                    >
+                                        ✓
+                                    </div>
+                                    <span className="text-sm font-semibold text-[#111111]">
+                                        Your plan has been approved by the doctor
+                                    </span>
+                                </div>
+                                <div className="px-4 md:px-5 py-4">
+                                    <p className="text-xs text-ink-mid mb-3">
+                                        Your supplements are already covered by your package. Review what the
+                                        doctor chose and confirm where to send it.
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPlanModal(true)}
+                                        className="w-full rounded-xl py-3.5 px-6 text-sm font-semibold text-white transition hover:opacity-90"
+                                        style={{ background: BLACK }}
+                                    >
+                                        Review and confirm supplements
+                                    </button>
+                                </div>
+                            </section>
+                        ) : null}
 
                         {showKitPayment && data.ipdStack ? (
                             <section
@@ -1883,6 +1934,7 @@ export default function UserDashboardLayout({
                     addressPrefill={data.checkoutAddressPrefill}
                     foundersDiscount={paymentCycleMonth === 1 && data.foundersDiscount}
                     cycleMonth={paymentCycleMonth}
+                    mode={needsKitConfirmation ? 'confirm' : 'pay'}
                     onClose={() => setShowPlanModal(false)}
                     onPaymentSuccess={() => {
                         setShowPlanModal(false);
