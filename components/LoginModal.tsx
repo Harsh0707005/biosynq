@@ -78,8 +78,8 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                     return '/quiz';
                 }
 
-                // Package flow: the thank-you page owns the blood step, not the old funnel.
-                if (dash?.bloodStep?.paid && !dash?.bloodStep?.ready) {
+                // Package flow: the thank-you page covers everything up to a released plan.
+                if (dash?.bloodStep?.paid) {
                     return PLAN_THANK_YOU_PATH;
                 }
 

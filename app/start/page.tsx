@@ -91,7 +91,7 @@ function StartPageContent() {
             router.replace('/quiz');
             return;
           }
-          if (dash?.bloodStep?.paid && !dash?.bloodStep?.ready) {
+          if (dash?.bloodStep?.paid) {
             router.replace(PLAN_THANK_YOU_PATH);
             return;
           }

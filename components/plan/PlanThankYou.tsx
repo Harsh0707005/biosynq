@@ -49,6 +49,10 @@ type BloodStep = {
     reportAgeDays: number | null;
     stale: boolean;
     staleAfterDays: number;
+    /** Set once they have finished the second half of the questionnaire. */
+    questionnaireComplete: boolean;
+    /** Set once a doctor has released their plan, which is when the dashboard opens. */
+    planReleased: boolean;
     report: {
         id: string;
         reportType: string;
@@ -795,9 +799,13 @@ export default function PlanThankYou() {
                                 {(step.status === 'report_accepted' || step.status === 'scheduled') && (
                                     <>
                                         <h2 className="text-[22px] leading-snug sm:text-[26px]">
-                                            {step.status === 'report_accepted'
-                                                ? 'Your report covers everything we need'
-                                                : 'Your home collection is booked'}
+                                            {step.planReleased
+                                                ? 'Your plan is ready'
+                                                : step.questionnaireComplete
+                                                  ? 'Thank you — your analysis is underway'
+                                                  : step.status === 'report_accepted'
+                                                    ? 'Your report covers everything we need'
+                                                    : 'Your home collection is booked'}
                                         </h2>
                                         {step.status === 'report_accepted' && step.reportDate && (
                                             <p className="mt-2.5 text-[14px] text-ink-2">
@@ -812,17 +820,51 @@ export default function PlanThankYou() {
                                                 will confirm on WhatsApp.
                                             </p>
                                         )}
-                                        <p className="mt-3 text-[14.5px] leading-relaxed text-ink-2">
-                                            Last step: the rest of your questionnaire. It is the shorter half, and it
-                                            decides the detail of your formulation.
-                                        </p>
-                                        <Link
-                                            href="/quiz?part=2"
-                                            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-4 text-[16px] font-medium text-primary-foreground sm:w-auto"
-                                        >
-                                            Continue my questionnaire
-                                            <ArrowRight className="size-4" />
-                                        </Link>
+                                        {step.planReleased ? (
+                                            <>
+                                                <p className="mt-3 text-[14.5px] leading-relaxed text-ink-2">
+                                                    Your doctor has signed off on your formulation. Open your
+                                                    dashboard to see it and confirm where to send your kit.
+                                                </p>
+                                                <Link
+                                                    href="/dashboard"
+                                                    className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-4 text-[16px] font-medium text-primary-foreground sm:w-auto"
+                                                >
+                                                    Open my dashboard
+                                                    <ArrowRight className="size-4" />
+                                                </Link>
+                                            </>
+                                        ) : step.questionnaireComplete ? (
+                                            <>
+                                                <p className="mt-3 text-[14.5px] leading-relaxed text-ink-2">
+                                                    Everything we need is in: your answers and your markers. A doctor
+                                                    and a nutritionist now read them together and set each dose. We
+                                                    will message you on WhatsApp and email the moment your plan is
+                                                    ready, so there is nothing to do here in the meantime.
+                                                </p>
+                                                <Link
+                                                    href="/dashboard"
+                                                    className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full border border-hairline bg-paper px-6 py-4 text-[16px] font-medium text-ink sm:w-auto"
+                                                >
+                                                    Open my dashboard
+                                                    <ArrowRight className="size-4" />
+                                                </Link>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <p className="mt-3 text-[14.5px] leading-relaxed text-ink-2">
+                                                    Last step: the rest of your questionnaire. It is the shorter half,
+                                                    and it decides the detail of your formulation.
+                                                </p>
+                                                <Link
+                                                    href="/quiz?part=2"
+                                                    className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-4 text-[16px] font-medium text-primary-foreground sm:w-auto"
+                                                >
+                                                    Continue my questionnaire
+                                                    <ArrowRight className="size-4" />
+                                                </Link>
+                                            </>
+                                        )}
                                     </>
                                 )}
 
