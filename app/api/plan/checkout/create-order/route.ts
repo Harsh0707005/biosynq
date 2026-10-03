@@ -1,10 +1,19 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import Razorpay from 'razorpay';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
-import { applyPromoCodeToAmount, expirePendingCheckoutOrders } from '@/lib/payment/promoCodes';
+import {
+    applyPromoCodeToAmount,
+    consumePromoCode,
+    expirePendingCheckoutOrders,
+} from '@/lib/payment/promoCodes';
+import { withUvOrderId } from '@/lib/payment/uvOrderId';
+import { finalizePaidOrderExtras } from '@/lib/payment/persistPaidOrder';
+import { notifyUserOrderStatusEmail } from '@/lib/email/orderLifecycleEmails';
+import { notifyAdminsOrderEnteredOps } from '@/lib/ops/notifyAdminsOrderEnteredOps';
+import { sendPhase3PaymentConfirmed } from '@/lib/whatsapp/journey/phase3Messages';
 import { PACKAGE_CHECKOUT_PAID_KIT_COUNT } from '@/lib/payment/promoEligibility';
 import {
     type PlanBloodOption,
@@ -107,6 +116,70 @@ export async function POST(req: NextRequest) {
                 : `flat_package|${bloodOption}|₹${chargeAmount}`,
         };
 
+        // A code that covers the whole price leaves nothing to charge, and Razorpay refuses
+        // any order under ₹1. There is no payment to take, so the order is simply created paid.
+        if (chargeAmount < 1) {
+            const order = await withUvOrderId((uvOrderId) =>
+                prisma.order.create({
+                    data: {
+                        ...orderData,
+                        orderId: `order_plan_free_${Date.now()}`,
+                        uvOrderId,
+                        amount: 0,
+                        status: 'NEW',
+                        paymentGateway: 'promo_free',
+                    },
+                    select: {
+                        id: true,
+                        uvOrderId: true,
+                        amount: true,
+                        currency: true,
+                        shippingAddress: true,
+                    },
+                }),
+            );
+
+            if (promo) {
+                // Nothing else will mark it used: there is no payment to verify afterwards.
+                await consumePromoCode(promo.promoCodeId);
+            }
+            await finalizePaidOrderExtras(session.userId, order.id);
+
+            after(async () => {
+                await Promise.allSettled([
+                    sendPhase3PaymentConfirmed(session.userId, order.id),
+                    notifyUserOrderStatusEmail({
+                        userId: session.userId,
+                        status: 'NEW',
+                        orderId: order.id,
+                        uvOrderId: order.uvOrderId,
+                        amount: order.amount,
+                        currency: order.currency,
+                        shippingAddress: order.shippingAddress,
+                    }),
+                    notifyAdminsOrderEnteredOps({
+                        userId: session.userId,
+                        orderId: order.id,
+                        uvOrderId: order.uvOrderId,
+                        amount: order.amount,
+                        currency: order.currency,
+                    }),
+                ]);
+            });
+
+            return NextResponse.json({
+                free: true,
+                orderId: order.id,
+                amount: 0,
+                currency,
+                bloodOption,
+                packageAmount,
+                bloodAmount,
+                originalAmount: totalAmount,
+                promo,
+            });
+        }
+
         const creds = getRazorpayCredentials();
         if (!creds) {
             const mockOrderId = `order_plan_mock_${Date.now()}`;
@@ -167,6 +240,17 @@ export async function POST(req: NextRequest) {
         });
     } catch (error) {
         console.error('[plan/checkout/create-order]', error);
+
+        // Razorpay rejects some orders with a reason worth repeating rather than hiding behind
+        // "Internal Server Error", which is what someone applying a promo code saw.
+        const rejection = error as { statusCode?: number; error?: { description?: string } };
+        if (rejection?.statusCode === 400 && rejection.error?.description) {
+            return NextResponse.json(
+                { error: rejection.error.description, code: 'GATEWAY_REJECTED' },
+                { status: 400 },
+            );
+        }
+
         return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
     }
 }

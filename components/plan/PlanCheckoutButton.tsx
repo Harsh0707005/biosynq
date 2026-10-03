@@ -91,6 +91,13 @@ export function PlanCheckoutButton({
                 throw new Error(orderData.error || 'Could not start payment');
             }
 
+            // A promo covering the whole price leaves nothing to charge: the order is already
+            // created and paid, so go straight on.
+            if (orderData.free) {
+                router.push('/plan/thank-you');
+                return;
+            }
+
             if (orderData.isMock) {
                 void verifyPayment(orderData.orderId, 'mock_payment_id', true);
                 return;
