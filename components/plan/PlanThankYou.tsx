@@ -839,8 +839,8 @@ export default function PlanThankYou() {
                                                 <p className="mt-3 text-[14.5px] leading-relaxed text-ink-2">
                                                     Everything we need is in: your answers and your markers. A doctor
                                                     and a nutritionist now read them together and set each dose. We
-                                                    will message you on WhatsApp and email the moment your plan is
-                                                    ready, so there is nothing to do here in the meantime.
+                                                    will message you on WhatsApp the moment your plan is ready, so
+                                                    there is nothing to do here in the meantime.
                                                 </p>
                                                 <Link
                                                     href="/dashboard"
