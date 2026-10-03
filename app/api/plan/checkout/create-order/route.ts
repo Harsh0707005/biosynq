@@ -4,7 +4,8 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
-import { expirePendingCheckoutOrders } from '@/lib/payment/promoCodes';
+import { applyPromoCodeToAmount, expirePendingCheckoutOrders } from '@/lib/payment/promoCodes';
+import { countPaidKitOrders } from '@/lib/payment/foundersDiscount';
 import {
     type PlanBloodOption,
     resolvePlanCheckoutAmount,
@@ -43,6 +44,7 @@ export async function POST(req: NextRequest) {
         const { packageAmount, bloodAmount, totalAmount } =
             resolvePlanCheckoutAmount(bloodOption);
 
+        // The client quotes the list price; a promo is applied here, where it cannot be edited.
         const requested = Number(body?.amount);
         if (Number.isFinite(requested) && Math.abs(requested - totalAmount) > 0.5) {
             return NextResponse.json(
@@ -55,6 +57,24 @@ export async function POST(req: NextRequest) {
             );
         }
 
+        let promo = null;
+        try {
+            promo = await applyPromoCodeToAmount(totalAmount, body?.promoCode, {
+                paidKitCount: await countPaidKitOrders(session.userId),
+            });
+        } catch (promoError) {
+            return NextResponse.json(
+                {
+                    error: promoError instanceof Error ? promoError.message : 'That promo code could not be applied.',
+                    code: 'PROMO_INVALID',
+                },
+                { status: 400 },
+            );
+        }
+
+        // What is actually charged, once a promo has had its say.
+        const chargeAmount = promo ? promo.finalAmount : totalAmount;
+
         const currency = typeof body?.currency === 'string' ? body.currency : 'INR';
 
         const snapshot = {
@@ -65,20 +85,26 @@ export async function POST(req: NextRequest) {
             totalAmount,
             collectionWindow: bloodOption === 'thyrocare' ? collectionWindow : null,
             label: 'Introductory flat package (pre-IPD)',
+            promoCode: promo?.code ?? null,
+            promoDiscount: promo?.discountAmount ?? 0,
+            chargeAmount,
         } as const;
 
         await expirePendingCheckoutOrders(session.userId);
 
         const orderData = {
             userId: session.userId,
-            amount: totalAmount,
+            amount: chargeAmount,
             currency,
             status: 'pending',
             paymentGateway: 'razorpay',
             originalAmount: totalAmount,
-            discountAmount: 0,
+            discountAmount: promo?.discountAmount ?? 0,
+            promoCodeId: promo?.promoCodeId ?? null,
             paidStackSnapshot: snapshot as unknown as Prisma.InputJsonValue,
-            opsNotes: `flat_package|${bloodOption}|₹${totalAmount}`,
+            opsNotes: promo
+                ? `flat_package|${bloodOption}|₹${chargeAmount} (${promo.code} −₹${promo.discountAmount})`
+                : `flat_package|${bloodOption}|₹${chargeAmount}`,
         };
 
         const creds = getRazorpayCredentials();
@@ -92,7 +118,7 @@ export async function POST(req: NextRequest) {
             });
             return NextResponse.json({
                 orderId: mockOrderId,
-                amount: totalAmount,
+                amount: chargeAmount,
                 currency,
                 key: 'mock_key',
                 isMock: true,
@@ -100,6 +126,7 @@ export async function POST(req: NextRequest) {
                 packageAmount,
                 bloodAmount,
                 originalAmount: totalAmount,
+                promo,
             });
         }
 
@@ -109,7 +136,7 @@ export async function POST(req: NextRequest) {
         });
 
         const order = await razorpay.orders.create({
-            amount: Math.round(totalAmount * 100),
+            amount: Math.round(chargeAmount * 100),
             currency,
             receipt: `plan_pkg_${Date.now()}`,
             notes: {
@@ -128,7 +155,7 @@ export async function POST(req: NextRequest) {
 
         return NextResponse.json({
             orderId: order.id,
-            amount: totalAmount,
+            amount: chargeAmount,
             currency,
             key: creds.keyId,
             isMock: false,
@@ -136,6 +163,7 @@ export async function POST(req: NextRequest) {
             packageAmount,
             bloodAmount,
             originalAmount: totalAmount,
+            promo,
         });
     } catch (error) {
         console.error('[plan/checkout/create-order]', error);

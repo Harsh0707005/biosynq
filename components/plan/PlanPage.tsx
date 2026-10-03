@@ -274,6 +274,15 @@ export default function PlanPage() {
     const [loginOpen, setLoginOpen] = useState(false);
     const [showAllSignals, setShowAllSignals] = useState(false);
     const [methodOpen, setMethodOpen] = useState(false);
+    const [promoInput, setPromoInput] = useState('');
+    const [promoOpen, setPromoOpen] = useState(false);
+    const [promoBusy, setPromoBusy] = useState(false);
+    const [promoError, setPromoError] = useState<string | null>(null);
+    const [promo, setPromo] = useState<{
+        code: string;
+        discountAmount: number;
+        finalAmount: number;
+    } | null>(null);
     /** The film ships in two crops; the poster has to follow whichever one is playing. */
     const [wideViewport, setWideViewport] = useState(false);
     const howVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -336,6 +345,71 @@ export default function PlanPage() {
         video.addEventListener('loadedmetadata', setRate);
         return () => video.removeEventListener('loadedmetadata', setRate);
     }, [wideViewport]);
+
+    const applyPromo = async () => {
+        const code = promoInput.trim();
+        if (!code) {
+            setPromoError('Enter a promo code first.');
+            return;
+        }
+        setPromoBusy(true);
+        setPromoError(null);
+        try {
+            const res = await fetch('/api/plan/checkout/promo', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ promoCode: code, bloodOption }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data?.ok) {
+                setPromo(null);
+                setPromoError(data?.error || 'That promo code could not be applied.');
+                return;
+            }
+            setPromo({
+                code: data.code,
+                discountAmount: data.discountAmount,
+                finalAmount: data.finalAmount,
+            });
+            setPromoInput(data.code);
+        } catch {
+            setPromoError('That promo code could not be applied.');
+        } finally {
+            setPromoBusy(false);
+        }
+    };
+
+    // The discount is a share of a total that changes with the blood-work choice, so a code
+    // checked against the old total is re-checked rather than silently carried over.
+    useEffect(() => {
+        if (!promo) return;
+        let cancelled = false;
+        (async () => {
+            try {
+                const res = await fetch('/api/plan/checkout/promo', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ promoCode: promo.code, bloodOption }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (cancelled) return;
+                if (!res.ok || !data?.ok) {
+                    setPromo(null);
+                    setPromoError(data?.error || 'That promo code could not be applied.');
+                    return;
+                }
+                setPromo({ code: data.code, discountAmount: data.discountAmount, finalAmount: data.finalAmount });
+            } catch {
+                // Leave the applied code alone on a network blip; checkout re-checks it anyway.
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [bloodOption]);
+
+    const payableAmount = promo ? promo.finalAmount : totalAmount;
 
     const scrollToKit = () => {
         document.getElementById('kit')?.scrollIntoView({ behavior: 'smooth' });
@@ -986,16 +1060,92 @@ export default function PlanPage() {
                                 </div>
                             </div>
 
-                            <div className="mt-4 flex items-end justify-between gap-3 border-t border-hairline pt-4">
-                                <span className="text-[13px] text-ink-2">Total today</span>
-                                <span className="lab text-[25px] leading-none text-clinical">
-                                    {formatInr(totalAmount)}
-                                </span>
+                            {/* Promo code — sits with the total, where the arithmetic is visible. */}
+                            <div className="mt-4 border-t border-hairline pt-4">
+                                {promo ? (
+                                    <div className="flex items-center justify-between gap-3">
+                                        <span className="inline-flex items-center gap-1.5 rounded-full bg-clinical/10 px-3 py-1 text-[12.5px] font-medium text-clinical">
+                                            <Check className="size-3" />
+                                            {promo.code} applied
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setPromo(null);
+                                                setPromoInput('');
+                                                setPromoError(null);
+                                            }}
+                                            className="text-[12.5px] text-muted-foreground underline underline-offset-4"
+                                        >
+                                            Remove
+                                        </button>
+                                    </div>
+                                ) : promoOpen ? (
+                                    <div className="flex items-center gap-2">
+                                        <input
+                                            value={promoInput}
+                                            onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    void applyPromo();
+                                                }
+                                            }}
+                                            placeholder="Promo code"
+                                            autoFocus
+                                            className="min-w-0 flex-1 rounded-xl border border-hairline bg-paper px-3 py-2.5 text-[13.5px] uppercase tracking-[0.04em] text-ink outline-none focus:border-clinical"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={applyPromo}
+                                            disabled={promoBusy}
+                                            className="shrink-0 rounded-xl bg-ink px-4 py-2.5 text-[13.5px] font-medium text-cream disabled:opacity-50"
+                                        >
+                                            {promoBusy ? 'Checking…' : 'Apply'}
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => setPromoOpen(true)}
+                                        className="text-[13px] font-medium text-primary-hover underline underline-offset-4"
+                                    >
+                                        Have a promo code?
+                                    </button>
+                                )}
+                                {promoError && (
+                                    <p className="mt-2 text-[12.5px] text-blood">{promoError}</p>
+                                )}
+                            </div>
+
+                            <div className="mt-4 border-t border-hairline pt-4">
+                                {promo && (
+                                    <div className="mb-2 flex items-baseline justify-between gap-3 text-[13px]">
+                                        <span className="text-ink-2">{promo.code}</span>
+                                        <span className="lab text-clinical">
+                                            −{formatInr(promo.discountAmount)}
+                                        </span>
+                                    </div>
+                                )}
+                                <div className="flex items-end justify-between gap-3">
+                                    <span className="text-[13px] text-ink-2">Total today</span>
+                                    <span className="flex items-baseline gap-2">
+                                        {promo && (
+                                            <span className="lab text-[15px] text-muted-foreground line-through">
+                                                {formatInr(totalAmount)}
+                                            </span>
+                                        )}
+                                        <span className="lab text-[25px] leading-none text-clinical">
+                                            {formatInr(payableAmount)}
+                                        </span>
+                                    </span>
+                                </div>
                             </div>
 
                             <PlanCheckoutButton
                                 bloodOption={bloodOption}
                                 collectionWindow={collectionWindow}
+                                promoCode={promo?.code ?? null}
                                 userName={user?.name || ''}
                                 phoneNumber={user?.phoneNumber || ''}
                                 isLoggedIn={!!user}
@@ -1340,6 +1490,7 @@ export default function PlanPage() {
                                 <PlanCheckoutButton
                                     bloodOption={bloodOption}
                                     collectionWindow={collectionWindow}
+                                    promoCode={promo?.code ?? null}
                                     userName={user?.name || ''}
                                     phoneNumber={user?.phoneNumber || ''}
                                     isLoggedIn={!!user}
@@ -1350,7 +1501,10 @@ export default function PlanPage() {
                                     <ArrowRight className="size-4" />
                                 </PlanCheckoutButton>
                                 <ReviewsPill dark />
-                                <p className="text-[13px] text-cream/70">Total today · {formatInr(totalAmount)}</p>
+                                <p className="text-[13px] text-cream/70">
+                                    Total today · {formatInr(payableAmount)}
+                                    {promo ? ` · ${promo.code} applied` : ''}
+                                </p>
                                 <p className="text-[12.5px] text-cream/60">
                                     Refunded if a doctor says you don&apos;t need supplementation
                                 </p>

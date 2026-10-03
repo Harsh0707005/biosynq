@@ -10,6 +10,8 @@ import { RAZORPAY_METHOD_DISPLAY } from '@/lib/payment/checkoutDisplay';
 type Props = {
     bloodOption: PlanBloodOption;
     collectionWindow?: string | null;
+    /** Applied on the server against the same total, so the code decides the charge. */
+    promoCode?: string | null;
     userName: string;
     phoneNumber: string;
     isLoggedIn: boolean;
@@ -27,6 +29,7 @@ declare global {
 export function PlanCheckoutButton({
     bloodOption,
     collectionWindow,
+    promoCode,
     userName,
     phoneNumber,
     isLoggedIn,
@@ -78,6 +81,7 @@ export function PlanCheckoutButton({
                     amount: totalAmount,
                     currency: 'INR',
                     bloodOption,
+                    promoCode: promoCode || undefined,
                     collectionWindow:
                         bloodOption === 'thyrocare' ? collectionWindow : undefined,
                 }),
