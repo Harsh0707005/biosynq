@@ -412,7 +412,9 @@ export default function PlanPage() {
     const payableAmount = promo ? promo.finalAmount : totalAmount;
 
     const scrollToKit = () => {
-        document.getElementById('kit')?.scrollIntoView({ behavior: 'smooth' });
+        // Land on the button they came to press, not the top of the section above it.
+        const target = document.getElementById('buy-now') ?? document.getElementById('kit');
+        target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
 
     const needLogin = () => {
@@ -1142,18 +1144,20 @@ export default function PlanPage() {
                                 </div>
                             </div>
 
-                            <PlanCheckoutButton
-                                bloodOption={bloodOption}
-                                collectionWindow={collectionWindow}
-                                promoCode={promo?.code ?? null}
-                                userName={user?.name || ''}
-                                phoneNumber={user?.phoneNumber || ''}
-                                isLoggedIn={!!user}
-                                onNeedLogin={needLogin}
-                                className={kitCtaClass}
-                            >
-                                Get my package <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
-                            </PlanCheckoutButton>
+                            <div id="buy-now" className="scroll-mt-[calc(var(--dev-banner-h)_+_140px)]">
+                                <PlanCheckoutButton
+                                    bloodOption={bloodOption}
+                                    collectionWindow={collectionWindow}
+                                    promoCode={promo?.code ?? null}
+                                    userName={user?.name || ''}
+                                    phoneNumber={user?.phoneNumber || ''}
+                                    isLoggedIn={!!user}
+                                    onNeedLogin={needLogin}
+                                    className={kitCtaClass}
+                                >
+                                    Buy Now <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+                                </PlanCheckoutButton>
+                            </div>
 
                             <div className="mt-3 flex justify-center">
                                 <ReviewsPill />
@@ -1497,7 +1501,7 @@ export default function PlanPage() {
                                     onNeedLogin={needLogin}
                                     className="inline-flex items-center justify-center gap-2 h-auto rounded-full bg-primary px-7 py-4 text-[16px] font-medium text-primary-foreground shadow transition-transform hover:-translate-y-0.5 hover:bg-primary-hover active:translate-y-0 tap disabled:opacity-50"
                                 >
-                                    Get my package
+                                    Buy Now
                                     <ArrowRight className="size-4" />
                                 </PlanCheckoutButton>
                                 <ReviewsPill dark />
