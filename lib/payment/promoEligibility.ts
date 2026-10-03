@@ -1,3 +1,15 @@
+/**
+ * The package checkout counts as a first-cycle purchase, whatever the person has bought before.
+ *
+ * Eligibility was written for kit cycles: month 1 is your first kit, month 2 your renewal. The
+ * ₹2,000 package now creates a paid order of its own, so counting those orders made a second
+ * package look like a renewal and a third look like no cycle at all — which rejected every
+ * code with "not available for your checkout cycle". Buying a package is always the start of a
+ * cycle, so that is what it is judged as; a month-2-only code still belongs to the kit
+ * checkout, and is still refused here.
+ */
+export const PACKAGE_CHECKOUT_PAID_KIT_COUNT = 0;
+
 /** Which kit checkout cycle a promo code applies to. */
 export type PromoCheckoutCycle = 'MONTH_1' | 'MONTH_2';
 

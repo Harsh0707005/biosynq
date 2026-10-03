@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/session';
 import { applyPromoCodeToAmount } from '@/lib/payment/promoCodes';
-import { countPaidKitOrders } from '@/lib/payment/foundersDiscount';
+import { PACKAGE_CHECKOUT_PAID_KIT_COUNT } from '@/lib/payment/promoEligibility';
 import { resolvePlanCheckoutAmount, type PlanBloodOption } from '@/lib/plan/pricing';
 
 function parseBloodOption(raw: unknown): PlanBloodOption {
@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
         const { totalAmount } = resolvePlanCheckoutAmount(parseBloodOption(body?.bloodOption));
 
         const promo = await applyPromoCodeToAmount(totalAmount, body?.promoCode, {
-            paidKitCount: await countPaidKitOrders(session.userId),
+            paidKitCount: PACKAGE_CHECKOUT_PAID_KIT_COUNT,
         });
 
         if (!promo) {

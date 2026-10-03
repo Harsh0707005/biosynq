@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
 import { applyPromoCodeToAmount, expirePendingCheckoutOrders } from '@/lib/payment/promoCodes';
-import { countPaidKitOrders } from '@/lib/payment/foundersDiscount';
+import { PACKAGE_CHECKOUT_PAID_KIT_COUNT } from '@/lib/payment/promoEligibility';
 import {
     type PlanBloodOption,
     resolvePlanCheckoutAmount,
@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
         let promo = null;
         try {
             promo = await applyPromoCodeToAmount(totalAmount, body?.promoCode, {
-                paidKitCount: await countPaidKitOrders(session.userId),
+                paidKitCount: PACKAGE_CHECKOUT_PAID_KIT_COUNT,
             });
         } catch (promoError) {
             return NextResponse.json(
