@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import UserDashboardLayout, { type UserDashboardData } from '@/components/dashboard/UserDashboardLayout';
+import { PLAN_THANK_YOU_PATH } from '@/lib/quiz/quizParts';
 
 export default function DashboardPage() {
     const { user, logout, login, loading: authLoading } = useAuth();
@@ -31,6 +32,10 @@ export default function DashboardPage() {
                 if (!json.allowsDashboard) {
                     if (!json.quizSubmitted) {
                         router.replace('/quiz');
+                    } else if (json.bloodStep?.paid && !json.bloodStep?.ready) {
+                        // Package flow: blood work is handled on the thank-you page, which
+                        // knows whether they owe us a report or a collection slot.
+                        router.replace(PLAN_THANK_YOU_PATH);
                     } else if (!json.bloodLab?.locked && !json.bloodTest?.isCompleted) {
                         router.replace('/funnel/blood-report');
                     } else {

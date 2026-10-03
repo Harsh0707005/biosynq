@@ -8,6 +8,7 @@ import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 import { GOAL_SELECTION_OPTIONS } from '@/lib/data/goalSelectionOptions';
 import { Check } from 'lucide-react';
 import StartHero from '@/components/start/StartHero';
+import { PLAN_THANK_YOU_PATH } from '@/lib/quiz/quizParts';
 import { toTenDigitMobile } from '@/lib/phone/indianMobile';
 
 const MAX_PRIMARY_GOALS = 2;
@@ -88,6 +89,10 @@ function StartPageContent() {
             Boolean(dash?.bloodLab?.locked) || Boolean(dash?.bloodTest?.isCompleted);
           if (!quizDone) {
             router.replace('/quiz');
+            return;
+          }
+          if (dash?.bloodStep?.paid && !dash?.bloodStep?.ready) {
+            router.replace(PLAN_THANK_YOU_PATH);
             return;
           }
           if (!bloodWorkDone) {

@@ -9,6 +9,7 @@ import OTPInput from './OTPInput';
 import CountryCodeDropdown from './CountryCodeDropdown';
 import { X } from 'lucide-react';
 import { toTenDigitMobile } from '@/lib/phone/indianMobile';
+import { PLAN_THANK_YOU_PATH } from '@/lib/quiz/quizParts';
 
 /** Client-side channel switch — set NEXT_PUBLIC_AUTH_OTP_PROVIDER=firebase to revert to SMS. */
 function isWhatsAppOtpEnabled(): boolean {
@@ -75,6 +76,11 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                 // If lifestyle quiz is in progress/incomplete, always resume it first.
                 if (hasPrimaryQuizData && !hasCompletedPrimaryQuiz) {
                     return '/quiz';
+                }
+
+                // Package flow: the thank-you page owns the blood step, not the old funnel.
+                if (dash?.bloodStep?.paid && !dash?.bloodStep?.ready) {
+                    return PLAN_THANK_YOU_PATH;
                 }
 
                 if (hasCompletedPrimaryQuiz && bloodWorkDone) {
