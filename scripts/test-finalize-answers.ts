@@ -5,7 +5,7 @@
  * together is the saved rows. Scoring the browser's idea of "the responses" would have scored
  * the 40% alone.
  */
-import { buildFinalizeAnswers } from '@/lib/quiz/finalizeQuestionnaire';
+import { buildFinalizeAnswers, decideFinalizeAction } from '@/lib/quiz/finalizeQuestionnaire';
 
 let fail = 0;
 const t = (name: string, ok: boolean, extra = '') => {
@@ -67,5 +67,65 @@ t('progress rows alone count as nothing answered', Object.keys(
 ).length === 0);
 t('no rows at all is nothing answered', Object.keys(buildFinalizeAnswers({ quizResponses: [] })).length === 0);
 
-console.log(fail === 0 ? '\nALL FINALIZE ANSWER TESTS PASS' : `\n${fail} FAILED`);
+// ---- when there is something new to score, and from how much ----
+const decide = (over: Partial<Parameters<typeof decideFinalizeAction>[0]>) =>
+    decideFinalizeAction({
+        hasCompletedQuizPart1: false,
+        hasCompletedQuizPart2: false,
+        hasCompletedQuiz: false,
+        scoredStage: null,
+        latestIpdState: null,
+        ...over,
+    });
+
+console.log('');
+const nothing = decide({});
+t('nobody is scored off less than half a questionnaire', !nothing.score && nothing.reason === 'incomplete');
+
+const first = decide({ hasCompletedQuizPart1: true });
+t('the first half alone is scored, as stage 1', first.score && first.stage === 1);
+t('and it is not a regeneration', first.score && first.regenerated === false);
+
+const firstAgain = decide({ hasCompletedQuizPart1: true, scoredStage: 1, latestIpdState: 'STACK_GENERATED' });
+t('the same half twice does nothing', !firstAgain.score && firstAgain.reason === 'already_scored');
+
+const second = decide({
+    hasCompletedQuizPart1: true,
+    hasCompletedQuizPart2: true,
+    scoredStage: 1,
+    latestIpdState: 'STACK_GENERATED',
+});
+t('finishing the second half rescores at stage 2', second.score && second.stage === 2);
+t('and that is a regeneration', second.score && second.regenerated === true);
+
+const secondAgain = decide({ hasCompletedQuizPart1: true, hasCompletedQuizPart2: true, scoredStage: 2, latestIpdState: 'STACK_GENERATED' });
+t('a second stage-2 score does nothing', !secondAgain.score && secondAgain.reason === 'already_scored');
+
+const straightToSecond = decide({ hasCompletedQuizPart1: true, hasCompletedQuizPart2: true });
+t('a never-scored user who finished both halves scores at stage 2', straightToSecond.score && straightToSecond.stage === 2);
+t('with nothing to regenerate', straightToSecond.score && straightToSecond.regenerated === false);
+
+for (const state of ['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED']) {
+    const released = decide({
+        hasCompletedQuizPart1: true,
+        hasCompletedQuizPart2: true,
+        scoredStage: 1,
+        latestIpdState: state,
+    });
+    t(`a plan already released as ${state} is not rescored behind their back`, !released.score && released.reason === 'plan_already_released');
+}
+
+const unreleased = decide({
+    hasCompletedQuizPart1: true,
+    hasCompletedQuizPart2: true,
+    scoredStage: 1,
+    latestIpdState: 'DOCTOR_APPROVED',
+});
+t('one still in review is', unreleased.score && unreleased.stage === 2);
+
+// The old single-sitting questionnaire set only hasCompletedQuiz.
+const legacy = decide({ hasCompletedQuiz: true });
+t('a legacy completed quiz counts as both halves', legacy.score && legacy.stage === 2);
+
+console.log(fail === 0 ? '\nALL FINALIZE TESTS PASS' : `\n${fail} FAILED`);
 process.exit(fail === 0 ? 0 : 1);

@@ -1,17 +1,32 @@
 import { prisma } from '@/lib/prisma/db';
+import { getPlanBloodStep } from '@/lib/plan/bloodStep';
+import { PLAN_THANK_YOU_PATH } from '@/lib/quiz/quizParts';
 
 // Matches RELEASED_STATES in lib/ipd/generateAndStoreUserReport.ts — the states in which
 // the user's report/plan has actually been released to them (not just doctor-approved and
 // awaiting admin release).
 const RELEASED_IPD_STATES = new Set(['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED']);
 
-export type FunnelDestination = 'quiz' | 'blood-test' | 'dashboard' | 'funnel';
+export type FunnelDestination =
+    | 'quiz'
+    | 'quiz-part2'
+    | 'plan'
+    | 'plan-thank-you'
+    | 'blood-test'
+    | 'dashboard'
+    | 'funnel';
 
 /** Which blood-test sub-tab to land on when the resolved stage is 'blood-test'. */
 export type BloodTestTab = 'schedule' | 'upload';
 
 export const FUNNEL_DESTINATION_PATHS: Record<FunnelDestination, string> = {
     quiz: '/start?from=whatsapp',
+    // The second half of the split questionnaire, which only opens once the blood work is arranged.
+    'quiz-part2': '/quiz?part=2',
+    // The package page: the first half is answered, the payment is not made.
+    plan: '/plan',
+    // Where a package buyer books or uploads their blood work, and waits for their plan.
+    'plan-thank-you': PLAN_THANK_YOU_PATH,
     // Same page website users go through (post-payment/dashboard "Schedule" flow) — the
     // WhatsApp CTA reuses it instead of a separate mock booking page.
     'blood-test': '/funnel/blood-report',
@@ -28,14 +43,26 @@ export const FUNNEL_DESTINATION_PATHS: Record<FunnelDestination, string> = {
  */
 export async function resolveFunnelDestination(userId: string): Promise<FunnelDestination> {
     const [user, bloodReport, latestIpd] = await Promise.all([
-        prisma.user.findUnique({ where: { id: userId }, select: { hasCompletedQuiz: true } }),
+        prisma.user.findUnique({
+            where: { id: userId },
+            select: { hasCompletedQuiz: true, hasCompletedQuizPart1: true },
+        }),
         prisma.bloodReport.findFirst({ where: { userId }, select: { id: true } }),
         prisma.iPD.findFirst({ where: { userId }, orderBy: { version: 'desc' }, select: { state: true } }),
     ]);
 
+    if (latestIpd && RELEASED_IPD_STATES.has(latestIpd.state)) return 'dashboard';
+
+    // Mid-way through the split questionnaire, where "the questionnaire" is not one thing: the
+    // next step depends on whether they have paid and whether their markers are arranged.
+    if (!user?.hasCompletedQuiz && user?.hasCompletedQuizPart1) {
+        const step = await getPlanBloodStep(userId);
+        if (!step.paid) return 'plan';
+        return step.ready ? 'quiz-part2' : 'plan-thank-you';
+    }
+
     if (!user?.hasCompletedQuiz) return 'quiz';
     if (!bloodReport) return 'blood-test';
-    if (latestIpd && RELEASED_IPD_STATES.has(latestIpd.state)) return 'dashboard';
     return 'funnel';
 }
 

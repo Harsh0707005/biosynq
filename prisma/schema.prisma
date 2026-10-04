@@ -727,6 +727,9 @@ model UserAssessment {
   planCategories     Json?
   /// Cached LLM copy for preliminary report (short + detailed); keyed to this assessment row
   preliminaryLlmPack Json?
+  /// How much of the split questionnaire this was scored from: 1 after the first half, 2 once
+  /// both are in. A stage-2 score supersedes a stage-1 one and is what a plan is regenerated from.
+  questionnaireStage Int?
   createdAt          DateTime  @default(now())
   attachedAt         DateTime?
 

@@ -79,8 +79,8 @@ export async function enqueueIPDJob(params: {
     return { jobId: job.id, alreadyRunning: false };
 }
 
-export function dispatchIPDJob(jobId: string, userId: string, ipdId: string | undefined, triggeredBy: 'auto' | 'admin', provider: 'openai' | 'claude' = 'openai'): void {
-    _processIPDJob(jobId, userId, ipdId, triggeredBy, provider).catch(err => {
+export function dispatchIPDJob(jobId: string, userId: string, ipdId: string | undefined, triggeredBy: 'auto' | 'admin', provider: 'openai' | 'claude' = 'openai', skipReadiness = false): void {
+    _processIPDJob(jobId, userId, ipdId, triggeredBy, provider, skipReadiness).catch(err => {
         console.error(`[IPDWorker] Unhandled job error job=${jobId}:`, err);
     });
 }
@@ -90,15 +90,28 @@ export async function enqueueAndDispatch(params: {
     ipdId?: string;
     triggeredBy: 'auto' | 'admin';
     provider?: 'openai' | 'claude';
+    /**
+     * Run the pipeline even though a plan already exists. The readiness check exists to stop a
+     * plan being built twice from the same answers; a second half of the questionnaire is new
+     * answers, and the whole point is to build it again.
+     */
+    skipReadiness?: boolean;
 }): Promise<EnqueueResult> {
     const result = await enqueueIPDJob(params);
     if (!result.alreadyRunning) {
-        dispatchIPDJob(result.jobId, params.userId, params.ipdId, params.triggeredBy, params.provider ?? 'openai');
+        dispatchIPDJob(
+            result.jobId,
+            params.userId,
+            params.ipdId,
+            params.triggeredBy,
+            params.provider ?? 'openai',
+            params.skipReadiness ?? false,
+        );
     }
     return result;
 }
 
-async function _processIPDJob(jobId: string, userId: string, ipdId: string | undefined, triggeredBy: 'auto' | 'admin', provider: 'openai' | 'claude' = 'openai'): Promise<void> {
+async function _processIPDJob(jobId: string, userId: string, ipdId: string | undefined, triggeredBy: 'auto' | 'admin', provider: 'openai' | 'claude' = 'openai', skipReadiness = false): Promise<void> {
     const abortController = new AbortController();
     activeJobAbortControllers.set(jobId, abortController);
 
@@ -121,7 +134,7 @@ async function _processIPDJob(jobId: string, userId: string, ipdId: string | und
         await withTimeout(
             (async () => {
                 if (triggeredBy === 'auto') {
-                    const { ready } = await checkReadiness(userId);
+                    const { ready } = skipReadiness ? { ready: true } : await checkReadiness(userId);
                     if (!ready) {
                         await prisma.iPDGenerationJob.updateMany({
                             where: { id: jobId, status: 'PROCESSING' },

@@ -1,13 +1,18 @@
 /**
- * Turning a finished questionnaire into a plan.
+ * Turning a questionnaire into a plan, in two passes.
  *
- * The split questionnaire ends on the client, and everything that follows — scoring, the
- * preliminary report, the IPD row, the generation job — used to be three fetches the browser
- * had to land in order. A closed tab between them left a paying customer with answers in the
- * database, no assessment and no plan, which is exactly what happened to the first one.
+ * The questionnaire is split: the first 60% is answered before anyone pays, the last 40% after
+ * the blood work is arranged. Both halves produce a plan. The first half gives a preliminary one
+ * the clinical team can already read; finishing the second half scores the fuller answer set and
+ * regenerates it, so the plan improves rather than waiting for a questionnaire that may take days
+ * to finish.
  *
- * So the server finalizes instead, from the answers as they were saved, and it is safe to call
- * more than once: a user who already has an IPD is left alone.
+ * All of it happens here, on the server, from the answers as they were saved. It used to be three
+ * fetches the browser had to land in order, and a closed tab between them left a paying customer
+ * with answers in the database and no plan at all.
+ *
+ * Calling this twice for the same stage is a no-op, so completion handlers, retries and the
+ * blood-results backstop can all call it freely.
  */
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma/db';
@@ -62,17 +67,79 @@ export function buildFinalizeAnswers(input: {
 }
 
 export type FinalizeResult =
-    | { finalized: true; assessmentId: string; ipdId: string; jobQueued: boolean }
+    | {
+          finalized: true;
+          /** 1 after the first half of the questionnaire, 2 once both halves are in. */
+          stage: 1 | 2;
+          /** True when this replaces a plan built from the first half alone. */
+          regenerated: boolean;
+          assessmentId: string;
+          ipdId: string | null;
+          jobQueued: boolean;
+      }
     | {
           finalized: false;
-          reason: 'no_answers' | 'already_finalized' | 'user_missing' | 'incomplete';
+          reason:
+              | 'no_answers'
+              | 'user_missing'
+              | 'incomplete'
+              | 'already_scored'
+              | 'plan_already_released';
       };
 
 /**
- * Score everything a user has answered, attach it, and queue their plan.
+ * States in which the person already has a plan they can open and act on. Rescoring one of those
+ * behind their back is an admin's call, not something a late questionnaire answer should do.
+ */
+const RELEASED_IPD_STATES = ['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED'];
+
+export type FinalizeDecision =
+    | { score: true; stage: 1 | 2; regenerated: boolean }
+    | { score: false; reason: 'incomplete' | 'already_scored' | 'plan_already_released' };
+
+/**
+ * Whether there is anything new to score, and if so from how much of the questionnaire.
  *
- * Both halves of the questionnaire are read from `QuizResponse`, so Part 1 answers count even
- * though they were saved days earlier, in another session, on another device.
+ * Two halves and a plan that can be built from either one means several ways to arrive here
+ * with nothing to do: the same half twice, a retry, the blood-results backstop.
+ */
+export function decideFinalizeAction(input: {
+    hasCompletedQuizPart1: boolean;
+    hasCompletedQuizPart2: boolean;
+    hasCompletedQuiz: boolean;
+    /** The stage of the newest assessment, or null when they have never been scored. */
+    scoredStage: number | null;
+    /** The state of their newest IPD, or null when they have none. */
+    latestIpdState: string | null;
+}): FinalizeDecision {
+    const bothHalvesIn = input.hasCompletedQuizPart2 || input.hasCompletedQuiz;
+    const stage: 1 | 2 = bothHalvesIn ? 2 : 1;
+
+    // Nobody gets scored off a questionnaire they have not even half finished.
+    if (!bothHalvesIn && !input.hasCompletedQuizPart1) return { score: false, reason: 'incomplete' };
+
+    // An assessment at this stage or beyond already covers these answers. A stage-1 score is
+    // superseded by stage 2, which is what makes finishing the second half worth doing.
+    if (input.scoredStage !== null && input.scoredStage >= stage) {
+        return { score: false, reason: 'already_scored' };
+    }
+
+    const regenerated = input.scoredStage !== null && input.latestIpdState !== null;
+
+    // A released plan is one the person is already acting on, so a late rescore does not quietly
+    // replace it.
+    if (regenerated && RELEASED_IPD_STATES.includes(input.latestIpdState as string)) {
+        return { score: false, reason: 'plan_already_released' };
+    }
+
+    return { score: true, stage, regenerated };
+}
+
+/**
+ * Score everything a user has answered so far, attach it, and queue their plan.
+ *
+ * Both halves are read from `QuizResponse`, so the first half counts even though it was answered
+ * days earlier, in another session, on another device.
  */
 export async function finalizeQuestionnaireForUser(userId: string): Promise<FinalizeResult> {
     const user = await prisma.user.findUnique({
@@ -84,6 +151,7 @@ export async function finalizeQuestionnaireForUser(userId: string): Promise<Fina
             age: true,
             gender: true,
             hasCompletedQuiz: true,
+            hasCompletedQuizPart1: true,
             hasCompletedQuizPart2: true,
             quizResponses: {
                 where: { section: 'lifestyle' },
@@ -91,20 +159,30 @@ export async function finalizeQuestionnaireForUser(userId: string): Promise<Fina
                 select: { questionId: true, answer: true },
             },
             questionnaireResponse: { select: { responses: true } },
-            ipds: { orderBy: { version: 'desc' }, take: 1, select: { id: true, version: true } },
+            ipds: {
+                orderBy: { version: 'desc' },
+                take: 1,
+                select: { id: true, version: true, state: true },
+            },
+            assessments: {
+                orderBy: { createdAt: 'desc' },
+                take: 1,
+                select: { questionnaireStage: true },
+            },
         },
     });
     if (!user) return { finalized: false, reason: 'user_missing' };
 
-    // Half a questionnaire is not something to build a plan from, so callers that are not the
-    // Part 2 submit itself cannot force one.
-    if (!user.hasCompletedQuizPart2 && !user.hasCompletedQuiz) {
-        return { finalized: false, reason: 'incomplete' };
-    }
-
-    // A plan already in flight is not something to duplicate. Regenerating one is the admin's
-    // job, with its own route.
-    if (user.ipds.length > 0) return { finalized: false, reason: 'already_finalized' };
+    const latestIpd = user.ipds[0] ?? null;
+    const decision = decideFinalizeAction({
+        hasCompletedQuizPart1: user.hasCompletedQuizPart1,
+        hasCompletedQuizPart2: user.hasCompletedQuizPart2,
+        hasCompletedQuiz: user.hasCompletedQuiz,
+        scoredStage: user.assessments[0]?.questionnaireStage ?? null,
+        latestIpdState: latestIpd?.state ?? null,
+    });
+    if (!decision.score) return { finalized: false, reason: decision.reason };
+    const { stage, regenerated } = decision;
 
     const startAnswers = user.questionnaireResponse?.responses;
     const answers = buildFinalizeAnswers({
@@ -125,6 +203,7 @@ export async function finalizeQuestionnaireForUser(userId: string): Promise<Fina
             bodyScore: assessment.body_score,
             deficiencies: assessment.deficiencies as unknown as Prisma.InputJsonValue,
             planCategories: assessment.plan_categories,
+            questionnaireStage: stage,
             attachedAt: new Date(),
         },
     });
@@ -149,36 +228,36 @@ export async function finalizeQuestionnaireForUser(userId: string): Promise<Fina
         },
     });
 
-    const ipd = await prisma.iPD.create({
-        data: {
-            userId,
-            version: (user.ipds[0]?.version ?? 0) + 1,
-            state: 'DATA_CAPTURED',
-            reportType: 'preliminary',
-            questionnaire: enrichQuestionnaireSnapshot(responses, {
-                severityIndices: assessment.severity_indices,
-                questionnaireResponse: startAnswers,
-            }) as Prisma.InputJsonValue,
-            bodyScores: bodyScores as Prisma.InputJsonValue,
-            rulebookVersions: {
-                bodyScoreEngine: process.env.BODY_SCORE_ENGINE_VERSION ?? '1.0',
-                questionnaireScoringMap: process.env.QUESTIONNAIRE_SCORING_VERSION ?? '2.0',
-                clinicalRulebook: process.env.CLINICAL_RULEBOOK_VERSION ?? '1.1',
-                labRulebook: process.env.LAB_RULEBOOK_VERSION ?? '1.0',
-                pricingRulebook: process.env.PRICING_RULEBOOK_VERSION ?? '10.0',
-                dietaryRulebook: process.env.DIETARY_RULEBOOK_VERSION ?? '1.0',
-                reportingGovernance: process.env.REPORTING_GOVERNANCE_VERSION ?? '1.0',
-            },
-        },
-        select: { id: true },
-    });
+    // The first pass opens the record the pipeline then builds versions on top of. A regeneration
+    // already has one, and the pipeline adds its own version, so there is nothing to open.
+    const ipd = regenerated
+        ? null
+        : await prisma.iPD.create({
+              data: {
+                  userId,
+                  version: (latestIpd?.version ?? 0) + 1,
+                  state: 'DATA_CAPTURED',
+                  reportType: 'preliminary',
+                  questionnaire: enrichQuestionnaireSnapshot(responses, {
+                      severityIndices: assessment.severity_indices,
+                      questionnaireResponse: startAnswers,
+                  }) as Prisma.InputJsonValue,
+                  bodyScores: bodyScores as Prisma.InputJsonValue,
+                  rulebookVersions: {
+                      bodyScoreEngine: process.env.BODY_SCORE_ENGINE_VERSION ?? '1.0',
+                      questionnaireScoringMap: process.env.QUESTIONNAIRE_SCORING_VERSION ?? '2.0',
+                      clinicalRulebook: process.env.CLINICAL_RULEBOOK_VERSION ?? '1.1',
+                      labRulebook: process.env.LAB_RULEBOOK_VERSION ?? '1.0',
+                      pricingRulebook: process.env.PRICING_RULEBOOK_VERSION ?? '10.0',
+                      dietaryRulebook: process.env.DIETARY_RULEBOOK_VERSION ?? '1.0',
+                      reportingGovernance: process.env.REPORTING_GOVERNANCE_VERSION ?? '1.0',
+                  },
+              },
+              select: { id: true },
+          });
 
-    await prisma.user.update({
-        where: { id: userId },
-        data: { hasCompletedQuiz: true, hasCompletedQuizPart1: true, hasCompletedQuizPart2: true },
-    });
-
-    if (user.phoneNumber) {
+    // T3 says the questionnaire is submitted, which is only true once both halves are.
+    if (stage === 2 && user.phoneNumber) {
         try {
             const { id: conversationId, waPhoneNumber } = await getOrCreateConversationByPhone(
                 user.phoneNumber,
@@ -196,14 +275,28 @@ export async function finalizeQuestionnaireForUser(userId: string): Promise<Fina
         }
     }
 
-    // Generation itself takes minutes, so it runs as a job rather than on this request.
+    // Generation itself takes minutes, so it runs as a job rather than on this request. A
+    // regeneration has to bypass the readiness check, whose whole job is to refuse a second plan
+    // from the same answers — these are new answers.
     let jobQueued = false;
     try {
-        await enqueueAndDispatch({ userId, ipdId: ipd.id, triggeredBy: 'auto' });
-        jobQueued = true;
+        const job = await enqueueAndDispatch({
+            userId,
+            ...(ipd ? { ipdId: ipd.id } : {}),
+            triggeredBy: 'auto',
+            skipReadiness: regenerated,
+        });
+        jobQueued = !job.alreadyRunning;
     } catch (err) {
         logAppError('ipd.enqueue.questionnaire_complete', err, { userId });
     }
 
-    return { finalized: true, assessmentId: assessmentRow.id, ipdId: ipd.id, jobQueued };
+    return {
+        finalized: true,
+        stage,
+        regenerated,
+        assessmentId: assessmentRow.id,
+        ipdId: ipd?.id ?? latestIpd?.id ?? null,
+        jobQueued,
+    };
 }
