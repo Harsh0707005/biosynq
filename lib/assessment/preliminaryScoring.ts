@@ -95,14 +95,16 @@ function runDeterministicAssessment(
   };
 }
 
-export async function runPreliminaryAssessmentFromRequest(
-  req: NextRequest,
-): Promise<{
+/**
+ * Score a set of answers that are already in hand.
+ *
+ * The questionnaire is also finalized server-side, from the answers as they were saved, so the
+ * scoring cannot live behind a request body.
+ */
+export function runPreliminaryAssessment(responses: Record<string, any>): {
   responses: Record<string, any>;
   assessment: PreliminaryAssessmentResult;
-}> {
-  const { responses } = await req.json();
-
+} {
   if (!responses || typeof responses !== 'object') {
     throw new Error('Invalid responses data');
   }
@@ -131,6 +133,16 @@ export async function runPreliminaryAssessmentFromRequest(
   const assessment = runDeterministicAssessment(formattedResponses);
 
   return { responses: formattedResponses, assessment };
+}
+
+export async function runPreliminaryAssessmentFromRequest(
+  req: NextRequest,
+): Promise<{
+  responses: Record<string, any>;
+  assessment: PreliminaryAssessmentResult;
+}> {
+  const { responses } = await req.json();
+  return runPreliminaryAssessment(responses);
 }
 
 export type { PreliminaryAssessmentResult };

@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma/db';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 import { checkReadiness, runAutoGeneratePipeline } from '@/lib/ipd/autoGeneratePipeline';
+import { finalizeQuestionnaireForUser } from '@/lib/quiz/finalizeQuestionnaire';
 import { parseBookingNotes } from '@/lib/blood-report/parseBookingNotes';
 import { resolveStoredFileUrl } from '@/lib/storage/resolveFileUrl';
 import {
@@ -246,14 +247,26 @@ export async function PATCH(req: NextRequest) {
 
     // Auto-trigger IPD pipeline when blood report is completed/analyzed
     if (status === 'completed' || status === 'analyzed') {
-        checkReadiness(report.userId).then(({ ready }) => {
-            if (ready) {
-                console.log(`[BloodTests PATCH] Triggering auto-pipeline for user ${report.userId.slice(-8)}`);
-                runAutoGeneratePipeline(report.userId).then(result => {
-                    console.log(`[BloodTests PATCH] Pipeline result:`, result);
-                }).catch(err => console.error('[BloodTests PATCH] Pipeline error:', err));
+        // Readiness needs an assessment, which the Part 2 submit normally creates. If that never
+        // landed, results arriving are the second chance to score the questionnaire; the call is
+        // a no-op for anyone who already has a plan or has not finished answering.
+        (async () => {
+            // Finalizing queues the plan itself, so it is one or the other, never both.
+            const rescued = await finalizeQuestionnaireForUser(report.userId).catch(err => {
+                console.error('[BloodTests PATCH] Finalize error:', err);
+                return null;
+            });
+            if (rescued?.finalized) {
+                console.log(`[BloodTests PATCH] Scored a questionnaire that was never finalized for user ${report.userId.slice(-8)}`);
+                return;
             }
-        }).catch(err => console.error('[BloodTests PATCH] Readiness check error:', err));
+
+            const { ready } = await checkReadiness(report.userId);
+            if (!ready) return;
+            console.log(`[BloodTests PATCH] Triggering auto-pipeline for user ${report.userId.slice(-8)}`);
+            const result = await runAutoGeneratePipeline(report.userId);
+            console.log(`[BloodTests PATCH] Pipeline result:`, result);
+        })().catch(err => console.error('[BloodTests PATCH] Pipeline error:', err));
     }
 
     return NextResponse.json({ success: true, status: report.status });

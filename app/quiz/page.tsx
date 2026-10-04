@@ -475,32 +475,18 @@ function QuizPageInner() {
                 return;
             }
 
-            // Part 2 — full assessment attach (requires login + payment gate already passed)
+            // Part 2 — both halves are now in, which is what a plan is built from.
             localStorage.setItem('quiz_completed', 'true');
 
             if (user) {
-                const scoreResp = await fetch('/api/assessment/score', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ responses }),
-                });
-                if (!scoreResp.ok) throw new Error('Failed to generate preliminary report. Please try again.');
-                const scoreData = await scoreResp.json();
-                const assessmentId = scoreData?.assessmentId;
-                if (!assessmentId) throw new Error('Failed to generate preliminary report. Please try again.');
-
-                const attachResp = await fetch('/api/assessment/attach', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ assessmentId }),
-                });
-                if (!attachResp.ok) throw new Error('Failed to save preliminary report. Please try again.');
-
-                await fetch('/api/quiz/complete-part', {
+                // Scoring, the preliminary report and the plan job all happen behind this one
+                // call, so closing the tab after it cannot leave the plan unqueued.
+                const completeResp = await fetch('/api/quiz/complete-part', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ part: 2 }),
                 });
+                if (!completeResp.ok) throw new Error('Failed to save your questionnaire. Please try again.');
                 await saveResponse(progressQuestionId, {
                     stepKey: step?.key,
                     screenIndex: step?.screenIndex,
