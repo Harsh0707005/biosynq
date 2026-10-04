@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
     ArrowRight,
     BadgeCheck,
@@ -47,6 +48,7 @@ import {
     type ProvisionalReport,
 } from '@/lib/plan/provisionalScores';
 import { PlanCheckoutButton } from '@/components/plan/PlanCheckoutButton';
+import { PLAN_THANK_YOU_PATH } from '@/lib/quiz/quizParts';
 import UveraaLogo from '@/components/UveraaLogo';
 import {
     COMPARE_ROWS,
@@ -257,6 +259,7 @@ function ScoreRing({ score }: { score: number }) {
 
 export default function PlanPage() {
     const { user, loading: authLoading } = useAuth();
+    const router = useRouter();
     const [report, setReport] = useState<ProvisionalReport>(PLACEHOLDER_PROVISIONAL);
     /**
      * The report starts as PLACEHOLDER_PROVISIONAL, a fixed "49 / 100, Needs attention" sample.
@@ -291,6 +294,27 @@ export default function PlanPage() {
         () => resolvePlanCheckoutAmount(bloodOption),
         [bloodOption],
     );
+
+    // Someone who has already paid has no business on a page whose only button is Buy Now:
+    // one did exactly that and started a second ₹2,999 checkout. Their next step is the
+    // blood-work page.
+    useEffect(() => {
+        if (authLoading || !user) return;
+        let cancelled = false;
+        (async () => {
+            try {
+                const res = await fetch('/api/plan/blood-step');
+                if (!res.ok) return;
+                const step = await res.json();
+                if (!cancelled && step?.paid) router.replace(PLAN_THANK_YOU_PATH);
+            } catch {
+                // A failed check leaves the page as it is; the server still refuses a second order.
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [user, authLoading, router]);
 
     useEffect(() => {
         if (authLoading || !user) return;

@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import { Search, ChevronLeft, ChevronRight, UserCheck, UserX, Activity, Trash2, FileDown, LogIn, CalendarRange, X } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight, UserCheck, UserX, Activity, Trash2, FileDown, LogIn, CalendarRange, X, ClipboardList } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
+import UserQuestionnaireModal from '@/components/admin/UserQuestionnaireModal';
 import {
     JOURNEY_STATUS_OPTIONS,
     journeyStatusColor,
@@ -120,6 +121,7 @@ export default function AdminUsersPage() {
     const [showDateFilter, setShowDateFilter] = useState(false);
     const [loading, setLoading] = useState(true);
     const [waModal, setWaModal] = useState<{ name: string; phone: string } | null>(null);
+    const [questionnaireUser, setQuestionnaireUser] = useState<User | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
     const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
@@ -218,6 +220,14 @@ export default function AdminUsersPage() {
 
     return (
         <div className="space-y-6 max-w-7xl">
+            {questionnaireUser && (
+                <UserQuestionnaireModal
+                    userId={questionnaireUser.id}
+                    userName={questionnaireUser.name}
+                    onClose={() => setQuestionnaireUser(null)}
+                />
+            )}
+
             {waModal && (
                 <WhatsAppModal
                     userName={waModal.name}
@@ -525,6 +535,18 @@ export default function AdminUsersPage() {
                                             })}
                                         </td>
                                         <td className="px-4 py-4">
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setQuestionnaireUser(user);
+                                                }}
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 mr-1 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+                                                title="View saved questionnaire answers"
+                                            >
+                                                <ClipboardList size={13} />
+                                                Questionnaire
+                                            </button>
                                             <button
                                                 type="button"
                                                 onClick={async () => {

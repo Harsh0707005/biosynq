@@ -68,7 +68,7 @@ export interface PlanBloodStep {
 }
 
 /** Statuses that mean the order was actually paid for, matching the rest of the app. */
-const UNPAID_ORDER_STATUSES = ['pending', 'failed', 'created', 'expired'];
+export const UNPAID_ORDER_STATUSES = ['pending', 'failed', 'created', 'expired'];
 
 type PlanOrderSnapshot = {
     checkoutKind?: unknown;

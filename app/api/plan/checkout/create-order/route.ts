@@ -19,6 +19,7 @@ import {
     type PlanBloodOption,
     resolvePlanCheckoutAmount,
 } from '@/lib/plan/pricing';
+import { UNPAID_ORDER_STATUSES } from '@/lib/plan/bloodStep';
 
 function parseBloodOption(raw: unknown): PlanBloodOption | null {
     if (raw === 'thyrocare' || raw === 'upload') return raw;
@@ -44,6 +45,23 @@ export async function POST(req: NextRequest) {
             return NextResponse.json(
                 { error: 'bloodOption must be thyrocare or upload' },
                 { status: 400 },
+            );
+        }
+
+        // Paying twice for the same package is never what someone meant. One person did start a
+        // second ₹2,999 checkout minutes after their first went through, so the server refuses
+        // it rather than relying on the page to keep them away.
+        const alreadyPaid = await prisma.order.findFirst({
+            where: { userId: session.userId, status: { notIn: UNPAID_ORDER_STATUSES } },
+            select: { id: true },
+        });
+        if (alreadyPaid) {
+            return NextResponse.json(
+                {
+                    error: 'Your package is already paid for. Open your blood-work page to carry on.',
+                    code: 'ALREADY_PAID',
+                },
+                { status: 409 },
             );
         }
 
