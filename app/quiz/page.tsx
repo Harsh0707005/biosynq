@@ -27,7 +27,9 @@ import {
 } from '@/lib/quiz/quizParts';
 import {
     buildQuizSteps,
+    isQuestionAnswered,
     questionProgress,
+    resolveResumeIndex,
     resolveStepIndex,
     type QuizStep,
 } from '@/lib/quiz/questionSteps';
@@ -111,6 +113,14 @@ function QuizPageInner() {
     const [invalid, setInvalid] = useState(false);
     const [calculating, setCalculating] = useState(false);
     const typedSaveTimers = useRef<Map<string, number>>(new Map());
+    /**
+     * The restore runs once per part. The screens it needs are loaded by another effect, so it
+     * reads them through a ref: re-running it whenever they change would throw away the position
+     * of someone who had already moved on.
+     */
+    const quizScreensRef = useRef(quizScreens);
+    quizScreensRef.current = quizScreens;
+    const restoredPartRef = useRef<1 | 2 | null>(null);
     const dismissNudge = useCallback(() => setNudgePercent(null), []);
 
     const shouldSkipQuestion = useCallback(
@@ -132,6 +142,7 @@ function QuizPageInner() {
     useEffect(() => {
         setQuizScreens(getQuizScreensForPart(quizPart));
         setPosition({ key: null, screenIndex: null });
+        restoredPartRef.current = null;
 
         fetch('/api/questionnaire/config')
             .then((r) => (r.ok ? r.json() : null))
@@ -168,6 +179,9 @@ function QuizPageInner() {
         if (!user || user.hasCompletedQuiz) return;
         if (quizPart === 1 && user.hasCompletedQuizPart1) return;
         if (quizPart === 2 && user.hasCompletedQuizPart2) return;
+        // Once restored, the position belongs to whoever is clicking.
+        if (restoredPartRef.current === quizPart) return;
+        restoredPartRef.current = quizPart;
 
         let cancelled = false;
         const restoreFromServer = async () => {
@@ -180,7 +194,11 @@ function QuizPageInner() {
                 const saved = (dash?.quizResponses ?? {}) as Answers;
                 if (!saved || typeof saved !== 'object') return;
 
-                setResponses((prev) => ({ ...saved, ...prev }));
+                let merged: Answers = {};
+                setResponses((prev) => {
+                    merged = { ...saved, ...prev };
+                    return merged;
+                });
 
                 const progress = saved[progressQuestionId];
                 // New saves carry the step key. Older ones only have a screen index from the
@@ -193,7 +211,22 @@ function QuizPageInner() {
                         : typeof progress?.screenIndex === 'number'
                             ? progress.screenIndex
                             : null;
-                if (key || screenIndex !== null) {
+
+                // Land on the first question still unanswered. The marker alone was not enough:
+                // it can be stale or name a question that no longer exists, and then a returning
+                // visitor started at question one and had to walk forward through every answer
+                // they had already given.
+                const resumeSteps = buildQuizSteps(quizScreensRef.current, merged, shouldSkipQuestion);
+                const resumeIndex = resolveResumeIndex(
+                    resumeSteps,
+                    merged,
+                    key,
+                    screenIndex === null ? null : Math.max(0, Math.floor(screenIndex)),
+                );
+                const resumeStep = resumeSteps[resumeIndex];
+                if (resumeStep) {
+                    setPosition({ key: resumeStep.key, screenIndex: resumeStep.screenIndex });
+                } else if (key || screenIndex !== null) {
                     setPosition({ key, screenIndex: screenIndex === null ? null : Math.max(0, Math.floor(screenIndex)) });
                 }
             } catch (error) {
@@ -207,7 +240,7 @@ function QuizPageInner() {
         return () => {
             cancelled = true;
         };
-    }, [user, quizPart, progressQuestionId]);
+    }, [user, quizPart, progressQuestionId, shouldSkipQuestion]);
 
     // Part 2 waits for the blood-work step: paid, and markers either booked or uploaded and
     // accepted. Anyone earlier than that belongs on the thank-you page, which is where the
@@ -319,56 +352,20 @@ function QuizPageInner() {
         [user],
     );
 
-    const isQuestionAnswered = (q: QuizQuestion, answers: Answers): boolean => {
-        if (q.optional) return true;
-        const answer = answers[q.id];
-
-        if (q.type === 'multi') {
-            if (Array.isArray(answer)) return answer.length > 0;
-            return typeof answer === 'string' && answer.trim().length > 0;
-        }
-        if (q.type === 'height' || q.type === 'waist') {
-            return Boolean(
-                answer &&
-                typeof answer === 'object' &&
-                answer.value !== undefined &&
-                answer.value !== null &&
-                answer.value !== '' &&
-                !isNaN(Number(answer.value)) &&
-                answer.unit,
-            );
-        }
-        if (q.type === 'number') {
-            return answer !== undefined && answer !== null && answer !== '' && !isNaN(Number(answer));
-        }
-        if (q.type === 'text') {
-            if (Array.isArray(answer)) {
-                return answer.length > 0 && answer.some((entry) => String(entry).trim().length > 0);
-            }
-            return answer !== undefined && answer !== null && String(answer).trim().length > 0;
-        }
-        if (q.type === 'goals') {
-            return Boolean(
-                answer &&
-                typeof answer === 'object' &&
-                Array.isArray(answer.primary_goals) &&
-                answer.primary_goals.length > 0,
-            );
-        }
-        return answer !== undefined && answer !== null && answer !== '';
-    };
-
     /** Position marker, so a returning visitor resumes on the question they left. */
     const saveProgressMarker = useCallback(
         (target: QuizStep | undefined, extra?: Record<string, unknown>) => {
             if (!user || !target) return;
+            // Before the restore lands, the page is standing on step one because it does not yet
+            // know any better. Writing that down would overwrite real progress with the start.
+            if (restoringFromServer || restoredPartRef.current !== quizPart) return;
             saveResponse(progressQuestionId, {
                 stepKey: target.key,
                 screenIndex: target.screenIndex,
                 ...extra,
             }).catch(() => {});
         },
-        [user, saveResponse, progressQuestionId],
+        [user, saveResponse, progressQuestionId, restoringFromServer, quizPart],
     );
 
     const goTo = useCallback(

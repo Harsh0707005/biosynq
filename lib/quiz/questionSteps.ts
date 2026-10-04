@@ -185,6 +185,86 @@ export function resolveStepIndex(
     return 0;
 }
 
+type Answers = Record<string, any>;
+
+/**
+ * Whether a question has been answered well enough to move past it.
+ *
+ * Optional questions always count: someone who chose to leave one blank has answered it as far
+ * as the flow is concerned, and must not be sent back to it on their next visit.
+ */
+export function isQuestionAnswered(q: QuizQuestion, answers: Answers): boolean {
+    if (q.optional) return true;
+    const answer = answers[q.id];
+
+    if (q.type === 'multi') {
+        if (Array.isArray(answer)) return answer.length > 0;
+        return typeof answer === 'string' && answer.trim().length > 0;
+    }
+    if (q.type === 'height' || q.type === 'waist') {
+        return Boolean(
+            answer &&
+            typeof answer === 'object' &&
+            answer.value !== undefined &&
+            answer.value !== null &&
+            answer.value !== '' &&
+            !isNaN(Number(answer.value)) &&
+            answer.unit,
+        );
+    }
+    if (q.type === 'number') {
+        return answer !== undefined && answer !== null && answer !== '' && !isNaN(Number(answer));
+    }
+    if (q.type === 'text') {
+        if (Array.isArray(answer)) {
+            return answer.length > 0 && answer.some((entry) => String(entry).trim().length > 0);
+        }
+        return answer !== undefined && answer !== null && String(answer).trim().length > 0;
+    }
+    if (q.type === 'goals') {
+        return Boolean(
+            answer &&
+            typeof answer === 'object' &&
+            Array.isArray(answer.primary_goals) &&
+            answer.primary_goals.length > 0,
+        );
+    }
+    return answer !== undefined && answer !== null && answer !== '';
+}
+
+/**
+ * Where a returning visitor belongs: the first question they have not answered.
+ *
+ * Derived from the answers rather than from the position marker the quiz saves as it goes. The
+ * marker can be missing, stale or point at a question a later edit removed, and when it was
+ * trusted alone a returning visitor landed back on question one and had to walk forward through
+ * everything they had already filled in.
+ *
+ * Returns -1 when every question is answered; the caller decides where that belongs.
+ */
+export function firstUnansweredStepIndex(steps: QuizStep[], responses: Answers): number {
+    return steps.findIndex((s) => s.kind === 'question' && !isQuestionAnswered(s.question, responses));
+}
+
+/**
+ * The step a returning visitor should land on.
+ *
+ * The first unanswered question wins, because that is the only thing left to do. With nothing
+ * left, their saved marker decides, so someone who stopped on the last page to re-read an answer
+ * lands back there rather than being thrown to the end.
+ */
+export function resolveResumeIndex(
+    steps: QuizStep[],
+    responses: Answers,
+    savedKey: string | null,
+    savedScreenIndex?: number | null,
+): number {
+    if (steps.length === 0) return 0;
+    const pending = firstUnansweredStepIndex(steps, responses);
+    if (pending >= 0) return pending;
+    return resolveStepIndex(steps, savedKey, savedScreenIndex);
+}
+
 /** Progress through the questions only, so intro screens do not inflate the percentage. */
 export function questionProgress(steps: QuizStep[], index: number): { answered: number; total: number; percent: number } {
     const total = steps.filter((s) => s.kind === 'question').length;
