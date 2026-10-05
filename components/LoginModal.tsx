@@ -9,7 +9,7 @@ import OTPInput from './OTPInput';
 import CountryCodeDropdown from './CountryCodeDropdown';
 import { X } from 'lucide-react';
 import { toTenDigitMobile } from '@/lib/phone/indianMobile';
-import { PLAN_THANK_YOU_PATH } from '@/lib/quiz/quizParts';
+import { resolveJourneyPath } from '@/lib/journey/resolveJourneyPath';
 
 /** Client-side channel switch — set NEXT_PUBLIC_AUTH_OTP_PROVIDER=firebase to revert to SMS. */
 function isWhatsAppOtpEnabled(): boolean {
@@ -57,39 +57,12 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                 if (ipdStateAllowsDashboard(state)) return '/dashboard';
             }
 
-            // No IPD found yet: only route to waiting if any questionnaire progress exists.
+            // No plan released yet: the shared resolver knows the package flow and the old funnel.
             const dashboardRes = await fetch('/api/dashboard');
             if (dashboardRes.ok) {
-                const dash = await dashboardRes.json();
-                if (dash?.allowsDashboard) return '/dashboard';
-
-                const quizResponses = (dash?.quizResponses || {}) as Record<string, unknown>;
-                const hasPrimaryQuizData = Object.keys(quizResponses).length > 0;
-                const quizProgress = quizResponses.__lifestyle_progress__ as
-                    | { completed?: boolean }
-                    | undefined;
-                const hasCompletedPrimaryQuiz =
-                    Boolean(quizProgress?.completed) || Boolean(dash?.hasPrimaryReport) || Boolean(dash?.quizSubmitted);
-                const bloodWorkDone =
-                    Boolean(dash?.bloodLab?.locked) || Boolean(dash?.bloodTest?.isCompleted);
-
-                // If lifestyle quiz is in progress/incomplete, always resume it first.
-                if (hasPrimaryQuizData && !hasCompletedPrimaryQuiz) {
-                    return '/quiz';
-                }
-
-                // Package flow: the thank-you page covers everything up to a released plan.
-                if (dash?.bloodStep?.paid) {
-                    return PLAN_THANK_YOU_PATH;
-                }
-
-                if (hasCompletedPrimaryQuiz && bloodWorkDone) {
-                    return '/funnel/48h';
-                }
-
-                if (hasCompletedPrimaryQuiz) {
-                    return '/funnel/blood-report';
-                }
+                const { path } = resolveJourneyPath(await dashboardRes.json());
+                // '/start' means nothing has been started, which the caller treats as "no route".
+                return path === '/start' ? null : path;
             }
         } catch (e) {
             console.error('Error resolving post-login route:', e);

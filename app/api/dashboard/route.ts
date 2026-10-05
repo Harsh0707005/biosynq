@@ -488,6 +488,8 @@ export async function GET(req: NextRequest) {
             // Where the package flow has got to. Anyone inside it does their blood work on the
             // thank-you page, not the old funnel.
             bloodStep: await getPlanBloodStep(session.userId),
+            hasCompletedQuizPart1: Boolean(user.hasCompletedQuizPart1),
+            hasCompletedQuizPart2: Boolean(user.hasCompletedQuizPart2),
         });
 
     } catch (error) {

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
+import { resolveJourneyPath } from '@/lib/journey/resolveJourneyPath';
 import LoginModal from '@/components/LoginModal';
 import {
   ChevronRight,
@@ -541,20 +542,7 @@ export default function Home() {
 
     try {
       const dashRes = await fetch('/api/dashboard');
-      if (dashRes.ok) {
-        const dash = await dashRes.json();
-        const quizResponses = (dash?.quizResponses || {}) as Record<string, unknown>;
-        const hasPrimary = Object.keys(quizResponses).length > 0;
-        const completed = Boolean(quizResponses.__lifestyle_progress__ && (quizResponses.__lifestyle_progress__ as Record<string, unknown>).completed) || Boolean(dash?.hasPrimaryReport);
-        if (hasPrimary && !completed) return { path: '/quiz', label: 'Resume Questionnaire' };
-        if (completed) {
-          const bloodWorkDone = Boolean(dash?.bloodLab?.locked) || Boolean(dash?.bloodTest?.isCompleted);
-          if (!bloodWorkDone) {
-            return { path: '/funnel/blood-report', label: 'Continue Journey' };
-          }
-          return { path: '/funnel/48h', label: 'Continue Journey' };
-        }
-      }
+      if (dashRes.ok) return resolveJourneyPath(await dashRes.json());
     } catch {}
 
     return { path: '/start', label: 'Build your personalized Supplement kit' };

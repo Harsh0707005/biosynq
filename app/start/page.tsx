@@ -8,7 +8,7 @@ import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 import { GOAL_SELECTION_OPTIONS } from '@/lib/data/goalSelectionOptions';
 import { Check } from 'lucide-react';
 import StartHero from '@/components/start/StartHero';
-import { PLAN_THANK_YOU_PATH } from '@/lib/quiz/quizParts';
+import { resolveJourneyPath } from '@/lib/journey/resolveJourneyPath';
 import { toTenDigitMobile } from '@/lib/phone/indianMobile';
 
 const MAX_PRIMARY_GOALS = 2;
@@ -84,22 +84,9 @@ function StartPageContent() {
             router.replace('/dashboard');
             return;
           }
-          const quizDone = Boolean(dash?.quizSubmitted) || Boolean(dash?.hasPrimaryReport);
-          const bloodWorkDone =
-            Boolean(dash?.bloodLab?.locked) || Boolean(dash?.bloodTest?.isCompleted);
-          if (!quizDone) {
-            router.replace('/quiz');
-            return;
-          }
-          if (dash?.bloodStep?.paid) {
-            router.replace(PLAN_THANK_YOU_PATH);
-            return;
-          }
-          if (!bloodWorkDone) {
-            router.replace('/funnel/blood-report');
-            return;
-          }
-          router.replace('/funnel/48h');
+          const { path } = resolveJourneyPath(dash);
+          // Nothing started: stay and show the details form.
+          if (path !== '/start') router.replace(path);
           return;
         }
       } catch (error) {
