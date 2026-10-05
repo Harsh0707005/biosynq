@@ -11,7 +11,7 @@ import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 import {
   addIstCalendarDays,
   getIstClock,
-  isBookingDateBlockedByNextDayCutoff,
+  isBloodTestDateBlocked,
 } from '@/lib/time/ist';
 import { RAZORPAY_METHOD_DISPLAY } from '@/lib/payment/checkoutDisplay';
 
@@ -143,8 +143,8 @@ function FunnelBloodReportContent({ forcedInitialMode }: { forcedInitialMode?: M
     const todayKey = getIstClock(now).dateKey;
     for (let i = 0; i < 14; i++) {
       const key = addIstCalendarDays(todayKey, i);
-      // After 22:00 IST, hide every slot on the next IST calendar day.
-      if (isBookingDateBlockedByNextDayCutoff(key, now)) continue;
+      // After 20:00 IST, hide every slot on the next IST calendar day.
+      if (isBloodTestDateBlocked(key, now)) continue;
       const d = new Date(`${key}T12:00:00+05:30`);
       out.push({ value: key, label: formatDateLabel(d) });
     }
@@ -173,14 +173,14 @@ function FunnelBloodReportContent({ forcedInitialMode }: { forcedInitialMode?: M
     if (!user) router.push('/');
   }, [user, router, authLoading]);
 
-  // Drop a previously selected date if the 22:00 IST next-day cutoff now blocks it.
+  // Drop a previously selected date if the 20:00 IST next-day cutoff now blocks it.
   useEffect(() => {
     if (!date) return;
     const now = new Date();
     const todayKey = getIstClock(now).dateKey;
     const maxKey = addIstCalendarDays(todayKey, 13);
     if (
-      isBookingDateBlockedByNextDayCutoff(date, now) ||
+      isBloodTestDateBlocked(date, now) ||
       date < todayKey ||
       date > maxKey
     ) {

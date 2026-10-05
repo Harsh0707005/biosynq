@@ -94,6 +94,13 @@ export function previousIstDateKey(now: Date = new Date()): string {
  */
 export const BOOKING_NEXT_DAY_CUTOFF_HHMM_IST = '22:00';
 
+/**
+ * Home blood collections close earlier than consultations: the phlebotomist rosters for the next
+ * morning are fixed by 8 PM, so after that the whole of tomorrow is unavailable.
+ * 20:00 IST = 8:00 PM Asia/Kolkata.
+ */
+export const BLOOD_TEST_NEXT_DAY_CUTOFF_HHMM_IST = '20:00';
+
 /** Shift an IST YYYY-MM-DD by whole calendar days (IST has no DST). */
 export function addIstCalendarDays(dateKey: string, days: number): string {
     const noonUtcMs = Date.parse(`${dateKey}T12:00:00+05:30`) + days * 24 * 60 * 60 * 1000;
@@ -113,14 +120,29 @@ export function nextIstDateKey(now: Date = new Date()): string {
  */
 export function isBookingDateBlockedByNextDayCutoff(
     slotDateKey: string,
-    now: Date = new Date()
+    now: Date = new Date(),
+    cutoffHHMM: string = BOOKING_NEXT_DAY_CUTOFF_HHMM_IST
 ): boolean {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(slotDateKey)) return false;
-    const cutoff = hhmmToMinutes(BOOKING_NEXT_DAY_CUTOFF_HHMM_IST);
+    const cutoff = hhmmToMinutes(cutoffHHMM);
     if (cutoff === null) return false;
     const clock = getIstClock(now);
     if (clock.minutesSinceMidnight < cutoff) return false;
     return slotDateKey === nextIstDateKey(now);
+}
+
+/** Same rule as above with the earlier blood-collection cutoff (8 PM IST). */
+export function isBloodTestDateBlocked(slotDateKey: string, now: Date = new Date()): boolean {
+    return isBookingDateBlockedByNextDayCutoff(slotDateKey, now, BLOOD_TEST_NEXT_DAY_CUTOFF_HHMM_IST);
+}
+
+/**
+ * The first IST date a home collection can be booked for: tomorrow, or the day after once
+ * tomorrow has closed. Today is never offered.
+ */
+export function earliestBloodTestDateKey(now: Date = new Date()): string {
+    const tomorrow = nextIstDateKey(now);
+    return isBloodTestDateBlocked(tomorrow, now) ? addIstCalendarDays(tomorrow, 1) : tomorrow;
 }
 
 /**

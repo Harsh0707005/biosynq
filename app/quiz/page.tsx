@@ -97,7 +97,7 @@ function useKeyboardInset(): number {
 function QuizPageInner() {
     const router = useRouter();
     const searchParams = useSearchParams();
-    const { user, login } = useAuth();
+    const { user, login, loading: authLoading } = useAuth();
     const quizPart: 1 | 2 = searchParams.get('part') === '2' ? 2 : 1;
     const progressQuestionId =
         quizPart === 2 ? QUIZ_PROGRESS_PART2_QUESTION_ID : QUIZ_PROGRESS_QUESTION_ID;
@@ -250,6 +250,10 @@ function QuizPageInner() {
             setPart2AccessChecked(true);
             return;
         }
+        // On a fresh load the session is still being read, so `user` is null for a moment. Treating
+        // that as "logged out" sent people to /quiz, which saw their finished first half and sent
+        // them on to /plan, which sent them to the thank-you page: Continue appeared to do nothing.
+        if (authLoading) return;
         if (!user) {
             setPart2AccessChecked(false);
             router.push('/quiz');
@@ -282,7 +286,7 @@ function QuizPageInner() {
         return () => {
             cancelled = true;
         };
-    }, [quizPart, user, router]);
+    }, [quizPart, user, authLoading, router]);
 
     // Redirect when the relevant quiz part (or full quiz) is already done
     useEffect(() => {

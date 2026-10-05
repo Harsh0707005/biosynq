@@ -10,7 +10,7 @@ import { Calendar, CheckCircle, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   addIstCalendarDays,
   getIstClock,
-  isBookingDateBlockedByNextDayCutoff,
+  isBloodTestDateBlocked,
 } from '@/lib/time/ist';
 
 type Status = 'waiting' | 'ready';
@@ -103,7 +103,7 @@ export default function Funnel48hPage() {
     const todayKey = getIstClock(now).dateKey;
     for (let i = 0; i < 14; i++) {
       const key = addIstCalendarDays(todayKey, i);
-      if (isBookingDateBlockedByNextDayCutoff(key, now)) continue;
+      if (isBloodTestDateBlocked(key, now)) continue;
       const d = new Date(`${key}T12:00:00+05:30`);
       out.push({ value: key, label: formatDateLabel(d) });
     }
@@ -210,14 +210,14 @@ export default function Funnel48hPage() {
     };
   }, [user, authLoading, router]);
 
-  // Drop a previously selected date if the 22:00 IST next-day cutoff now blocks it.
+  // Drop a previously selected date if the 20:00 IST next-day cutoff now blocks it.
   useEffect(() => {
     if (!date) return;
     const now = new Date();
     const todayKey = getIstClock(now).dateKey;
     const maxKey = addIstCalendarDays(todayKey, 13);
     if (
-      isBookingDateBlockedByNextDayCutoff(date, now) ||
+      isBloodTestDateBlocked(date, now) ||
       date < todayKey ||
       date > maxKey
     ) {

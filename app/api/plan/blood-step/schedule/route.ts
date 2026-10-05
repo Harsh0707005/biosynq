@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { notifyAdminsBloodTestScheduled } from '@/lib/whatsapp/journey/adminMessages';
 import {
-    isBookingDateBlockedByNextDayCutoff,
+    isBloodTestDateBlocked,
     parseBookingDateToIstKey,
 } from '@/lib/time/ist';
 import { getPlanBloodStep } from '@/lib/plan/bloodStep';
@@ -50,16 +50,26 @@ export async function POST(req: NextRequest) {
                 { status: 400 },
             );
         }
+        // The courier route and the lab both need these; an address without them cannot be served.
+        if (typeof city !== 'string' || !city.trim()) {
+            return NextResponse.json({ error: 'Please add your city.' }, { status: 400 });
+        }
+        if (typeof state !== 'string' || !state.trim()) {
+            return NextResponse.json({ error: 'Please add your state.' }, { status: 400 });
+        }
+        if (typeof pincode !== 'string' || !/^\d{6}$/.test(pincode.trim())) {
+            return NextResponse.json({ error: 'Please add a valid 6-digit pincode.' }, { status: 400 });
+        }
 
         const slotDateKey = parseBookingDateToIstKey(String(date));
         if (!slotDateKey) {
             return NextResponse.json({ error: 'Invalid date' }, { status: 400 });
         }
-        // After 22:00 IST the whole of the next IST day is closed for collection.
-        if (isBookingDateBlockedByNextDayCutoff(slotDateKey)) {
+        // After 20:00 IST the whole of the next IST day is closed for collection.
+        if (isBloodTestDateBlocked(slotDateKey)) {
             return NextResponse.json(
                 {
-                    error: 'Bookings for tomorrow close at 10:00 PM IST. Please choose another date.',
+                    error: 'Home collection for tomorrow closes at 8:00 PM IST. Please choose a later date.',
                 },
                 { status: 400 },
             );

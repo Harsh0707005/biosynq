@@ -20,6 +20,7 @@ import UveraaLogo from '@/components/UveraaLogo';
 import { PLAN_BLOOD_PRICE_INR, PLAN_PACKAGE_PRICE_INR, formatInr } from '@/lib/plan/pricing';
 import { REQUIRED_MARKER_GROUPS } from '@/lib/blood-report/requiredMarkers';
 import { RAZORPAY_METHOD_DISPLAY } from '@/lib/payment/checkoutDisplay';
+import { earliestBloodTestDateKey, isBloodTestDateBlocked } from '@/lib/time/ist';
 
 type MissingMarker = { key: string; label: string };
 
@@ -95,11 +96,9 @@ function firstNameFrom(name?: string | null): string {
     return part || 'there';
 }
 
-/** Collection cannot be booked for today, and tomorrow closes at 10 PM IST. */
+/** Collection cannot be booked for today, and tomorrow closes at 8 PM IST. */
 function earliestCollectionDate(): string {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    return d.toISOString().slice(0, 10);
+    return earliestBloodTestDateKey();
 }
 
 export default function PlanThankYou() {
@@ -119,6 +118,24 @@ export default function PlanThankYou() {
     const [slot, setSlot] = useState<string>(SLOTS[0].value);
     /** The address form stays folded away until they say they want to book. */
     const [schedulerOpen, setSchedulerOpen] = useState(false);
+
+    // City and state are required, so fill them from the pincode rather than make people type
+    // what the postal lookup already knows. Anything they typed themselves is left alone.
+    useEffect(() => {
+        if (!/^\d{6}$/.test(pincode)) return;
+        let cancelled = false;
+        fetch(`/api/pincode/${pincode}`)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                if (cancelled || !data) return;
+                if (data.city) setCity((prev) => prev || data.city);
+                if (data.state) setState((prev) => prev || data.state);
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, [pincode]);
 
     const loadStep = useCallback(async () => {
         try {
@@ -223,8 +240,25 @@ export default function PlanThankYou() {
     };
 
     const handleSchedule = async () => {
-        if (!address.trim() || !pincode.trim()) {
-            setMessage('Please add your address and pincode.');
+        if (!address.trim()) {
+            setMessage('Please add your full address.');
+            return;
+        }
+        if (!city.trim()) {
+            setMessage('Please add your city.');
+            return;
+        }
+        if (!state.trim()) {
+            setMessage('Please add your state.');
+            return;
+        }
+        if (!/^\d{6}$/.test(pincode.trim())) {
+            setMessage('Please add a valid 6-digit pincode.');
+            return;
+        }
+        if (!date || date < earliestCollectionDate() || isBloodTestDateBlocked(date)) {
+            setMessage('Home collection for tomorrow closes at 8:00 PM. Please choose a later date.');
+            setDate(earliestCollectionDate());
             return;
         }
         setBusy(true);
@@ -346,7 +380,7 @@ export default function PlanThankYou() {
     const scheduleForm = (
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
             <label className="sm:col-span-2 block">
-                <span className="text-[13px] font-medium text-ink">Full address</span>
+                <span className="text-[13px] font-medium text-ink">Full address <span className="text-blood">*</span></span>
                 <textarea
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
@@ -356,25 +390,32 @@ export default function PlanThankYou() {
                 />
             </label>
             <label className="block">
-                <span className="text-[13px] font-medium text-ink">City</span>
+                <span className="text-[13px] font-medium text-ink">City <span className="text-blood">*</span></span>
                 <input
                     value={city}
+                    required
+                    autoComplete="address-level2"
                     onChange={(e) => setCity(e.target.value)}
                     className="mt-1.5 w-full rounded-xl border border-hairline bg-paper px-3 py-2.5 text-[14px] text-ink outline-none focus:border-clinical"
                 />
             </label>
             <label className="block">
-                <span className="text-[13px] font-medium text-ink">State</span>
+                <span className="text-[13px] font-medium text-ink">State <span className="text-blood">*</span></span>
                 <input
                     value={state}
+                    required
+                    autoComplete="address-level1"
                     onChange={(e) => setState(e.target.value)}
                     className="mt-1.5 w-full rounded-xl border border-hairline bg-paper px-3 py-2.5 text-[14px] text-ink outline-none focus:border-clinical"
                 />
             </label>
             <label className="block">
-                <span className="text-[13px] font-medium text-ink">Pincode</span>
+                <span className="text-[13px] font-medium text-ink">Pincode <span className="text-blood">*</span></span>
                 <input
                     value={pincode}
+                    required
+                    maxLength={6}
+                    autoComplete="postal-code"
                     onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     inputMode="numeric"
                     className="mt-1.5 w-full rounded-xl border border-hairline bg-paper px-3 py-2.5 text-[14px] text-ink outline-none focus:border-clinical"

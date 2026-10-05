@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { notifyAdminsBloodTestScheduled } from '@/lib/whatsapp/journey/adminMessages';
 import {
-    isBookingDateBlockedByNextDayCutoff,
+    isBloodTestDateBlocked,
     parseBookingDateToIstKey,
 } from '@/lib/time/ist';
 
@@ -41,12 +41,12 @@ export async function POST(req: NextRequest) {
         if (!slotDateKey) {
             return NextResponse.json({ error: 'Invalid date' }, { status: 400 });
         }
-        // After 22:00 IST, the entire next IST calendar day is closed for booking.
-        if (isBookingDateBlockedByNextDayCutoff(slotDateKey)) {
+        // After 20:00 IST, the entire next IST calendar day is closed for collection.
+        if (isBloodTestDateBlocked(slotDateKey)) {
             return NextResponse.json(
                 {
                     error:
-                        'Bookings for tomorrow are closed after 10:00 PM IST. Please choose another date.',
+                        'Home collection for tomorrow closes at 8:00 PM IST. Please choose a later date.',
                 },
                 { status: 400 },
             );

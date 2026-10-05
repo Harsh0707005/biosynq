@@ -4,7 +4,7 @@ import { getSession } from '@/lib/session';
 import { notifyAdminsBloodTestUpdated } from '@/lib/whatsapp/journey/adminMessages';
 import { rebuildBookingNotes } from '@/lib/blood-report/parseBookingNotes';
 import {
-    isBookingDateBlockedByNextDayCutoff,
+    isBloodTestDateBlocked,
     parseBookingDateToIstKey,
 } from '@/lib/time/ist';
 
@@ -43,11 +43,11 @@ export async function PATCH(req: NextRequest) {
             return NextResponse.json({ error: 'Invalid date' }, { status: 400 });
         }
 
-        if (isBookingDateBlockedByNextDayCutoff(slotDateKey)) {
+        if (isBloodTestDateBlocked(slotDateKey)) {
             return NextResponse.json(
                 {
                     error:
-                        'Bookings for tomorrow are closed after 10:00 PM IST. Please choose another date.',
+                        'Home collection for tomorrow closes at 8:00 PM IST. Please choose a later date.',
                 },
                 { status: 400 },
             );
