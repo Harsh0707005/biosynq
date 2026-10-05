@@ -196,7 +196,7 @@ function FunnelBloodReportContent({ forcedInitialMode }: { forcedInitialMode?: M
       ? '/funnel/blood-work-confirmed-thank-you'
       : '/funnel/blood-work-scheduled-thank-you';
     if (window.location.pathname !== path) {
-      window.history.replaceState(null, '', path);
+      window.history.replaceState(window.history.state, '', path);
     }
   }, [mode, paymentDone]);
 

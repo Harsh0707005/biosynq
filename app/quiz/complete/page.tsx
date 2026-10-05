@@ -34,7 +34,7 @@ export default function QuizCompletePage() {
 
         if (!hasQuizData && !user) {
             // No quiz data and not logged in - redirect to quiz
-            router.push('/quiz');
+            router.replace('/quiz');
             return;
         }
 

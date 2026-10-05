@@ -396,7 +396,7 @@ export default function UserDashboardLayout({
     }, [data.phoneNumber]);
 
     useEffect(() => {
-        window.history.replaceState(null, '', `#${tab}`);
+        window.history.replaceState(window.history.state, '', `#${tab}`);
     }, [tab]);
 
     useEffect(() => {
@@ -634,7 +634,7 @@ export default function UserDashboardLayout({
                 url.searchParams.delete('pay');
                 const qs = url.searchParams.toString();
                 const hash = url.hash || '';
-                window.history.replaceState(null, '', `${url.pathname}${qs ? `?${qs}` : ''}${hash}`);
+                window.history.replaceState(window.history.state, '', `${url.pathname}${qs ? `?${qs}` : ''}${hash}`);
             }
         }
     }, [payDeepLink, showKitPayment, data.ipdStack, paymentCycleMonth]);
@@ -648,7 +648,7 @@ export default function UserDashboardLayout({
             if (url.searchParams.has('day1')) {
                 url.searchParams.delete('day1');
                 const qs = url.searchParams.toString();
-                window.history.replaceState(null, '', `${url.pathname}${qs ? `?${qs}` : ''}#kit`);
+                window.history.replaceState(window.history.state, '', `${url.pathname}${qs ? `?${qs}` : ''}#kit`);
             }
         }
         const scrollT = window.setTimeout(() => {

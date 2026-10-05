@@ -14,7 +14,7 @@ export default function ReportPage() {
     useEffect(() => {
         if (authLoading) return;
         if (!user) {
-            router.push('/');
+            router.replace('/');
             return;
         }
 
@@ -27,12 +27,12 @@ export default function ReportPage() {
                     setReportData(data);
                 } else {
                     // If no report, redirect to dashboard instead of quiz to avoid loops
-                    router.push('/dashboard');
+                    router.replace('/dashboard');
                 }
             } catch (error) {
                 console.error('Error fetching report:', error);
                 // On error, redirect to dashboard
-                router.push('/dashboard');
+                router.replace('/dashboard');
             } finally {
                 setLoading(false);
             }

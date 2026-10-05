@@ -256,7 +256,7 @@ function QuizPageInner() {
         if (authLoading) return;
         if (!user) {
             setPart2AccessChecked(false);
-            router.push('/quiz');
+            router.replace('/quiz');
             return;
         }
 
@@ -265,21 +265,21 @@ function QuizPageInner() {
             try {
                 const res = await fetch('/api/plan/blood-step');
                 if (!res.ok) {
-                    if (!cancelled) router.push(PART1_COMPLETE_PATH);
+                    if (!cancelled) router.replace(PART1_COMPLETE_PATH);
                     return;
                 }
                 const step = await res.json();
                 if (!step?.paid) {
-                    if (!cancelled) router.push(PART1_COMPLETE_PATH);
+                    if (!cancelled) router.replace(PART1_COMPLETE_PATH);
                     return;
                 }
                 if (!step?.ready) {
-                    if (!cancelled) router.push(PLAN_THANK_YOU_PATH);
+                    if (!cancelled) router.replace(PLAN_THANK_YOU_PATH);
                     return;
                 }
                 if (!cancelled) setPart2AccessChecked(true);
             } catch {
-                if (!cancelled) router.push(PART1_COMPLETE_PATH);
+                if (!cancelled) router.replace(PART1_COMPLETE_PATH);
             }
         };
         checkBloodStep();
@@ -296,16 +296,16 @@ function QuizPageInner() {
 
         if (user.hasCompletedQuiz) {
             fetch('/api/report/latest')
-                .then((res) => router.push(res.ok ? '/report' : '/dashboard'))
-                .catch(() => router.push('/dashboard'));
+                .then((res) => router.replace(res.ok ? '/report' : '/dashboard'))
+                .catch(() => router.replace('/dashboard'));
             return;
         }
         if (quizPart === 1 && user.hasCompletedQuizPart1) {
-            router.push(PART1_COMPLETE_PATH);
+            router.replace(PART1_COMPLETE_PATH);
             return;
         }
         if (quizPart === 2 && user.hasCompletedQuizPart2) {
-            router.push('/dashboard');
+            router.replace('/dashboard');
         }
     }, [user, quizPart, router, calculating]);
 
@@ -472,7 +472,7 @@ function QuizPageInner() {
                 }
                 await waitForScreen();
                 if (user) login({ ...user, hasCompletedQuizPart1: true });
-                router.push(PART1_COMPLETE_PATH);
+                router.replace(PART1_COMPLETE_PATH);
                 return;
             }
 
@@ -499,15 +499,15 @@ function QuizPageInner() {
                 login({ ...user, hasCompletedQuizPart2: true, hasCompletedQuiz: true });
                 localStorage.removeItem('quiz_responses');
                 localStorage.removeItem('quiz_completed');
-                router.push('/quiz/complete/funnel-analysis-report-generated');
+                router.replace('/quiz/complete/funnel-analysis-report-generated');
                 return;
             }
 
             await waitForScreen();
-            router.push('/quiz/complete');
+            router.replace('/quiz/complete');
         } catch (error) {
             console.error('Error submitting quiz:', error);
-            router.push(quizPart === 1 ? PART1_COMPLETE_PATH : '/quiz/complete');
+            router.replace(quizPart === 1 ? PART1_COMPLETE_PATH : '/quiz/complete');
         }
     };
 

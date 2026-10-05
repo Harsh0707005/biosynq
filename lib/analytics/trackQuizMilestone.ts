@@ -63,7 +63,9 @@ export function syncQuizMilestoneTracking(milestone: number) {
 
     const path = quizMilestonePath(milestone);
     if (window.location.pathname !== path) {
-        window.history.replaceState(null, '', path);
+        // Keep the query: `?part=2` is what tells the quiz which half it is showing, and dropping
+        // it turned the second half into the first the moment a milestone was crossed.
+        window.history.replaceState(window.history.state, '', `${path}${window.location.search}`);
     }
 
     if (milestone < 10) return;

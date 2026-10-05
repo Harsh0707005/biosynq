@@ -21,7 +21,7 @@ export default function DashboardPage() {
                 // Single request — dashboard now includes routing state, no separate /api/ipd/status call needed
                 const res = await fetch('/api/dashboard');
                 if (res.status === 401) {
-                    router.push('/');
+                    router.replace('/');
                     return;
                 }
                 if (!res.ok) {
@@ -58,7 +58,7 @@ export default function DashboardPage() {
     useEffect(() => {
         if (authLoading) return;
         if (!user) {
-            router.push('/');
+            router.replace('/');
             return;
         }
         setLoading(true);

@@ -156,7 +156,7 @@ export default function PlanThankYou() {
     useEffect(() => {
         if (authLoading) return;
         if (!user) {
-            router.push('/plan');
+            router.replace('/plan');
             return;
         }
         void loadStep();
