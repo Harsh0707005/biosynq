@@ -52,6 +52,9 @@ export type StackAndPricingResult = {
 
 const hasOpenAiKey = (): boolean => !!process.env.OPENAI_API_KEY;
 
+/** How many times to ask for a stack before giving up on a plan. */
+const STACK_MAX_ATTEMPTS = 3;
+
 export async function runStackAndPricingEngine(options: {
   questionnaire: QuizResponses;
   secondaryQuestionnaire: Record<string, any> | null;
@@ -182,28 +185,40 @@ export async function runStackAndPricingEngine(options: {
     bodyScores: options.bodyScores ?? {},
   });
 
-  const content = await callResponsesApi({
-    model: STACK_MODEL,
-    instructions: systemPrompt,
-    userText: userPrompt,
-    fileIds: latestFileIds,
-    jsonObject: true,
-    signal: options.signal,
-  });
+  // The model sometimes answers with an empty stack, or the call comes back null, for answers that
+  // plainly call for supplements (one person with six deficiencies got neither list). It is not
+  // a property of the input, so it is asked again rather than leaving the plan with no stack.
+  let parsed: StackAndPricingResult | null = null;
+  for (let attempt = 1; attempt <= STACK_MAX_ATTEMPTS; attempt++) {
+    if (options.signal?.aborted) return null;
 
-  if (!content) {
-    console.error(`[StackPricing] ✗ OpenAI returned null (${Date.now() - t0}ms)`);
-    return null;
+    const content = await callResponsesApi({
+      model: STACK_MODEL,
+      instructions: systemPrompt,
+      userText: userPrompt,
+      fileIds: latestFileIds,
+      jsonObject: true,
+      signal: options.signal,
+    });
+
+    if (!content) {
+      console.error(`[StackPricing] ✗ OpenAI returned null on attempt ${attempt}/${STACK_MAX_ATTEMPTS} (${Date.now() - t0}ms)`);
+    } else {
+      const candidate = parseJsonFromLlm<StackAndPricingResult>(content);
+      if (candidate?.stack?.mandatory?.length) {
+        parsed = candidate;
+        break;
+      }
+      console.error(
+        `[StackPricing] ✗ No mandatory SKUs on attempt ${attempt}/${STACK_MAX_ATTEMPTS} (${Date.now() - t0}ms). Response preview:`,
+        content.slice(0, 400),
+      );
+    }
+
+    if (attempt < STACK_MAX_ATTEMPTS) await new Promise((r) => setTimeout(r, 2000 * attempt));
   }
 
-  const parsed = parseJsonFromLlm<StackAndPricingResult>(content);
-  if (!parsed?.stack?.mandatory?.length) {
-    console.error(
-      `[StackPricing] ✗ No mandatory SKUs in response (${Date.now() - t0}ms). Response preview:`,
-      content.slice(0, 400),
-    );
-    return null;
-  }
+  if (!parsed) return null;
 
   parsed.stack.mandatory = (parsed.stack.mandatory ?? []).map(normalizeStackSkuDuration);
   parsed.stack.optional = (parsed.stack.optional ?? []).map(normalizeStackSkuDuration);

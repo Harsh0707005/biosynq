@@ -195,6 +195,36 @@ async function _processIPDJob(jobId: string, userId: string, ipdId: string | und
             activeJobAbortControllers.delete(jobId);
         }
     }
+
+    await rerunIfNewerAnswers(jobId, userId);
+}
+
+/**
+ * Answers that arrived while a plan was being built.
+ *
+ * Finishing the second half of the questionnaire queues a regeneration, but only one job runs per
+ * person at a time, so if the first half's plan was still being built the request found a job
+ * already running and was dropped. The plan was then built from half the answers, or failed, and
+ * nothing ever came back for the rest. When a job ends, anything scored after it began is run again.
+ * The new job starts after that assessment, so this cannot loop.
+ */
+async function rerunIfNewerAnswers(jobId: string, userId: string): Promise<void> {
+    try {
+        const job = await prisma.iPDGenerationJob.findUnique({
+            where: { id: jobId },
+            select: { startedAt: true },
+        });
+        if (!job) return;
+        const newer = await prisma.userAssessment.findFirst({
+            where: { userId, createdAt: { gt: job.startedAt } },
+            select: { id: true },
+        });
+        if (!newer) return;
+        console.log(`[IPDWorker] Answers arrived while job ${jobId} was running — building the plan again for user ${userId.slice(-8)}`);
+        await enqueueAndDispatch({ userId, triggeredBy: 'auto', skipReadiness: true });
+    } catch (err) {
+        console.error('[IPDWorker] could not re-run for newer answers:', err);
+    }
 }
 
 /** Best-effort immediate cancellation for a job running in this server process. */
