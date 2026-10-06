@@ -484,10 +484,18 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                 } else if (job?.status === 'DONE') {
                     setRegenMsg({ ok: true, text: 'IPD generation completed.' });
                 }
+
+                // A run can finish on a newer version than the one on screen (the pipeline adds a
+                // version rather than rewriting). Whatever just finished, show the latest.
+                const versions = Array.isArray(data?.versions)
+                    ? (data.versions as Array<{ id: string; version: number }>)
+                    : [];
+                const newest = [...versions].sort((a, b) => b.version - a.version)[0];
+                if (newest && newest.id !== ipdId) router.replace(`/admin/ipds/${newest.id}`);
             }
         }, 4000);
         return () => clearInterval(interval);
-    }, [isGenerating, ipdId]);
+    }, [isGenerating, ipdId, router]);
 
     async function handleAdminApproval(action: 'approve' | 'revoke') {
         if (!ipd || approveLoading) return;
