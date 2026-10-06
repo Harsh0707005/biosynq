@@ -221,6 +221,10 @@ export async function GET(req: NextRequest) {
             select: { clinicalEvaluation: true, foundersDiscount: true, state: true, pricing: true },
         });
         const latestApprovedIpd = pickLatestReleasedIpd(allIpds) || allIpds[0] || null;
+        // The report page is generated from a released plan, on first request if it was never
+        // stored. Offering it only when a copy already existed meant a plan released while the
+        // generation step failed or lagged simply had no report, until something else produced one.
+        if (pickLatestReleasedIpd(allIpds)) hasUserReport = true;
         // Latest IPD (any state) for routing
         const latestIpd = allIpds[0] ?? null;
 
@@ -307,7 +311,17 @@ export async function GET(req: NextRequest) {
         const latestPaidOrder = user.orders.find(
             (o: any) => o.uvOrderId != null && PAID_ORDER_STATUSES.includes(o.status),
         );
-        if (latestPaidOrder) {
+        // The package payment is not a choice of supplements. Until the person has confirmed what the
+        // doctor released, there is nothing they "chose & paid for", and the fallback below would
+        // otherwise present the doctor's whole list as if they had.
+        const rawPackageSnapshot = latestPaidOrder?.paidStackSnapshot as
+            | { checkoutKind?: unknown; confirmedAt?: unknown }
+            | null
+            | undefined;
+        const unconfirmedPackage =
+            rawPackageSnapshot?.checkoutKind === 'flat_package' && !rawPackageSnapshot?.confirmedAt;
+
+        if (latestPaidOrder && !unconfirmedPackage) {
             const snapshot = parsePaidStackSnapshot(latestPaidOrder.paidStackSnapshot);
             const { getSkuMaster } = await import('@/lib/pricing/skuMasterLoader');
             const skuMaster = getSkuMaster();
@@ -331,14 +345,26 @@ export async function GET(req: NextRequest) {
         // Thyrocare home-collection booking, if any (WhatsApp bookings only have a free-text
         // fullAddress with no discrete parts, so city/state/pincode stay null in that case).
         const thyrocareAddress = await getLatestThyrocareAddress(session.userId);
-        const checkoutAddressPrefill = thyrocareAddress
+        // The address given on the plan page comes first: it is the one the person typed for us
+        // most recently, and is kept in step with any change they made when booking blood work.
+        const savedAddress = user.addressLine?.trim()
             ? {
-                  mainAddress: thyrocareAddress.mainAddress ?? thyrocareAddress.fullAddress,
-                  city: thyrocareAddress.city,
-                  state: thyrocareAddress.state,
-                  pincode: thyrocareAddress.pincode,
+                  mainAddress: user.addressLine,
+                  city: user.addressCity ?? null,
+                  state: user.addressState ?? null,
+                  pincode: user.addressPincode ?? null,
               }
             : null;
+        const checkoutAddressPrefill = savedAddress
+            ? savedAddress
+            : thyrocareAddress
+              ? {
+                    mainAddress: thyrocareAddress.mainAddress ?? thyrocareAddress.fullAddress,
+                    city: thyrocareAddress.city,
+                    state: thyrocareAddress.state,
+                    pincode: thyrocareAddress.pincode,
+                }
+              : null;
 
         // 5. Get Quiz Responses for Health Profile
         const quizResponsesMap: Record<string, any> = {};
@@ -438,7 +464,8 @@ export async function GET(req: NextRequest) {
             ipdState: latestIpd?.state ?? null,
             quizSubmitted,
             secondaryQuizCompleted,
-            allowsDashboard: ipdStateAllowsDashboard(latestIpd?.state),
+            // A newer version still being generated must not lock someone out of a plan already released.
+            allowsDashboard: ipdStateAllowsDashboard((pickLatestReleasedIpd(allIpds) ?? latestIpd)?.state),
 
             userName: user.name,
             phoneNumber: user.phoneNumber,

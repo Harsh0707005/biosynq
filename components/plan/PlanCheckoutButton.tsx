@@ -7,6 +7,7 @@ import type { PlanBloodOption } from '@/lib/plan/pricing';
 import { resolvePlanCheckoutAmount } from '@/lib/plan/pricing';
 import { PLAN_THANK_YOU_PATH } from '@/lib/quiz/quizParts';
 import { RAZORPAY_METHOD_DISPLAY } from '@/lib/payment/checkoutDisplay';
+import PlanDetailsModal from '@/components/plan/PlanDetailsModal';
 
 type Props = {
     bloodOption: PlanBloodOption;
@@ -40,6 +41,7 @@ export function PlanCheckoutButton({
 }: Props) {
     const router = useRouter();
     const [loading, setLoading] = useState(false);
+    const [detailsOpen, setDetailsOpen] = useState(false);
     const { totalAmount } = resolvePlanCheckoutAmount(bloodOption);
 
     const verifyPayment = async (
@@ -66,6 +68,15 @@ export function PlanCheckoutButton({
         } finally {
             setLoading(false);
         }
+    };
+
+    /** The button asks for email and address first; payment starts once they are saved. */
+    const handleClick = () => {
+        if (!isLoggedIn) {
+            onNeedLogin();
+            return;
+        }
+        setDetailsOpen(true);
     };
 
     const startPayment = async () => {
@@ -153,11 +164,19 @@ export function PlanCheckoutButton({
                 type="button"
                 data-cta="get-package"
                 disabled={loading}
-                onClick={() => void startPayment()}
+                onClick={handleClick}
                 className={className}
             >
                 {loading ? 'Processing…' : children}
             </button>
+            <PlanDetailsModal
+                open={detailsOpen}
+                onClose={() => setDetailsOpen(false)}
+                onSaved={() => {
+                    setDetailsOpen(false);
+                    void startPayment();
+                }}
+            />
         </>
     );
 }

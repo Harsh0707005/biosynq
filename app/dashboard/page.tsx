@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import UserDashboardLayout, { type UserDashboardData } from '@/components/dashboard/UserDashboardLayout';
-import { PLAN_THANK_YOU_PATH } from '@/lib/quiz/quizParts';
+import { resolveJourneyPath } from '@/lib/journey/resolveJourneyPath';
 
 export default function DashboardPage() {
     const { user, logout, login, loading: authLoading } = useAuth();
@@ -30,18 +30,9 @@ export default function DashboardPage() {
                 }
                 const json = await res.json();
                 if (!json.allowsDashboard) {
-                    if (!json.quizSubmitted) {
-                        router.replace('/quiz');
-                    } else if (json.bloodStep?.paid) {
-                        // Package flow: the thank-you page covers every stage before a plan is
-                        // released — the blood step, the rest of the questionnaire, and the
-                        // wait while the clinical team reads it all.
-                        router.replace(PLAN_THANK_YOU_PATH);
-                    } else if (!json.bloodLab?.locked && !json.bloodTest?.isCompleted) {
-                        router.replace('/funnel/blood-report');
-                    } else {
-                        router.replace('/funnel/48h');
-                    }
+                    // Not released yet: wherever they have got to in the journey, not the dashboard.
+                    const { path } = resolveJourneyPath(json);
+                    router.replace(path === '/start' ? '/quiz' : path);
                     return;
                 }
                 setData(json);

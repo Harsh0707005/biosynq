@@ -55,6 +55,11 @@ export interface OrderEmailContext {
   supplements?: string[];
   userId?: string;
   orderId?: string;
+  /**
+   * The package paid on the plan page, before any supplements are chosen. Its confirmation is
+   * about the next step (blood work), not a kit on its way.
+   */
+  packageOrder?: boolean;
 }
 
 function fmtMoney(amount: number | null | undefined, currency = 'INR'): string {
@@ -134,6 +139,20 @@ function stageCopy(ctx: OrderEmailContext): StageCopy | null {
 
   switch (ctx.status) {
     case 'NEW':
+      if (ctx.packageOrder) {
+        return {
+          subject: `Order confirmed — your Uveraa package${orderRef}`,
+          eyebrow: 'Order confirmed',
+          headline: `Thanks, ${name}. Your package is confirmed.`,
+          intro: 'Your payment has been received. Here is what happens next.',
+          paragraphs: [
+            'Book your home blood collection, or upload a report you already have. You can upload more than one.',
+            'Then answer the rest of your questionnaire. A doctor and a nutritionist read your answers and markers together and set each dose.',
+            'We will email you and message you on WhatsApp when your supplement plan is ready to review.',
+          ],
+          ctaLabel: 'Continue on your order page',
+        };
+      }
       return {
         subject: `Payment received — your kit is on its way${orderRef}`,
         eyebrow: 'Order confirmed',
@@ -219,7 +238,9 @@ function buildBodies(ctx: OrderEmailContext, copy: StageCopy): { html: string; t
     bodyHtml: `${paragraphsHtml}${orderDetailsBlock(ctx)}`,
     cta: {
       label: copy.ctaLabel ?? 'Open your dashboard',
-      href: `${appBaseUrl()}/dashboard`,
+      // The dashboard only opens once a plan is released, so a package confirmation points at the
+      // order page, where the next step actually is.
+      href: ctx.packageOrder ? `${appBaseUrl()}/plan/thank-you-spb` : `${appBaseUrl()}/dashboard`,
     },
   });
 
@@ -238,7 +259,9 @@ function buildBodies(ctx: OrderEmailContext, copy: StageCopy): { html: string; t
       ? `Your kit includes: ${ctx.supplements.join(', ')}`
       : null,
     '',
-    `Dashboard: ${appBaseUrl()}/dashboard`,
+    ctx.packageOrder
+      ? `Your order page: ${appBaseUrl()}/plan/thank-you-spb`
+      : `Dashboard: ${appBaseUrl()}/dashboard`,
     plainTextSignOff(),
   ]
     .filter((line) => line != null)
@@ -315,6 +338,7 @@ export async function notifyUserOrderStatusEmail(input: {
   let trackingUrl = input.trackingUrl ?? null;
   let shippingAddress = input.shippingAddress ?? null;
   let supplements = input.supplements;
+  let packageOrder = false;
 
   if (!email || !name || input.orderId) {
     const { prisma } = await import('@/lib/prisma/db');
@@ -341,7 +365,10 @@ export async function notifyUserOrderStatusEmail(input: {
           .filter(Boolean)
           .join(', ') || shippingAddress;
 
-      if ((!supplements || supplements.length === 0) && input.status === 'NEW') {
+      const snapshot = order.paidStackSnapshot as { checkoutKind?: unknown; confirmedAt?: unknown } | null;
+      packageOrder = snapshot?.checkoutKind === 'flat_package' && !snapshot?.confirmedAt;
+
+      if (!packageOrder && (!supplements || supplements.length === 0) && input.status === 'NEW') {
         const { parsePaidStackSnapshotAsync, paidSupplementNames } = await import(
           '@/lib/ops/paidStackSnapshot'
         );
@@ -376,5 +403,6 @@ export async function notifyUserOrderStatusEmail(input: {
     supplements,
     userId: input.userId,
     orderId: input.orderId,
+    packageOrder,
   });
 }

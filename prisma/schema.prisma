@@ -17,6 +17,12 @@ model User {
   name                     String
   /// Collected at checkout (Review & Pay step) — not required for auth, editable.
   email                    String?
+  /// Address collected on the plan page before payment. Pre-fills the blood-collection form and
+  /// the kit's delivery address, and stays editable in both.
+  addressLine              String?                 @db.Text
+  addressCity              String?
+  addressState             String?
+  addressPincode           String?
   age                      Int?
   gender                   String?
   whatsappNumber           String?

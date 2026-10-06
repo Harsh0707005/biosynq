@@ -7,6 +7,7 @@ import { applyAdminApproval, applyResubmitToDoctor, resetAdminApprovalFields } f
 import { notifyAllDoctorsNewCase } from '@/lib/whatsapp/journey/doctorMessages';
 import { sendUserReportGenerated, markIpdReleasedToUser } from '@/lib/whatsapp/journey/phase3Messages';
 import { generateAndStoreUserReport } from '@/lib/ipd/generateAndStoreUserReport';
+import { sendPlanReadyEmail } from '@/lib/email/planReadyEmail';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -170,6 +171,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             );
             sendUserReportGenerated(ipd.userId).catch((err) =>
                 console.error('[release_to_user] WhatsApp notification failed:', err),
+            );
+            sendPlanReadyEmail(ipd.userId).catch((err) =>
+                console.error('[release_to_user] plan-ready email failed:', err),
             );
             markIpdReleasedToUser(ipd.userId).catch((err) =>
                 console.error('[release_to_user] failed to mark released event:', err),

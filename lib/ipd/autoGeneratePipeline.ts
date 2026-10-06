@@ -131,8 +131,10 @@ export async function runAutoGeneratePipeline(userId: string, signal?: AbortSign
         });
 
         let bloodMarkers: BloodMarkers | undefined;
-        if (bloodReport?.results && typeof bloodReport.results === 'object') {
-            const r = bloodReport.results as Record<string, unknown>;
+        // Every report a person has, merged: bloodCtx.labs already combines them, newest reading wins.
+        const mergedLabs = bloodCtx.labs ?? (bloodReport?.results as Record<string, unknown> | null | undefined) ?? null;
+        if (mergedLabs && typeof mergedLabs === 'object') {
+            const r = mergedLabs as Record<string, unknown>;
             bloodMarkers = {
                 vitaminD: r.vitaminD as number | undefined,
                 b12: r.b12 as number | undefined,

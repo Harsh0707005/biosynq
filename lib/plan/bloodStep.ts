@@ -11,6 +11,7 @@ import { PLAN_BLOOD_PRICE_INR } from '@/lib/plan/pricing';
 import { parseStoredMarkerCheck, type MissingMarkerGroup } from '@/lib/blood-report/requiredMarkers';
 import { MARKER_CHECK_TIMEOUT_MS } from '@/lib/blood-report/planMarkerCheck';
 import { REPORT_STALE_DAYS } from '@/lib/blood-report/reportIdentity';
+import { isPlanMarkerCheckEnabled } from '@/lib/blood-report/markerCheckFlag';
 
 export type PlanBloodStepStatus =
     /** No paid plan order yet, so the step has not started. */
@@ -32,8 +33,20 @@ export type PlanBloodStepStatus =
     /** A home collection is booked. */
     | 'scheduled';
 
+/** A report the person uploaded themselves. A person can have several. */
+export interface PlanUploadedReport {
+    id: string;
+    uploadedAt: string;
+    /** What they called the file, taken from the upload. */
+    filename: string | null;
+}
+
 export interface PlanBloodStep {
     status: PlanBloodStepStatus;
+    /** Every report they have uploaded, oldest first. All of them go into their plan. */
+    uploads: PlanUploadedReport[];
+    /** False while the automated marker check is switched off and reports are taken as uploaded. */
+    markerCheckEnabled: boolean;
     /** True once markers are on the way, which is what unlocks Part 2. */
     ready: boolean;
     paid: boolean;
@@ -76,6 +89,11 @@ type PlanOrderSnapshot = {
     collectionWindow?: unknown;
 };
 
+function filenameFromNotes(notes: string | null): string | null {
+    const match = /^Uploaded file: (.+)$/m.exec(notes ?? '');
+    return match ? match[1].trim() : null;
+}
+
 function readSnapshot(value: unknown): PlanOrderSnapshot | null {
     if (!value || typeof value !== 'object') return null;
     return value as PlanOrderSnapshot;
@@ -117,9 +135,23 @@ export async function getPlanBloodStep(userId: string): Promise<PlanBloodStep> {
         orderBy: { createdAt: 'desc' },
     });
 
+    const uploadRows = await prisma.bloodReport.findMany({
+        where: { userId, reportType: 'uploaded', status: { not: 'cancelled' } },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true, createdAt: true, notes: true },
+    });
+    const uploads: PlanUploadedReport[] = uploadRows.map((row) => ({
+        id: row.id,
+        uploadedAt: row.createdAt.toISOString(),
+        filename: filenameFromNotes(row.notes),
+    }));
+    const markerCheckEnabled = isPlanMarkerCheckEnabled();
+
     if (booking) {
         return {
             status: 'scheduled',
+            uploads,
+            markerCheckEnabled,
             ready: true,
             canRetryRead: false,
             nameOnReport: null,
@@ -152,6 +184,8 @@ export async function getPlanBloodStep(userId: string): Promise<PlanBloodStep> {
     });
 
     const base = {
+        uploads,
+        markerCheckEnabled,
         paid,
         bloodOption,
         collectionWindow,
@@ -189,6 +223,19 @@ export async function getPlanBloodStep(userId: string): Promise<PlanBloodStep> {
         requestedTime: upload.requestedTime,
         collectionAddress: upload.collectionAddress,
     };
+
+    // With the automated check off there is no verdict to wait for: the report is theirs to
+    // upload and ours to read, and the team gets in touch if something is missing.
+    if (!markerCheckEnabled) {
+        return {
+            ...base,
+            status: 'report_accepted' as const,
+            ready: true,
+            missing: [],
+            markersRead: 0,
+            report,
+        };
+    }
 
     const check = parseStoredMarkerCheck(upload.markerCheck);
     if (!check) {

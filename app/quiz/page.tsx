@@ -499,7 +499,7 @@ function QuizPageInner() {
                 login({ ...user, hasCompletedQuizPart2: true, hasCompletedQuiz: true });
                 localStorage.removeItem('quiz_responses');
                 localStorage.removeItem('quiz_completed');
-                router.replace('/quiz/complete/funnel-analysis-report-generated');
+                router.replace(PLAN_THANK_YOU_PATH);
                 return;
             }
 

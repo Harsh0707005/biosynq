@@ -425,10 +425,14 @@ export default function PlanReviewModal({
                             </h2>
                             <p className="text-xs text-[#8a8a84] mt-0.5 leading-snug">
                                 {step === 'review'
-                                    ? cycleMonth === 2
-                                        ? 'Same personalized plan · pay to dispatch Month 2'
-                                        : 'Personalized supplement plan · review before paying'
-                                    : 'Confirm where and how we should reach you'}
+                                    ? confirmOnly
+                                        ? 'Personalized supplement plan · review and confirm'
+                                        : cycleMonth === 2
+                                          ? 'Same personalized plan · pay to dispatch Month 2'
+                                          : 'Personalized supplement plan · review before paying'
+                                    : confirmOnly
+                                      ? 'Confirm where we should deliver your kit'
+                                      : 'Confirm where and how we should reach you'}
                             </p>
                         </div>
                         <button
@@ -600,7 +604,8 @@ export default function PlanReviewModal({
                             </div>
                         )}
 
-                        {/* Promo code */}
+                        {/* Promo code — not offered when confirming: nothing is being charged */}
+                        {!confirmOnly && (
                         <div className="rounded-xl border p-3.5" style={{ borderColor: RULE }}>
                             <p className="text-[10px] font-semibold uppercase tracking-wider text-[#8a8a84] mb-2">
                                 Promo code
@@ -696,6 +701,7 @@ export default function PlanReviewModal({
                                 </div>
                             )}
                         </div>
+                        )}
 
                         <div className="h-2" />
                         </>

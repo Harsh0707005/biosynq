@@ -1,10 +1,11 @@
 /**
- * Dashboard is available only after doctor review has completed for the latest IPD
- * (not while waiting in DATA_CAPTURED / STACK_GENERATED / IPD_GENERATED / DOCTOR_REVIEW).
+ * The dashboard opens only once the plan has been released to the person.
+ *
+ * Not while the plan is being generated, reviewed, or approved by the doctor and waiting on admin:
+ * until the admin releases it, there is nothing for them to see or confirm yet.
  */
 const IPD_STATES_ALLOW_DASHBOARD = new Set([
-    'DOCTOR_APPROVED',   // plan approved by doctor, awaiting admin release to user
-    'ADMIN_APPROVED',    // admin released to user — supplements purchasable
+    'ADMIN_APPROVED',    // admin released to user — supplements can be confirmed
     'ACTIVE_CYCLE',
     'REVIEW_WINDOW',
     'PAUSED',

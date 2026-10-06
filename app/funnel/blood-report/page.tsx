@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Script from 'next/script';
 import Header from '@/components/Header';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePackageFlowRedirect } from '@/lib/hooks/usePackageFlowRedirect';
 import Select, { type SelectOption } from '@/components/inputs/Select';
 import { Calendar, CheckCircle2, ChevronLeft, ChevronRight, CloudUpload, FlaskConical, ShieldCheck } from 'lucide-react';
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
@@ -64,6 +65,8 @@ function FunnelBloodReportContent({ forcedInitialMode }: { forcedInitialMode?: M
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, loading: authLoading } = useAuth();
+  // Opened from the dashboard to change a booking is a deliberate visit; anything else is a stale route.
+  usePackageFlowRedirect(!searchParams.get('from'));
   // WhatsApp CTA buttons (schedule_bloodwork, etc.) deep-link straight into a tab,
   // skipping the choose-a-path screen. Semantic-slug routes (/upload, /blood-work-booking)
   // force the mode directly instead of relying on the query param.

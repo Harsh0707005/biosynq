@@ -747,6 +747,9 @@ export const QUIZ_SCREENS: QuizScreen[] = [
                 question: 'Do you have any known allergies?',
                 type: 'single',
                 part: 2,
+                // Last question of the questionnaire; someone with nothing to say should be able
+                // to finish without answering it.
+                optional: true,
                 options: ['Yes', 'No'],
             },
             {
@@ -754,6 +757,7 @@ export const QUIZ_SCREENS: QuizScreen[] = [
                 question: 'Please describe your allergies',
                 type: 'text',
                 part: 2,
+                optional: true,
                 placeholder: 'e.g. Shellfish, Soy, Gluten',
                 conditional: { dependsOn: 'knownAllergies', value: 'Yes' },
             },

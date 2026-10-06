@@ -122,6 +122,20 @@ export async function POST(req: NextRequest) {
             },
         });
 
+        // Keep the profile in step with what they used here, so a changed address is what the
+        // delivery form starts from later.
+        await prisma.user
+            .update({
+                where: { id: session.userId },
+                data: {
+                    addressLine: String(address).trim(),
+                    addressCity: city.trim(),
+                    addressState: state.trim(),
+                    addressPincode: pincode.trim(),
+                },
+            })
+            .catch((err) => console.error('[plan/blood-step/schedule] profile update failed:', err));
+
         const user = await prisma.user.findUnique({
             where: { id: session.userId },
             select: { name: true, phoneNumber: true, whatsappNumber: true },

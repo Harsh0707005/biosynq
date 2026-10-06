@@ -1007,7 +1007,7 @@ export default function UserDashboardLayout({
                         ) : null}
 
                         <section>
-                            <SecLabel>Biosynq Body Score</SecLabel>
+                            <SecLabel>Uveraa Body Score</SecLabel>
                             {overallScore != null ? (
                                             <div className="rounded-2xl p-5 md:p-6 text-white" style={{ background: BLACK }}>
                                                 <div className="flex flex-col items-center mb-5">
@@ -1897,8 +1897,16 @@ export default function UserDashboardLayout({
                 style={{ borderColor: RULE }}
             >
                 <div className="max-w-6xl mx-auto flex gap-2">
-                    {/* Chat on WhatsApp — 50%/25% when Review & Pay is shown, full width otherwise */}
-                    <div className={showKitPayment ? 'w-1/2 sm:w-1/4 shrink-0' : 'w-full'}>
+                    {/* Chat on WhatsApp — half the bar beside Review & confirm, 50%/25% beside Review & Pay, full width otherwise */}
+                    <div
+                        className={
+                            needsKitConfirmation
+                                ? 'w-1/2 shrink-0'
+                                : showKitPayment
+                                  ? 'w-1/2 sm:w-1/4 shrink-0'
+                                  : 'w-full'
+                        }
+                    >
                         <a
                             href="https://wa.me/919536199000"
                             target="_blank"
@@ -1911,8 +1919,21 @@ export default function UserDashboardLayout({
                         </a>
                     </div>
 
+                    {/* Review and confirm — the package already covered the first kit, so this asks for a yes and an address, not money */}
+                    {needsKitConfirmation && (
+                        <button
+                            type="button"
+                            className="flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white transition hover:opacity-90"
+                            style={{ background: BLACK }}
+                            onClick={() => setShowPlanModal(true)}
+                        >
+                            <span className="hidden sm:inline">Review and confirm supplements</span>
+                            <span className="sm:hidden">Review &amp; confirm</span>
+                        </button>
+                    )}
+
                     {/* Review & Pay — Month 1 unpaid, or Month 2 renewal after first paid kit */}
-                    {showKitPayment && (
+                    {showKitPayment && !needsKitConfirmation && (
                         <button
                             type="button"
                             className="flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white transition hover:opacity-90"
@@ -1932,8 +1953,10 @@ export default function UserDashboardLayout({
                     phoneNumber={data.phoneNumber ?? ''}
                     email={data.email}
                     addressPrefill={data.checkoutAddressPrefill}
-                    foundersDiscount={paymentCycleMonth === 1 && data.foundersDiscount}
-                    cycleMonth={paymentCycleMonth}
+                    foundersDiscount={!needsKitConfirmation && paymentCycleMonth === 1 && data.foundersDiscount}
+                    // The package order counts as a paid kit, which would label this "Month 2"; confirming
+                    // the first kit is always month one.
+                    cycleMonth={needsKitConfirmation ? 1 : paymentCycleMonth}
                     mode={needsKitConfirmation ? 'confirm' : 'pay'}
                     onClose={() => setShowPlanModal(false)}
                     onPaymentSuccess={() => {

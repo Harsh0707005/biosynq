@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useAuth } from '@/contexts/AuthContext';
 import { Menu, X } from 'lucide-react';
+import { useDashboardAccess } from '@/lib/hooks/useDashboardAccess';
 
 interface HeaderProps {
     currentPage?: 'home' | 'queries' | 'dashboard';
@@ -15,6 +16,7 @@ interface HeaderProps {
 export default function Header({ currentPage = 'home', showLogin = true, onLoginClick }: HeaderProps) {
     const { user, logout } = useAuth();
     const isAuthenticated = !!user;
+    const canOpenDashboard = useDashboardAccess();
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
     const toggleMobileMenu = () => setIsMobileMenuOpen(!isMobileMenuOpen);
@@ -41,9 +43,11 @@ export default function Header({ currentPage = 'home', showLogin = true, onLogin
                     <Link href="/#how-it-works" className={navLinkClass()} onClick={() => setIsMobileMenuOpen(false)}>
                         How it works
                     </Link>
-                    <Link href="/dashboard" className={navLinkClass('dashboard')} style={currentPage === 'dashboard' ? { color: '#1e4a30' } : undefined} onClick={() => setIsMobileMenuOpen(false)}>
-                        Dashboard
-                    </Link>
+                    {canOpenDashboard && (
+                        <Link href="/dashboard" className={navLinkClass('dashboard')} style={currentPage === 'dashboard' ? { color: '#1e4a30' } : undefined} onClick={() => setIsMobileMenuOpen(false)}>
+                            Dashboard
+                        </Link>
+                    )}
                 </>
             );
         }
@@ -84,9 +88,11 @@ export default function Header({ currentPage = 'home', showLogin = true, onLogin
                         </button>
                     ) : isAuthenticated ? (
                         <div className="flex items-center gap-2 md:gap-4 flex-wrap">
-                            <Link href="/dashboard" className="text-xs md:text-sm font-medium transition" style={{ color: '#3d5244' }}>
-                                Dashboard
-                            </Link>
+                            {canOpenDashboard && (
+                                <Link href="/dashboard" className="text-xs md:text-sm font-medium transition" style={{ color: '#3d5244' }}>
+                                    Dashboard
+                                </Link>
+                            )}
                             <span className="text-xs md:text-sm font-medium truncate max-w-[120px]" style={{ color: '#6b7f71' }}>
                                 {user?.name || user?.phoneNumber}
                             </span>

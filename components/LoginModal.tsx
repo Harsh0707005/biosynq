@@ -45,7 +45,7 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
     const { login } = useAuth();
 
     const ipdStateAllowsDashboard = (state: string | null | undefined) =>
-        !!state && ['DOCTOR_APPROVED', 'ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED', 'TERMINATED'].includes(state);
+        !!state && ['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED', 'TERMINATED'].includes(state);
 
     const resolvePostLoginRoute = async (): Promise<string | null> => {
         try {

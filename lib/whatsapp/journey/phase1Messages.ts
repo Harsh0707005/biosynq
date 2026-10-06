@@ -64,7 +64,19 @@ export async function sendT2(conversationId: string, waPhoneNumber: string, _nam
     await recordAutomationEvent(conversationId, 't2_sent');
 }
 
-export async function sendT3(conversationId: string, waPhoneNumber: string, name: string) {
+/**
+ * DISABLED — sequence_message2_bloodwork2 is no longer sent. Its "Schedule Blood Test" call to
+ * action sends people to book blood work after the questionnaire, and in the package flow they
+ * have paid and booked before they ever reach the second half. Callers still record the
+ * questionnaire as submitted; they just no longer message about it. Kept, rather than deleted, so
+ * the approved template wiring is not lost; do not re-attach without a product decision.
+ */
+export async function sendT3(_conversationId: string, _waPhoneNumber: string, _name: string): Promise<void> {
+    return;
+}
+
+/** The original T3 send, preserved while sendT3 is disabled. Not called anywhere. */
+export async function sendT3Legacy(conversationId: string, waPhoneNumber: string, name: string) {
     // "Schedule Blood Test" is a dynamic URL button (magic link, smart_schedule waterfall);
     // "Know Test" stays a static QUICK_REPLY — no component needed for it.
     const token = await generateMagicLink(waPhoneNumber, conversationId);

@@ -45,6 +45,7 @@ function sanitizeQuestion(input: unknown): QuizQuestion | null {
   if (typeof raw.placeholder === 'string') q.placeholder = raw.placeholder;
   if (typeof raw.microPrompt === 'string') q.microPrompt = raw.microPrompt;
   if (raw.part === 1 || raw.part === 2) q.part = raw.part;
+  if (raw.optional === true) q.optional = true;
 
   if (raw.conditional && typeof raw.conditional === 'object') {
     const conditional = raw.conditional as Record<string, unknown>;

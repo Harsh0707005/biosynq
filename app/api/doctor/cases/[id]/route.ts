@@ -52,11 +52,22 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     });
 
     // Fetch latest blood report results (for merged labs snapshot)
-    const bloodReport = await prisma.bloodReport.findFirst({
+    // Every completed report, merged oldest to newest so a newer reading of a marker wins: a person
+    // can have a home collection and reports of their own, and the doctor reads them together.
+    const completedReports = await prisma.bloodReport.findMany({
         where: { userId: ipd.userId, status: { in: ['completed', 'analyzed'] } },
-        orderBy: { createdAt: 'desc' },
+        orderBy: { createdAt: 'asc' },
         select: { id: true, results: true, reportType: true, completedAt: true },
     });
+    const mergedResults = completedReports.reduce<Record<string, unknown> | null>((acc, r) => {
+        const own = r.results && typeof r.results === 'object' && !Array.isArray(r.results)
+            ? (r.results as Record<string, unknown>)
+            : null;
+        return own ? { ...(acc ?? {}), ...own } : acc;
+    }, null);
+    const bloodReport = completedReports.length
+        ? { ...completedReports[completedReports.length - 1], results: mergedResults }
+        : null;
 
     const bloodReports = await prisma.bloodReport.findMany({
         where: { userId: ipd.userId },

@@ -20,7 +20,8 @@
     "test:dev-safe-mode": "tsx scripts/test-dev-safe-mode.ts",
     "test:finalize-answers": "tsx scripts/test-finalize-answers.ts",
     "test:quiz-resume": "tsx scripts/test-quiz-resume.ts",
-    "test:journey-path": "tsx scripts/test-journey-path.ts"
+    "test:journey-path": "tsx scripts/test-journey-path.ts",
+    "test:plan-batch": "tsx scripts/test-plan-batch.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1052.0",

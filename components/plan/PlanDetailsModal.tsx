@@ -1,0 +1,251 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { ArrowRight, Loader2, X } from 'lucide-react';
+import {
+    emptyPlanContactDetails,
+    validatePlanContactDetails,
+    type PlanContactDetails,
+} from '@/lib/plan/contactDetails';
+
+type Props = {
+    open: boolean;
+    onClose: () => void;
+    /** Called once the details are saved, with what was saved. */
+    onSaved: (details: PlanContactDetails) => void;
+    /** Shown on the confirm button, e.g. "Continue to payment". */
+    confirmLabel?: string;
+};
+
+const FIELD =
+    'mt-1.5 w-full rounded-xl border border-hairline bg-paper px-3 py-2.5 text-[14px] text-ink outline-none focus:border-clinical';
+
+/**
+ * Email and address, asked for before the payment window opens.
+ *
+ * The email is where the order confirmation, plan-ready notice and shipping updates go; the address
+ * starts the blood-collection form and the kit's delivery address, and can be changed in both.
+ * Starts from whatever they told us last time, so a returning visitor only has to confirm.
+ */
+export default function PlanDetailsModal({ open, onClose, onSaved, confirmLabel = 'Continue to payment' }: Props) {
+    const [details, setDetails] = useState<PlanContactDetails>(emptyPlanContactDetails());
+    const [loaded, setLoaded] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!open) return;
+        let cancelled = false;
+        setError(null);
+        fetch('/api/plan/profile')
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                if (cancelled) return;
+                if (data) {
+                    setDetails({
+                        email: data.email ?? '',
+                        address: data.address ?? '',
+                        city: data.city ?? '',
+                        state: data.state ?? '',
+                        pincode: data.pincode ?? '',
+                    });
+                }
+            })
+            .catch(() => {})
+            .finally(() => {
+                if (!cancelled) setLoaded(true);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [open]);
+
+    // Postal lookup fills the two fields people most often get wrong or skip. Anything already
+    // typed is left alone.
+    useEffect(() => {
+        if (!open || !/^\d{6}$/.test(details.pincode)) return;
+        let cancelled = false;
+        fetch(`/api/pincode/${details.pincode}`)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                if (cancelled || !data) return;
+                setDetails((prev) => ({
+                    ...prev,
+                    city: prev.city || data.city || '',
+                    state: prev.state || data.state || '',
+                }));
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, [open, details.pincode]);
+
+    useEffect(() => {
+        if (!open) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [open, onClose]);
+
+    if (!open) return null;
+
+    const set = (key: keyof PlanContactDetails) => (value: string) =>
+        setDetails((prev) => ({ ...prev, [key]: value }));
+
+    const submit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const problem = validatePlanContactDetails(details);
+        if (problem) {
+            setError(problem);
+            return;
+        }
+        setSaving(true);
+        setError(null);
+        try {
+            const res = await fetch('/api/plan/profile', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(details),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                setError(data?.error || 'We could not save that. Please try again.');
+                return;
+            }
+            onSaved({ ...details, email: details.email.trim().toLowerCase() });
+        } catch {
+            setError('We could not save that. Please try again.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <div
+            className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/50 p-0 sm:items-center sm:p-4"
+            onClick={onClose}
+            role="presentation"
+        >
+            <form
+                onSubmit={submit}
+                onClick={(e) => e.stopPropagation()}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="plan-details-title"
+                className="plan-v2 max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-paper p-6 shadow-xl sm:max-w-[520px] sm:rounded-3xl sm:p-7"
+            >
+                <div className="flex items-start justify-between gap-4">
+                    <div>
+                        <h2 id="plan-details-title" className="text-[22px] leading-snug">
+                            Where should we reach you?
+                        </h2>
+                        <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-2">
+                            Your order confirmation and updates go to your email. The address is where we
+                            collect your blood sample and, later, deliver your kit. You can change it on
+                            either step.
+                        </p>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Close"
+                        className="shrink-0 rounded-full p-1.5 text-muted-foreground hover:bg-cream"
+                    >
+                        <X className="size-4" />
+                    </button>
+                </div>
+
+                {!loaded ? (
+                    <div className="mt-6 flex items-center gap-2 text-[13.5px] text-ink-2">
+                        <Loader2 className="size-4 animate-spin" />
+                        Loading…
+                    </div>
+                ) : (
+                    <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                        <label className="block sm:col-span-2">
+                            <span className="text-[13px] font-medium text-ink">
+                                Email <span className="text-blood">*</span>
+                            </span>
+                            <input
+                                type="email"
+                                inputMode="email"
+                                autoComplete="email"
+                                required
+                                value={details.email}
+                                onChange={(e) => set('email')(e.target.value)}
+                                placeholder="you@example.com"
+                                className={FIELD}
+                            />
+                        </label>
+                        <label className="block sm:col-span-2">
+                            <span className="text-[13px] font-medium text-ink">
+                                Full address <span className="text-blood">*</span>
+                            </span>
+                            <textarea
+                                required
+                                rows={2}
+                                autoComplete="street-address"
+                                value={details.address}
+                                onChange={(e) => set('address')(e.target.value)}
+                                placeholder="Flat, building, street, landmark"
+                                className={FIELD}
+                            />
+                        </label>
+                        <label className="block">
+                            <span className="text-[13px] font-medium text-ink">
+                                Pincode <span className="text-blood">*</span>
+                            </span>
+                            <input
+                                required
+                                inputMode="numeric"
+                                maxLength={6}
+                                autoComplete="postal-code"
+                                value={details.pincode}
+                                onChange={(e) => set('pincode')(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                className={FIELD}
+                            />
+                        </label>
+                        <label className="block">
+                            <span className="text-[13px] font-medium text-ink">
+                                City <span className="text-blood">*</span>
+                            </span>
+                            <input
+                                required
+                                autoComplete="address-level2"
+                                value={details.city}
+                                onChange={(e) => set('city')(e.target.value)}
+                                className={FIELD}
+                            />
+                        </label>
+                        <label className="block sm:col-span-2">
+                            <span className="text-[13px] font-medium text-ink">
+                                State <span className="text-blood">*</span>
+                            </span>
+                            <input
+                                required
+                                autoComplete="address-level1"
+                                value={details.state}
+                                onChange={(e) => set('state')(e.target.value)}
+                                className={FIELD}
+                            />
+                        </label>
+                    </div>
+                )}
+
+                {error && <p className="mt-3 text-[13px] text-blood">{error}</p>}
+
+                <button
+                    type="submit"
+                    disabled={saving || !loaded}
+                    className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-4 text-[16px] font-medium text-primary-foreground disabled:opacity-50"
+                >
+                    {saving ? 'Saving…' : confirmLabel}
+                    {!saving && <ArrowRight className="size-4" />}
+                </button>
+            </form>
+        </div>
+    );
+}

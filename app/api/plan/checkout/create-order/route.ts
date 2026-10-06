@@ -20,6 +20,7 @@ import {
     resolvePlanCheckoutAmount,
 } from '@/lib/plan/pricing';
 import { UNPAID_ORDER_STATUSES } from '@/lib/plan/bloodStep';
+import { validatePlanContactDetails } from '@/lib/plan/contactDetails';
 
 function parseBloodOption(raw: unknown): PlanBloodOption | null {
     if (raw === 'thyrocare' || raw === 'upload') return raw;
@@ -63,6 +64,23 @@ export async function POST(req: NextRequest) {
                 },
                 { status: 409 },
             );
+        }
+
+        // Email and address are collected on the plan page before payment: the order confirmation
+        // has nowhere to go without the first, and the blood collection starts from the second.
+        const contact = await prisma.user.findUnique({
+            where: { id: session.userId },
+            select: { email: true, addressLine: true, addressCity: true, addressState: true, addressPincode: true },
+        });
+        const missingContact = validatePlanContactDetails({
+            email: contact?.email ?? '',
+            address: contact?.addressLine ?? '',
+            city: contact?.addressCity ?? '',
+            state: contact?.addressState ?? '',
+            pincode: contact?.addressPincode ?? '',
+        });
+        if (missingContact) {
+            return NextResponse.json({ error: missingContact, code: 'DETAILS_REQUIRED' }, { status: 400 });
         }
 
         const collectionWindow =

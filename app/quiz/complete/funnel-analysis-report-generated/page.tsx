@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import { usePackageFlowRedirect } from '@/lib/hooks/usePackageFlowRedirect';
 import Header from '@/components/Header';
 import DeficiencyInsightsPageLoading from '@/components/report/DeficiencyInsightsPageLoading';
 import FunnelDeficiencyReportView from '@/components/funnel/FunnelDeficiencyReportView';
@@ -48,6 +49,7 @@ async function fetchDetailedPack(): Promise<{ overall?: string; byName: Record<s
 export default function FunnelAnalysisReportPage() {
     const router = useRouter();
     const { user, loading: authLoading } = useAuth();
+    usePackageFlowRedirect();
 
     const [loading, setLoading] = useState(true);
     const [notReady, setNotReady] = useState(false);
