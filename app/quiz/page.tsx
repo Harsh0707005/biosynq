@@ -25,6 +25,7 @@ import {
     PART1_COMPLETE_PATH,
     PLAN_THANK_YOU_PATH,
 } from '@/lib/quiz/quizParts';
+import { fetchJourneyTarget } from '@/lib/journey/fetchJourneyTarget';
 import {
     buildQuizSteps,
     isQuestionAnswered,
@@ -294,18 +295,22 @@ function QuizPageInner() {
         // here would cut the preliminary report handoff short.
         if (!user || calculating) return;
 
-        if (user.hasCompletedQuiz) {
-            fetch('/api/report/latest')
-                .then((res) => router.replace(res.ok ? '/report' : '/dashboard'))
-                .catch(() => router.replace('/dashboard'));
-            return;
-        }
-        if (quizPart === 1 && user.hasCompletedQuizPart1) {
-            router.replace(PART1_COMPLETE_PATH);
-            return;
-        }
-        if (quizPart === 2 && user.hasCompletedQuizPart2) {
-            router.replace('/dashboard');
+        // Anyone who has already got past the part they opened belongs wherever they have got to,
+        // not on a page from a different stage (this used to send them to the old /report page).
+        const alreadyPast =
+            user.hasCompletedQuiz ||
+            (quizPart === 1 && user.hasCompletedQuizPart1) ||
+            (quizPart === 2 && user.hasCompletedQuizPart2);
+        if (alreadyPast) {
+            let cancelled = false;
+            void fetchJourneyTarget().then(({ path }) => {
+                if (cancelled) return;
+                // Nothing recognisable to send them to: the dashboard rule will sort it out.
+                router.replace(path === '/start' || path === '/quiz' ? '/dashboard' : path);
+            });
+            return () => {
+                cancelled = true;
+            };
         }
     }, [user, quizPart, router, calculating]);
 

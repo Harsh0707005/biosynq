@@ -9,6 +9,7 @@ import { GOAL_SELECTION_OPTIONS } from '@/lib/data/goalSelectionOptions';
 import { Check } from 'lucide-react';
 import StartHero from '@/components/start/StartHero';
 import { resolveJourneyPath } from '@/lib/journey/resolveJourneyPath';
+import { fetchJourneyTarget } from '@/lib/journey/fetchJourneyTarget';
 import { toTenDigitMobile } from '@/lib/phone/indianMobile';
 
 const MAX_PRIMARY_GOALS = 2;
@@ -195,8 +196,7 @@ function StartPageContent() {
         login(data.user);
       }
 
-      persistPrefillResponses();
-      router.push('/quiz');
+      await continueAfterDetails();
     } catch (error: any) {
       setErrorMessage(error?.message || 'Something went wrong. Please try again.');
     } finally {
@@ -239,13 +239,28 @@ function StartPageContent() {
         });
       }
 
-      persistPrefillResponses();
-      router.push('/quiz');
+      await continueAfterDetails();
     } catch (error: any) {
       setErrorMessage(error?.message || 'Failed to save details. Please try again.');
     } finally {
       setLoading(false);
     }
+  };
+
+  /**
+   * With the details saved, carry on from wherever this number has got to. A number that is
+   * already in the system is not starting over: a released plan goes to the dashboard, a package
+   * buyer to their order page, someone mid-questionnaire back into it. Only a number with nothing
+   * started begins the questionnaire.
+   */
+  const continueAfterDetails = async () => {
+    const target = await fetchJourneyTarget();
+    if (target.path !== '/start') {
+      router.replace(target.path);
+      return;
+    }
+    persistPrefillResponses();
+    router.push('/quiz');
   };
 
   const persistPrefillResponses = () => {
