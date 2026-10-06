@@ -420,13 +420,29 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
         setLoading(true);
         const res = await fetch(`/api/admin/ipd/${ipdId}`);
         const data = await res.json();
+
+        // An empty first-half record (nothing generated: no sections, no stack) is only a
+        // placeholder the pipeline builds on. Once a later version has content, that is the one
+        // worth reading, so open it instead of showing a page of "not yet generated".
+        const versions = Array.isArray(data?.versions)
+            ? (data.versions as Array<{ id: string; version: number; sectionCount: number }>)
+            : [];
+        const current = versions.find((v) => v.id === ipdId);
+        const richerLater = versions
+            .filter((v) => current && v.version > current.version && v.sectionCount > 0)
+            .sort((a, b) => b.version - a.version)[0];
+        if (current && current.sectionCount === 0 && richerLater) {
+            router.replace(`/admin/ipds/${richerLater.id}`);
+            return;
+        }
+
         setIpd(data);
         setLoading(false);
         // Detail GET marks the IPD opened server-side; refresh sidebar unread badges.
         if (typeof window !== 'undefined') {
             window.dispatchEvent(new Event('admin-badges-refresh'));
         }
-    }, [ipdId]);
+    }, [ipdId, router]);
 
     const fetchChatHistory = useCallback(async () => {
         try {
