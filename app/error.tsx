@@ -68,11 +68,11 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
                         Try again
                     </button>
                     <Link
-                        href="/dashboard"
+                        href="/"
                         className="inline-flex items-center justify-center rounded-full border px-6 py-3.5 text-[15px] font-semibold"
                         style={{ borderColor: '#E7DECF', color: '#111111' }}
                     >
-                        Go to my dashboard
+                        Back to home
                     </Link>
                 </div>
             </div>

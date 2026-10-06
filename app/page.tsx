@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
 import { resolveJourneyPath } from '@/lib/journey/resolveJourneyPath';
+import { useDashboardAccess } from '@/lib/hooks/useDashboardAccess';
 import LoginModal from '@/components/LoginModal';
 import {
   ChevronRight,
@@ -464,6 +465,7 @@ const COMPARISON_ROWS = [
 /* ─── Main Component ─────────────────────────────────────────────── */
 export default function Home() {
   const { user } = useAuth();
+  const canOpenDashboard = useDashboardAccess();
   const router = useRouter();
   const [ctaLabel, setCtaLabel] = useState('Build your personalized Supplement kit');
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -653,7 +655,7 @@ export default function Home() {
               >
                 Login
               </button>
-            ) : (
+            ) : canOpenDashboard ? (
               <Link
                 href="/dashboard"
                 className="hidden md:block text-sm font-semibold px-5 py-2 rounded-full border transition-colors"
@@ -661,7 +663,7 @@ export default function Home() {
               >
                 Dashboard
               </Link>
-            )}
+            ) : null}
             <button
               onClick={handleCta}
               className="hidden md:block text-sm font-semibold px-5 py-2 rounded-full text-white transition-colors"
@@ -699,9 +701,9 @@ export default function Home() {
               >
                 Login
               </button>
-            ) : (
+            ) : canOpenDashboard ? (
               <NavLink href="/dashboard" onClick={() => setMobileMenuOpen(false)}>Dashboard</NavLink>
-            )}
+            ) : null}
             <button
               onClick={() => { setMobileMenuOpen(false); handleCta(); }}
               className="text-sm font-semibold px-5 py-2.5 rounded-full text-white transition-colors"
