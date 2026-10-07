@@ -13,6 +13,7 @@
 
 import type { QuizQuestion, QuizScreen } from '@/lib/types/quiz';
 import { QUIZ_MASTER_GROUP_LABELS, getQuizMasterGroupIndex } from '@/lib/data/quizQuestions';
+import { isQuestionForGender, optionsForGender } from '@/lib/quiz/questionAudience';
 
 const NONE_VALUES = ['None of the above', 'None of these'];
 
@@ -66,6 +67,8 @@ export function evaluateSpecialConditional(sentinel: string, dependentValue: unk
 
 /** Conditional visibility, unchanged from the screen-based quiz. */
 export function isQuestionVisible(question: QuizQuestion, responses: Responses): boolean {
+    // A question for the other gender is never shown, whatever its conditional chain says.
+    if (!isQuestionForGender(question.id, responses.gender)) return false;
     if (!question.conditional) return true;
 
     const { dependsOn, value } = question.conditional;
@@ -97,6 +100,9 @@ export function isQuestionVisible(question: QuizQuestion, responses: Responses):
 
 /** Answer-dependent tweaks to a question's options, unchanged from the screen-based quiz. */
 export function adaptQuestion(question: QuizQuestion, responses: Responses): QuizQuestion {
+    if (question.options && (question.id === 'diagnosedConditions')) {
+        return { ...question, options: optionsForGender(question.id, question.options, responses.gender) };
+    }
     if (question.id === 'breakoutTiming' && responses.gender !== 'Female' && question.options) {
         return {
             ...question,

@@ -5,6 +5,7 @@ import "./globals.css";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { MetaPixelPageView } from "@/components/analytics/MetaPixelPageView";
 import DevBanner from "@/components/DevBanner";
+import AccountBar from "@/components/AccountBar";
 import { isDevSafeMode } from "@/lib/env/devSafeMode";
 
 export const metadata: Metadata = {
@@ -97,6 +98,7 @@ fbq('init', '${META_PIXEL_ID}');`}
         </>
         )}
         <AuthProvider>
+          <AccountBar />
           {children}
         </AuthProvider>
       </body>

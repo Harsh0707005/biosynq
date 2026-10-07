@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { normalizeWaistInResponses } from '@/lib/quiz/measurements';
 import { buildProvisionalReport } from '@/lib/plan/provisionalScores';
+import { stripInapplicableAnswers } from '@/lib/quiz/questionAudience';
 
 export async function GET() {
     try {
@@ -32,7 +33,7 @@ export async function GET() {
             normalized.gender = user.gender;
         }
 
-        const report = buildProvisionalReport(normalized);
+        const report = buildProvisionalReport(stripInapplicableAnswers(normalized, normalized.gender));
         const firstName = (user?.name || '').trim().split(/\s+/)[0] || 'there';
 
         return NextResponse.json({

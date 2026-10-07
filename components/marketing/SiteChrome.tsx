@@ -22,7 +22,7 @@ const NAV = [
 /** Shared top bar for the About, Pricing and Contact pages. */
 export function MarketingHeader({ current }: { current?: 'about' | 'pricing' | 'contact' }) {
     return (
-        <header className="sticky top-0 z-40 border-b bg-white/90 backdrop-blur" style={{ borderColor: BRAND.hairline }}>
+        <header className="sticky top-[var(--chrome-top-h)] z-40 border-b bg-white/90 backdrop-blur" style={{ borderColor: BRAND.hairline }}>
             <div className="mx-auto flex max-w-[1120px] items-center justify-between gap-4 px-5 py-3.5 sm:px-6">
                 <Link href="/" aria-label="Uveraa home">
                     <UveraaLogo size={26} />

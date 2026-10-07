@@ -1,3 +1,4 @@
+import { purgeInapplicableAnswers } from '@/lib/quiz/purgeInapplicableAnswers';
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma/db';
@@ -43,6 +44,8 @@ export async function POST(request: NextRequest) {
                 hasCompletedOnboarding: true,
             },
         });
+
+        if (normalizedGender) await purgeInapplicableAnswers(session.userId, normalizedGender);
 
         // Persist city + goals to QuestionnaireResponse (same shape as verify-otp)
         const primaryGoal = goalsPayload?.primary_goals?.[0] ?? null;

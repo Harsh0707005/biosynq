@@ -118,6 +118,9 @@ export function QuizFlow({ part, embedded = false, onCompleted }: QuizFlowProps)
 
     const [position, setPosition] = useState<Position>({ key: null, screenIndex: null });
     const [responses, setResponses] = useState<Answers>({});
+    /** The latest answers, readable from effects and callbacks that must not depend on `responses`. */
+    const responsesRef = useRef<Answers>({});
+    responsesRef.current = responses;
     const [restoringFromServer, setRestoringFromServer] = useState(false);
     const [part2AccessChecked, setPart2AccessChecked] = useState(quizPart !== 2);
     const [quizScreens, setQuizScreens] = useState<QuizScreen[]>(() =>
@@ -208,11 +211,12 @@ export function QuizFlow({ part, embedded = false, onCompleted }: QuizFlowProps)
                 const saved = (dash?.quizResponses ?? {}) as Answers;
                 if (!saved || typeof saved !== 'object') return;
 
-                let merged: Answers = {};
-                setResponses((prev) => {
-                    merged = { ...saved, ...prev };
-                    return merged;
-                });
+                // Worked out here, not inside a state updater: React runs an updater later, at render, so
+                // a value captured from it is still empty when the resume position is computed below.
+                // That left every returning visitor with no answers to look at and sent them to
+                // question one.
+                const merged: Answers = { ...saved, ...responsesRef.current };
+                setResponses(merged);
 
                 const progress = saved[progressQuestionId];
                 // New saves carry the step key. Older ones only have a screen index from the

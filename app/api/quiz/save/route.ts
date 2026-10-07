@@ -1,3 +1,5 @@
+import { purgeInapplicableAnswers } from '@/lib/quiz/purgeInapplicableAnswers';
+import { isQuestionForGender } from '@/lib/quiz/questionAudience';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
@@ -17,6 +19,16 @@ export async function POST(req: NextRequest) {
 
         if (!section || !questionId || answer === undefined) {
             return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+        }
+
+        // An answer to a question meant for the other gender is not saved. The page does not show
+        // these, so one arriving means stale state in someone's browser.
+        if (section === 'lifestyle') {
+            const owner = await prisma.user.findUnique({ where: { id: session.userId }, select: { gender: true } });
+            const effectiveGender = questionId === 'gender' ? answer : owner?.gender;
+            if (questionId !== 'gender' && !isQuestionForGender(questionId, effectiveGender)) {
+                return NextResponse.json({ success: true, ignored: true });
+            }
         }
 
         // Save or update the response
@@ -65,6 +77,7 @@ export async function POST(req: NextRequest) {
             if (questionId === 'age') updateData.age = parseInt(answer);
             if (questionId === 'gender') {
                 updateData.gender = answer;
+                await purgeInapplicableAnswers(session.userId, answer);
                 // When gender changes, we should clean up gender-specific responses that are no longer relevant
                 // This ensures data consistency, but we'll keep the old responses in DB for audit purposes
                 // The frontend filtering will handle showing/hiding questions correctly

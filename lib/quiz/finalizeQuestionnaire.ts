@@ -24,6 +24,7 @@ import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCrea
 import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
 import { sendT3 } from '@/lib/whatsapp/journey/phase1Messages';
 import { QUIZ_PROGRESS_QUESTION_ID } from '@/lib/quiz/stuckQuestionnairePage';
+import { stripInapplicableAnswers } from '@/lib/quiz/questionAudience';
 
 /** Bookkeeping rows the quiz saves next to real answers. */
 const PROGRESS_QUESTION_IDS = new Set([
@@ -63,7 +64,9 @@ export function buildFinalizeAnswers(input: {
         }
     }
 
-    return answers;
+    // Nothing answered for the other gender reaches a score: a person who changed their gender on
+    // the details form keeps their old answers in the database.
+    return stripInapplicableAnswers(answers, answers.gender);
 }
 
 export type FinalizeResult =
