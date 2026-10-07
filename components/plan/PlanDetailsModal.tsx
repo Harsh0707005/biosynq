@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowRight, Loader2, X } from 'lucide-react';
 import {
     emptyPlanContactDetails,
@@ -123,7 +124,10 @@ export default function PlanDetailsModal({ open, onClose, onSaved, confirmLabel 
         }
     };
 
-    return (
+    // Rendered on the body, not where the button sits: a button inside a transformed or blurred bar
+    // (the phone buy bar) would otherwise become the modal's containing block and squash it.
+    if (typeof document === 'undefined') return null;
+    return createPortal(
         <div
             className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/50 p-0 sm:items-center sm:p-4"
             onClick={onClose}
@@ -246,6 +250,7 @@ export default function PlanDetailsModal({ open, onClose, onSaved, confirmLabel 
                     {!saving && <ArrowRight className="size-4" />}
                 </button>
             </form>
-        </div>
+        </div>,
+        document.body,
     );
 }

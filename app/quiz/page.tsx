@@ -339,6 +339,43 @@ export function QuizFlow({ part, embedded = false, onCompleted }: QuizFlowProps)
 
     const index = resolveStepIndex(steps, position.key, position.screenIndex);
     const step: QuizStep | undefined = steps[index];
+
+    /**
+     * Inside another page, moving to the next question must not move the page.
+     *
+     * It used to scroll the card's top to the top of the screen with a smooth animation, which from
+     * the bottom of a tall question meant the whole page slid up a few hundred pixels on every Next.
+     * Now nothing moves unless the top of the card has been scrolled out of sight, and then only by
+     * the amount needed to bring it back, instantly and after the new question has laid out.
+     */
+    const lastEmbeddedStepRef = useRef<string | null>(null);
+    useEffect(() => {
+        if (!embedded || !step) return;
+        const previous = lastEmbeddedStepRef.current;
+        lastEmbeddedStepRef.current = step.key;
+        if (previous === null || previous === step.key) return; // first render, or nothing changed
+        const frame = window.requestAnimationFrame(() =>
+            window.requestAnimationFrame(() => {
+                const el = rootRef.current;
+                if (!el) return;
+                const top = el.getBoundingClientRect().top;
+                if (top < 0) window.scrollTo({ top: window.scrollY + top - 80, behavior: 'auto' });
+            }),
+        );
+        return () => window.cancelAnimationFrame(frame);
+    }, [embedded, step]);
+
+    /**
+     * Questions differ in height. If the card shrinks, the page gets shorter, and a reader at the
+     * bottom of it is pulled upward by the browser. Embedded, the card never shrinks below the
+     * tallest question it has shown, so the page keeps its length until the questionnaire is done.
+     */
+    const [embeddedMinHeight, setEmbeddedMinHeight] = useState(0);
+    useEffect(() => {
+        if (!embedded || !rootRef.current) return;
+        const height = Math.ceil(rootRef.current.getBoundingClientRect().height);
+        if (height > embeddedMinHeight) setEmbeddedMinHeight(height);
+    });
     const isLastStep = index === steps.length - 1;
     const keyboardInset = useKeyboardInset();
     const { answered, total, percent } = questionProgress(steps, index);
@@ -401,8 +438,8 @@ export function QuizFlow({ part, embedded = false, onCompleted }: QuizFlowProps)
             if (!target) return;
             setInvalid(false);
             setPosition({ key: target.key, screenIndex: null });
-            if (embedded) rootRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-            else window.scrollTo({ top: 0 });
+            // Embedded, the page keeps still: see the effect on step changes below.
+            if (!embedded) window.scrollTo({ top: 0 });
             saveProgressMarker(target);
         },
         [steps, saveProgressMarker, embedded],
@@ -572,7 +609,7 @@ export function QuizFlow({ part, embedded = false, onCompleted }: QuizFlowProps)
             style={{
                 ...QUIZ_THEME_VARS,
                 background: 'var(--q-cream)',
-                ...(embedded ? { borderColor: 'var(--q-hairline)' } : {}),
+                ...(embedded ? { borderColor: 'var(--q-hairline)', minHeight: embeddedMinHeight || undefined } : {}),
             }}
         >
             <link rel="stylesheet" href={QUIZ_FONTS_HREF} />

@@ -166,7 +166,7 @@ function FounderVideoButton() {
 
     return (
         <>
-            <div className="fixed bottom-28 left-4 z-50 md:bottom-6">
+            <div className="fixed bottom-32 left-4 z-50 md:bottom-6">
                 <div className="relative">
                     <button
                         type="button"
@@ -437,6 +437,31 @@ export default function PlanPage() {
 
     const payableAmount = promo ? promo.finalAmount : totalAmount;
 
+    /**
+     * On a phone the real Buy Now sits a long way down the page, so a copy of it rides the bottom
+     * edge until one of the real ones scrolls into view, then steps aside so two buttons are never
+     * on screen at once. The margin makes it step aside as the real block reaches the bar, not once
+     * it has already been covered by it.
+     */
+    const [buyBlockInView, setBuyBlockInView] = useState(false);
+    useEffect(() => {
+        const blocks = Array.from(document.querySelectorAll('[data-buy-block]'));
+        if (blocks.length === 0 || typeof IntersectionObserver === 'undefined') return;
+        const inView = new Set<Element>();
+        const observer = new IntersectionObserver(
+            (entries) => {
+                for (const entry of entries) {
+                    if (entry.isIntersecting) inView.add(entry.target);
+                    else inView.delete(entry.target);
+                }
+                setBuyBlockInView(inView.size > 0);
+            },
+            { rootMargin: '0px 0px -104px 0px' },
+        );
+        blocks.forEach((b) => observer.observe(b));
+        return () => observer.disconnect();
+    }, []);
+
     const scrollToKit = () => {
         // Land on the button they came to press, not the top of the section above it.
         const target = document.getElementById('buy-now') ?? document.getElementById('kit');
@@ -468,7 +493,7 @@ export default function PlanPage() {
                     <button
                         type="button"
                         onClick={scrollToKit}
-                        className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2.5 text-[13.5px] font-medium text-cream transition-colors hover:bg-ink-2 md:ml-0 tap"
+                        className="ml-auto hidden items-center gap-1.5 rounded-full bg-ink px-4 py-2.5 text-[13.5px] font-medium text-cream transition-colors hover:bg-ink-2 md:ml-0 md:inline-flex tap"
                     >
                         Get my package
                         <ArrowRight className="size-3.5" />
@@ -1121,6 +1146,7 @@ export default function PlanPage() {
                                 )}
                             </div>
 
+                            <div data-buy-block>
                             <div className="mt-4 border-t border-hairline pt-4">
                                 {promo && (
                                     <div className="mb-2 flex items-baseline justify-between gap-3 text-[13px]">
@@ -1157,6 +1183,7 @@ export default function PlanPage() {
                                 >
                                     Buy Now <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
                                 </PlanCheckoutButton>
+                            </div>
                             </div>
 
                             <div className="mt-3 flex justify-center">
@@ -1490,7 +1517,7 @@ export default function PlanPage() {
                             <p className="mx-auto mt-3 max-w-md text-[14.5px] leading-relaxed text-cream/80">
                                 One sachet a day, set by your markers and signed off by a doctor.
                             </p>
-                            <div className="mt-7 flex flex-col items-center gap-3">
+                            <div data-buy-block className="mt-7 flex flex-col items-center gap-3">
                                 <PlanCheckoutButton
                                     bloodOption={bloodOption}
                                         promoCode={promo?.code ?? null}
@@ -1618,6 +1645,39 @@ export default function PlanPage() {
                     Not intended to diagnose, treat, cure or prevent any disease. Blood work fulfilled via Thyrocare.
                 </p>
             </footer>
+
+            {/* Phones only: the total and Buy Now, kept at the bottom edge until the real ones are on screen. */}
+            <div
+                aria-hidden={buyBlockInView}
+                className={`fixed inset-x-0 bottom-0 z-40 border-t border-hairline bg-paper/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_30px_-20px_rgba(25,21,16,0.55)] backdrop-blur-sm transition-transform duration-300 md:hidden ${
+                    buyBlockInView ? 'pointer-events-none translate-y-full' : 'translate-y-0'
+                }`}
+            >
+                <div className="mx-auto flex max-w-[480px] items-baseline justify-between gap-3">
+                    <span className="text-[13px] text-ink-2">Total today</span>
+                    <span className="flex items-baseline gap-2">
+                        {promo && (
+                            <span className="lab text-[13px] text-muted-foreground line-through">
+                                {formatInr(totalAmount)}
+                            </span>
+                        )}
+                        <span className="lab text-[22px] leading-none text-clinical">{formatInr(payableAmount)}</span>
+                    </span>
+                </div>
+                <div className="mx-auto max-w-[480px]">
+                    <PlanCheckoutButton
+                        bloodOption={bloodOption}
+                        promoCode={promo?.code ?? null}
+                        userName={user?.name || ''}
+                        phoneNumber={user?.phoneNumber || ''}
+                        isLoggedIn={!!user}
+                        onNeedLogin={needLogin}
+                        className={kitCtaClass}
+                    >
+                        Buy Now <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+                    </PlanCheckoutButton>
+                </div>
+            </div>
 
             <FounderVideoButton />
 
