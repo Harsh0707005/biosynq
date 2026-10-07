@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowRight, Droplet, FlaskConical, RefreshCw, ShieldCheck, Stethoscope, Clock } from 'lucide-react';
+import { ArrowRight, Clock, Droplet, FlaskConical, Microscope, RefreshCw, ShieldCheck, Stethoscope } from 'lucide-react';
 import { BRAND, MarketingFooter, MarketingHeader, SectionHeading } from '@/components/marketing/SiteChrome';
 
 export const metadata: Metadata = {
@@ -46,12 +46,14 @@ const PRINCIPLES = [
 const TEAM = [
     {
         initials: 'MC',
+        photo: '/about/megharaj-chandawat.jpg',
         name: 'Dr. Megharaj Chandawat',
         role: 'Doctor & Clinical Head',
         bio: 'MD Medicine. Reviews and signs off every Uveraa formulation, and no kit ships without it. His mandate: every recommendation is backed by blood work and clinical science, not guesswork.',
     },
     {
         initials: 'AK',
+        photo: '/about/ayushi-kothari.jpg',
         name: 'Ayushi Kothari',
         role: 'Chief Operating Officer',
         bio: 'Builds the operating system that turns data into delivered kits, from logistics to customer journeys. Her obsession is zero defects in execution, because clinical precision means little if the kit arrives late or packed wrong.',
@@ -165,11 +167,11 @@ export default function AboutPage() {
                 {/* Founder */}
                 <section className="mx-auto max-w-[1120px] px-5 py-14 sm:px-6 md:py-20">
                     <div
-                        className="grid items-center gap-8 rounded-3xl border p-6 sm:p-10 md:grid-cols-[auto_1fr]"
+                        className="grid items-center gap-8 rounded-3xl border p-6 sm:gap-12 sm:p-10 md:grid-cols-[auto_1fr]"
                         style={{ borderColor: BRAND.hairline, background: BRAND.cream }}
                     >
                         <div
-                            className="flex size-28 items-center justify-center rounded-full text-[34px] text-white sm:size-36 sm:text-[44px]"
+                            className="flex size-40 items-center justify-center rounded-3xl text-[52px] text-white sm:size-56 sm:text-[72px]"
                             style={{ background: BRAND.orange, fontFamily: 'DM Serif Display, Georgia, serif' }}
                             aria-hidden
                         >
@@ -200,29 +202,72 @@ export default function AboutPage() {
                 {/* Team */}
                 <section className="mx-auto max-w-[1120px] px-5 sm:px-6">
                     <SectionHeading eyebrow="The people" title="The team behind every kit" align="center" />
-                    <div className="mt-10 grid gap-5 md:grid-cols-2">
+                    <div className="mt-10 grid gap-6 md:grid-cols-2">
                         {TEAM.map((p) => (
                             <article
                                 key={p.name}
-                                className="rounded-3xl border p-7"
+                                className="overflow-hidden rounded-3xl border"
                                 style={{ borderColor: BRAND.hairline, background: BRAND.cream }}
                             >
-                                <div
-                                    className="flex size-16 items-center justify-center rounded-full text-[22px] text-white"
-                                    style={{ background: BRAND.ink, fontFamily: 'DM Serif Display, Georgia, serif' }}
-                                    aria-hidden
-                                >
-                                    {p.initials}
+                                <div className="relative aspect-[4/5] w-full" style={{ background: BRAND.cream2 }}>
+                                    <Image
+                                        src={p.photo}
+                                        alt={`${p.name}, ${p.role}`}
+                                        fill
+                                        sizes="(min-width: 768px) 548px, 100vw"
+                                        className="object-cover object-top"
+                                    />
                                 </div>
-                                <h3 className="mt-4 text-[20px] font-semibold" style={{ color: BRAND.ink }}>
-                                    {p.name}
-                                </h3>
-                                <p className="text-[14px] font-semibold" style={{ color: BRAND.orange }}>
-                                    {p.role}
-                                </p>
-                                <p className="mt-3 text-[14.5px] leading-relaxed">{p.bio}</p>
+                                <div className="p-7 sm:p-8">
+                                    <h3 className="text-[24px] leading-tight" style={{ fontFamily: 'DM Serif Display, Georgia, serif', color: BRAND.ink }}>
+                                        {p.name}
+                                    </h3>
+                                    <p className="mt-1 text-[14.5px] font-semibold" style={{ color: BRAND.orange }}>
+                                        {p.role}
+                                    </p>
+                                    <p className="mt-3 text-[15px] leading-relaxed">{p.bio}</p>
+                                </div>
                             </article>
                         ))}
+                    </div>
+                </section>
+
+                {/* Lab partner */}
+                <section className="mx-auto mt-14 max-w-[1120px] px-5 sm:px-6 md:mt-20">
+                    <div
+                        className="rounded-3xl px-6 py-10 sm:px-12 sm:py-14"
+                        style={{ background: 'linear-gradient(135deg, #FFF5F0 0%, #FFE8E0 100%)' }}
+                    >
+                        <SectionHeading eyebrow="Backed by trust" title="Blood work you can rely on" align="center" />
+                        <p className="mx-auto mt-4 max-w-2xl text-center text-[15.5px] leading-relaxed">
+                            Uveraa&apos;s blood work is powered by Thyrocare, one of India&apos;s leading diagnostic
+                            laboratories. Every sample is processed with the same clinical rigour, and your results feed
+                            straight into your plan.
+                        </p>
+
+                        <div
+                            className="mx-auto mt-8 flex max-w-2xl flex-col items-center gap-5 rounded-2xl border-2 bg-white p-6 text-center shadow-sm sm:flex-row sm:p-7 sm:text-left"
+                            style={{ borderColor: BRAND.orange }}
+                        >
+                            <span
+                                className="flex size-14 shrink-0 items-center justify-center rounded-full text-white"
+                                style={{ background: BRAND.orange }}
+                            >
+                                <Microscope size={26} />
+                            </span>
+                            <div>
+                                <p className="text-[11.5px] uppercase tracking-[0.14em]" style={{ color: BRAND.orange, fontFamily: 'DM Mono, ui-monospace, monospace' }}>
+                                    Our lab partner
+                                </p>
+                                <h3 className="mt-1 text-[24px] leading-tight" style={{ fontFamily: 'DM Serif Display, Georgia, serif', color: BRAND.ink }}>
+                                    Thyrocare
+                                </h3>
+                                <p className="mt-1.5 text-[14.5px] leading-relaxed">
+                                    A phlebotomist collects your sample at home, and Thyrocare&apos;s NABL-accredited
+                                    laboratory does the testing. It is the foundation of Uveraa&apos;s data-driven precision.
+                                </p>
+                            </div>
+                        </div>
                     </div>
                 </section>
 
@@ -264,18 +309,6 @@ export default function AboutPage() {
                                 <p className="mt-2 text-[14.5px] leading-relaxed">{body}</p>
                             </article>
                         ))}
-                    </div>
-                </section>
-
-                {/* Lab partner */}
-                <section className="mx-auto max-w-[1120px] px-5 sm:px-6">
-                    <div className="rounded-3xl px-6 py-10 sm:px-12" style={{ background: BRAND.cream2 }}>
-                        <SectionHeading eyebrow="Backed by trust" title="Blood work you can rely on" />
-                        <p className="mt-4 max-w-2xl text-[15.5px] leading-relaxed">
-                            Uveraa&apos;s blood work is processed by Thyrocare, one of India&apos;s leading diagnostic
-                            laboratories. A phlebotomist collects your sample at home, and the lab&apos;s NABL-accredited
-                            process does the rest.
-                        </p>
                     </div>
                 </section>
 
