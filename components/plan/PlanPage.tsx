@@ -13,12 +13,10 @@ import {
     ChevronDown,
     ClipboardCheck,
     Droplet,
-    Facebook,
     Fish,
     FlaskConical,
     Globe,
     Info,
-    Instagram,
     Leaf,
     Lock,
     LockKeyhole,
@@ -35,7 +33,7 @@ import {
     Zap,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { SOCIAL_LINKS } from '@/lib/social';
+import { MarketingFooter } from '@/components/marketing/SiteChrome';
 import LoginModal from '@/components/LoginModal';
 import {
     PLAN_BLOOD_PRICE_INR,
@@ -1544,107 +1542,7 @@ export default function PlanPage() {
                 </section>
             </main>
 
-            <footer className="border-t border-hairline bg-cream-2/50">
-                <div className="mx-auto grid max-w-[1120px] gap-8 px-6 py-10 sm:grid-cols-4">
-                    <div>
-                        <UveraaLogo size={28} />
-                        <p className="mt-2 text-[13px] text-ink-2">Your Body. Your Truth.</p>
-                    </div>
-                    <div>
-                        <p className="text-[13px] font-semibold text-ink">Company</p>
-                        <ul className="mt-2 space-y-1.5 text-[13px] text-ink-2">
-                            <li>
-                                <a href="#founder" className="hover:text-ink">
-                                    Why Uveraa
-                                </a>
-                            </li>
-                            <li>
-                                <a href="#how" className="hover:text-ink">
-                                    How it works
-                                </a>
-                            </li>
-                            <li>
-                                <Link href="/about" className="hover:text-ink">
-                                    About us
-                                </Link>
-                            </li>
-                            <li>
-                                <Link href="/pricing" className="hover:text-ink">
-                                    Pricing
-                                </Link>
-                            </li>
-                            <li>
-                                <Link href="/contact" className="hover:text-ink">
-                                    Contact
-                                </Link>
-                            </li>
-                        </ul>
-                        <div className="mt-4 flex gap-2.5">
-                            <a
-                                href={SOCIAL_LINKS.instagram}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                aria-label="Uveraa on Instagram"
-                                className="grid size-8 place-items-center rounded-full border border-hairline text-ink-2 hover:text-ink"
-                            >
-                                <Instagram className="size-3.5" />
-                            </a>
-                            <a
-                                href={SOCIAL_LINKS.facebook}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                aria-label="Uveraa on Facebook"
-                                className="grid size-8 place-items-center rounded-full border border-hairline text-ink-2 hover:text-ink"
-                            >
-                                <Facebook className="size-3.5" />
-                            </a>
-                        </div>
-                    </div>
-                    <div>
-                        <p className="text-[13px] font-semibold text-ink">Your package</p>
-                        <ul className="mt-2 space-y-1.5 text-[13px] text-ink-2">
-                            <li>
-                                <a href="#report" className="hover:text-ink">
-                                    Your report
-                                </a>
-                            </li>
-                            <li>
-                                <a href="#kit" className="hover:text-ink">
-                                    Your 30-day kit
-                                </a>
-                            </li>
-                            <li>
-                                <a href="#faq" className="hover:text-ink">
-                                    FAQ
-                                </a>
-                            </li>
-                        </ul>
-                    </div>
-                    <div>
-                        <p className="text-[13px] font-semibold text-ink">Legal</p>
-                        <ul className="mt-2 space-y-1.5 text-[13px] text-ink-2">
-                            <li>
-                                <Link href="/privacy" className="hover:text-ink">
-                                    Privacy
-                                </Link>
-                            </li>
-                            <li>
-                                <Link href="/terms" className="hover:text-ink">
-                                    Terms
-                                </Link>
-                            </li>
-                            <li>
-                                <Link href="/refund" className="hover:text-ink">
-                                    Refund policy
-                                </Link>
-                            </li>
-                        </ul>
-                    </div>
-                </div>
-                <p className="mx-auto max-w-[1120px] px-6 pb-8 text-[12px] text-muted-foreground">
-                    Not intended to diagnose, treat, cure or prevent any disease. Blood work fulfilled via Thyrocare.
-                </p>
-            </footer>
+            <MarketingFooter flush />
 
             {/* Phones only: the total and Buy Now, kept at the bottom edge until the real ones are on screen. */}
             <div

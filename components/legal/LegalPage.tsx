@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import UveraaLogo from '@/components/UveraaLogo';
+import { MarketingFooter } from '@/components/marketing/SiteChrome';
 
 /**
  * The shell the policy pages share. Deliberately plain: these are read when someone wants an
@@ -59,6 +60,8 @@ export default function LegalPage({
                     .
                 </p>
             </main>
+
+            <MarketingFooter />
         </div>
     );
 }

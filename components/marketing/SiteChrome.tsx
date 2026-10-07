@@ -106,10 +106,10 @@ function FooterColumn({ title, links }: { title: string; links: Array<{ href: st
 }
 
 /** The site footer for the marketing pages: company, package, legal, and the social profiles. */
-export function MarketingFooter() {
+export function MarketingFooter({ flush = false }: { flush?: boolean } = {}) {
     return (
-        <footer className="mt-20 border-t" style={{ borderColor: BRAND.hairline, background: BRAND.cream }}>
-            <div className="mx-auto grid max-w-[1120px] gap-10 px-5 py-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+        <footer className={`${flush ? '' : 'mt-20'} border-t`} style={{ borderColor: BRAND.hairline, background: BRAND.cream }}>
+            <div className="site-footer-grid mx-auto max-w-[1120px] px-5 py-12 sm:px-6">
                 <div>
                     <UveraaLogo size={28} />
                     <p className="mt-3 max-w-xs text-[13.5px] leading-relaxed" style={{ color: BRAND.ink2 }}>

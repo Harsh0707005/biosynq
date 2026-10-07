@@ -3,8 +3,7 @@
 import { useState, useEffect, useRef, type CSSProperties } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { Facebook } from 'lucide-react';
-import { SOCIAL_LINKS } from '@/lib/social';
+import { MarketingFooter } from '@/components/marketing/SiteChrome';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
@@ -1096,90 +1095,7 @@ export default function Home() {
       </section>
 
       {/* ── FOOTER ───────────────────────────────────────────────────── */}
-      <footer className="px-6 md:px-16 py-12 md:py-16" style={{ background: 'rgb(18, 18, 18)' }}>
-        <div className="container mx-auto max-w-6xl">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-10 mb-12">
-
-            {/* Brand */}
-            <div>
-              <div className="flex items-center gap-2 mb-2">
-                <Image src="/uveraa-logo.png" alt="uveraa" width={32} height={32} className="object-contain" />
-                <span className="text-xl font-bold text-white">uveraa</span>
-              </div>
-              <p className="text-xs mb-6" style={{ color: 'rgba(255,255,255,0.45)' }}>All rights reserved</p>
-              {/* Social icons: wrap to prevent overflow */}
-              <div className="flex flex-wrap gap-3">
-                <a
-                  href={SOCIAL_LINKS.instagram}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Uveraa on Instagram"
-                  className="w-9 h-9 rounded-full flex items-center justify-center hover:opacity-70 transition-opacity flex-shrink-0"
-                  style={{ background: '#2A2A2A' }}
-                >
-                  <Image src="/social-insta.svg" alt="" width={18} height={18} unoptimized />
-                </a>
-                <a
-                  href={SOCIAL_LINKS.facebook}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Uveraa on Facebook"
-                  className="w-9 h-9 rounded-full flex items-center justify-center hover:opacity-70 transition-opacity flex-shrink-0"
-                  style={{ background: '#2A2A2A' }}
-                >
-                  <Facebook size={18} color="#FFFFFF" />
-                </a>
-              </div>
-            </div>
-
-            {/* Company */}
-            <div>
-              <p className="text-base font-semibold text-white mb-5">Company</p>
-              {[
-                { label: 'About us', href: '/about' },
-                { label: 'Pricing', href: '/pricing' },
-                { label: 'Contact us', href: '/contact' },
-                { label: 'Testimonials', href: '#testimonials' },
-              ].map((l) => (
-                <p key={l.label} className="text-sm mb-3">
-                  <Link href={l.href} className="hover:opacity-70 transition-opacity" style={{ color: 'rgba(255,255,255,0.7)' }}>{l.label}</Link>
-                </p>
-              ))}
-            </div>
-
-            {/* Support */}
-            <div>
-              <p className="text-base font-semibold text-white mb-5">Support</p>
-              {[
-                { label: 'Terms of service', href: '/terms' },
-                { label: 'Privacy policy', href: '/privacy' },
-                { label: 'Refund policy', href: '/refund' },
-                { label: 'Chat on WhatsApp', href: 'https://wa.me/919536199000' },
-              ].map((l) => (
-                <p key={l.label} className="text-sm mb-3">
-                  <Link href={l.href} className="hover:opacity-70 transition-opacity" style={{ color: 'rgba(255,255,255,0.7)' }}>{l.label}</Link>
-                </p>
-              ))}
-            </div>
-
-            {/* Newsletter */}
-            <div>
-              <p className="text-base font-semibold text-white mb-5">Stay up to<br />date</p>
-              <div className="flex items-center rounded-xl overflow-hidden border" style={{ borderColor: '#333', background: '#1E1E1E' }}>
-                <input
-                  type="email"
-                  placeholder="Your email address"
-                  className="flex-1 bg-transparent px-4 py-3 text-sm text-white placeholder-[#555] outline-none min-w-0"
-                />
-                <button className="px-4 py-3 text-white hover:opacity-70 transition-opacity flex-shrink-0">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 2L11 13M22 2L15 22 11 13 2 9l20-7z" /></svg>
-                </button>
-              </div>
-            </div>
-
-          </div>
-        </div>
-      </footer>
+      <MarketingFooter flush />
     </div>
   );
 }
