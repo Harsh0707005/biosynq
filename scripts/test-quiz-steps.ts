@@ -13,6 +13,7 @@ import {
     adaptQuestion,
 } from '@/lib/quiz/questionSteps';
 import type { QuizQuestion } from '@/lib/types/quiz';
+import { isQuestionForGender, optionsForGender } from '@/lib/quiz/questionAudience';
 
 let fail = 0;
 const t = (name: string, ok: boolean, extra = '') => {
@@ -20,7 +21,9 @@ const t = (name: string, ok: boolean, extra = '') => {
     console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${!ok && extra ? ` — ${extra}` : ''}`);
 };
 
-// ---- Reference: the conditional logic exactly as it was inline in app/quiz/page.tsx ----
+// ---- Reference: the conditional logic as it was inline in app/quiz/page.tsx, plus the one rule
+// added since: a question or option meant for the other gender is never shown (see
+// lib/quiz/questionAudience.ts, tested on its own in test-question-audience.ts). ----
 type R = Record<string, unknown>;
 type Cond = { dependsOn: string; value: unknown };
 const NONE_VALUES = ['None of the above', 'None of these'];
@@ -34,6 +37,7 @@ function oldSpecial(sentinel: string, dv: unknown): boolean {
     return false;
 }
 function oldVisible(question: QuizQuestion, responses: R): boolean {
+    if (!isQuestionForGender(question.id, responses.gender)) return false;
     if (!question.conditional) return true;
     const { dependsOn, value } = question.conditional as Cond;
     const dependentValue = responses[dependsOn];
@@ -50,6 +54,9 @@ function oldVisible(question: QuizQuestion, responses: R): boolean {
     return dependentValue === value;
 }
 function oldAdapt(q: QuizQuestion, r: R): QuizQuestion {
+    if (q.id === 'diagnosedConditions' && q.options) {
+        return { ...q, options: optionsForGender(q.id, q.options, r.gender) };
+    }
     if (q.id === 'breakoutTiming' && r.gender !== 'Female' && q.options) {
         return { ...q, options: q.options.filter((o) => o !== 'Around menstrual cycle') };
     }
