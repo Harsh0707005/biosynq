@@ -45,18 +45,32 @@ const PRINCIPLES = [
 
 const TEAM = [
     {
+        initials: 'PS',
+        photo: null,
+        name: 'Prateek Siyal',
+        role: 'Founder & CEO',
+        bio: [
+            'Before Uveraa, Prateek built and scaled PrettyKrafts, a direct-to-consumer beauty brand acquired by Mensa Brands in 2022. He has spent the last decade on one question: how to make health and wellness genuinely personal, not one-size-fits-all.',
+            'He believes precision starts with data. Real health starts with understanding your biology, not guessing at it.',
+        ],
+    },
+    {
         initials: 'MC',
         photo: '/about/megharaj-chandawat.jpg',
         name: 'Dr. Megharaj Chandawat',
         role: 'Doctor & Clinical Head',
-        bio: 'MD Medicine. Reviews and signs off every Uveraa formulation, and no kit ships without it. His mandate: every recommendation is backed by blood work and clinical science, not guesswork.',
+        bio: [
+            'MD Medicine. Reviews and signs off every Uveraa formulation, and no kit ships without it. His mandate: every recommendation is backed by blood work and clinical science, not guesswork.',
+        ],
     },
     {
         initials: 'AK',
         photo: '/about/ayushi-kothari.jpg',
         name: 'Ayushi Kothari',
         role: 'Chief Operating Officer',
-        bio: 'Builds the operating system that turns data into delivered kits, from logistics to customer journeys. Her obsession is zero defects in execution, because clinical precision means little if the kit arrives late or packed wrong.',
+        bio: [
+            'Builds the operating system that turns data into delivered kits, from logistics to customer journeys. Her obsession is zero defects in execution, because clinical precision means little if the kit arrives late or packed wrong.',
+        ],
     },
 ] as const;
 
@@ -164,68 +178,67 @@ export default function AboutPage() {
                     </div>
                 </section>
 
-                {/* Founder */}
+                {/* Team: a heading tile and three people, photos kept modest beside their words */}
                 <section className="mx-auto max-w-[1120px] px-5 py-14 sm:px-6 md:py-20">
-                    <div
-                        className="grid items-center gap-8 rounded-3xl border p-6 sm:gap-12 sm:p-10 md:grid-cols-[auto_1fr]"
-                        style={{ borderColor: BRAND.hairline, background: BRAND.cream }}
-                    >
+                    <div className="grid gap-4 md:grid-cols-2">
                         <div
-                            className="flex size-40 items-center justify-center rounded-3xl text-[52px] text-white sm:size-56 sm:text-[72px]"
-                            style={{ background: BRAND.orange, fontFamily: 'DM Serif Display, Georgia, serif' }}
-                            aria-hidden
+                            className="flex flex-col justify-center rounded-3xl px-7 py-10 sm:px-10"
+                            style={{ background: BRAND.cream2 }}
                         >
-                            PS
-                        </div>
-                        <div>
-                            <h3 className="text-[26px] leading-tight" style={{ fontFamily: 'DM Serif Display, Georgia, serif', color: BRAND.ink }}>
-                                Prateek Siyal
-                            </h3>
-                            <p className="mt-1 text-[14.5px] font-semibold" style={{ color: BRAND.orange }}>
-                                Founder &amp; CEO
+                            <p
+                                className="text-[11.5px] uppercase tracking-[0.14em]"
+                                style={{ color: BRAND.orange, fontFamily: 'DM Mono, ui-monospace, monospace' }}
+                            >
+                                The people
                             </p>
-                            <div className="mt-4 max-w-2xl space-y-3 text-[15px] leading-relaxed">
-                                <p>
-                                    Before Uveraa, Prateek built and scaled PrettyKrafts, a direct-to-consumer beauty
-                                    brand acquired by Mensa Brands in 2022. He has spent the last decade on one question:
-                                    how to make health and wellness genuinely personal, not one-size-fits-all.
-                                </p>
-                                <p>
-                                    He believes precision starts with data. Real health starts with understanding your
-                                    biology, not guessing at it. That is what Uveraa is built on.
-                                </p>
-                            </div>
+                            <h2
+                                className="mt-3 text-[36px] leading-[1.08] sm:text-[48px]"
+                                style={{ fontFamily: 'DM Serif Display, Georgia, serif', color: BRAND.ink }}
+                            >
+                                Meet the team behind every kit
+                            </h2>
                         </div>
-                    </div>
-                </section>
 
-                {/* Team */}
-                <section className="mx-auto max-w-[1120px] px-5 sm:px-6">
-                    <SectionHeading eyebrow="The people" title="The team behind every kit" align="center" />
-                    <div className="mt-10 grid gap-6 md:grid-cols-2">
                         {TEAM.map((p) => (
                             <article
                                 key={p.name}
-                                className="overflow-hidden rounded-3xl border"
+                                className="grid grid-cols-[88px_1fr] items-start gap-x-4 gap-y-3 rounded-3xl border p-5 sm:grid-cols-[168px_1fr] sm:gap-x-6 sm:p-6"
                                 style={{ borderColor: BRAND.hairline, background: BRAND.cream }}
                             >
-                                <div className="relative aspect-[4/5] w-full" style={{ background: BRAND.cream2 }}>
-                                    <Image
-                                        src={p.photo}
-                                        alt={`${p.name}, ${p.role}`}
-                                        fill
-                                        sizes="(min-width: 768px) 548px, 100vw"
-                                        className="object-cover object-top"
-                                    />
+                                <div
+                                    className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl sm:row-span-2"
+                                    style={{ background: p.photo ? BRAND.cream2 : BRAND.orange }}
+                                >
+                                    {p.photo ? (
+                                        <Image
+                                            src={p.photo}
+                                            alt={`${p.name}, ${p.role}`}
+                                            fill
+                                            sizes="(min-width: 640px) 168px, 88px"
+                                            className="object-cover object-top"
+                                        />
+                                    ) : (
+                                        <span
+                                            className="absolute inset-0 flex items-center justify-center text-[34px] text-white sm:text-[48px]"
+                                            style={{ fontFamily: 'DM Serif Display, Georgia, serif' }}
+                                            aria-hidden
+                                        >
+                                            {p.initials}
+                                        </span>
+                                    )}
                                 </div>
-                                <div className="p-7 sm:p-8">
-                                    <h3 className="text-[24px] leading-tight" style={{ fontFamily: 'DM Serif Display, Georgia, serif', color: BRAND.ink }}>
+                                <div className="self-end sm:self-start">
+                                    <h3 className="text-[19px] leading-tight sm:text-[22px]" style={{ fontFamily: 'DM Serif Display, Georgia, serif', color: BRAND.ink }}>
                                         {p.name}
                                     </h3>
-                                    <p className="mt-1 text-[14.5px] font-semibold" style={{ color: BRAND.orange }}>
+                                    <p className="mt-1 text-[13.5px] font-semibold sm:text-[14.5px]" style={{ color: BRAND.orange }}>
                                         {p.role}
                                     </p>
-                                    <p className="mt-3 text-[15px] leading-relaxed">{p.bio}</p>
+                                </div>
+                                <div className="col-span-2 space-y-2.5 text-[14px] leading-relaxed sm:col-span-1 sm:text-[14.5px]">
+                                    {p.bio.map((para) => (
+                                        <p key={para.slice(0, 24)}>{para}</p>
+                                    ))}
                                 </div>
                             </article>
                         ))}
