@@ -407,6 +407,16 @@ export function QuizFlow({ part, embedded = false, onCompleted }: QuizFlowProps)
     }, []);
     const progressMilestone = getQuizProgressMilestone(percent);
 
+    // Arriving on a question (a resume, a reload, a restored scroll) can leave the page a few
+    // pixels down, which slides the section label under the sticky top bar and cuts it in half.
+    // Start every step at the top; the keyboard-open case is left to the focus handler above.
+    const stepKey = step?.key;
+    useEffect(() => {
+        if (embedded || !stepKey || keyboardOpen) return;
+        const frame = window.requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+        return () => window.cancelAnimationFrame(frame);
+    }, [embedded, stepKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
     // URL slug + Meta Pixel at each 10% milestone; 50% encouragement nudge.
     useEffect(() => {
         if (steps.length === 0 || restoringFromServer) return;
