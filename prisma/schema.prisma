@@ -948,10 +948,13 @@ model Faq {
   answer    String
   order     Int      @default(0)
   isActive  Boolean  @default(true)
+  /// Which page shows it: 'home' (the landing page's FAQ) or 'contact' (the Contact page's quick answers).
+  placement String   @default("home")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([order])
+  @@index([placement, order])
 }
 
 /// Singleton row that holds admin-overridden pricing config.

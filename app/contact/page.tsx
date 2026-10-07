@@ -1,9 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Clock, Facebook, Instagram, Mail, MapPin, MessageCircle, Stethoscope } from 'lucide-react';
+import { Clock, Facebook, Instagram, Mail, MapPin, MessageCircle } from 'lucide-react';
 import { BRAND, MarketingFooter, MarketingHeader, SectionHeading } from '@/components/marketing/SiteChrome';
 import ContactForm from '@/components/marketing/ContactForm';
 import { SOCIAL_LINKS } from '@/lib/social';
+import { prisma } from '@/lib/prisma/db';
+
+// Built ahead of time and refreshed every few minutes; an edit in the admin panel refreshes it at once.
+export const revalidate = 300;
 
 export const metadata: Metadata = {
     title: 'Contact us | Uveraa',
@@ -23,49 +27,44 @@ const QUICK = [
     {
         icon: Mail,
         title: 'Email',
-        body: 'We reply within one working day.',
+        body: 'We reply within 24 hours.',
         action: { href: 'mailto:info@uveraa.com', label: 'info@uveraa.com' },
     },
     {
         icon: Clock,
         title: 'Hours',
-        body: 'Our care team answers on WhatsApp, 9 AM to 9 PM.',
-    },
-    {
-        icon: Stethoscope,
-        title: 'Clinical questions',
-        body: 'Doses, interactions, your markers: say it is clinical and a doctor or nutritionist will answer.',
+        body: 'Our care team answers on WhatsApp, 10 AM to 10 PM.',
     },
 ] as const;
 
-const FAQS: Array<{ q: string; a: string }> = [
-    {
-        q: 'How long does the assessment take?',
-        a: 'It comes in two short parts. The first, before you pay, takes a few minutes; the rest follows once your blood work is arranged. Your answers are saved as you go, so you can stop and carry on later.',
-    },
-    {
-        q: 'How do I get my personalised plan?',
-        a: 'Once your blood work and answers are in, a doctor and a nutritionist review them together and release your plan. We tell you on WhatsApp and by email when it is ready to review.',
-    },
-    {
-        q: 'Can I talk to the clinical team?',
-        a: 'Yes. Message us on WhatsApp or write to us and say it is a clinical question. A doctor or nutritionist will answer.',
-    },
-    {
-        q: 'What if I have dietary restrictions or allergies?',
-        a: 'The questionnaire asks about your diet, medicines and allergies, and your plan is built around them. Tell the team if anything changes.',
-    },
-    {
-        q: 'How do I follow my progress?',
-        a: 'Your dashboard opens once your plan is released. It tracks your kit, your daily sachets and your results, and your clinical team checks in each month.',
-    },
-    {
-        q: 'Is my health data safe?',
-        a: 'Your reports and markers are visible only to you and your clinical team, and are never shared without your consent. Our privacy policy has the detail.',
-    },
+/**
+ * Shown only if the database cannot be read. The live list is edited in Admin → FAQs under
+ * "Contact page quick answers"; these are the answers it was seeded with.
+ */
+const FALLBACK_FAQS: Array<{ id: string; question: string; answer: string }> = [
+    { id: 'f1', question: 'How long does the assessment take?', answer: 'It comes in two short parts. The first, before you pay, takes a few minutes; the rest follows once your blood work is arranged. Your answers are saved as you go, so you can stop and carry on later.' },
+    { id: 'f2', question: 'How do I get my personalised plan?', answer: 'Once your blood work and answers are in, a doctor and a nutritionist review them together and release your plan. We tell you on WhatsApp and by email when it is ready to review.' },
+    { id: 'f3', question: 'Can I talk to the clinical team?', answer: 'Yes. Message us on WhatsApp or write to us and say it is a clinical question. A doctor or nutritionist will answer.' },
+    { id: 'f4', question: 'What if I have dietary restrictions or allergies?', answer: 'The questionnaire asks about your diet, medicines and allergies, and your plan is built around them. Tell the team if anything changes.' },
+    { id: 'f5', question: 'How do I follow my progress?', answer: 'Your dashboard opens once your plan is released. It tracks your kit, your daily sachets and your results, and your clinical team checks in each month.' },
+    { id: 'f6', question: 'Is my health data safe?', answer: 'Your reports and markers are visible only to you and your clinical team, and are never shared without your consent. Our privacy policy has the detail.' },
 ];
 
-export default function ContactPage() {
+async function loadQuickAnswers(): Promise<Array<{ id: string; question: string; answer: string }>> {
+    try {
+        return await prisma.faq.findMany({
+            where: { placement: 'contact', isActive: true },
+            orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
+            select: { id: true, question: true, answer: true },
+        });
+    } catch (error) {
+        console.error('[contact] could not read quick answers:', error);
+        return FALLBACK_FAQS;
+    }
+}
+
+export default async function ContactPage() {
+    const faqs = await loadQuickAnswers();
     return (
         <div className="min-h-screen bg-white" style={{ fontFamily: 'DM Sans, sans-serif', color: BRAND.ink2 }}>
             <MarketingHeader current="contact" />
@@ -94,7 +93,7 @@ export default function ContactPage() {
 
                 {/* Quick contact */}
                 <section className="mx-auto max-w-[1120px] px-5 sm:px-6">
-                    <div className="-mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="-mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         {QUICK.map(({ icon: Icon, title, body, ...rest }) => {
                             const action = 'action' in rest ? rest.action : undefined;
                             return (
@@ -123,7 +122,7 @@ export default function ContactPage() {
                         <SectionHeading
                             eyebrow="Write to us"
                             title="Send us a message"
-                            lead="Tell us a little about what you need and we will get back to you within one working day. For anything urgent, use WhatsApp."
+                            lead="Tell us a little about what you need and we will get back to you within 24 hours. For anything urgent, use WhatsApp."
                         />
                         <div className="mt-7">
                             <ContactForm />
@@ -206,25 +205,27 @@ export default function ContactPage() {
                     </aside>
                 </section>
 
-                <section className="mx-auto max-w-[1120px] px-5 sm:px-6">
-                    <SectionHeading eyebrow="FAQ" title="Quick answers" align="center" />
-                    <div className="mt-10 grid gap-4 md:grid-cols-2">
-                        {FAQS.map((f) => (
-                            <article key={f.q} className="rounded-3xl border p-6" style={{ borderColor: BRAND.hairline, background: BRAND.cream }}>
-                                <h3 className="text-[16.5px] font-semibold" style={{ color: BRAND.ink }}>
-                                    {f.q}
-                                </h3>
-                                <p className="mt-2 text-[14.5px] leading-relaxed">{f.a}</p>
-                            </article>
-                        ))}
-                    </div>
-                    <p className="mt-8 text-center text-[14px]">
-                        More on pricing?{' '}
-                        <Link href="/pricing#faq" className="font-semibold underline underline-offset-4" style={{ color: BRAND.orange }}>
-                            Pricing FAQs
-                        </Link>
-                    </p>
-                </section>
+                {faqs.length > 0 && (
+                    <section className="mx-auto max-w-[1120px] px-5 sm:px-6">
+                        <SectionHeading eyebrow="FAQ" title="Quick answers" align="center" />
+                        <div className="mt-10 grid gap-4 md:grid-cols-2">
+                            {faqs.map((f) => (
+                                <article key={f.id} className="rounded-3xl border p-6" style={{ borderColor: BRAND.hairline, background: BRAND.cream }}>
+                                    <h3 className="text-[16.5px] font-semibold" style={{ color: BRAND.ink }}>
+                                        {f.question}
+                                    </h3>
+                                    <p className="mt-2 whitespace-pre-line text-[14.5px] leading-relaxed">{f.answer}</p>
+                                </article>
+                            ))}
+                        </div>
+                        <p className="mt-8 text-center text-[14px]">
+                            More on pricing?{' '}
+                            <Link href="/pricing#faq" className="font-semibold underline underline-offset-4" style={{ color: BRAND.orange }}>
+                                Pricing FAQs
+                            </Link>
+                        </p>
+                    </section>
+                )}
             </main>
 
             <MarketingFooter />

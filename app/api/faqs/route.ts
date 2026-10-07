@@ -1,9 +1,11 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 
-export async function GET() {
+/** Active FAQs for one page. The landing page asks with no argument and gets its own, as before. */
+export async function GET(req: NextRequest) {
+  const placement = req.nextUrl.searchParams.get('placement') === 'contact' ? 'contact' : 'home';
   const faqs = await prisma.faq.findMany({
-    where: { isActive: true },
+    where: { isActive: true, placement },
     orderBy: [{ order: 'asc' }, { createdAt: 'asc' }],
     select: { id: true, question: true, answer: true },
   });

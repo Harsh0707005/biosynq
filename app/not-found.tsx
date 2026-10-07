@@ -30,7 +30,7 @@ const WAYS_ON = [
     {
         href: '/contact',
         title: 'Talk to us',
-        body: 'Our care team answers on WhatsApp, 9 AM to 9 PM.',
+        body: 'Our care team answers on WhatsApp, 10 AM to 10 PM.',
         Icon: MessageCircle,
     },
 ] as const;

@@ -24,6 +24,13 @@ interface FaqItem {
 
 interface Toast { id: number; msg: string; type: 'success' | 'error'; }
 
+type Placement = 'home' | 'contact';
+
+const TABS: Array<{ id: Placement; label: string; blurb: string }> = [
+  { id: 'home', label: 'Home page FAQs', blurb: 'Shown in the FAQ section of the landing page.' },
+  { id: 'contact', label: 'Contact page quick answers', blurb: 'Shown under "Quick answers" at the bottom of the Contact page.' },
+];
+
 const INPUT = 'w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-teal-400 focus:ring-2 focus:ring-teal-400/10';
 const TEXTAREA = `${INPUT} resize-none`;
 
@@ -89,6 +96,7 @@ function SortableFaqRow({
 /* ── Page ────────────────────────────────────────────────────────── */
 export default function AdminFaqsPage() {
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
+  const [placement, setPlacement] = useState<Placement>('home');
   const [loading, setLoading] = useState(true);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
@@ -129,7 +137,7 @@ export default function AdminFaqsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/faqs');
+      const res = await fetch(`/api/admin/faqs?placement=${placement}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || 'Failed to load');
       setFaqs(data.faqs as FaqItem[]);
@@ -138,9 +146,14 @@ export default function AdminFaqsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [placement]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    setEditId(null);
+    setQuestion('');
+    setAnswer('');
+    load();
+  }, [load]);
 
   /* persist order after drag */
   async function persistOrder(ordered: FaqItem[]) {
@@ -177,7 +190,7 @@ export default function AdminFaqsPage() {
       const res = await fetch('/api/admin/faqs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question, answer, order: faqs.length, isActive: true }),
+        body: JSON.stringify({ question, answer, order: faqs.length, isActive: true, placement }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || 'Failed to create');
@@ -281,11 +294,33 @@ export default function AdminFaqsPage() {
           </div>
         </div>
 
+        {/* Which page these are for */}
+        <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="FAQ placement">
+          {TABS.map(tab => (
+            <button
+              key={tab.id}
+              role="tab"
+              aria-selected={placement === tab.id}
+              onClick={() => setPlacement(tab.id)}
+              className={`px-4 py-2 rounded-xl text-sm font-medium border transition-colors ${
+                placement === tab.id
+                  ? 'bg-teal-500 text-white border-teal-500'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+          <span className="text-xs text-slate-400 ml-1">{TABS.find(t => t.id === placement)?.blurb}</span>
+        </div>
+
         {/* Add strip */}
         <form onSubmit={handleCreate} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4">
           <div className="flex items-center gap-2 mb-3">
             <HelpCircle size={16} className="text-teal-500" />
-            <h2 className="text-sm font-semibold text-slate-900">Add New FAQ</h2>
+            <h2 className="text-sm font-semibold text-slate-900">
+              Add New {placement === 'contact' ? 'Quick Answer' : 'FAQ'}
+            </h2>
           </div>
           <div className="flex flex-wrap gap-3 items-end">
             <div className="flex-1 min-w-[220px] space-y-1">

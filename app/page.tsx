@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, type CSSProperties } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { MarketingFooter } from '@/components/marketing/SiteChrome';
+import { TESTIMONIALS } from '@/lib/data/testimonials';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
@@ -409,32 +410,7 @@ const EVERYTHING_YOU_GET = [
   'Access to health insights & quarterly interpretations',
 ];
 
-const TESTIMONIALS = [
-  {
-    name: 'Rahul M., 32',
-    location: 'Delhi | Software Engineer',
-    text: '"My energy stabilized in week 2. I wasn\'t expecting that. By Day 30, my sleep improved too. This isn\'t just supplements — it\'s actually personalized."',
-    stars: 5,
-  },
-  {
-    name: 'Nisha S., 28',
-    location: 'Mumbai | Nutritionist',
-    text: '"First time I\'ve seen my actual deficiencies in writing with clinical backing. Makes sense now. The sachet format made me actually consistent for once."',
-    stars: 5,
-  },
-  {
-    name: 'Dr. Priya K.',
-    location: 'Bangalore | General Physician',
-    text: '"I don\'t usually have much to say about supplements. This is the exception — the plan is built off actual blood work, a doctor signs off on it, and it gets refined every month instead of staying static."',
-    stars: 5,
-  },
-  {
-    name: 'Vikram J., 35',
-    location: 'Bangalore | Fitness Coach',
-    text: '"I actually take these. The sachet format is genius. No bottles, no confusion. Just take it and move on. Three months in and I haven\'t missed a day."',
-    stars: 5,
-  },
-];
+
 
 const STANDARDS = [
   { iconSrc: '/std-gmp.svg',    label: 'GMP Certified',      desc: 'Good Manufacturing Practice standards for supplement production.' },
@@ -642,7 +618,7 @@ export default function Home() {
           <div className="hidden md:flex items-center gap-8">
             <NavLink href="#focus">Focus Areas</NavLink>
             <NavLink href="#how-it-works">How It Works</NavLink>
-            <NavLink href="#testimonials">Testimonials</NavLink>
+            <NavLink href="/testimonials">Testimonials</NavLink>
             <NavLink href="#faq">FAQ</NavLink>
           </div>
 
@@ -692,7 +668,7 @@ export default function Home() {
           >
             <NavLink href="#focus" onClick={() => setMobileMenuOpen(false)}>Focus Areas</NavLink>
             <NavLink href="#how-it-works" onClick={() => setMobileMenuOpen(false)}>How It Works</NavLink>
-            <NavLink href="#testimonials" onClick={() => setMobileMenuOpen(false)}>Testimonials</NavLink>
+            <NavLink href="/testimonials" onClick={() => setMobileMenuOpen(false)}>Testimonials</NavLink>
             <NavLink href="#faq" onClick={() => setMobileMenuOpen(false)}>FAQ</NavLink>
             {!user ? (
               <button
@@ -971,13 +947,16 @@ export default function Home() {
         <div className="text-center mb-8 md:mb-12 px-6 md:px-12">
           <h2 className="text-3xl md:text-4xl lg:text-5xl font-black mb-3" style={{ color: '#111111' }}>People Like You Are Improving</h2>
           <p className="text-base" style={{ color: '#888' }}>Real results from real people</p>
+          <Link href="/testimonials" className="mt-4 inline-block text-sm font-semibold underline underline-offset-4" style={{ color: C.orange }}>
+            Read what they say in full
+          </Link>
         </div>
 
         {/* Marquee row */}
         <div className="w-full overflow-hidden px-4 md:px-0" style={{ userSelect: 'none', pointerEvents: 'none' }}>
           <div className="flex animate-marquee-rtl" style={{ width: 'max-content', gap: '20px' }}>
             {[...TESTIMONIALS, ...TESTIMONIALS].map((t, i) => (
-              <TestimonialCard key={i} {...t} />
+              <TestimonialCard key={i} name={t.name} location={t.location} text={t.text} stars={t.stars} />
             ))}
           </div>
         </div>

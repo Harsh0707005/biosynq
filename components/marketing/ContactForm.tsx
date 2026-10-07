@@ -55,7 +55,7 @@ export default function ContactForm() {
                     Message sent
                 </h3>
                 <p className="mt-2 text-[14.5px] leading-relaxed" style={{ color: '#555' }}>
-                    Thank you. We will reply to your email within one working day. For anything urgent, WhatsApp is quickest.
+                    Thank you. We will reply to your email within 24 hours. For anything urgent, WhatsApp is quickest.
                 </p>
                 <button
                     type="button"

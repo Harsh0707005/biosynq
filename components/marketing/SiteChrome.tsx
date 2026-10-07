@@ -16,11 +16,12 @@ export const BRAND = {
 const NAV = [
     { href: '/about', label: 'About' },
     { href: '/pricing', label: 'Pricing' },
+    { href: '/testimonials', label: 'Testimonials' },
     { href: '/contact', label: 'Contact' },
 ] as const;
 
 /** Shared top bar for the About, Pricing and Contact pages. */
-export function MarketingHeader({ current }: { current?: 'about' | 'pricing' | 'contact' }) {
+export function MarketingHeader({ current }: { current?: 'about' | 'pricing' | 'testimonials' | 'contact' }) {
     return (
         <header className="sticky top-[var(--chrome-top-h)] z-40 border-b bg-white/90 backdrop-blur" style={{ borderColor: BRAND.hairline }}>
             <div className="mx-auto flex max-w-[1120px] items-center justify-between gap-4 px-5 py-3.5 sm:px-6">
@@ -144,6 +145,7 @@ export function MarketingFooter({ flush = false }: { flush?: boolean } = {}) {
                     links={[
                         { href: '/about', label: 'About us' },
                         { href: '/pricing', label: 'Pricing' },
+                        { href: '/testimonials', label: 'Testimonials' },
                         { href: '/contact', label: 'Contact us' },
                     ]}
                 />

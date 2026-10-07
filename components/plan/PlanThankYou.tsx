@@ -1151,7 +1151,7 @@ export default function PlanThankYou() {
                                 <section className="mt-5 rounded-3xl border border-hairline bg-cream p-6 sm:p-8">
                                     <h2 className="text-[18px]">Questions? We&apos;re one message away.</h2>
                                     <p className="mt-2 text-[13.5px] leading-relaxed text-ink-2">
-                                        Our care team answers on WhatsApp, 9 AM to 9 PM.
+                                        Our care team answers on WhatsApp, 10 AM to 10 PM.
                                     </p>
                                     <a
                                         href="https://wa.me/919536199000"
