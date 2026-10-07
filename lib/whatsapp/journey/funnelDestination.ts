@@ -21,8 +21,8 @@ export type BloodTestTab = 'schedule' | 'upload';
 
 export const FUNNEL_DESTINATION_PATHS: Record<FunnelDestination, string> = {
     quiz: '/start?from=whatsapp',
-    // The second half of the split questionnaire, which only opens once the blood work is arranged.
-    'quiz-part2': '/quiz?part=2',
+    // The second half of the split questionnaire, answered on the order page under the confirmation.
+    'quiz-part2': PLAN_THANK_YOU_PATH,
     // The package page: the first half is answered, the payment is not made.
     plan: '/plan',
     // Where a package buyer books or uploads their blood work, and waits for their plan.

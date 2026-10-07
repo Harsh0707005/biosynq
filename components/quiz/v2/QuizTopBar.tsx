@@ -13,6 +13,8 @@ type Props = {
     activeGroup: number;
     answered: number;
     total: number;
+    /** Inside another page: not sticky, and no wordmark (the host page already has one). */
+    embedded?: boolean;
 };
 
 /**
@@ -27,10 +29,11 @@ export default function QuizTopBar({
     activeGroup,
     answered,
     total,
+    embedded = false,
 }: Props) {
     return (
         <header
-            className="sticky top-[var(--dev-banner-h)] z-30"
+            className={embedded ? '' : 'sticky top-[var(--dev-banner-h)] z-30'}
             style={{
                 background: 'color-mix(in oklch, var(--q-cream) 88%, transparent)',
                 backdropFilter: 'blur(10px)',
@@ -49,7 +52,16 @@ export default function QuizTopBar({
                     <ChevronLeft size={22} />
                 </button>
 
-                <UveraaLogo size={24} />
+                {embedded ? (
+                    <span
+                        className="text-[11px] uppercase tracking-[0.16em]"
+                        style={{ color: 'var(--q-muted)', fontFamily: 'var(--q-mono)' }}
+                    >
+                        Your profile
+                    </span>
+                ) : (
+                    <UveraaLogo size={24} />
+                )}
 
                 <span
                     className="min-w-10 text-right text-[12px] tabular-nums"

@@ -21,6 +21,7 @@ import { PLAN_BLOOD_PRICE_INR, PLAN_PACKAGE_PRICE_INR, formatInr } from '@/lib/p
 import { REQUIRED_MARKER_GROUPS } from '@/lib/blood-report/requiredMarkers';
 import { RAZORPAY_METHOD_DISPLAY } from '@/lib/payment/checkoutDisplay';
 import { earliestBloodTestDateKey, isBloodTestDateBlocked } from '@/lib/time/ist';
+import { QuizFlow } from '@/app/quiz/page';
 
 type MissingMarker = { key: string; label: string };
 
@@ -1162,26 +1163,31 @@ export default function PlanThankYou() {
                                 </section>
                             </>
                         ) : (
-                            /* First half only: the rest of the profile comes before any of the wrap-up. */
-                            <section className="mt-5 rounded-3xl border-2 border-primary/40 bg-paper p-6 sm:p-8">
-                                <h2 className="text-[22px] leading-snug sm:text-[26px]">
-                                    Answer a few more questions to complete your profile
-                                </h2>
-                                <p className="mt-2.5 text-[14.5px] leading-relaxed text-ink-2">
-                                    It is the shorter half, and it decides the detail of your formulation. Your
-                                    earlier answers are saved.
-                                </p>
+                            /* First half only: the rest of the profile comes before any of the wrap-up, answered
+                               right here under the confirmation rather than on a page of its own. */
+                            <section id="complete-profile" className="mt-5 scroll-mt-6">
+                                <div className="mb-4 px-1">
+                                    <h2 className="text-[22px] leading-snug sm:text-[26px]">
+                                        Answer a few more questions to complete your profile
+                                    </h2>
+                                    <p className="mt-2 text-[14.5px] leading-relaxed text-ink-2">
+                                        It is the shorter half, and it decides the detail of your formulation. Your
+                                        earlier answers are saved.
+                                    </p>
+                                </div>
                                 {step.ready ? (
-                                    <Link
-                                        href="/quiz?part=2"
-                                        className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-4 text-[16px] font-medium text-primary-foreground sm:w-auto"
-                                    >
-                                        Start
-                                        <ArrowRight className="size-4" />
-                                    </Link>
+                                    <QuizFlow
+                                        part={2}
+                                        embedded
+                                        onCompleted={() => {
+                                            void loadStep().then(() =>
+                                                window.scrollTo({ top: 0, behavior: 'smooth' }),
+                                            );
+                                        }}
+                                    />
                                 ) : (
-                                    <p className="mt-4 rounded-2xl bg-cream px-4 py-3 text-[13.5px] leading-relaxed text-ink-2">
-                                        This opens as soon as your blood work is arranged. Finish the step above
+                                    <p className="rounded-2xl bg-cream px-4 py-3 text-[13.5px] leading-relaxed text-ink-2">
+                                        These open as soon as your blood work is arranged. Finish the step above
                                         first.
                                     </p>
                                 )}

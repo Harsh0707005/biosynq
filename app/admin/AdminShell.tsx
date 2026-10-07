@@ -49,6 +49,7 @@ const NAV = [
 
 const WHATSAPP_NAV = [
     { href: '/admin/whatsapp/templates', label: 'Templates' },
+    { href: '/admin/whatsapp/automations', label: 'Automations' },
     { href: '/admin/whatsapp/send', label: 'Send Message' },
     { href: '/admin/whatsapp/chat', label: 'Chat' },
     { href: '/admin/whatsapp/analytics', label: 'Analytics' },
@@ -71,6 +72,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     const isPreviewPage = pathname.startsWith('/admin/ipd-preview/');
     const isWhatsAppRoute =
         pathname.startsWith('/admin/whatsapp/templates') ||
+        pathname.startsWith('/admin/whatsapp/automations') ||
         pathname.startsWith('/admin/whatsapp/send') ||
         pathname.startsWith('/admin/whatsapp/chat') ||
         pathname.startsWith('/admin/whatsapp/analytics') ||

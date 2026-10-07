@@ -95,11 +95,24 @@ function useKeyboardInset(): number {
     return inset;
 }
 
-function QuizPageInner() {
+type QuizFlowProps = {
+    part: 1 | 2;
+    /**
+     * Rendered inside another page (the thank-you page) instead of as a page of its own: no full-height
+     * shell, no sticky or fixed chrome, no redirects, and the address bar is left alone.
+     */
+    embedded?: boolean;
+    /** Called once the last question is saved, in place of navigating away. */
+    onCompleted?: () => void;
+};
+
+/** The questionnaire itself, usable as a page or inside one. */
+export function QuizFlow({ part, embedded = false, onCompleted }: QuizFlowProps) {
     const router = useRouter();
-    const searchParams = useSearchParams();
     const { user, login, loading: authLoading } = useAuth();
-    const quizPart: 1 | 2 = searchParams.get('part') === '2' ? 2 : 1;
+    const quizPart: 1 | 2 = part;
+    const rootRef = useRef<HTMLDivElement | null>(null);
+    const [submitError, setSubmitError] = useState<string | null>(null);
     const progressQuestionId =
         quizPart === 2 ? QUIZ_PROGRESS_PART2_QUESTION_ID : QUIZ_PROGRESS_QUESTION_ID;
 
@@ -247,7 +260,8 @@ function QuizPageInner() {
     // accepted. Anyone earlier than that belongs on the thank-you page, which is where the
     // upload and booking live.
     useEffect(() => {
-        if (quizPart !== 2) {
+        if (quizPart !== 2 || embedded) {
+            // Embedded on the thank-you page: the page has already decided this person is here.
             setPart2AccessChecked(true);
             return;
         }
@@ -287,13 +301,13 @@ function QuizPageInner() {
         return () => {
             cancelled = true;
         };
-    }, [quizPart, user, authLoading, router]);
+    }, [quizPart, user, authLoading, router, embedded]);
 
     // Redirect when the relevant quiz part (or full quiz) is already done
     useEffect(() => {
         // Held off while finishing: completion flips these flags mid-submit, and redirecting
         // here would cut the preliminary report handoff short.
-        if (!user || calculating) return;
+        if (!user || calculating || embedded) return;
 
         // Anyone who has already got past the part they opened belongs wherever they have got to,
         // not on a page from a different stage (this used to send them to the old /report page).
@@ -312,7 +326,7 @@ function QuizPageInner() {
                 cancelled = true;
             };
         }
-    }, [user, quizPart, router, calculating]);
+    }, [user, quizPart, router, calculating, embedded]);
 
     const steps = useMemo(
         () => buildQuizSteps(quizScreens, responses, shouldSkipQuestion),
@@ -330,13 +344,13 @@ function QuizPageInner() {
     useEffect(() => {
         if (steps.length === 0 || restoringFromServer) return;
 
-        syncQuizMilestoneTracking(progressMilestone);
+        syncQuizMilestoneTracking(progressMilestone, { updateUrl: !embedded });
 
         if (shouldShowMilestoneNudge(progressMilestone)) {
             markMilestoneNudgeShown(progressMilestone);
             setNudgePercent(progressMilestone);
         }
-    }, [progressMilestone, steps.length, restoringFromServer]);
+    }, [progressMilestone, steps.length, restoringFromServer, embedded]);
 
     useEffect(() => {
         const timers = typedSaveTimers.current;
@@ -383,10 +397,11 @@ function QuizPageInner() {
             if (!target) return;
             setInvalid(false);
             setPosition({ key: target.key, screenIndex: null });
-            window.scrollTo({ top: 0 });
+            if (embedded) rootRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+            else window.scrollTo({ top: 0 });
             saveProgressMarker(target);
         },
-        [steps, saveProgressMarker],
+        [steps, saveProgressMarker, embedded],
     );
 
     /**
@@ -504,7 +519,12 @@ function QuizPageInner() {
                 login({ ...user, hasCompletedQuizPart2: true, hasCompletedQuiz: true });
                 localStorage.removeItem('quiz_responses');
                 localStorage.removeItem('quiz_completed');
-                router.replace(PLAN_THANK_YOU_PATH);
+                if (embedded) {
+                    setCalculating(false);
+                    onCompleted?.();
+                } else {
+                    router.replace(PLAN_THANK_YOU_PATH);
+                }
                 return;
             }
 
@@ -512,12 +532,21 @@ function QuizPageInner() {
             router.replace('/quiz/complete');
         } catch (error) {
             console.error('Error submitting quiz:', error);
+            if (embedded) {
+                // Stay put with the answers intact, and say so, rather than leaving the page.
+                setCalculating(false);
+                setSubmitError(
+                    error instanceof Error ? error.message : 'We could not save that. Please try again.',
+                );
+                return;
+            }
             router.replace(quizPart === 1 ? PART1_COMPLETE_PATH : '/quiz/complete');
         }
     };
 
     const handleContinue = () => {
         if (!step) return;
+        setSubmitError(null);
 
         if (step.kind === 'question' && !isQuestionAnswered(step.question, responses)) {
             setInvalid(true);
@@ -533,7 +562,15 @@ function QuizPageInner() {
     const loading = !step || (quizPart === 2 && !part2AccessChecked);
 
     return (
-        <div className="min-h-[100dvh]" style={{ ...QUIZ_THEME_VARS, background: 'var(--q-cream)' }}>
+        <div
+            ref={rootRef}
+            className={embedded ? 'scroll-mt-24 overflow-hidden rounded-3xl border' : 'min-h-[100dvh]'}
+            style={{
+                ...QUIZ_THEME_VARS,
+                background: 'var(--q-cream)',
+                ...(embedded ? { borderColor: 'var(--q-hairline)' } : {}),
+            }}
+        >
             <link rel="stylesheet" href={QUIZ_FONTS_HREF} />
             <style>{`
                 @keyframes quizStepEnter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -567,7 +604,7 @@ function QuizPageInner() {
                     )}
                 </main>
             ) : loading ? (
-                <main className="flex min-h-[100dvh] items-center justify-center">
+                <main className={`flex items-center justify-center ${embedded ? 'min-h-[240px]' : 'min-h-[100dvh]'}`}>
                     <p className="text-[14px]" style={{ color: 'var(--q-muted)', fontFamily: 'var(--q-sans)' }}>
                         {quizPart === 2 ? 'Checking access…' : 'Loading…'}
                     </p>
@@ -575,6 +612,7 @@ function QuizPageInner() {
             ) : (
                 <>
                     <QuizTopBar
+                        embedded={embedded}
                         canGoBack={index > 0}
                         onBack={handleBack}
                         percent={percent}
@@ -586,7 +624,11 @@ function QuizPageInner() {
 
                     <main
                         className="mx-auto max-w-[560px] px-6 pt-6"
-                        style={{ paddingBottom: 'calc(8rem + env(safe-area-inset-bottom, 0px))' }}
+                        style={{
+                            paddingBottom: embedded
+                                ? '1.5rem'
+                                : 'calc(8rem + env(safe-area-inset-bottom, 0px))',
+                        }}
                     >
                         {nudgePercent != null ? (
                             <HalfwayReviews percent={nudgePercent} onContinue={dismissNudge} />
@@ -628,14 +670,18 @@ function QuizPageInner() {
 
                     {step.kind === 'question' && nudgePercent == null && (
                         <div
-                            className="fixed inset-x-0 z-30"
-                            style={{
-                                bottom: keyboardInset,
-                                background: 'linear-gradient(to top, var(--q-cream) 70%, transparent)',
-                                paddingBottom: keyboardInset
-                                    ? '12px'
-                                    : 'max(16px, env(safe-area-inset-bottom, 0px))',
-                            }}
+                            className={embedded ? 'pb-6' : 'fixed inset-x-0 z-30'}
+                            style={
+                                embedded
+                                    ? undefined
+                                    : {
+                                          bottom: keyboardInset,
+                                          background: 'linear-gradient(to top, var(--q-cream) 70%, transparent)',
+                                          paddingBottom: keyboardInset
+                                              ? '12px'
+                                              : 'max(16px, env(safe-area-inset-bottom, 0px))',
+                                      }
+                            }
                         >
                             <div className="mx-auto flex max-w-[560px] items-center gap-2.5 px-6 pt-6">
                                 {index > 0 && (
@@ -671,6 +717,11 @@ function QuizPageInner() {
                                     <ArrowRight size={17} className="shrink-0 transition group-hover:translate-x-0.5" />
                                 </button>
                             </div>
+                            {submitError && (
+                                <p className="mx-auto mt-3 max-w-[560px] px-6 text-center text-[13px]" style={{ color: 'var(--q-danger)' }} role="alert">
+                                    {submitError}
+                                </p>
+                            )}
                             <div className="mx-auto max-w-[560px] px-6">
                                 <p
                                     className="mt-2.5 text-center text-[12px]"
@@ -718,6 +769,11 @@ function FollowUpContext({ question, responses }: { question: QuizQuestion; resp
  * it directly. It reads `?part=` through useSearchParams, which Next requires inside a Suspense
  * boundary to prerender, so the boundary lives here rather than in each route.
  */
+function QuizPageInner() {
+    const searchParams = useSearchParams();
+    return <QuizFlow part={searchParams.get('part') === '2' ? 2 : 1} />;
+}
+
 export function QuizPageClient() {
     return (
         <Suspense fallback={<div className="min-h-[100dvh]" style={{ background: '#f8f2ea' }} />}>

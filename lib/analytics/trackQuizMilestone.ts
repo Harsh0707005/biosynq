@@ -58,11 +58,12 @@ export function trackQuizMilestone(milestone: number) {
 }
 
 /** Update URL slug and fire Meta events once per milestone per session. */
-export function syncQuizMilestoneTracking(milestone: number) {
+export function syncQuizMilestoneTracking(milestone: number, options: { updateUrl?: boolean } = {}) {
     if (typeof window === 'undefined') return;
 
     const path = quizMilestonePath(milestone);
-    if (window.location.pathname !== path) {
+    // Embedded in another page, the address bar belongs to that page.
+    if (options.updateUrl !== false && window.location.pathname !== path) {
         // Keep the query: `?part=2` is what tells the quiz which half it is showing, and dropping
         // it turned the second half into the first the moment a milestone was crossed.
         window.history.replaceState(window.history.state, '', `${path}${window.location.search}`);
