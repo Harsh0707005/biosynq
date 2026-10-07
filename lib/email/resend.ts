@@ -19,6 +19,8 @@ export interface SendEmailOptions {
   meta?: Record<string, unknown>;
   /** Gate this send behind the recipient's per-type preference. */
   messageType?: MessageType;
+  /** Where a reply should go, for mail sent on someone else's behalf (e.g. the contact form). */
+  replyTo?: string;
 }
 
 async function persistEmailLog(input: {
@@ -71,6 +73,7 @@ export async function sendEmail({
   orderId,
   meta,
   messageType,
+  replyTo,
 }: SendEmailOptions): Promise<{ success: true; id?: string; skipped?: boolean }> {
   let toArray = (Array.isArray(to) ? to : [to])
     .map((e) => e.trim())
@@ -133,6 +136,9 @@ export async function sendEmail({
     }
     if (text) {
       payload.text = text;
+    }
+    if (replyTo) {
+      payload.replyTo = replyTo;
     }
 
     const response = await resend.emails.send(payload);

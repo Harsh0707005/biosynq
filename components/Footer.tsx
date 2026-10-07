@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { Instagram, Twitter, Facebook, Linkedin, X } from 'lucide-react';
+import { Instagram, Facebook } from 'lucide-react';
+import { SOCIAL_LINKS } from '@/lib/social';
 
 export default function Footer() {
     return (
@@ -48,19 +49,19 @@ export default function Footer() {
                         <h3 className="text-base md:text-lg font-bold mb-2 md:mb-3 text-slate-900">Support</h3>
                         <ul className="space-y-1.5 md:space-y-2">
                             <li>
-                                <a href="#" className="text-slate-600 hover:text-blue-500 transition text-xs md:text-sm">
-                                    Help Center
-                                </a>
+                                <Link href="/pricing" className="text-slate-600 hover:text-blue-500 transition text-xs md:text-sm">
+                                    Pricing
+                                </Link>
                             </li>
                             <li>
-                                <Link href="/#contact" className="text-slate-600 hover:text-blue-500 transition text-xs md:text-sm">
+                                <Link href="/contact" className="text-slate-600 hover:text-blue-500 transition text-xs md:text-sm">
                                     Contact
                                 </Link>
                             </li>
                             <li>
-                                <a href="#" className="text-slate-600 hover:text-blue-500 transition text-xs md:text-sm">
+                                <Link href="/privacy" className="text-slate-600 hover:text-blue-500 transition text-xs md:text-sm">
                                     Privacy Policy
-                                </a>
+                                </Link>
                             </li>
                         </ul>
                     </div>
@@ -69,21 +70,24 @@ export default function Footer() {
                     <div>
                         <h3 className="text-base md:text-lg font-bold mb-2 md:mb-3 text-slate-900">Connect</h3>
                         <div className="flex gap-3 md:gap-4 mt-3 md:mt-4">
-                            <div className="w-8 h-8 md:w-10 md:h-10 flex items-center justify-center rounded-xl bg-white/85 shadow-md hover:shadow-lg hover:-translate-y-1 transition cursor-pointer hover:bg-gradient-to-r hover:from-cyan-500 hover:to-blue-500 group">
+                            <a
+                                href={SOCIAL_LINKS.instagram}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label="Uveraa on Instagram"
+                                className="w-8 h-8 md:w-10 md:h-10 flex items-center justify-center rounded-xl bg-white/85 shadow-md hover:shadow-lg hover:-translate-y-1 transition hover:bg-gradient-to-r hover:from-cyan-500 hover:to-blue-500 group"
+                            >
                                 <Instagram className="w-4 h-4 md:w-5 md:h-5 text-slate-900 group-hover:text-white" />
-                            </div>
-                            <div className="w-8 h-8 md:w-10 md:h-10 flex items-center justify-center rounded-xl bg-white/85 shadow-md hover:shadow-lg hover:-translate-y-1 transition cursor-pointer hover:bg-gradient-to-r hover:from-cyan-500 hover:to-blue-500 group">
-                                <Twitter className="w-4 h-4 md:w-5 md:h-5 text-slate-900 group-hover:text-white" />
-                            </div>
-                            <div className="w-8 h-8 md:w-10 md:h-10 flex items-center justify-center rounded-xl bg-white/85 shadow-md hover:shadow-lg hover:-translate-y-1 transition cursor-pointer hover:bg-gradient-to-r hover:from-cyan-500 hover:to-blue-500 group">
+                            </a>
+                            <a
+                                href={SOCIAL_LINKS.facebook}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label="Uveraa on Facebook"
+                                className="w-8 h-8 md:w-10 md:h-10 flex items-center justify-center rounded-xl bg-white/85 shadow-md hover:shadow-lg hover:-translate-y-1 transition hover:bg-gradient-to-r hover:from-cyan-500 hover:to-blue-500 group"
+                            >
                                 <Facebook className="w-4 h-4 md:w-5 md:h-5 text-slate-900 group-hover:text-white" />
-                            </div>
-                            <div className="w-8 h-8 md:w-10 md:h-10 flex items-center justify-center rounded-xl bg-white/85 shadow-md hover:shadow-lg hover:-translate-y-1 transition cursor-pointer hover:bg-gradient-to-r hover:from-cyan-500 hover:to-blue-500 group">
-                                <Linkedin className="w-4 h-4 md:w-5 md:h-5 text-slate-900 group-hover:text-white" />
-                            </div>
-                            <div className="w-8 h-8 md:w-10 md:h-10 flex items-center justify-center rounded-xl bg-white/85 shadow-md hover:shadow-lg hover:-translate-y-1 transition cursor-pointer hover:bg-black group">
-                                <X className="w-4 h-4 md:w-5 md:h-5 text-slate-900 group-hover:text-white" />
-                            </div>
+                            </a>
                         </div>
                     </div>
                 </div>

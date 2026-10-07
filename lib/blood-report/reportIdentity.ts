@@ -10,8 +10,10 @@ import { callResponsesApi } from '@/lib/openai/responsesApi';
 
 const MODEL = process.env.OPENAI_EXTRACTION_MODEL || process.env.OPENAI_FINAL_MODEL || 'gpt-5-mini-2025-08-07';
 
-/** Beyond this, a report is old enough that we say so and ask before using it. */
-export const REPORT_STALE_DAYS = 90;
+import { REPORT_STALE_DAYS } from '@/lib/blood-report/staleness';
+
+// Re-exported so existing imports keep working; the value lives somewhere light enough for pages to use.
+export { REPORT_STALE_DAYS };
 
 export interface ReportIdentity {
     /** The patient name as printed, not normalized. Null when the report does not show one. */

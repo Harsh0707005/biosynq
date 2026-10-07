@@ -3,6 +3,8 @@
 import { useState, useEffect, useRef, type CSSProperties } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { Facebook } from 'lucide-react';
+import { SOCIAL_LINKS } from '@/lib/social';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { ipdStateAllowsDashboard } from '@/lib/ipd/dashboardAccess';
@@ -1107,27 +1109,56 @@ export default function Home() {
               <p className="text-xs mb-6" style={{ color: 'rgba(255,255,255,0.45)' }}>All rights reserved</p>
               {/* Social icons: wrap to prevent overflow */}
               <div className="flex flex-wrap gap-3">
-                {['/social-insta.svg', '/social-2.svg', '/social-3.svg', '/social-4.svg'].map((src) => (
-                  <span key={src} className="w-9 h-9 rounded-full flex items-center justify-center cursor-pointer hover:opacity-70 transition-opacity flex-shrink-0" style={{ background: '#2A2A2A' }}>
-                    <Image src={src} alt="" width={18} height={18} unoptimized />
-                  </span>
-                ))}
+                <a
+                  href={SOCIAL_LINKS.instagram}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Uveraa on Instagram"
+                  className="w-9 h-9 rounded-full flex items-center justify-center hover:opacity-70 transition-opacity flex-shrink-0"
+                  style={{ background: '#2A2A2A' }}
+                >
+                  <Image src="/social-insta.svg" alt="" width={18} height={18} unoptimized />
+                </a>
+                <a
+                  href={SOCIAL_LINKS.facebook}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Uveraa on Facebook"
+                  className="w-9 h-9 rounded-full flex items-center justify-center hover:opacity-70 transition-opacity flex-shrink-0"
+                  style={{ background: '#2A2A2A' }}
+                >
+                  <Facebook size={18} color="#FFFFFF" />
+                </a>
               </div>
             </div>
 
             {/* Company */}
             <div>
               <p className="text-base font-semibold text-white mb-5">Company</p>
-              {['About us', 'Blog', 'Contact us', 'Pricing', 'Testimonials'].map((l) => (
-                <p key={l} className="text-sm mb-3 cursor-pointer hover:opacity-70 transition-opacity" style={{ color: 'rgba(255,255,255,0.7)' }}>{l}</p>
+              {[
+                { label: 'About us', href: '/about' },
+                { label: 'Pricing', href: '/pricing' },
+                { label: 'Contact us', href: '/contact' },
+                { label: 'Testimonials', href: '#testimonials' },
+              ].map((l) => (
+                <p key={l.label} className="text-sm mb-3">
+                  <Link href={l.href} className="hover:opacity-70 transition-opacity" style={{ color: 'rgba(255,255,255,0.7)' }}>{l.label}</Link>
+                </p>
               ))}
             </div>
 
             {/* Support */}
             <div>
               <p className="text-base font-semibold text-white mb-5">Support</p>
-              {['Terms of service', 'Legal', 'Privacy policy', 'Status'].map((l) => (
-                <p key={l} className="text-sm mb-3 cursor-pointer hover:opacity-70 transition-opacity" style={{ color: 'rgba(255,255,255,0.7)' }}>{l}</p>
+              {[
+                { label: 'Terms of service', href: '/terms' },
+                { label: 'Privacy policy', href: '/privacy' },
+                { label: 'Refund policy', href: '/refund' },
+                { label: 'Chat on WhatsApp', href: 'https://wa.me/919536199000' },
+              ].map((l) => (
+                <p key={l.label} className="text-sm mb-3">
+                  <Link href={l.href} className="hover:opacity-70 transition-opacity" style={{ color: 'rgba(255,255,255,0.7)' }}>{l.label}</Link>
+                </p>
               ))}
             </div>
 

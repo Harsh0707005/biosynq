@@ -13,10 +13,12 @@ import {
     ChevronDown,
     ClipboardCheck,
     Droplet,
+    Facebook,
     Fish,
     FlaskConical,
     Globe,
     Info,
+    Instagram,
     Leaf,
     Lock,
     LockKeyhole,
@@ -33,6 +35,7 @@ import {
     Zap,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { SOCIAL_LINKS } from '@/lib/social';
 import LoginModal from '@/components/LoginModal';
 import {
     PLAN_BLOOD_PRICE_INR,
@@ -1534,11 +1537,41 @@ export default function PlanPage() {
                                 </a>
                             </li>
                             <li>
+                                <Link href="/about" className="hover:text-ink">
+                                    About us
+                                </Link>
+                            </li>
+                            <li>
+                                <Link href="/pricing" className="hover:text-ink">
+                                    Pricing
+                                </Link>
+                            </li>
+                            <li>
                                 <Link href="/contact" className="hover:text-ink">
                                     Contact
                                 </Link>
                             </li>
                         </ul>
+                        <div className="mt-4 flex gap-2.5">
+                            <a
+                                href={SOCIAL_LINKS.instagram}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label="Uveraa on Instagram"
+                                className="grid size-8 place-items-center rounded-full border border-hairline text-ink-2 hover:text-ink"
+                            >
+                                <Instagram className="size-3.5" />
+                            </a>
+                            <a
+                                href={SOCIAL_LINKS.facebook}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label="Uveraa on Facebook"
+                                className="grid size-8 place-items-center rounded-full border border-hairline text-ink-2 hover:text-ink"
+                            >
+                                <Facebook className="size-3.5" />
+                            </a>
+                        </div>
                     </div>
                     <div>
                         <p className="text-[13px] font-semibold text-ink">Your package</p>
