@@ -41,7 +41,7 @@ t('the first half has questions to resume into', questionIds.length > 10, String
 
 // ---- nothing answered ----
 const fresh = resolveResumeIndex(steps, {}, null, null);
-t('a brand new visitor starts at the first question', keyAt(fresh) === questionStepKey(questionIds[0]));
+t('a brand new visitor starts on the welcome screen', steps[fresh].kind === 'intro' && fresh === 0);
 
 // ---- part way through, no marker at all ----
 const eight = answersUpTo(8);
@@ -70,8 +70,8 @@ delete withGap[questionIds[5]];
 const gap = resolveResumeIndex(steps, withGap, questionStepKey(questionIds[20]), null);
 t('a question emptied later is what they land on', keyAt(gap) === questionStepKey(questionIds[5]));
 
-// ---- an intro step is never the resume target ----
-t('resume never lands on a section intro', steps[resolveResumeIndex(steps, eight, null, null)].kind === 'question');
+// ---- part way through, an intro is never the resume target ----
+t('resume never lands on a section intro once started', steps[resolveResumeIndex(steps, eight, null, null)].kind === 'question');
 
 // ---- optional questions must not trap anyone ----
 t('an optional question counts as answered', isQuestionAnswered({ id: 'x', question: 'x?', type: 'text', optional: true }, {}));

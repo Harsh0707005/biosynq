@@ -267,7 +267,13 @@ export function resolveResumeIndex(
 ): number {
     if (steps.length === 0) return 0;
     const pending = firstUnansweredStepIndex(steps, responses);
-    if (pending >= 0) return pending;
+    if (pending >= 0) {
+        // Nothing answered yet: open on the welcome screen rather than the first question, so a
+        // brand-new visitor does not start on height with the intro skipped. Anyone part way
+        // through goes straight to the pending question.
+        const nothingBefore = !steps.slice(0, pending).some((s) => s.kind === 'question');
+        return nothingBefore && pending > 0 ? 0 : pending;
+    }
     return resolveStepIndex(steps, savedKey, savedScreenIndex);
 }
 
