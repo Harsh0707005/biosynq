@@ -1689,7 +1689,7 @@ export default function PlanPage() {
 
             {/* Soft nudge if somehow landed without session after auth settles */}
             {!authLoading && !user ? (
-                <div className="fixed bottom-4 inset-x-0 z-40 flex justify-center px-4 pointer-events-none">
+                <div className="fixed bottom-4 inset-x-0 z-40 hidden justify-center px-4 pointer-events-none md:flex">
                     <button
                         type="button"
                         onClick={() => {

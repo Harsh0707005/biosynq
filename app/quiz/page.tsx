@@ -346,7 +346,7 @@ export function QuizFlow({ part, embedded = false, onCompleted }: QuizFlowProps)
      * It used to scroll the card's top to the top of the screen with a smooth animation, which from
      * the bottom of a tall question meant the whole page slid up a few hundred pixels on every Next.
      * Now nothing moves unless the top of the card has been scrolled out of sight, and then only by
-     * the amount needed to bring it back, instantly and after the new question has laid out.
+     * the amount needed to bring it back, smoothly and after the new question has laid out.
      */
     const lastEmbeddedStepRef = useRef<string | null>(null);
     useEffect(() => {
@@ -359,7 +359,7 @@ export function QuizFlow({ part, embedded = false, onCompleted }: QuizFlowProps)
                 const el = rootRef.current;
                 if (!el) return;
                 const top = el.getBoundingClientRect().top;
-                if (top < 0) window.scrollTo({ top: window.scrollY + top - 80, behavior: 'auto' });
+                if (top < 0) window.scrollTo({ top: window.scrollY + top - 80, behavior: 'smooth' });
             }),
         );
         return () => window.cancelAnimationFrame(frame);
