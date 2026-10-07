@@ -1,4 +1,18 @@
 import { useState } from 'react';
+
+/**
+ * Whether to focus a text field as soon as its question appears.
+ *
+ * With a mouse that saves a click. On a phone it opens the keyboard on every text question, which
+ * shrinks the screen, moves everything and hides half the page before the person has even read the
+ * question, so touch screens wait to be tapped.
+ */
+function useAutoFocusInputs(): boolean {
+    const [fine] = useState(
+        () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches === true,
+    );
+    return fine;
+}
 import { QuizQuestion } from '@/lib/types/quiz';
 import { normalizeMultiSelectAnswer } from '@/lib/quiz/formatAnswer';
 import { Check, Plus, X } from 'lucide-react';
@@ -47,6 +61,7 @@ export default function QuestionCard({
     const TAG_INPUT_QUESTION_IDS = ['medicationDetails', 'allergyDetails'];
     const isTagInputQuestion = question.type === 'text' && TAG_INPUT_QUESTION_IDS.includes(question.id);
     const [tagDraft, setTagDraft] = useState('');
+    const autoFocusInputs = useAutoFocusInputs();
 
     const handleSingleSelect = (option: string) => {
         onChange(option);
@@ -461,7 +476,7 @@ export default function QuestionCard({
                                     <input
                                         type="text"
                                         inputMode="numeric"
-                                        autoFocus
+                                        autoFocus={autoFocusInputs}
                                         aria-label="Feet"
                                         value={value?.feet !== undefined && value?.feet !== null ? String(value.feet) : ''}
                                         onChange={(e) => handleHeightFeetInchChange(e.target.value, String(value?.inches ?? 0), e.target)}
@@ -490,7 +505,7 @@ export default function QuestionCard({
                                 <input
                                     type="text"
                                     inputMode="numeric"
-                                    autoFocus
+                                    autoFocus={autoFocusInputs}
                                     value={value?.value !== undefined && value?.value !== null && value?.value !== '' ? String(value.value) : ''}
                                     onChange={(e) => handleHeightChange(e.target.value, heightUnit === 'inch' ? 'inch' : 'cm', e.target)}
                                     onKeyDown={(e) => { handleHeightKeyDown(e); enterAdvances(e); }}
@@ -532,7 +547,7 @@ export default function QuestionCard({
                             <input
                                 type="text"
                                 inputMode="numeric"
-                                autoFocus
+                                autoFocus={autoFocusInputs}
                                 value={
                                     typeof value === 'number'
                                         ? String(value)
@@ -599,7 +614,7 @@ export default function QuestionCard({
                         <input
                             type="tel"
                             inputMode="numeric"
-                            autoFocus
+                            autoFocus={autoFocusInputs}
                             value={value || ''}
                             onChange={handlePhoneChange}
                             onKeyDown={(e) => { handlePhoneKeyDown(e); enterAdvances(e); }}
@@ -617,7 +632,7 @@ export default function QuestionCard({
                             <div className="flex gap-2.5">
                                 <input
                                     type="text"
-                                    autoFocus
+                                    autoFocus={autoFocusInputs}
                                     value={tagDraft}
                                     onChange={handleTagDraftChange}
                                     onKeyDown={handleTagInputKeyDown}
@@ -661,7 +676,7 @@ export default function QuestionCard({
                     ) : (
                         <input
                             type="text"
-                            autoFocus
+                            autoFocus={autoFocusInputs}
                             value={value || ''}
                             onChange={handleTextChange}
                             onKeyDown={enterAdvances}
@@ -677,7 +692,7 @@ export default function QuestionCard({
                         <input
                             type="text"
                             inputMode="numeric"
-                            autoFocus
+                            autoFocus={autoFocusInputs}
                             value={value !== undefined && value !== null && value !== '' ? String(value) : ''}
                             onChange={handleNumberChange}
                             onKeyDown={(e) => { handleNumberKeyDown(e); enterAdvances(e); }}

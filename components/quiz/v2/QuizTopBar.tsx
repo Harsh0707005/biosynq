@@ -15,6 +15,8 @@ type Props = {
     total: number;
     /** Inside another page: not sticky, and no wordmark (the host page already has one). */
     embedded?: boolean;
+    /** The on-screen keyboard is up, so every pixel counts: a thinner bar with no wordmark. */
+    compact?: boolean;
 };
 
 /**
@@ -30,6 +32,7 @@ export default function QuizTopBar({
     answered,
     total,
     embedded = false,
+    compact = false,
 }: Props) {
     return (
         <header
@@ -40,7 +43,7 @@ export default function QuizTopBar({
                 WebkitBackdropFilter: 'blur(10px)',
             }}
         >
-            <div className="mx-auto flex h-14 max-w-[640px] items-center justify-between px-4">
+            <div className={`mx-auto flex max-w-[640px] items-center justify-between px-4 ${compact ? 'h-10' : 'h-14'}`}>
                 <button
                     type="button"
                     onClick={onBack}
@@ -59,6 +62,8 @@ export default function QuizTopBar({
                     >
                         Your profile
                     </span>
+                ) : compact ? (
+                    <span aria-hidden />
                 ) : (
                     <UveraaLogo size={24} />
                 )}
@@ -72,7 +77,7 @@ export default function QuizTopBar({
                 </span>
             </div>
 
-            <div className="mx-auto flex max-w-[640px] gap-1 px-4 pb-3" aria-hidden>
+            <div className={`mx-auto flex max-w-[640px] gap-1 px-4 ${compact ? 'pb-1.5' : 'pb-3'}`} aria-hidden>
                 {Array.from({ length: groupCount }).map((_, i) => {
                     const fill = i < activeGroup ? 100 : i === activeGroup ? groupFill(percent, i, groupCount) : 0;
                     return (

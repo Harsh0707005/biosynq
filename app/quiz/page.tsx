@@ -68,20 +68,29 @@ const isEmptyAnswer = (answer: unknown) =>
 const TYPED_TYPES = new Set<QuizQuestion['type']>(['text', 'number', 'height', 'waist']);
 
 /**
- * How much of the layout viewport the on-screen keyboard is covering. Android keeps fixed
- * elements pinned to the layout viewport, so the Continue button ends up behind the keyboard
- * exactly when someone is typing an answer.
+ * The on-screen keyboard: how much of the layout viewport it covers, and whether it is up at all.
+ *
+ * Android used to leave the layout viewport full height behind the keyboard, so fixed elements sat
+ * underneath it. The app now asks for the content to be resized instead (see the viewport in
+ * app/layout.tsx), after which the keyboard covers nothing and `inset` is 0. "Up" is judged against
+ * the tallest the window has been, because on a resizing browser the window itself gets shorter.
  */
-function useKeyboardInset(): number {
-    const [inset, setInset] = useState(0);
+function useKeyboard(): { inset: number; open: boolean } {
+    const [state, setState] = useState({ inset: 0, open: false });
 
     useEffect(() => {
         const vv = window.visualViewport;
         if (!vv) return;
+        let tallest = Math.max(window.innerHeight, vv.height);
         const sync = () => {
+            tallest = Math.max(tallest, window.innerHeight, vv.height);
             const covered = window.innerHeight - (vv.height + vv.offsetTop);
-            // Browser chrome collapsing moves this by a few pixels; only a keyboard is this big.
-            setInset(covered > 80 ? Math.round(covered) : 0);
+            const shrunk = tallest - vv.height;
+            setState((prev) => {
+                // Browser chrome collapsing moves this by a few pixels; only a keyboard is this big.
+                const next = { inset: covered > 80 ? Math.round(covered) : 0, open: shrunk > 150 };
+                return prev.inset === next.inset && prev.open === next.open ? prev : next;
+            });
         };
         sync();
         vv.addEventListener('resize', sync);
@@ -92,7 +101,7 @@ function useKeyboardInset(): number {
         };
     }, []);
 
-    return inset;
+    return state;
 }
 
 type QuizFlowProps = {
@@ -377,8 +386,25 @@ export function QuizFlow({ part, embedded = false, onCompleted }: QuizFlowProps)
         if (height > embeddedMinHeight) setEmbeddedMinHeight(height);
     });
     const isLastStep = index === steps.length - 1;
-    const keyboardInset = useKeyboardInset();
+    const { inset: keyboardInset, open: keyboardOpen } = useKeyboard();
+    const compactChrome = keyboardOpen && !embedded;
     const { answered, total, percent } = questionProgress(steps, index);
+
+    /**
+     * Tapping a field opens the keyboard, which takes a moment to finish resizing the screen. Once it
+     * has, bring the field to the middle of what is left rather than leaving it wherever the browser
+     * happened to put it, which was behind the buttons.
+     */
+    useEffect(() => {
+        const onFocus = (event: FocusEvent) => {
+            const target = event.target;
+            if (!(target instanceof HTMLElement) || !/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+            if (!rootRef.current?.contains(target)) return;
+            window.setTimeout(() => target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300);
+        };
+        window.addEventListener('focusin', onFocus);
+        return () => window.removeEventListener('focusin', onFocus);
+    }, []);
     const progressMilestone = getQuizProgressMilestone(percent);
 
     // URL slug + Meta Pixel at each 10% milestone; 50% encouragement nudge.
@@ -654,6 +680,7 @@ export function QuizFlow({ part, embedded = false, onCompleted }: QuizFlowProps)
                 <>
                     <QuizTopBar
                         embedded={embedded}
+                        compact={compactChrome}
                         canGoBack={index > 0}
                         onBack={handleBack}
                         percent={percent}
@@ -668,7 +695,9 @@ export function QuizFlow({ part, embedded = false, onCompleted }: QuizFlowProps)
                         style={{
                             paddingBottom: embedded
                                 ? '1.5rem'
-                                : 'calc(8rem + env(safe-area-inset-bottom, 0px))',
+                                : compactChrome
+                                  ? '5.5rem'
+                                  : 'calc(8rem + env(safe-area-inset-bottom, 0px))',
                         }}
                     >
                         {nudgePercent != null ? (
@@ -724,12 +753,12 @@ export function QuizFlow({ part, embedded = false, onCompleted }: QuizFlowProps)
                                       }
                             }
                         >
-                            <div className="mx-auto flex max-w-[560px] items-center gap-2.5 px-6 pt-6">
+                            <div className={`mx-auto flex max-w-[560px] items-center gap-2.5 px-6 ${compactChrome ? 'pt-3' : 'pt-6'}`}>
                                 {index > 0 && (
                                     <button
                                         type="button"
                                         onClick={handleBack}
-                                        className="flex h-14 shrink-0 items-center justify-center gap-1 rounded-full px-4 text-[14.5px] font-medium transition active:scale-[0.99] sm:gap-1.5 sm:px-5 sm:text-[15px]"
+                                        className={`flex ${compactChrome ? 'h-11' : 'h-14'} shrink-0 items-center justify-center gap-1 rounded-full px-4 text-[14.5px] font-medium transition active:scale-[0.99] sm:gap-1.5 sm:px-5 sm:text-[15px]`}
                                         style={{
                                             border: '1px solid var(--q-hairline)',
                                             color: 'var(--q-ink)',
@@ -744,7 +773,7 @@ export function QuizFlow({ part, embedded = false, onCompleted }: QuizFlowProps)
                                     type="button"
                                     onClick={handleContinue}
                                     disabled={restoringFromServer}
-                                    className="group flex h-14 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[14.5px] font-medium text-white transition active:scale-[0.99] disabled:opacity-40 sm:gap-2 sm:px-6 sm:text-[16px]"
+                                    className={`group flex ${compactChrome ? 'h-11' : 'h-14'} min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[14.5px] font-medium text-white transition active:scale-[0.99] disabled:opacity-40 sm:gap-2 sm:px-6 sm:text-[16px]`}
                                     style={{
                                         background: isLastStep ? 'var(--q-primary)' : 'var(--q-ink)',
                                         fontFamily: 'var(--q-sans)',
@@ -763,14 +792,16 @@ export function QuizFlow({ part, embedded = false, onCompleted }: QuizFlowProps)
                                     {submitError}
                                 </p>
                             )}
-                            <div className="mx-auto max-w-[560px] px-6">
-                                <p
-                                    className="mt-2.5 text-center text-[12px]"
-                                    style={{ color: 'var(--q-muted)', fontFamily: 'var(--q-sans)' }}
-                                >
-                                    {user ? 'Saved as you go. Come back any time.' : 'Saved on this device.'}
-                                </p>
-                            </div>
+                            {!compactChrome && (
+                                <div className="mx-auto max-w-[560px] px-6">
+                                    <p
+                                        className="mt-2.5 text-center text-[12px]"
+                                        style={{ color: 'var(--q-muted)', fontFamily: 'var(--q-sans)' }}
+                                    >
+                                        {user ? 'Saved as you go. Come back any time.' : 'Saved on this device.'}
+                                    </p>
+                                </div>
+                            )}
                         </div>
                     )}
                 </>
