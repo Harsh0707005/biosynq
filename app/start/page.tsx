@@ -94,9 +94,7 @@ function StartPageContent() {
         console.error('Error resolving start route:', error);
       }
 
-      if (!cancelled) {
-        router.replace('/funnel/blood-report');
-      }
+      // Could not tell where they are: stay on the details form rather than guess a page.
     };
 
     routeExistingUser();

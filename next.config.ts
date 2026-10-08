@@ -31,17 +31,32 @@ const nextConfig: NextConfig = {
       },
       {
         source: "/report/deficiencies",
-        destination: "/quiz/complete/funnel-analysis-report-generated",
+        destination: "/plan/thank-you-spb",
         permanent: true,
       },
       {
+        source: "/funnel/:path*",
+        destination: "/plan/thank-you-spb",
+        permanent: false,
+      },
+      {
+        source: "/post-payment/:path*",
+        destination: "/plan/thank-you-spb",
+        permanent: false,
+      },
+      {
+        source: "/quiz/complete/funnel-analysis-report-generated",
+        destination: "/plan/thank-you-spb",
+        permanent: false,
+      },
+      {
         source: "/funnel/deficiencies",
-        destination: "/quiz/complete/funnel-analysis-report-generated",
+        destination: "/plan/thank-you-spb",
         permanent: true,
       },
       {
         source: "/funnel/analysis-report",
-        destination: "/quiz/complete/funnel-analysis-report-generated",
+        destination: "/plan/thank-you-spb",
         permanent: true,
       },
     ];

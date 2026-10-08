@@ -27,11 +27,10 @@ export const FUNNEL_DESTINATION_PATHS: Record<FunnelDestination, string> = {
     plan: '/plan',
     // Where a package buyer books or uploads their blood work, and waits for their plan.
     'plan-thank-you': PLAN_THANK_YOU_PATH,
-    // Same page website users go through (post-payment/dashboard "Schedule" flow) — the
-    // WhatsApp CTA reuses it instead of a separate mock booking page.
-    'blood-test': '/funnel/blood-report',
+    // Booking and upload live on the order page now; the old funnel pages are gone.
+    'blood-test': PLAN_THANK_YOU_PATH,
     dashboard: '/dashboard',
-    funnel: '/funnel/48h',
+    funnel: PLAN_THANK_YOU_PATH,
 };
 
 /**
@@ -62,8 +61,10 @@ export async function resolveFunnelDestination(userId: string): Promise<FunnelDe
     }
 
     if (!user?.hasCompletedQuiz) return 'quiz';
-    if (!bloodReport) return 'blood-test';
-    return 'funnel';
+    // Finished the questionnaire in the older single-part flow: payment still comes first.
+    const step = await getPlanBloodStep(userId);
+    if (!step.paid) return 'plan';
+    return bloodReport ? 'funnel' : 'blood-test';
 }
 
 /** Appends `?tab=schedule|upload` to the blood-test path so it lands directly on step 2 pre-selected; a no-op for every other destination. */

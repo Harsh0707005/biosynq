@@ -113,7 +113,7 @@ export default function CheckoutPage() {
             });
 
             if (response.ok) {
-                router.push('/post-payment/success');
+                router.push('/plan/thank-you-spb');
             } else {
                 alert('Payment verification failed');
                 setLoading(false);

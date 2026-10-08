@@ -482,10 +482,10 @@ export const AUTOMATION_REGISTRY: AutomationEntry[] = [
         audience: 'admin',
         stage: 'Admin alerts',
         status: 'active',
-        trigger: 'A customer books a home collection (order page or older booking page).',
+        trigger: 'A customer books a home collection on the order page.',
         timing: 'Immediately.',
         rules: 'Every booking.',
-        source: 'app/api/plan/blood-step/schedule/route.ts, app/api/booking/create/route.ts',
+        source: 'app/api/plan/blood-step/schedule/route.ts',
     },
     {
         id: 'admin_bw_updated',

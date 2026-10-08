@@ -1095,7 +1095,7 @@ export default function UserDashboardLayout({
                                                     {bloodLab.detail ? ` · ${bloodLab.detail}` : ''}
                                                 </p>
                                             ) : (
-                                                <Link href="/funnel/blood-report?from=dashboard" className="block mt-3 font-semibold underline" style={{ color: ORANGE }}>
+                                                <Link href="/plan/thank-you-spb" className="block mt-3 font-semibold underline" style={{ color: ORANGE }}>
                                                     Complete lab steps →
                                                 </Link>
                                             )}
@@ -1830,7 +1830,7 @@ export default function UserDashboardLayout({
                                                     Keep your blood work up to date so your plan stays accurate.
                                                 </p>
                                                 <Link
-                                                    href="/funnel/blood-report?from=dashboard-account"
+                                                    href="/plan/thank-you-spb"
                                                     className="mt-3 block text-center rounded-lg py-2.5 text-sm font-semibold text-white hover:opacity-90 transition"
                                                     style={{ background: BLACK }}
                                                 >

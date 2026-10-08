@@ -36,20 +36,17 @@ export function resolveJourneyPath(dash: JourneyDashboard | null | undefined): J
     const responses = dash.quizResponses ?? {};
     const hasAnswers = Object.keys(responses).length > 0;
     const marker = responses.__lifestyle_progress__ as { completed?: boolean; part?: number } | undefined;
-    const firstHalfDone = Boolean(dash.hasCompletedQuizPart1) || (marker?.completed === true && marker?.part === 1);
+    const firstHalfDone =
+        Boolean(dash.hasCompletedQuizPart1) ||
+        Boolean(dash.hasCompletedQuizPart2) ||
+        marker?.completed === true;
 
-    // First half answered, not yet paid: the package page is the next step, not the old funnel.
-    if (firstHalfDone && !dash.hasCompletedQuizPart2 && !dash.quizSubmitted) {
-        return { path: PART1_COMPLETE_PATH, label: 'Continue Journey' };
-    }
+    // The first half is answered and nothing is paid: the package page is next. This must not
+    // look at whether a report exists: the first half itself now produces a preliminary report,
+    // and treating that as "finished" sent people who had just answered it to the old funnel.
+    if (firstHalfDone) return { path: PART1_COMPLETE_PATH, label: 'Continue Journey' };
 
-    const completed = Boolean(marker?.completed) || Boolean(dash.hasPrimaryReport) || Boolean(dash.quizSubmitted);
-    if (hasAnswers && !completed) return { path: '/quiz', label: 'Resume Questionnaire' };
-
-    if (completed) {
-        const bloodWorkDone = Boolean(dash.bloodLab?.locked) || Boolean(dash.bloodTest?.isCompleted);
-        return { path: bloodWorkDone ? '/funnel/48h' : '/funnel/blood-report', label: 'Continue Journey' };
-    }
+    if (hasAnswers) return { path: '/quiz', label: 'Resume Questionnaire' };
 
     return { path: '/start', label: 'Build your personalized Supplement kit' };
 }

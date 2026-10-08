@@ -388,7 +388,7 @@ export default function FunnelDeficiencyReportView({
                         <button
                             type="button"
                             className="uv-cta-btn"
-                            onClick={() => router.push('/funnel/blood-report')}
+                            onClick={() => router.push('/plan')}
                             style={{
                                 display: 'inline-block', background: PRIMARY_ORANGE, color: BLACK,
                                 padding: '14px 40px', borderRadius: 6, fontWeight: 600,
@@ -434,7 +434,7 @@ export default function FunnelDeficiencyReportView({
                     <button
                         type="button"
                         className="uv-sticky-cta-btn"
-                        onClick={() => router.push('/funnel/blood-report')}
+                        onClick={() => router.push('/plan')}
                         style={{
                             background: PRIMARY_ORANGE, color: BLACK,
                             padding: '12px 32px', borderRadius: 6, fontWeight: 700,
