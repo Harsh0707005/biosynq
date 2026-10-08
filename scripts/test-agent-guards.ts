@@ -49,6 +49,14 @@ t('does not flag an ordinary reply',
 t('does not flag a refusal that mentions the verbs',
     !replyPromisesAction("I can't enable reminders from here — you can turn them on from your dashboard."));
 
+// --- Source keys never reach the customer
+t('strips a trailing (user.status)', sanitizeOutgoing('Your plan is still under review (user.status).') === 'Your plan is still under review.', sanitizeOutgoing('Your plan is still under review (user.status).'));
+t('strips a bracketed knowledge key', sanitizeOutgoing('We test 74 markers [brand.pricing].') === 'We test 74 markers.', sanitizeOutgoing('We test 74 markers [brand.pricing].'));
+t('grounding accepts user.status for a linked number', validateGrounding(['user.status'], [], false, true).ok);
+t('grounding rejects user.status for an unlinked number', !validateGrounding(['user.status'], [], false, false).ok);
+t('a send label passes when a file is on offer', validateQuickReplies(['Send my report'], true).length === 1);
+t('a send label is dropped when nothing can be sent', validateQuickReplies(['Send my report'], false).length === 0);
+
 // --- House style: enforced in code, not just asked for in the prompt ----------
 const sz = sanitizeOutgoing;
 t('em dash becomes a comma', sz('Hi — welcome to Uveraa.') === 'Hi, welcome to Uveraa.', sz('Hi — welcome to Uveraa.'));

@@ -1,8 +1,8 @@
 /**
- * WhatsApp AI customer-support agent orchestrator — CONVERSATION ONLY.
+ * WhatsApp AI customer-support agent orchestrator. Conversation, plus sending the customer their own listed files.
  *
- * This agent reads and explains. It performs no side effects: no DB writes, no file
- * sends, no template sends, no bookings, no toggles. Sending its own text reply is the
+ * This agent reads and explains. Its only side effect beyond replying is sending a file the
+ * customer asked for from a list built from their own records. No DB writes, no bookings, no toggles. Sending its own text reply is the
  * agent speaking, not an action.
  *
  * Two structural guarantees enforced here, not merely asked for in the prompt:
@@ -18,7 +18,9 @@ import { logAppError } from '@/lib/logging/appErrorLog';
 import { createInboxItem } from '@/lib/whatsapp/journey/inbox';
 import { sendWhatsAppTextMessage, sendWhatsAppReplyButtons } from '@/lib/whatsapp/sendWhatsapp';
 import { buildAgentContext, PRE_RELEASE_STILL_REVIEWING_REPLY } from '@/lib/whatsapp/aiAgent/contextBuilder';
-import { KNOWLEDGE_KEYS, PERSONAL_CONTEXT_KEY } from '@/lib/whatsapp/aiAgent/knowledge';
+import { ACCOUNT_STATUS_KEY, KNOWLEDGE_KEYS, PERSONAL_CONTEXT_KEY } from '@/lib/whatsapp/aiAgent/knowledge';
+import { sendCustomerFiles } from '@/lib/whatsapp/aiAgent/sendFiles';
+import type { SendableFileKey } from '@/lib/whatsapp/aiAgent/accountStatus';
 import {
     getAgentProvider,
     getAgentTimeoutMs,
@@ -70,6 +72,9 @@ const MAX_USER_MESSAGE_CHARS = 2000;
 const ACTION_OFFER_RE =
     /\b(?:enable|disable|turn (?:on|off)|set|mark|update|change|book|schedule|reschedule|arrange|send|share|email|cancel|refund|pause|resume|track|order|place|add|remove|register|sign you up|do (?:it|that) for you|pass (?:this|it|that)|flag (?:this|it|that)|escalate|forward (?:this|it|that)|raise (?:this|it|that)|check with)\b/i;
 
+/** A label that is only about sending a file, which the agent can honour when one is listed. */
+const SEND_ONLY_RE = /^(?:send|share)\b[\w\s']*$/i;
+
 const OFFER_FRAME_RE =
     /\b(?:would you like me to|shall i|do you want me to|want me to|should i|i can (?:go ahead|do)|let me)\b/i;
 
@@ -87,6 +92,8 @@ type AgentDecision = {
     handoffReason: HandoffReason | null;
     /** Up to three tappable choices, so the chat is not left open ended. */
     quickReplies: string[];
+    /** Files to send after the reply. Checked against what is actually available. */
+    sendFiles: string[];
 };
 
 /** WhatsApp caps reply buttons at three, twenty characters each. */
@@ -131,6 +138,9 @@ function parseDecision(raw: string): AgentDecision | null {
         quickReplies: Array.isArray(parsed.quickReplies)
             ? parsed.quickReplies.filter((q): q is string => typeof q === 'string')
             : [],
+        sendFiles: Array.isArray(parsed.sendFiles)
+            ? parsed.sendFiles.filter((q): q is string => typeof q === 'string')
+            : [],
     };
 }
 
@@ -138,13 +148,13 @@ function parseDecision(raw: string): AgentDecision | null {
  * Buttons get the same treatment as follow-ups: a tappable option the agent cannot honour
  * is worse than no button at all, because tapping it is an explicit request.
  */
-export function validateQuickReplies(labels: string[]): string[] {
+export function validateQuickReplies(labels: string[], canSendFiles = false): string[] {
     const seen = new Set<string>();
     const out: string[] = [];
     for (const raw of labels) {
         const label = sanitizeOutgoing(raw).replace(/\s+/g, ' ').trim();
         if (!label || label.length > MAX_QUICK_REPLY_CHARS) continue;
-        if (ACTION_OFFER_RE.test(label)) continue;
+        if (ACTION_OFFER_RE.test(label) && !(canSendFiles && SEND_ONLY_RE.test(label))) continue;
         const key = label.toLowerCase();
         if (seen.has(key)) continue;
         seen.add(key);
@@ -162,7 +172,8 @@ export function validateQuickReplies(labels: string[]): string[] {
 export function validateGrounding(
     keys: string[],
     availableFaqKeys: string[],
-    personalDataAvailable: boolean
+    personalDataAvailable: boolean,
+    statusAvailable = false
 ): { ok: boolean; valid: string[]; invalid: string[] } {
     const faq = new Set(availableFaqKeys);
     const valid: string[] = [];
@@ -171,7 +182,8 @@ export function validateGrounding(
         if (
             KNOWLEDGE_KEYS.has(key) ||
             faq.has(key) ||
-            (key === PERSONAL_CONTEXT_KEY && personalDataAvailable)
+            (key === PERSONAL_CONTEXT_KEY && personalDataAvailable) ||
+            (key === ACCOUNT_STATUS_KEY && statusAvailable)
         ) {
             valid.push(key);
         } else {
@@ -218,6 +230,11 @@ export function replyPromisesAction(reply: string): boolean {
  */
 export function sanitizeOutgoing(text: string): string {
     let out = text;
+
+    // Source keys are for grounding, never for the customer: "(user.status)", "[brand.pricing]".
+    out = out
+        .replace(/\s*[(\[](?:user\.(?:status|account)|faq:[\w.-]+|[a-z]+(?:_[a-z]+)*\.[a-z_]+)[)\]]/gi, '')
+        .replace(/\b(?:user\.(?:status|account)|faq:[\w.-]+)\b/gi, '');
 
     // A dash between two small numbers is a range, not punctuation: "8-10 minutes" must not
     // become "8, 10 minutes". Bounded to short runs and fenced off from adjacent word
@@ -371,7 +388,8 @@ export async function handleWithAiAgent(input: {
         const grounding = validateGrounding(
             decision.groundingKeys,
             ctx.availableFaqKeys,
-            personalDataAvailable
+            personalDataAvailable,
+            ctx.statusAvailable
         );
         if (!grounding.ok) {
             log('ungrounded_reply_blocked', {
@@ -389,7 +407,18 @@ export async function handleWithAiAgent(input: {
             return { handled: true };
         }
 
-        if (replyPromisesAction(decision.reply)) {
+        // Only keys that were actually on offer this turn count. Anything else is dropped.
+        const offeredKeys = new Set<string>(ctx.availableFiles.map((f) => f.key));
+        const filesToSend = [...new Set(decision.sendFiles)].filter((k): k is SendableFileKey => offeredKeys.has(k));
+        if (decision.sendFiles.length > filesToSend.length) {
+            log('send_files_dropped', {
+                conversationId: input.conversationId,
+                asked: decision.sendFiles,
+                offered: [...offeredKeys],
+            });
+        }
+
+        if (filesToSend.length === 0 && replyPromisesAction(decision.reply)) {
             log('reply_promised_action_blocked', {
                 conversationId: input.conversationId,
                 preview: decision.reply.slice(0, 160),
@@ -414,7 +443,7 @@ export async function handleWithAiAgent(input: {
             return { handled: true };
         }
 
-        const quickReplies = validateQuickReplies(decision.quickReplies);
+        const quickReplies = validateQuickReplies(decision.quickReplies, ctx.availableFiles.length > 0);
         if (quickReplies.length > 0) {
             await sendWhatsAppReplyButtons(
                 input.waPhoneNumber,
@@ -427,6 +456,32 @@ export async function handleWithAiAgent(input: {
             await sendWhatsAppTextMessage(input.waPhoneNumber, replyText, false, {
                 source: 'AUTOMATION',
             });
+        }
+
+        if (filesToSend.length > 0 && ctx.userId) {
+            const outcome = await sendCustomerFiles({
+                userId: ctx.userId,
+                waPhoneNumber: input.waPhoneNumber,
+                keys: filesToSend,
+            });
+            if (outcome.failed.length > 0) {
+                log('send_files_failed', { conversationId: input.conversationId, ...outcome });
+                await Promise.all([
+                    sendWhatsAppTextMessage(
+                        input.waPhoneNumber,
+                        "I couldn't attach that just now. I've asked our team to send it to you directly.",
+                        false,
+                        { source: 'AUTOMATION' }
+                    ),
+                    createInboxItem({
+                        conversationId: input.conversationId,
+                        reason: 'ai_agent_file_send_failed',
+                        priority: 'HIGH',
+                    }),
+                ]);
+            } else {
+                log('files_sent', { conversationId: input.conversationId, keys: outcome.sent });
+            }
         }
 
         log('replied', {

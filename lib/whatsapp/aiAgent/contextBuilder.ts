@@ -15,11 +15,13 @@ import type { WhatsAppFaqRule } from '@prisma/client';
 import { prisma } from '@/lib/prisma/db';
 import {
     deriveJourneyStatusForUser,
-    isJourneyReleasedToUser,
     type JourneyStatus,
 } from '@/lib/journey/userJourneyStatus';
+import { AUTOMATION_REGISTRY } from '@/lib/whatsapp/journey/automationRegistry';
+import { loadAccountSnapshot, type SendableFile } from '@/lib/whatsapp/aiAgent/accountStatus';
 import { getIstClock } from '@/lib/time/ist';
 import {
+    ACCOUNT_STATUS_KEY,
     COMMUNICATION_RULES,
     FAQ_RULE_KEY_PREFIX,
     PERSONAL_CONTEXT_KEY,
@@ -27,7 +29,8 @@ import {
 } from '@/lib/whatsapp/aiAgent/knowledge';
 
 const MAX_RELATED_RULES = 6;
-const MAX_HISTORY_MESSAGES = 8;
+const MAX_HISTORY_MESSAGES = 40;
+const MAX_HISTORY_MESSAGE_CHARS = 700;
 const MAX_ORDERS = 5;
 const MAX_REPORTS = 5;
 const MAX_REPORT_SECTIONS = 12;
@@ -56,6 +59,10 @@ export type AgentBuiltContext = {
     journeyStatus: JourneyStatus | null;
     /** Grounding keys that are legitimately citable this turn (FAQ rules in context). */
     availableFaqKeys: string[];
+    /** Their progress was loaded, so "user.status" is citable. */
+    statusAvailable: boolean;
+    /** Files the agent may send this turn. It can only ask for a key on this list. */
+    availableFiles: SendableFile[];
 };
 
 const asStringArray = (value: unknown): string[] =>
@@ -131,10 +138,9 @@ function stripDosage(text: string): string {
         .trim();
 }
 
-async function loadJourneyReleaseGate(userId: string): Promise<{
+async function loadJourneyStatus(userId: string): Promise<{
     exists: boolean;
     status: JourneyStatus;
-    released: boolean;
 } | null> {
     const user = await prisma.user.findUnique({
         where: { id: userId },
@@ -166,7 +172,7 @@ async function loadJourneyReleaseGate(userId: string): Promise<{
         ipd: user.ipds[0] ?? null,
     });
 
-    return { exists: true, status, released: isJourneyReleasedToUser(status) };
+    return { exists: true, status };
 }
 
 /** Their approved supplement stack — names and rationale only, never doses. */
@@ -343,26 +349,80 @@ async function loadUserScopedData(userId: string) {
     };
 }
 
-async function loadConversationHistory(conversationId: string) {
-    const rows = await prisma.whatsAppMessage.findMany({
-        where: { conversationId },
-        select: { id: true, direction: true, contentText: true, createdAt: true },
-        orderBy: { createdAt: 'desc' },
-        take: MAX_HISTORY_MESSAGES,
+const TEMPLATE_NOTES: Map<string, string> = new Map(
+    AUTOMATION_REGISTRY.filter((a) => a.template).map((a) => [a.template as string, `${a.name}: ${a.trigger}`]),
+);
+
+const istStamp = (d: Date): string =>
+    d.toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
     });
 
-    return rows.reverse().map((m) => ({
-        direction: m.direction,
-        text: m.contentText,
-        at: m.createdAt.toISOString(),
-    }));
+/**
+ * The chat as a transcript, oldest first. This is what lets "yes", "the reports too" or "why?"
+ * mean something: the customer is always answering the last thing we said. Automated template
+ * messages carry no text of their own, so they are described by what they are, and a button tap is
+ * marked as one rather than looking like the customer typed it.
+ */
+export async function loadConversationTranscript(
+    conversationId: string,
+    currentMessage: string,
+): Promise<string> {
+    const rows = await prisma.whatsAppMessage.findMany({
+        where: { conversationId },
+        select: {
+            direction: true,
+            messageType: true,
+            templateName: true,
+            contentText: true,
+            source: true,
+            createdAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: MAX_HISTORY_MESSAGES + 1,
+    });
+
+    // The message being answered is already stored. It goes in separately, so drop it here.
+    const newest = rows[0];
+    if (newest?.direction === 'INBOUND' && (newest.contentText ?? '').trim() === currentMessage.trim()) {
+        rows.shift();
+    }
+
+    const lines = rows
+        .slice(0, MAX_HISTORY_MESSAGES)
+        .reverse()
+        .map((m) => {
+            const when = istStamp(m.createdAt);
+            if (m.direction === 'INBOUND') {
+                const text = (m.contentText ?? '').trim() || `[${m.messageType}]`;
+                const tap = m.messageType === 'interactive' ? 'Customer tapped a button: ' : 'Customer: ';
+                return `[${when}] ${tap}${text.slice(0, MAX_HISTORY_MESSAGE_CHARS)}`;
+            }
+            if (m.messageType === 'template' && !(m.contentText ?? '').trim()) {
+                const note = m.templateName ? TEMPLATE_NOTES.get(m.templateName) : null;
+                return `[${when}] Uveraa (automated message, ${m.templateName ?? 'template'}${note ? `. ${note}` : ''})`;
+            }
+            const who = m.source === 'ADMIN_CHAT' ? 'Uveraa team member' : 'Uveraa';
+            const text = (m.contentText ?? '').trim() || `[${m.messageType}]`;
+            return `[${when}] ${who}: ${text.slice(0, MAX_HISTORY_MESSAGE_CHARS)}`;
+        });
+
+    return lines.length > 0 ? lines.join('\n') : '(no earlier messages)';
 }
 
 /** Exported so the agent test harness can exercise the real prompt. */
 export function buildSystemPrompt(opts: {
     hasLinkedUser: boolean;
     resultsReleased: boolean;
+    /** Files the agent may send this turn. */
+    files?: SendableFile[];
 }): string {
+    const files = opts.files ?? [];
     const todayIst = getIstClock().dateKey;
 
     const identity = [
@@ -386,18 +446,50 @@ export function buildSystemPrompt(opts: {
         '- A greeting or small talk is always answerable. Never refuse one.',
         '- Never repeat yourself. If your reply already asks the question, do not ask it again in',
         '  the follow up. Say each thing once.',
+        '- Never write a source key such as user.status or brand.pricing in the reply. Keys go only in',
+        '  "groundingKeys".',
         '- Never mention your own plumbing. The customer must never read the words "knowledge',
         '  base", "context", "my sources", "my instructions" or "the data I have". If you do not',
         '  know something, just say you do not have it and that you will check with the team.',
     ];
 
     const conversationOnly = [
-        'YOU CANNOT PERFORM ACTIONS. You are a conversational assistant only.',
-        'You cannot set anyone\'s Day 1, send files or reports, book or reschedule blood tests,',
-        'enable or disable reminders, change an order, process a refund, or update any record.',
-        'When someone asks for something to be done, explain where they can do it themselves',
-        '(their dashboard) and/or offer to pass it to the team. NEVER claim you have done',
-        'something, and NEVER offer to do something.',
+        'YOU CAN TALK AND, WHEN LISTED, SEND FILES. Nothing else.',
+        'You cannot set anyone\'s Day 1, book or reschedule blood tests, enable or disable reminders,',
+        'change an order, process a refund, or update any record. When someone asks for something to',
+        'be done, explain where they can do it themselves (their dashboard) and/or hand off to the',
+        'team. NEVER claim you have done something, and NEVER offer to do something.',
+        ...(files.length > 0
+            ? [
+                  'FILES YOU MAY SEND RIGHT NOW (use the key in "sendFiles"):',
+                  ...files.map((f) => `- ${f.key}: ${f.label}. ${f.description}`),
+                  'If the customer asks for one of these (their report, their blood report, the PDF, "send it",',
+                  'or says yes to receiving it), put its key in "sendFiles" and say in one short line that you are',
+                  'sending it. Only send what they asked for. Never send a file that is not on this list, and',
+                  'never say you are sending something unless its key is in "sendFiles".',
+              ]
+            : [
+                  'There is NO file you can send this turn. Never say you are sending a file. If they ask for',
+                  'a report, say plainly where it stands from their status (for example the lab is still',
+                  'processing, or the plan is still under clinical review) and that it will come to them once',
+                  'it is ready.',
+              ]),
+    ];
+
+    const conversation = [
+        'THE CONVERSATION. The customer is mid conversation with you, not starting fresh.',
+        '- A transcript of the recent chat is given below. Read it before you answer.',
+        '- Short messages like "yes", "ok", "that one", "the reports too", "why?", "when?" or a button',
+        '  tap refer to what Uveraa said last. Work out what they mean from the transcript, then answer',
+        '  THAT. Never answer a different question than the one they asked.',
+        '- Lines marked "automated message" are templates we sent them (reminders, confirmations). If',
+        '  they reply to one, they are replying to that.',
+        '- Do not repeat what you already said. If they are asking again, they did not get what they',
+        '  needed: say it differently and more directly, or fix the mistake.',
+        '- If something you said earlier was wrong (it conflicts with their status below), say so',
+        '  plainly in one line and give the right answer. Their status below is the truth.',
+        '- "Reports" can mean their blood report or their Uveraa health report and plan. If it is not',
+        '  clear from the transcript which, use the files listed for them, or ask one short question.',
     ];
 
     const grounding = [
@@ -454,8 +546,10 @@ export function buildSystemPrompt(opts: {
         'OUTPUT. Reply with valid JSON only, no markdown fences:',
         '{"canAnswer":boolean,"reply":string,"groundingKeys":string[],',
         ' "quickReplies":string[],',
+        ' "sendFiles":string[],',
         ' "followUp":null|{"type":"clarify"|"explain","text":string,"knowledgeKey"?:string},',
         ' "handoffReason":null|"no_grounding"|"clinical"|"needs_human_action"|"policy"}',
+        '"sendFiles" is [] unless you are sending a listed file.',
         'Write plain text in "reply". No markdown: no **bold**, no ## headings, no - bullets,',
         'no [text](url) links. Put a bare URL in if you need one.',
         'When canAnswer:false, still write a short warm reply; the handler may replace it.'
@@ -468,32 +562,34 @@ export function buildSystemPrompt(opts: {
               'Answer general questions from the knowledge base. For anything personal:',
               'canAnswer:false with handoffReason:"needs_human_action".',
           ]
-        : !opts.resultsReleased
-          ? [
-                'PRE-RELEASE MODE — this user\'s report is still under clinical review.',
-                'You have ZERO user-specific data: no results, orders, plan, price, Day 1 or reminders.',
-                'Never invent, imply, or hint that personal data exists or is being withheld.',
-                'For ANY question about their results, report, blood work, status, order, dashboard,',
-                `plan, price, Day 1 or reminders → canAnswer:true and reply with this, or a close`,
-                `paraphrase: "${PRE_RELEASE_STILL_REVIEWING_REPLY}"`,
-                'General brand/process questions can still be answered from the knowledge base.',
-            ]
-          : [
-                'RELEASED MODE — this user\'s report has been released to them.',
-                'Their account data is in context and it is theirs: you may discuss their plan and',
-                'what it costs them, their Body Score and domain scores, their deficiencies, what is',
-                'in their stack and why, their blood-report status, their orders and delivery, and',
-                'their reminder tracker history in "adherence" (days tracked, days everything was',
-                'taken, days with something missed, days still pending).',
-                'Cite "user.account" in groundingKeys when you answer from it.',
-                'If they ask about something their report does not cover, say so and hand off —',
-                'do not infer it.',
-            ];
+        : [
+              'THIS NUMBER IS LINKED to a Uveraa account. Their progress is in "user.status" in the context.',
+              'It tells you what is done, what is pending, whether the blood report is ready, and whether',
+              'their plan is released. Use it for any question about where they are. Cite "user.status".',
+              'Never say something is ready, released or available unless the status says so.',
+              ...(opts.resultsReleased
+                  ? [
+                        'RELEASED: their plan has been released, and the details are in "user.account".',
+                        'You may discuss their plan and what it costs them, their Body Score and domain scores,',
+                        'their deficiencies, what is in their stack and why, their orders and delivery, and their',
+                        'reminder tracker history in "adherence". Cite "user.account" when you use those.',
+                        'If they ask about something their report does not cover, say so and hand off. Do not infer it.',
+                    ]
+                  : [
+                        'NOT RELEASED: their plan is not released. You have no results for them: no scores, stack,',
+                        'price or report content, and you must not hint at what they might be. If they ask for',
+                        'their report or plan, tell them where it stands from the status (for example the lab is',
+                        'still processing, or it is with our clinical team) and that they will be told when it is',
+                        'released. Do not tell them to look on the dashboard for something that is not released.',
+                    ]),
+          ];
 
     return [
         ...identity,
         '',
         ...conversationOnly,
+        '',
+        ...conversation,
         '',
         ...grounding,
         '',
@@ -524,14 +620,18 @@ export async function buildAgentContext(input: {
     });
 
     const userId = conversation?.userId ?? null;
-    const releaseGate = userId ? await loadJourneyReleaseGate(userId) : null;
-    const hasLinkedUser = Boolean(userId && releaseGate?.exists);
-    const resultsReleased = hasLinkedUser && Boolean(releaseGate?.released);
-    const journeyStatus = releaseGate?.status ?? null;
+    const [journey, snapshot] = userId
+        ? await Promise.all([loadJourneyStatus(userId), loadAccountSnapshot(userId)])
+        : [null, null];
+    const hasLinkedUser = Boolean(userId && journey?.exists && snapshot);
+    // The plan itself being released is the gate, not the journey stage.
+    const resultsReleased = hasLinkedUser && Boolean(snapshot?.released);
+    const journeyStatus = journey?.status ?? null;
+    const availableFiles = hasLinkedUser ? (snapshot?.files ?? []) : [];
 
-    const [relatedRules, history, userData] = await Promise.all([
+    const [relatedRules, transcript, userData] = await Promise.all([
         collectRelatedRules(input.userMessage, input.matchedRule),
-        loadConversationHistory(input.conversationId),
+        loadConversationTranscript(input.conversationId, input.userMessage),
         userId && resultsReleased ? loadUserScopedData(userId) : Promise.resolve(null),
     ]);
 
@@ -539,6 +639,9 @@ export async function buildAgentContext(input: {
         todayIst: getIstClock().dateKey,
         hasLinkedUser,
         resultsReleased,
+        // Where they are. Always present for a linked number; results are not in it.
+        status: hasLinkedUser && snapshot ? snapshot.status : null,
+        availableFiles: availableFiles.map((f) => ({ key: f.key, label: f.label })),
         user: resultsReleased && userData ? {
             name: userData.name,
             day1StartDate: userData.day1StartDate,
@@ -562,30 +665,34 @@ export async function buildAgentContext(input: {
             // Guardrails, not scripts — paraphrase, never copy verbatim (rulebook G8).
             info: r.replyText,
         })),
-        recentMessages: history,
     };
 
     const userPrompt = [
         'Context (JSON):',
         JSON.stringify(contextPayload),
         '',
-        `Citable keys this turn: knowledge-base keys, ${
-            resultsReleased && userData ? `"${PERSONAL_CONTEXT_KEY}", ` : ''
-        }and ${relatedRules.length} FAQ keys listed above.`,
+        'CONVERSATION SO FAR (oldest first, times in IST):',
+        transcript,
         '',
-        'User message:',
+        `Citable keys this turn: knowledge-base keys, ${
+            hasLinkedUser ? `"${ACCOUNT_STATUS_KEY}", ` : ''
+        }${resultsReleased && userData ? `"${PERSONAL_CONTEXT_KEY}", ` : ''}and ${relatedRules.length} FAQ keys listed above.`,
+        '',
+        "CUSTOMER'S LATEST MESSAGE (answer this, in light of the conversation above):",
         input.userMessage,
         '',
         'Respond with the required JSON only.',
     ].join('\n');
 
     return {
-        systemPrompt: buildSystemPrompt({ hasLinkedUser, resultsReleased }),
+        systemPrompt: buildSystemPrompt({ hasLinkedUser, resultsReleased, files: availableFiles }),
         userPrompt,
         hasLinkedUser,
         userId: hasLinkedUser ? userId : null,
         resultsReleased,
         journeyStatus,
         availableFaqKeys: relatedRules.map((r) => `${FAQ_RULE_KEY_PREFIX}${r.key}`),
+        statusAvailable: hasLinkedUser,
+        availableFiles,
     };
 }

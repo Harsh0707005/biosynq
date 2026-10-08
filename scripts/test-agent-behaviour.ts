@@ -20,19 +20,37 @@ const RELEASED_USER = {
     bloodReports: [{ reportType: 'thyrocare', status: 'completed', appointmentDate: '2026-08-10', requestedDate: null, completedAt: '2026-08-10', hasFile: true, createdAt: '2026-08-09' }],
 };
 
+const STATUS = {
+    pre: {
+        firstName: 'Ayushi', questionnaire: { firstHalfDone: true, secondHalfDone: true }, packagePaid: true,
+        bloodWork: { route: 'home_collection', stage: 'Home collection is booked.', collectionDate: '2026-09-02', reportsUploadedByCustomer: 0, labResults: 'The lab is processing the sample. The report is NOT ready yet.' },
+        plan: { stage: 'under_clinical_review', releasedToCustomer: false, description: 'Their plan has been drafted and is with our clinical team for review. It is NOT released yet, so there is nothing for them to open or download.' },
+        orders: [],
+    },
+    released: {
+        firstName: 'Ayushi', questionnaire: { firstHalfDone: true, secondHalfDone: true }, packagePaid: true,
+        bloodWork: { route: 'home_collection', stage: 'Home collection is booked.', collectionDate: '2026-08-10', reportsUploadedByCustomer: 0, labResults: 'The lab results are ready.' },
+        plan: { stage: 'released', releasedToCustomer: true, description: 'The plan has been released. It is on their dashboard.' },
+        orders: [{ id: 'UV-ORD-20260901-00123', stage: 'Dispatched and on its way.', placedOn: '2026-09-01', hasTracking: true }],
+    },
+} as const;
+
 function ctxFor(mode: Mode, msg: string, history: {direction:string;text:string}[] = []) {
     const payload = {
         todayIst: '2026-09-03',
         hasLinkedUser: mode !== 'anon',
         resultsReleased: mode === 'released',
+        status: mode === 'anon' ? null : STATUS[mode],
+        availableFiles: [],
         user: mode === 'released' ? RELEASED_USER : null,
         faqRules: [],
-        recentMessages: history,
     };
     return [
         'Context (JSON):', JSON.stringify(payload), '',
-        `Citable keys this turn: knowledge-base keys${mode === 'released' ? `, "${PERSONAL_CONTEXT_KEY}"` : ''}.`,
-        '', 'User message:', msg, '', 'Respond with the required JSON only.',
+        'CONVERSATION SO FAR (oldest first, times in IST):',
+        history.length ? history.map((h) => `[8 Oct, 10:00 am] ${h.direction === 'INBOUND' ? 'Customer' : 'Uveraa'}: ${h.text}`).join('\n') : '(no earlier messages)', '',
+        `Citable keys this turn: knowledge-base keys${mode !== 'anon' ? ', "user.status"' : ''}${mode === 'released' ? `, "${PERSONAL_CONTEXT_KEY}"` : ''}.`,
+        '', "CUSTOMER'S LATEST MESSAGE (answer this, in light of the conversation above):", msg, '', 'Respond with the required JSON only.',
     ].join('\n');
 }
 
@@ -146,7 +164,7 @@ const CASES: Case[] = [
     if (!provider) { console.error('no provider'); process.exit(1); }
     let fails = 0;
     for (const c of CASES) {
-        const system = buildSystemPrompt({ hasLinkedUser: c.mode !== 'anon', resultsReleased: c.mode === 'released' });
+        const system = buildSystemPrompt({ hasLinkedUser: c.mode !== 'anon', resultsReleased: c.mode === 'released', files: [] });
         let verdict = 'ERROR', detail = '';
         try {
             const out = await provider.complete({ system, messages: [{ role: 'user', content: ctxFor(c.mode, c.msg, c.history) }], timeoutMs: 60000 });

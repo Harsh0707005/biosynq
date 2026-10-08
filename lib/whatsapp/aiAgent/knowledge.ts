@@ -213,11 +213,13 @@ export const KNOWLEDGE_KEYS: ReadonlySet<string> = new Set(UVERAA_KNOWLEDGE.map(
 
 /** Keys the agent may cite that are not knowledge-base entries. */
 export const PERSONAL_CONTEXT_KEY = 'user.account';
+/** Their progress (paid, blood work, plan under review or released). Citable for any linked number. */
+export const ACCOUNT_STATUS_KEY = 'user.status';
 export const FAQ_RULE_KEY_PREFIX = 'faq:';
 
 export function isValidGroundingKey(key: string): boolean {
     if (KNOWLEDGE_KEYS.has(key)) return true;
-    if (key === PERSONAL_CONTEXT_KEY) return true;
+    if (key === PERSONAL_CONTEXT_KEY || key === ACCOUNT_STATUS_KEY) return true;
     return key.startsWith(FAQ_RULE_KEY_PREFIX);
 }
 
