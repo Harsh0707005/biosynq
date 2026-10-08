@@ -13,7 +13,7 @@ import { formatInr } from '@/lib/plan/pricing';
  * Book the home collection for someone who has paid for it: either at checkout, or as a top-up
  * after their own report came up short.
  *
- * The plan flow needs its own route because /api/booking/create refuses anyone who has ever
+ * The plan flow needs its own route because the old booking route refused anyone who has ever
  * uploaded a report, and here a turned-down upload is exactly why they are booking.
  */
 export async function POST(req: NextRequest) {

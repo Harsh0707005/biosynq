@@ -1,7 +1,7 @@
 /**
  * What an uploaded blood report has to contain before it can stand in for a Thyrocare panel.
  *
- * This is the list the site already promises people: /funnel/blood-report and the plan page
+ * This is the list the site already promises people: the old booking page and the plan page
  * both say a report is "checked for required markers", and these are the eleven groups named
  * in that copy. It is deliberately narrower than the 74-marker Thyrocare panel we collect
  * ourselves — an outside lab report will never carry every derived index, but it does need to
