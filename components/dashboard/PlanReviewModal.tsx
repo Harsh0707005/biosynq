@@ -818,6 +818,9 @@ export default function PlanReviewModal({
                                 </div>
                             </div>
 
+                            {/* A Month 2 renewal is never offered the box choice: they already have one, and the
+                                price is the renewal price. includeDeliveryBox stays true there. */}
+                            {cycleMonth !== 2 && (
                             <label className="flex items-start gap-2.5 cursor-pointer select-none">
                                 <input
                                     type="checkbox"
@@ -832,6 +835,7 @@ export default function PlanReviewModal({
                                     </span>
                                 </span>
                             </label>
+                            )}
 
                             <label className="flex items-start gap-2.5 cursor-pointer select-none">
                                 <input
