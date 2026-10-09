@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
     return (
-        <LegalPage title="Privacy policy" updated="27 September 2026">
+        <LegalPage title="Privacy policy" updated="10 October 2026">
             <p>
                 Uveraa builds a personalized supplement package from what you tell us and what your blood
                 work shows. Both are health data, so this page sets out plainly what we hold, why we hold
@@ -33,9 +33,10 @@ export default function PrivacyPage() {
 
             <h2>Who can see it</h2>
             <ul>
-                <li>The clinical team reviewing your plan: a physician, a pharmacologist and a nutritionist.</li>
+                <li>The clinical team reviewing your plan: a doctor and our clinical staff.</li>
                 <li>Our operations team, to pack and ship your kit.</li>
-                <li>Our lab partner, for the collection and processing of your sample.</li>
+                <li>Our lab partner (Thyrocare), for the collection and processing of your sample.</li>
+                <li>Our courier partner (Rapidshyp), for delivery. They receive your address and contact details only.</li>
                 <li>Service providers who run our payments, messaging, email and file storage on our behalf.</li>
             </ul>
             <p>
@@ -45,9 +46,22 @@ export default function PrivacyPage() {
 
             <h2>How it is kept</h2>
             <p>
-                Reports and health data are encrypted in storage and in transit, and access is limited to
-                the people above. We keep your data while your account is active and for as long as we are
-                required to afterwards for tax and medical record-keeping.
+                Reports, health data and payment details are encrypted in storage and in transit. Access
+                is limited to staff who need it, and that access is logged and monitored. We keep your
+                data while your account is active and for a reasonable period afterwards to meet legal,
+                tax and medical record-keeping requirements.
+            </p>
+            <p>
+                Our payment, lab and shipping partners have their own privacy policies, and we require
+                them to meet data protection standards. If a security breach affects you, we will tell
+                you within 72 hours, as the law requires.
+            </p>
+
+            <h2>Cookies</h2>
+            <p>
+                We use cookies to keep you signed in, remember your progress and understand how the site
+                is used. You can turn cookies off in your browser settings, though parts of the site may
+                stop working.
             </p>
 
             <h2>Your choices</h2>
@@ -56,7 +70,11 @@ export default function PrivacyPage() {
                 <li>Ask us to delete your account and data, where we are not required to keep it.</li>
                 <li>Stop marketing messages at any time while still receiving messages about your order.</li>
             </ul>
-            <p>Write to info@uveraa.com for any of these and we will confirm once it is done.</p>
+            <p>
+                Write to info@uveraa.com for any of these and we will confirm once it is done. For legal
+                questions, our address is Indore, Madhya Pradesh, India, and these policies are governed
+                by the laws of India.
+            </p>
         </LegalPage>
     );
 }

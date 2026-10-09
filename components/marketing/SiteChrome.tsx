@@ -161,6 +161,7 @@ export function MarketingFooter({ flush = false }: { flush?: boolean } = {}) {
                     title="Legal"
                     links={[
                         { href: '/privacy', label: 'Privacy' },
+                        { href: '/disclaimer', label: 'Medical disclaimer' },
                         { href: '/terms', label: 'Terms' },
                         { href: '/refund', label: 'Refund policy' },
                     ]}
