@@ -46,7 +46,7 @@ const PRINCIPLES = [
 const TEAM = [
     {
         initials: 'PS',
-        photo: null,
+        photo: '/about/prateek-siyal.jpg',
         name: 'Prateek Siyal',
         role: 'Founder & CEO',
         bio: [
