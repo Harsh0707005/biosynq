@@ -1358,17 +1358,17 @@ export default function PlanPage() {
                         <div className="max-w-2xl">
                             <p className="eyebrow">Who signs off</p>
                             <h2 className="mt-2 text-[26px] sm:text-[34px]">
-                                A real clinical team reviews every package
+                                A doctor reviews every package
                             </h2>
                             <p className="mt-3 text-[14.5px] leading-relaxed text-ink-2">
                                 Nothing is dispatched on an algorithm alone.
                             </p>
                         </div>
-                        <ul className="-mx-6 mt-6 flex snap-x snap-mandatory gap-3 overflow-x-auto px-6 pb-2 [scrollbar-width:none] sm:mx-0 sm:gap-4 sm:px-0 sm:overflow-visible sm:grid sm:grid-cols-3">
+                        <ul className="mt-6">
                             {TEAM.map((m) => (
                                 <li
                                     key={m.name}
-                                    className="surface w-[82%] shrink-0 snap-start overflow-hidden bg-paper transition-transform duration-200 hover:-translate-y-0.5 sm:w-auto"
+                                    className="surface overflow-hidden bg-paper sm:grid sm:grid-cols-[240px_1fr]"
                                 >
                                     <img
                                         src={m.img}
@@ -1376,10 +1376,10 @@ export default function PlanPage() {
                                         loading="lazy"
                                         width={640}
                                         height={640}
-                                        className="h-[170px] w-full object-cover object-top sm:h-[190px]"
+                                        className="h-[260px] w-full object-cover object-top sm:h-full sm:min-h-[240px]"
                                     />
-                                    <div className="flex flex-col gap-1 p-4">
-                                        <h3 className="text-[18px]">{m.name}</h3>
+                                    <div className="flex flex-col justify-center gap-1 p-5 sm:p-7">
+                                        <h3 className="text-[20px]">{m.name}</h3>
                                         <p className="text-[13px] text-clinical">{m.role}</p>
                                         <p className="lab text-[12px] text-muted-foreground">{m.creds}</p>
                                         <p className="mt-1 text-[13.5px] leading-relaxed text-ink-2">{m.blurb}</p>

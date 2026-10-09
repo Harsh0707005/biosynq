@@ -207,25 +207,15 @@ export default function AboutPage() {
                             >
                                 <div
                                     className="relative aspect-[4/5] w-full overflow-hidden rounded-2xl sm:row-span-2"
-                                    style={{ background: p.photo ? BRAND.cream2 : BRAND.orange }}
+                                    style={{ background: BRAND.cream2 }}
                                 >
-                                    {p.photo ? (
-                                        <Image
-                                            src={p.photo}
-                                            alt={`${p.name}, ${p.role}`}
-                                            fill
-                                            sizes="(min-width: 640px) 168px, 88px"
-                                            className="object-cover object-top"
-                                        />
-                                    ) : (
-                                        <span
-                                            className="absolute inset-0 flex items-center justify-center text-[34px] text-white sm:text-[48px]"
-                                            style={{ fontFamily: 'DM Serif Display, Georgia, serif' }}
-                                            aria-hidden
-                                        >
-                                            {p.initials}
-                                        </span>
-                                    )}
+                                    <Image
+                                        src={p.photo}
+                                        alt={`${p.name}, ${p.role}`}
+                                        fill
+                                        sizes="(min-width: 640px) 168px, 88px"
+                                        className="object-cover object-top"
+                                    />
                                 </div>
                                 <div className="self-end sm:self-start">
                                     <h3 className="text-[19px] leading-tight sm:text-[22px]" style={{ fontFamily: 'DM Serif Display, Georgia, serif', color: BRAND.ink }}>

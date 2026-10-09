@@ -2,9 +2,6 @@ export const PLAN_ASSETS = {
     boxOpen: '/plan-assets/box-open.png',
     boxLifestyle: '/plan-assets/box-lifestyle.jpg',
     morning: '/plan-assets/lifestyle-morning.jpg',
-    teamDoctor: '/plan-assets/team-doctor.jpg',
-    teamPharmacologist: '/plan-assets/team-pharmacologist.jpg',
-    teamNutritionist: '/plan-assets/team-nutritionist.jpg',
     product1: '/plan-assets/uveraa-product-1.webp',
     product2: '/plan-assets/uveraa-product-2.webp',
     product3: '/plan-assets/uveraa-product-3.webp',
@@ -134,28 +131,12 @@ export const FOUNDER_POINTS = [
 
 export const TEAM = [
     {
-        name: 'Dr. Ananya Rao',
-        role: 'Physician, clinical sign-off',
-        creds: 'MBBS, MD (Internal Medicine)',
-        blurb: 'Reads your markers alongside medication and history, and signs the final formulation.',
-        img: PLAN_ASSETS.teamDoctor,
-        alt: 'Portrait of Dr. Ananya Rao, Physician, clinical sign-off at Uveraa',
-    },
-    {
-        name: 'Dr. Kabir Menon',
-        role: 'Pharmacologist, safety review',
-        creds: 'PharmD, Clinical Pharmacology',
-        blurb: 'Checks every nutrient for interactions, upper limits and timing conflicts.',
-        img: PLAN_ASSETS.teamPharmacologist,
-        alt: 'Portrait of Dr. Kabir Menon, Pharmacologist, safety review at Uveraa',
-    },
-    {
-        name: 'Ritika Sharma',
-        role: 'Clinical nutritionist',
-        creds: 'MSc Clinical Nutrition, RD',
-        blurb: 'Translates markers and daily habits into doses you can actually keep up with.',
-        img: PLAN_ASSETS.teamNutritionist,
-        alt: 'Portrait of Ritika Sharma, Clinical nutritionist at Uveraa',
+        name: 'Dr. Megharaj Chandawat',
+        role: 'Doctor & Clinical Head',
+        creds: 'MD Medicine',
+        blurb: 'Reads your markers alongside your medication and history, checks every nutrient for interactions and upper limits, and signs the final formulation.',
+        img: '/about/megharaj-chandawat.jpg',
+        alt: 'Portrait of Dr. Megharaj Chandawat, Doctor and Clinical Head at Uveraa',
     },
 ] as const;
 
@@ -171,7 +152,7 @@ export const COMPARE_ROWS = [
     ['Same formula for everyone', 'Built for {name}'],
     ['5–6 bottles', 'One daily sachet'],
     ['Set once, forever', 'Refined every month'],
-    ['No one checks interactions', 'Doctor + pharmacologist signed'],
+    ['No one checks interactions', 'Signed off by a doctor'],
 ] as const;
 
 export const REVIEWS = [
@@ -240,7 +221,7 @@ export const FAQS: { q: string; a: string }[] = [
     },
     {
         q: 'Is this safe with my medication?',
-        a: 'A physician and pharmacologist review every nutrient against your medication and history before anything ships. Doses stay within recognised safe upper limits.',
+        a: 'A doctor reviews every nutrient against your medication and history before anything ships. Doses stay within recognised safe upper limits.',
     },
     {
         q: 'How does monthly refinement work?',
