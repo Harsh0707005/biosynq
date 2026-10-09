@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
@@ -6,6 +6,7 @@ import { checkReadiness, runAutoGeneratePipeline } from '@/lib/ipd/autoGenerateP
 import { finalizeQuestionnaireForUser } from '@/lib/quiz/finalizeQuestionnaire';
 import { parseBookingNotes } from '@/lib/blood-report/parseBookingNotes';
 import { resolveStoredFileUrl } from '@/lib/storage/resolveFileUrl';
+import { sendBloodTestBooked, sendBloodTestRescheduled } from '@/lib/whatsapp/journey/bloodTestScheduleMessages';
 
 /** Statuses that are no longer an active/schedulable booking. */
 const TERMINAL_BLOOD_STATUSES = new Set(['cancelled', 'completed', 'analyzed']);
@@ -205,11 +206,24 @@ export async function PATCH(req: NextRequest) {
         return NextResponse.json({ error: 'Nothing to update' }, { status: 400 });
     }
 
+    const previous = appointmentDate !== undefined
+        ? await prisma.bloodReport.findUnique({ where: { id: reportId }, select: { appointmentDate: true } })
+        : null;
+
     const report = await prisma.bloodReport.update({
         where: { id: reportId },
         data: updateData,
         select: { id: true, status: true, userId: true, appointmentDate: true },
     });
+
+    // The customer hears about it whenever the date on their booking is set or moved.
+    if (appointmentDate !== undefined && report.appointmentDate) {
+        const before = previous?.appointmentDate ?? null;
+        if (!before || before.getTime() !== report.appointmentDate.getTime()) {
+            const when = report.appointmentDate;
+            after(() => (before ? sendBloodTestRescheduled(report.userId, when) : sendBloodTestBooked(report.userId, when)));
+        }
+    }
 
     // Auto-trigger IPD pipeline when blood report is completed/analyzed
     if (status === 'completed' || status === 'analyzed') {

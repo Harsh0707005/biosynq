@@ -1,5 +1,5 @@
 0 0 * * * cd /home/ubuntu/uveraa && /usr/bin/env bash -lc 'set -a && [ -f .env ] && . ./.env && set +a && ./scripts/backup-uveraa-db.sh' >> /home/ubuntu/data_backups/backup-cron.log 2>&1
 
-# Housekeeping tick: emails admins when a Month 1 tracker is about to end and rolls forward pending
-# adherence records. It sends no WhatsApp templates.
+# Tick: sends the evening-before blood test reminder (from 8 PM IST), emails admins when a Month 1
+# tracker is about to end, and rolls forward pending adherence records.
 */15 * * * * curl -s -X POST http://localhost:3000/api/internal/whatsapp-tick >> /home/ubuntu/uveraa/logs/cron-whatsapp-tick.log 2>&1

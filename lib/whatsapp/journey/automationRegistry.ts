@@ -168,6 +168,30 @@ export const AUTOMATION_REGISTRY: AutomationEntry[] = [
 
     // ── Blood work ──────────────────────────────────────────────────────────────
     {
+        id: 'blood_test_tomorrow_reminder',
+        name: 'Blood test tomorrow',
+        template: 'blood_test_tomorrow_reminder',
+        audience: 'customer',
+        stage: 'Blood work',
+        status: 'active',
+        trigger: 'A home blood collection is booked for the next day.',
+        timing: 'From 8 PM IST the evening before.',
+        rules: 'Once per booking date.',
+        source: 'lib/whatsapp/journey/bloodTestReminder.ts',
+    },
+    {
+        id: 'blood_test_rescheduled',
+        name: 'Blood test rescheduled',
+        template: 'blood_work_rescheduled',
+        audience: 'customer',
+        stage: 'Blood work',
+        status: 'active',
+        trigger: 'An admin changes the date on an already-dated blood test.',
+        timing: 'Immediately after the admin saves.',
+        rules: 'Every change.',
+        source: 'lib/whatsapp/journey/bloodTestScheduleMessages.ts',
+    },
+    {
         id: 'blood_work_scheduled',
         name: 'Blood collection booked',
         template: 'blood_work_scheduled',
