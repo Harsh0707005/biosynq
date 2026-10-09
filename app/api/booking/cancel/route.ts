@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
-import { notifyAdminsBloodTestCancelled } from '@/lib/whatsapp/journey/adminMessages';
 
 export async function POST() {
     try {
@@ -46,15 +45,6 @@ export async function POST() {
             report.collectionState,
             report.collectionPincode,
         ].filter((part): part is string => typeof part === 'string' && part.trim().length > 0);
-
-        void notifyAdminsBloodTestCancelled({
-            userId: session.userId,
-            patientName: user?.name || 'Unknown patient',
-            patientPhone: user?.phoneNumber || user?.whatsappNumber || null,
-            date: cancelledDate || '—',
-            time: cancelledTime || '—',
-            address: addressParts.join(', ') || '—',
-        });
 
         return NextResponse.json({
             success: true,

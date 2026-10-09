@@ -21,7 +21,6 @@ import {
 } from '@/lib/blood-report/reportIdentity';
 import { sendBloodReportMarkersMissingEmail } from '@/lib/email/bloodReportCheckEmails';
 import { enqueueAndDispatch } from '@/lib/ipd/worker';
-import { sendBloodWorkUploaded } from '@/lib/whatsapp/journey/phase2Messages';
 import { notifyAdminsBloodReportUploaded } from '@/lib/whatsapp/journey/adminMessages';
 
 /**
@@ -135,9 +134,6 @@ export async function runPlanMarkerCheck(input: {
             patientPhone: user?.phoneNumber || user?.whatsappNumber || null,
             filename: input.filename || 'Blood report',
         });
-        await sendBloodWorkUploaded(input.userId).catch((err) =>
-            console.error('[planMarkerCheck] whatsapp notice failed:', err),
-        );
 
         const ipd = await prisma.iPD.findFirst({
             where: { userId: input.userId },

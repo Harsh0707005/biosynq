@@ -8,7 +8,6 @@ import {
 import { isS3Configured } from '@/lib/storage/s3';
 import { saveBloodReportTextExtractFromBytes } from '@/lib/blood-report/bloodReportContext';
 import { enqueueAndDispatch } from '@/lib/ipd/worker';
-import { sendBloodWorkUploaded } from '@/lib/whatsapp/journey/phase2Messages';
 import { notifyAdminsBloodReportUploaded } from '@/lib/whatsapp/journey/adminMessages';
 
 export async function POST(req: NextRequest) {
@@ -97,8 +96,6 @@ export async function POST(req: NextRequest) {
             patientPhone: user?.phoneNumber || user?.whatsappNumber || null,
             filename: file.name || 'Blood report',
         });
-
-        await sendBloodWorkUploaded(session.userId);
 
         try {
             await saveBloodReportTextExtractFromBytes({

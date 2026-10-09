@@ -5,7 +5,6 @@ import { cookies } from 'next/headers';
 import { uploadBloodReportToS3, validateBloodReportFile } from '@/lib/storage/bloodReportUpload';
 import { isS3Configured } from '@/lib/storage/s3';
 import { saveBloodReportTextExtractFromBytes } from '@/lib/blood-report/bloodReportContext';
-import { sendBloodWorkUploaded } from '@/lib/whatsapp/journey/phase2Messages';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -106,12 +105,6 @@ export async function POST(
             }
         } catch (err) {
             console.error('[AdminBloodUpload] IPD regeneration trigger failed:', err);
-        }
-
-        try {
-            await sendBloodWorkUploaded(report.userId);
-        } catch (err) {
-            console.error('[AdminBloodUpload] WhatsApp notify failed:', err);
         }
     });
 

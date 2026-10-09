@@ -11,7 +11,6 @@ import {
 } from '@/lib/pricing/dynamicPricing';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
-import { sendPhase3PlanReady } from '@/lib/whatsapp/journey/phase3Messages';
 
 /** Clone JSON for Prisma Json fields — avoids non-plain values / arrays breaking updates */
 function cloneClinicalEvalJson(raw: unknown): Record<string, unknown> {
@@ -259,13 +258,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                     },
                 });
             }
-
-            // WhatsApp Phase 3 hook — fire-and-forget.
-            setImmediate(() => {
-                sendPhase3PlanReady(ipd.userId).catch(err =>
-                    console.error('[doctor/review] phase3 plan_ready hook error:', err)
-                );
-            });
 
             return NextResponse.json({
                 success: true,

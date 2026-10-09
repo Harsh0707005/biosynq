@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
-import { sendDay1ReminderOptIn } from '@/lib/whatsapp/medicineReminders/messages';
 import { getIstClock } from '@/lib/time/ist';
 
 // User-driven start of the 30-day cycle — "start today" or a backdated pick, never a
@@ -83,11 +82,6 @@ export async function POST(req: NextRequest) {
                     },
                 });
             }
-        }
-
-        // First time Day 1 is marked → send WhatsApp opt-in (Template 1). Never re-send on re-POST.
-        if (!existing?.day1StartDate) {
-            void sendDay1ReminderOptIn(session.userId);
         }
 
         return NextResponse.json({ success: true, day1StartDate: startDate.toISOString() });

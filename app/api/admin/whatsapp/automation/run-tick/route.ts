@@ -3,7 +3,7 @@ import { getAdminSession } from '@/lib/auth/adminSession';
 import { runWhatsAppAutomationTick } from '@/lib/whatsapp/journey/tick';
 
 /**
- * Manually-triggered for now — runs every due Phase 1 journey trigger (T1/T2/R-A/R-B/R-C).
+ * Manually-triggered for now — runs the time-based housekeeping tick (no WhatsApp templates are sent).
  * Wire this up to a real scheduler later; until then, hit it by hand or from any external cron.
  */
 export async function POST() {

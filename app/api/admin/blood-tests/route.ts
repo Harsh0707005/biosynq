@@ -6,12 +6,6 @@ import { checkReadiness, runAutoGeneratePipeline } from '@/lib/ipd/autoGenerateP
 import { finalizeQuestionnaireForUser } from '@/lib/quiz/finalizeQuestionnaire';
 import { parseBookingNotes } from '@/lib/blood-report/parseBookingNotes';
 import { resolveStoredFileUrl } from '@/lib/storage/resolveFileUrl';
-import {
-    sendPhase2BookingConfirmation,
-    sendPhase2SampleCollected,
-    sendPhase2ResultsReceived,
-} from '@/lib/whatsapp/journey/phase2Messages';
-import { notifyAdminsBloodTestCancelled } from '@/lib/whatsapp/journey/adminMessages';
 
 /** Statuses that are no longer an active/schedulable booking. */
 const TERMINAL_BLOOD_STATUSES = new Set(['cancelled', 'completed', 'analyzed']);
@@ -188,15 +182,6 @@ export async function PATCH(req: NextRequest) {
             select: { id: true, status: true, userId: true },
         });
 
-        void notifyAdminsBloodTestCancelled({
-            userId: existing.userId,
-            patientName: existing.user.name || 'Unknown patient',
-            patientPhone: existing.user.phoneNumber || existing.user.whatsappNumber || null,
-            date: cancelledDate || '—',
-            time: cancelledTime || '—',
-            address: addressParts.join(', ') || '—',
-        });
-
         return NextResponse.json({ success: true, status: report.status });
     }
 
@@ -224,25 +209,6 @@ export async function PATCH(req: NextRequest) {
         where: { id: reportId },
         data: updateData,
         select: { id: true, status: true, userId: true, appointmentDate: true },
-    });
-
-    // WhatsApp Phase 2 hooks — fire-and-forget, never block the admin response.
-    const finalStatus = report.status;
-    setImmediate(async () => {
-        try {
-            // Booking confirmed (appointmentDate was set in this request).
-            if (appointmentDate && report.appointmentDate) {
-                await sendPhase2BookingConfirmation(report.userId, report.appointmentDate);
-            }
-            if (finalStatus === 'sample_collected') {
-                await sendPhase2SampleCollected(report.userId);
-            }
-            if (finalStatus === 'completed' || finalStatus === 'analyzed') {
-                await sendPhase2ResultsReceived(report.userId);
-            }
-        } catch (err) {
-            console.error('[BloodTests PATCH] WhatsApp phase2 hook error:', err);
-        }
     });
 
     // Auto-trigger IPD pipeline when blood report is completed/analyzed

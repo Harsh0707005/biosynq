@@ -12,7 +12,6 @@
 import { createHmac, timingSafeEqual } from 'crypto';
 import { prisma } from '@/lib/prisma/db';
 import { isForwardOrderTransition, notifyUserOrderStatusEmail } from '@/lib/email/orderLifecycleEmails';
-import { sendUserOrderShipped, sendUserOrderDelivered } from '@/lib/whatsapp/journey/phase3Messages';
 
 export const NIMBUSPOST_WEBHOOK_EVENTS = [
   'order.created',
@@ -258,18 +257,6 @@ function fireStatusNotifications(params: {
     }).catch((err) =>
       console.error('[nimbuspost-webhook] order lifecycle email error:', err),
     );
-
-    if (status === 'SHIPPED') {
-      sendUserOrderShipped(params.userId, params.orderId).catch((err) =>
-        console.error('[nimbuspost-webhook] order shipped WhatsApp error:', err),
-      );
-    }
-
-    if (status === 'DELIVERED') {
-      sendUserOrderDelivered(params.userId, params.orderId).catch((err) =>
-        console.error('[nimbuspost-webhook] order delivered WhatsApp error:', err),
-      );
-    }
   });
 }
 

@@ -22,7 +22,6 @@
     "test:quiz-resume": "tsx scripts/test-quiz-resume.ts",
     "test:journey-path": "tsx scripts/test-journey-path.ts",
     "test:plan-batch": "tsx scripts/test-plan-batch.ts",
-    "test:automation-registry": "tsx scripts/test-automation-registry.ts",
     "test:question-audience": "tsx scripts/test-question-audience.ts"
   },
   "dependencies": {

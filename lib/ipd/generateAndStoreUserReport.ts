@@ -9,7 +9,6 @@ import { generateUserReport } from '@/lib/ipd/generateUserReport';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMasterLoader';
 import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
 import { enhanceDoctorNoteForReport } from '@/lib/ipd/enhanceDoctorNote';
-import { sendUserHealthReportNotification } from '@/lib/whatsapp/journey/phase3Messages';
 
 const RELEASED_STATES = ['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW', 'PAUSED'];
 
@@ -202,9 +201,6 @@ export async function generateAndStoreUserReport(userId: string, options?: { ski
                 : 'User health report generated for existing active user',
         },
     });
-
-    // WhatsApp PDF delivery — fire-and-forget so generation success isn't blocked by Meta/S3.
-    void sendUserHealthReportNotification(userId);
 
     return { ok: true };
 }

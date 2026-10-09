@@ -6,7 +6,6 @@ import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCrea
 import { evaluateIncomingMessage } from '@/lib/whatsapp/journey/keywordEngine';
 import { recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
 import { createInboxItem, ensureOpenInboxItem } from '@/lib/whatsapp/journey/inbox';
-import { sendFaqReplyText } from '@/lib/whatsapp/journey/phase1Messages';
 import { normalizeBookingField } from '@/lib/whatsapp/journey/bookingNormalizer';
 import { generateMagicLink } from '@/lib/whatsapp/journey/magicLink';
 import {
@@ -102,7 +101,7 @@ async function handleKnownButtonTap(
         log('button_matched', { conversationId, button: 'RC_WANT_TO_KNOW', title, id });
         const faq2 = await prisma.whatsAppFaqRule.findUnique({ where: { key: 'faq_2_how_it_works' } });
         if (faq2) {
-            await sendFaqReplyText(waPhoneNumber, faq2.replyText);
+            await sendWhatsAppTextMessage(waPhoneNumber, faq2.replyText);
             await recordAutomationEvent(conversationId, faq2.groupKey ?? faq2.key);
         }
         return true;

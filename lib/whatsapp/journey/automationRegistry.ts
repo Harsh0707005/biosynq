@@ -1,14 +1,7 @@
 /**
- * Every WhatsApp template the code sends on its own, and what makes it go out.
- *
- * The behaviour lives in the senders and the ticks listed in each entry's `source`; this is the
- * human-readable index of it, shown in the admin panel under WhatsApp → Automations. It is
- * checked against the code by scripts/test-automation-registry.ts, which fails if a template
- * name appears in the senders without an entry here, so adding an automation means writing it
- * down in the same change.
- *
- * Times are IST. "Tick" means the journey tick, which cron runs every 15 minutes
- * (POST /api/internal/whatsapp-tick), plus the older admin-cookie endpoints noted in the cron file.
+ * The automated WhatsApp templates that used to go out on their own, kept only so old messages in a
+ * conversation can still be described by what they were (the support agent's transcript reads
+ * this). Nothing in the code sends these any more; do not add new entries.
  */
 
 export type AutomationAudience = 'customer' | 'admin' | 'doctor';

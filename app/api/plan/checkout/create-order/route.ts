@@ -13,7 +13,6 @@ import { withUvOrderId } from '@/lib/payment/uvOrderId';
 import { finalizePaidOrderExtras } from '@/lib/payment/persistPaidOrder';
 import { notifyUserOrderStatusEmail } from '@/lib/email/orderLifecycleEmails';
 import { notifyAdminsOrderEnteredOps } from '@/lib/ops/notifyAdminsOrderEnteredOps';
-import { sendPhase3PaymentConfirmed } from '@/lib/whatsapp/journey/phase3Messages';
 import { PACKAGE_CHECKOUT_PAID_KIT_COUNT } from '@/lib/payment/promoEligibility';
 import {
     type PlanBloodOption,
@@ -183,7 +182,6 @@ export async function POST(req: NextRequest) {
 
             after(async () => {
                 await Promise.allSettled([
-                    sendPhase3PaymentConfirmed(session.userId, order.id),
                     notifyUserOrderStatusEmail({
                         userId: session.userId,
                         status: 'NEW',

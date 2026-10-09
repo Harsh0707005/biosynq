@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
-import { notifyAdminsBloodTestUpdated } from '@/lib/whatsapp/journey/adminMessages';
 import { rebuildBookingNotes } from '@/lib/blood-report/parseBookingNotes';
 import {
     isBloodTestDateBlocked,
@@ -99,17 +98,6 @@ export async function PATCH(req: NextRequest) {
                 report.collectionState,
                 report.collectionPincode,
             ].filter((part): part is string => typeof part === 'string' && part.trim().length > 0);
-
-            void notifyAdminsBloodTestUpdated({
-                userId: session.userId,
-                patientName: user?.name || 'Unknown patient',
-                patientPhone: user?.phoneNumber || user?.whatsappNumber || null,
-                oldDate: oldDate || '—',
-                oldTime: oldTime || '—',
-                newDate: slotDateKey,
-                newTime: time,
-                address: addressParts.join(', ') || '—',
-            });
         }
 
         return NextResponse.json({

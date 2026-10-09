@@ -6,7 +6,6 @@ import { enqueueAndDispatch } from '@/lib/ipd/worker';
 import { logAppError } from '@/lib/logging/appErrorLog';
 import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
 import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
-import { sendT3 } from '@/lib/whatsapp/journey/phase1Messages';
 import { enrichQuestionnaireSnapshot } from '@/lib/quiz/questionnaireProfile';
 
 export async function POST(req: NextRequest) {
@@ -126,17 +125,16 @@ export async function POST(req: NextRequest) {
       select: { phoneNumber: true, name: true },
     });
 
-    // WhatsApp journey: fire T3, record questionnaire_submitted, advance to phase 2
+    // WhatsApp journey: record questionnaire_submitted, advance to phase 2
     if (user.phoneNumber) {
       try {
-        const { id: conversationId, waPhoneNumber } = await getOrCreateConversationByPhone(user.phoneNumber);
+        const { id: conversationId } = await getOrCreateConversationByPhone(user.phoneNumber);
         if (!(await hasAutomationEventFired(conversationId, 'questionnaire_submitted'))) {
           await recordAutomationEvent(conversationId, 'questionnaire_submitted');
           await prisma.whatsAppConversation.update({
             where: { id: conversationId },
             data: { phase: 2, phaseEnteredAt: new Date() },
           });
-          await sendT3(conversationId, waPhoneNumber, user.name ?? '');
         }
       } catch (err) {
         logAppError('whatsapp.journey.questionnaire_submitted', err, { userId: session.userId });

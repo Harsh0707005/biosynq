@@ -1,15 +1,5 @@
-0 8,10,12,14,16,18,20 * * * curl -s -b "admin_session=b813603fcf363a21eab224773dd751b8ea2e8d1d65d35226ae2ab36b89d828f9" https://uveraa.com/api/admin/whatsapp/automation/run-tick >> /var/log/uveraa-cron.log 2>&1
-
-
-*/30 * * * * curl -s -b "admin_session=b813603fcf363a21eab224773dd751b8ea2e8d1d65d35226ae2ab36b89d828f9" https://uveraa.com/api/admin/whatsapp/phase2-tick >> /var/log/uveraa-cron.log 2>&1
-
-
-*/30 * * * * curl -s -b "admin_session=b813603fcf363a21eab224773dd751b8ea2e8d1d65d35226ae2ab36b89d828f9" https://uveraa.com/api/admin/whatsapp/phase3-tick >> /var/log/uveraa-cron.log 2>&1
-
 0 0 * * * cd /home/ubuntu/uveraa && /usr/bin/env bash -lc 'set -a && [ -f .env ] && . ./.env && set +a && ./scripts/backup-uveraa-db.sh' >> /home/ubuntu/data_backups/backup-cron.log 2>&1
 
+# Housekeeping tick: emails admins when a Month 1 tracker is about to end and rolls forward pending
+# adherence records. It sends no WhatsApp templates.
 */15 * * * * curl -s -X POST http://localhost:3000/api/internal/whatsapp-tick >> /home/ubuntu/uveraa/logs/cron-whatsapp-tick.log 2>&1
-# medicine reminders (Template 2/3) run inside whatsapp-tick; windows are Asia/Kolkata:
-# 08:00 Empty Stomach, 10:00 After Breakfast, workout-time slots, 21:00 After Dinner,
-# 22:00 Before Bedtime, 22:30 end-of-day adherence. Keep */15 so :00 and :30 fire.
-# Day 30 Month 1 completion notice (user_month1_complete) also runs in this tick, from 09:00 IST.

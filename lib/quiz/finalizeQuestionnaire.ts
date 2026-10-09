@@ -22,7 +22,6 @@ import { enqueueAndDispatch } from '@/lib/ipd/worker';
 import { logAppError } from '@/lib/logging/appErrorLog';
 import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
 import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
-import { sendT3 } from '@/lib/whatsapp/journey/phase1Messages';
 import { QUIZ_PROGRESS_QUESTION_ID } from '@/lib/quiz/stuckQuestionnairePage';
 import { stripInapplicableAnswers } from '@/lib/quiz/questionAudience';
 
@@ -259,19 +258,16 @@ export async function finalizeQuestionnaireForUser(userId: string): Promise<Fina
               select: { id: true },
           });
 
-    // T3 says the questionnaire is submitted, which is only true once both halves are.
+    // The questionnaire only counts as submitted once both halves are.
     if (stage === 2 && user.phoneNumber) {
         try {
-            const { id: conversationId, waPhoneNumber } = await getOrCreateConversationByPhone(
-                user.phoneNumber,
-            );
+            const { id: conversationId } = await getOrCreateConversationByPhone(user.phoneNumber);
             if (!(await hasAutomationEventFired(conversationId, 'questionnaire_submitted'))) {
                 await recordAutomationEvent(conversationId, 'questionnaire_submitted');
                 await prisma.whatsAppConversation.update({
                     where: { id: conversationId },
                     data: { phase: 2, phaseEnteredAt: new Date() },
                 });
-                await sendT3(conversationId, waPhoneNumber, user.name ?? '');
             }
         } catch (err) {
             logAppError('whatsapp.journey.questionnaire_submitted', err, { userId });

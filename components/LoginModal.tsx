@@ -399,27 +399,6 @@ export default function LoginModal({ isOpen, onClose, redirectPath, initialPhone
                         // Wait a bit to ensure report is fully generated
                         await new Promise(resolve => setTimeout(resolve, 1000));
                         
-                        // Send PDF report to WhatsApp
-                        try {
-                            const reportLink = `${window.location.origin}/api/report/download`;
-                            const reportUserName = responses.name || data.user?.name || finalUserName || 'User';
-                            const phoneNum = verifiedPhone || responses.whatsapp || data.user?.phoneNumber;
-                            
-                            if (phoneNum) {
-                                await fetch('/api/whatsapp/send-report', {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({
-                                        phoneNumber: phoneNum,
-                                        reportLink,
-                                        userName: reportUserName,
-                                    }),
-                                });
-                            }
-                        } catch (error) {
-                            console.error('Error sending WhatsApp message:', error);
-                            // Don't fail the flow if WhatsApp fails
-                        }
 
                         // Clear localStorage after successful sync
                         localStorage.removeItem('quiz_responses');

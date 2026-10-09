@@ -6,7 +6,6 @@ import { withUvOrderId } from '@/lib/payment/uvOrderId';
 import { finalizePaidOrderExtras } from '@/lib/payment/persistPaidOrder';
 import { getFoundersDiscountAmount } from '@/lib/payment/foundersDiscount';
 import { getCurrentKitPricing } from '@/lib/pricing/getCurrentKitPricing';
-import { sendPhase3PaymentConfirmed } from '@/lib/whatsapp/journey/phase3Messages';
 import { notifyUserOrderStatusEmail } from '@/lib/email/orderLifecycleEmails';
 import { notifyAdminsOrderEnteredOps } from '@/lib/ops/notifyAdminsOrderEnteredOps';
 
@@ -131,9 +130,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     after(async () => {
         await Promise.allSettled([
-            sendPhase3PaymentConfirmed(ipd.userId, order.id).catch((err) =>
-                console.error('[mark-paid] phase3 payment_confirmed hook error:', err),
-            ),
             notifyUserOrderStatusEmail({
                 userId: ipd.userId,
                 status: 'NEW',
