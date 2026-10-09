@@ -26,8 +26,6 @@ interface PriceData {
     totalSeparatePrice: number;
     savingsPercent: number;
     foundersDiscountAmount: number;
-    deliveryBoxDiscountAmount: number;
-    includeDeliveryBox: boolean;
 }
 
 interface AddressPrefill {
@@ -109,7 +107,6 @@ export default function PlanReviewModal({
     const [formCity, setFormCity] = useState(addressPrefill?.city ?? '');
     const [formState, setFormState] = useState(addressPrefill?.state ?? '');
     const [pincodeLookupStatus, setPincodeLookupStatus] = useState<'idle' | 'loading' | 'error'>('idle');
-    const [includeDeliveryBox, setIncludeDeliveryBox] = useState(true);
     const [agreedToTerms, setAgreedToTerms] = useState(false);
     const checkoutDetailsComplete = Boolean(
         formEmail.trim() &&
@@ -155,7 +152,6 @@ export default function PlanReviewModal({
     const fetchPriceData = useCallback(async (
         codes: string[],
         promoCodeArg: string,
-        includeBox: boolean,
     ): Promise<PriceData> => {
         const res = await fetch('/api/payment/preview-price', {
             method: 'POST',
@@ -163,7 +159,6 @@ export default function PlanReviewModal({
             body: JSON.stringify({
                 selectedOptionalSkuCodes: codes,
                 promoCode: promoCodeArg,
-                includeDeliveryBox: includeBox,
             }),
         });
         const data = await res.json().catch(() => ({}));
@@ -171,11 +166,11 @@ export default function PlanReviewModal({
         return data as PriceData;
     }, []);
 
-    const fetchPrice = useCallback(async (codes: string[], promoCodeArg: string, includeBox: boolean) => {
+    const fetchPrice = useCallback(async (codes: string[], promoCodeArg: string) => {
         setLoadingPrice(true);
         setPayError('');
         try {
-            setPriceData(await fetchPriceData(codes, promoCodeArg, includeBox));
+            setPriceData(await fetchPriceData(codes, promoCodeArg));
         } catch (e) {
             setPayError(e instanceof Error ? e.message : 'Could not apply promo code.');
         } finally {
@@ -184,7 +179,7 @@ export default function PlanReviewModal({
     }, [fetchPriceData]);
 
     useEffect(() => {
-        fetchPrice([...selected], '', includeDeliveryBox);
+        fetchPrice([...selected], '');
         fetch('/api/promo-codes')
             .then((r) => r.json())
             .then((d) => setAvailablePromos(d.promoCodes || []))
@@ -199,11 +194,11 @@ export default function PlanReviewModal({
         const next = new Set(ipdStack.optional.map((item) => item.skuCode));
         setSelected((prev) => {
             if (prev.size === next.size && [...prev].every((code) => next.has(code))) return prev;
-            fetchPrice([...next], promoCode, includeDeliveryBox);
+            fetchPrice([...next], promoCode);
             return next;
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [ipdStack.optional, fetchPrice, promoCode, includeDeliveryBox]);
+    }, [ipdStack.optional, fetchPrice, promoCode]);
 
     const toggleOptional = (skuCode: string) => {
         setSelected((prev) => {
@@ -212,16 +207,11 @@ export default function PlanReviewModal({
             else next.add(skuCode);
             if (debounceRef.current) clearTimeout(debounceRef.current);
             debounceRef.current = setTimeout(
-                () => fetchPrice([...next], promoCode, includeDeliveryBox),
+                () => fetchPrice([...next], promoCode),
                 320,
             );
             return next;
         });
-    };
-
-    const handleDeliveryBoxToggle = (checked: boolean) => {
-        setIncludeDeliveryBox(checked);
-        fetchPrice([...selected], promoCode, checked);
     };
 
     const handleConfirm = async () => {
@@ -238,7 +228,6 @@ export default function PlanReviewModal({
                     city: formCity.trim(),
                     state: formState.trim(),
                     pincode: formPincode.trim(),
-                    includeDeliveryBox,
                     // Nothing optional is offered in this mode, so nothing optional is sent.
                     selectedOptionalSkuCodes: [],
                 }),
@@ -266,7 +255,7 @@ export default function PlanReviewModal({
             // Always price from the CURRENT selection + typed promo right before paying, so the
             // submitted amount can never be stale (an add-on toggled within the debounce window,
             // or the SKU master/IPD changing between opening the sheet and paying).
-            const fresh = await fetchPriceData(codes, promo, includeDeliveryBox);
+            const fresh = await fetchPriceData(codes, promo);
             setPriceData(fresh);
 
             // Never silently charge a different amount than what the user saw: if the fresh
@@ -292,7 +281,6 @@ export default function PlanReviewModal({
                     shippingCity: formCity.trim(),
                     shippingState: formState.trim(),
                     shippingPincode: formPincode.trim(),
-                    includeDeliveryBox,
                 });
 
             let res = await fetch('/api/payment/create-order', {
@@ -309,7 +297,7 @@ export default function PlanReviewModal({
                 orderData &&
                 (orderData.code === 'AMOUNT_MISMATCH' || String(orderData.error ?? '').includes('Amount does not match'))
             ) {
-                const refreshed = await fetchPriceData(codes, promo, includeDeliveryBox);
+                const refreshed = await fetchPriceData(codes, promo);
                 setPriceData(refreshed);
                 if (
                     Math.abs(refreshed.totalPrice - Number(orderData.expectedAmount)) <=
@@ -381,7 +369,6 @@ export default function PlanReviewModal({
     const displayPrice = priceData?.payablePrice ?? null;
     const promoDiscount = priceData?.discountAmount ?? 0;
     const foundersAmount = priceData?.foundersDiscountAmount ?? 0;
-    const deliveryBoxAmount = priceData?.deliveryBoxDiscountAmount ?? 0;
 
     return (
         <>
@@ -627,7 +614,7 @@ export default function PlanReviewModal({
                                             aria-label="Remove promo code"
                                             onClick={() => {
                                                 setPromoCode('');
-                                                fetchPrice([...selected], '', includeDeliveryBox);
+                                                fetchPrice([...selected], '');
                                             }}
                                             className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-[#8a8a84] hover:text-[#1a1a1a] hover:bg-[#f0f0ec] transition-colors"
                                         >
@@ -637,7 +624,7 @@ export default function PlanReviewModal({
                                 </div>
                                 <button
                                     type="button"
-                                    onClick={() => fetchPrice([...selected], promoCode, includeDeliveryBox)}
+                                    onClick={() => fetchPrice([...selected], promoCode)}
                                     disabled={loadingPrice}
                                     className="rounded-lg px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 hover:opacity-90 transition"
                                     style={{ background: BLACK }}
@@ -654,7 +641,7 @@ export default function PlanReviewModal({
                                         type="button"
                                         onClick={() => {
                                             setPromoCode('');
-                                            fetchPrice([...selected], '', includeDeliveryBox);
+                                            fetchPrice([...selected], '');
                                         }}
                                         className="text-[11px] font-semibold text-[#8a8a84] hover:text-[#1a1a1a] underline underline-offset-2"
                                     >
@@ -682,7 +669,7 @@ export default function PlanReviewModal({
                                                     type="button"
                                                     onClick={() => {
                                                         setPromoCode(p.code);
-                                                        fetchPrice([...selected], p.code, includeDeliveryBox);
+                                                        fetchPrice([...selected], p.code);
                                                     }}
                                                     className="flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all"
                                                     style={{
@@ -818,25 +805,6 @@ export default function PlanReviewModal({
                                 </div>
                             </div>
 
-                            {/* A Month 2 renewal is never offered the box choice: they already have one, and the
-                                price is the renewal price. includeDeliveryBox stays true there. */}
-                            {cycleMonth !== 2 && (
-                            <label className="flex items-start gap-2.5 cursor-pointer select-none">
-                                <input
-                                    type="checkbox"
-                                    checked={includeDeliveryBox}
-                                    onChange={(e) => handleDeliveryBoxToggle(e.target.checked)}
-                                    className="mt-0.5 w-4 h-4 shrink-0 accent-black cursor-pointer"
-                                />
-                                <span className="text-xs text-[#555] leading-snug">
-                                    Include a delivery box with my kit
-                                    <span className="block text-[10px] text-[#8a8a84] mt-0.5">
-                                        Uncheck if you already have a Uveraa box — saves ₹200.
-                                    </span>
-                                </span>
-                            </label>
-                            )}
-
                             <label className="flex items-start gap-2.5 cursor-pointer select-none">
                                 <input
                                     type="checkbox"
@@ -898,17 +866,6 @@ export default function PlanReviewModal({
                                                 style={{ color: ORANGE }}
                                             >
                                                 −{fmt(foundersAmount)}
-                                            </span>
-                                        </div>
-                                    )}
-                                    {deliveryBoxAmount > 0 && (
-                                        <div className="flex items-center justify-between gap-3 text-xs">
-                                            <span className="text-[#555]">No delivery box</span>
-                                            <span
-                                                className="font-semibold tabular-nums"
-                                                style={{ color: '#1B5E3F' }}
-                                            >
-                                                −{fmt(deliveryBoxAmount)}
                                             </span>
                                         </div>
                                     )}

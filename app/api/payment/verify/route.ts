@@ -5,7 +5,6 @@ import crypto from 'crypto';
 import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
 import { finalizePaidOrderExtras } from '@/lib/payment/persistPaidOrder';
 import { consumePromoForRazorpayOrder } from '@/lib/payment/promoCodes';
-import { sendPhase3PaymentConfirmed } from '@/lib/whatsapp/journey/phase3Messages';
 import { notifyUserOrderStatusEmail } from '@/lib/email/orderLifecycleEmails';
 import { withUvOrderId } from '@/lib/payment/uvOrderId';
 import { notifyAdminsOrderEnteredOps } from '@/lib/ops/notifyAdminsOrderEnteredOps';
@@ -19,9 +18,6 @@ function queuePaymentConfirmedEmails(userId: string, order: {
 }) {
     after(async () => {
         await Promise.allSettled([
-            sendPhase3PaymentConfirmed(userId, order.id).catch((err) =>
-                console.error('[payment/verify] phase3 payment_confirmed hook error:', err),
-            ),
             notifyUserOrderStatusEmail({
                 userId,
                 status: 'NEW',
@@ -106,12 +102,6 @@ export async function POST(req: NextRequest) {
             }
             if (paidOrder) {
                 queuePaymentConfirmedEmails(session.userId, paidOrder);
-            } else {
-                after(() =>
-                    sendPhase3PaymentConfirmed(session.userId).catch((err) =>
-                        console.error('[payment/verify] phase3 payment_confirmed hook error:', err),
-                    ),
-                );
             }
             return NextResponse.json({ success: true });
         }

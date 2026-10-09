@@ -5,10 +5,6 @@ import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import { applyPromoCodeToAmount } from '@/lib/payment/promoCodes';
 import { resolveKitCheckoutAmount } from '@/lib/payment/resolveKitCheckoutAmount';
 import { countPaidKitOrders } from '@/lib/payment/foundersDiscount';
-import {
-    getDeliveryBoxDiscountAmount,
-    parseIncludeDeliveryBox,
-} from '@/lib/payment/deliveryBox';
 
 export async function POST(req: NextRequest) {
     const session = await getSession();
@@ -20,14 +16,12 @@ export async function POST(req: NextRequest) {
 
     let selectedOptionalSkuCodes: string[] = [];
     let promoCode = '';
-    let includeDeliveryBox = true;
     try {
         const body = await req.json();
         selectedOptionalSkuCodes = Array.isArray(body.selectedOptionalSkuCodes)
             ? body.selectedOptionalSkuCodes
             : [];
         promoCode = typeof body?.promoCode === 'string' ? body.promoCode : '';
-        includeDeliveryBox = parseIncludeDeliveryBox(body?.includeDeliveryBox);
     } catch {
         /* empty body = no optionals selected */
     }
@@ -71,19 +65,16 @@ export async function POST(req: NextRequest) {
         }
     }
 
-    const deliveryBoxDiscountAmount = getDeliveryBoxDiscountAmount(includeDeliveryBox);
     const basePayable = appliedPromo?.finalAmount ?? totalFinalMRP;
 
     return NextResponse.json({
         basePrice: Math.max(0, Math.round(totals.corePrice) - foundersDiscountAmount),
         totalPrice: totalFinalMRP,
-        payablePrice: Math.max(0, basePayable - foundersDiscountAmount - deliveryBoxDiscountAmount),
+        payablePrice: Math.max(0, basePayable - foundersDiscountAmount),
         discountAmount: appliedPromo?.discountAmount ?? 0,
         appliedPromoCode: appliedPromo?.code ?? null,
         totalSeparatePrice,
         savingsPercent,
         foundersDiscountAmount,
-        deliveryBoxDiscountAmount,
-        includeDeliveryBox,
     });
 }

@@ -11,10 +11,6 @@ import { buildPaidStackSnapshotForCheckout } from '@/lib/payment/persistPaidOrde
 import { resolveKitCheckoutAmount } from '@/lib/payment/resolveKitCheckoutAmount';
 import { countPaidKitOrders } from '@/lib/payment/foundersDiscount';
 import { isMonth2ReviewEligible } from '@/lib/payment/month2Eligibility';
-import {
-    getDeliveryBoxDiscountAmount,
-    parseIncludeDeliveryBox,
-} from '@/lib/payment/deliveryBox';
 import type { Prisma } from '@prisma/client';
 
 const AMOUNT_TOLERANCE_INR = 5;
@@ -33,7 +29,6 @@ export async function POST(req: NextRequest) {
             currency = 'INR',
             selectedOptionalSkuCodes,
             promoCode,
-            includeDeliveryBox: includeDeliveryBoxRaw,
             email,
             shippingName,
             shippingPhone,
@@ -42,8 +37,6 @@ export async function POST(req: NextRequest) {
             shippingState,
             shippingPincode,
         } = await req.json();
-        const includeDeliveryBox = parseIncludeDeliveryBox(includeDeliveryBoxRaw);
-        const deliveryBoxDiscountAmount = getDeliveryBoxDiscountAmount(includeDeliveryBox);
         const requested = Number(amount);
         if (!Number.isFinite(requested) || requested <= 0) {
             return NextResponse.json({ error: 'Invalid amount' }, { status: 400 });
@@ -144,9 +137,7 @@ export async function POST(req: NextRequest) {
 
         const payableAmount = Math.max(
             0,
-            (appliedPromo?.finalAmount ?? authorizedAmount) -
-                foundersDiscountAmount -
-                deliveryBoxDiscountAmount,
+            (appliedPromo?.finalAmount ?? authorizedAmount) - foundersDiscountAmount,
         );
 
         const paidStackSnapshot = await buildPaidStackSnapshotForCheckout(
@@ -183,14 +174,10 @@ export async function POST(req: NextRequest) {
                     paymentGateway: 'razorpay',
                     orderId: mockOrderId,
                     originalAmount: authorizedAmount,
-                    discountAmount:
-                        (appliedPromo?.discountAmount ?? 0) +
-                        foundersDiscountAmount +
-                        deliveryBoxDiscountAmount,
+                    discountAmount: (appliedPromo?.discountAmount ?? 0) + foundersDiscountAmount,
                     promoCodeId: appliedPromo?.promoCodeId,
                     promoCode: appliedPromo?.code,
                     paidStackSnapshot: snapshotJson,
-                    includeDeliveryBox,
                     ...shippingFields,
                 },
             });
@@ -202,7 +189,6 @@ export async function POST(req: NextRequest) {
                 isMock: true,
                 discountAmount: appliedPromo?.discountAmount ?? 0,
                 foundersDiscountAmount,
-                deliveryBoxDiscountAmount,
                 originalAmount: authorizedAmount,
                 promoCode: appliedPromo?.code ?? null,
             });
@@ -230,14 +216,10 @@ export async function POST(req: NextRequest) {
                 paymentGateway: 'razorpay',
                 orderId: order.id,
                 originalAmount: authorizedAmount,
-                discountAmount:
-                    (appliedPromo?.discountAmount ?? 0) +
-                    foundersDiscountAmount +
-                    deliveryBoxDiscountAmount,
+                discountAmount: (appliedPromo?.discountAmount ?? 0) + foundersDiscountAmount,
                 promoCodeId: appliedPromo?.promoCodeId,
                 promoCode: appliedPromo?.code,
                 paidStackSnapshot: snapshotJson,
-                includeDeliveryBox,
                 ...shippingFields,
             },
         });
@@ -250,7 +232,6 @@ export async function POST(req: NextRequest) {
             isMock: false,
             discountAmount: appliedPromo?.discountAmount ?? 0,
             foundersDiscountAmount,
-            deliveryBoxDiscountAmount,
             originalAmount: authorizedAmount,
             promoCode: appliedPromo?.code ?? null,
         });

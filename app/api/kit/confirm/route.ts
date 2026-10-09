@@ -40,7 +40,6 @@ export async function POST(req: NextRequest) {
         const city = typeof body.city === 'string' ? body.city.trim() : '';
         const stateName = typeof body.state === 'string' ? body.state.trim() : '';
         const pincode = typeof body.pincode === 'string' ? body.pincode.trim() : '';
-        const includeDeliveryBox = body.includeDeliveryBox !== false;
         const selectedOptionalSkuCodes = Array.isArray(body.selectedOptionalSkuCodes)
             ? body.selectedOptionalSkuCodes.filter((c: unknown): c is string => typeof c === 'string')
             : [];
@@ -87,7 +86,6 @@ export async function POST(req: NextRequest) {
                 shippingCity: city || null,
                 shippingState: stateName || null,
                 shippingPincode: pincode,
-                includeDeliveryBox,
             },
             select: { id: true, uvOrderId: true, amount: true, currency: true },
         });
