@@ -511,20 +511,25 @@ export default function UserDashboardLayout({
         ];
         const kitOrders = orders.filter((o: any) => o.uvOrderId != null);
         const paymentDone = kitOrders.some((o: any) => PAID_STATUSES.includes(o.status));
+        // The package pays for the first kit, but nothing is prepared or sent until the person has
+        // reviewed it and told us where to send it. An order row can be ahead of that (the package
+        // order starts out in processing), and the tracker showed "Dispatched" for someone who had
+        // not confirmed anything.
+        const awaitingConfirmation = Boolean(data.kitConfirmation?.required && data.ipdStack);
         // Past NEW — ops has started preparing the kit
-        const processingDone = kitOrders.some((o: any) =>
+        const processingDone = !awaitingConfirmation && kitOrders.some((o: any) =>
             [
                 'IN_PROCESSING', 'READY_FOR_PICKUP', 'SHIPPED', 'DELIVERED', 'ACTIVE',
                 'PRINTED', 'PACKING', 'QC_PASSED', 'INVOICED',
                 'processing', 'dispatched', 'delivered',
             ].includes(o.status),
         );
-        const dispatched = kitOrders.some((o: any) =>
+        const dispatched = !awaitingConfirmation && kitOrders.some((o: any) =>
             ['dispatched', 'SHIPPED', 'DELIVERED', 'delivered'].includes(o.status)
         );
         // Only the real delivered ops/legacy states — never SHIPPED, ACTIVE, or
         // inferred from tracking/deliveryDate without status DELIVERED.
-        const delivered = kitOrders.some((o: any) => o.status === 'DELIVERED' || o.status === 'delivered');
+        const delivered = !awaitingConfirmation && kitOrders.some((o: any) => o.status === 'DELIVERED' || o.status === 'delivered');
         const planActive = delivered && planConfirmed;
 
         const steps = [
@@ -542,7 +547,7 @@ export default function UserDashboardLayout({
         if (activeIdx < 0) activeIdx = steps.length - 1;
 
         return { steps, activeIdx };
-    }, [data.quizResponses, bt, report, orders, bloodLab?.locked]);
+    }, [data.quizResponses, data.kitConfirmation, data.ipdStack, bt, report, orders, bloodLab?.locked]);
 
     const paidKitCount = useMemo(
         () =>
