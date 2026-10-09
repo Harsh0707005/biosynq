@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { getIstClock } from '@/lib/time/ist';
+import { addDays, startKeyOf, trackerPosition } from '@/lib/tracker/skipDays';
 
 export async function GET(_req: NextRequest) {
     try {
@@ -40,6 +41,21 @@ export async function GET(_req: NextRequest) {
         const takenToday =
             !!logToday || (adherenceToday?.status === 'finalized' && missed.length === 0);
 
+        const [trackerUser, skipRows] = await Promise.all([
+            prisma.user.findUnique({ where: { id: session.userId }, select: { day1StartDate: true } }),
+            prisma.trackerSkip.findMany({ where: { userId: session.userId }, select: { dateKey: true } }),
+        ]);
+        const skips = new Set(skipRows.map((r) => r.dateKey));
+        // A skipped day neither counts nor breaks the streak.
+        const prevKey = (key: string) => {
+            let k = addDays(key, -1);
+            while (skips.has(k)) k = addDays(k, -1);
+            return k;
+        };
+        const position = trackerUser?.day1StartDate
+            ? trackerPosition(startKeyOf(trackerUser.day1StartDate), skips, istToday)
+            : null;
+
         const allLogs = await prisma.supplementLog.findMany({
             where: { userId: session.userId },
             orderBy: { takenAt: 'desc' },
@@ -47,16 +63,14 @@ export async function GET(_req: NextRequest) {
 
         let streak = 0;
         if (allLogs.length > 0) {
-            let cursorKey = istToday;
+            let cursorKey = skips.has(istToday) ? prevKey(istToday) : istToday;
             const hasTakenToday = allLogs.some((log) => {
                 if (log.dateKey) return log.dateKey === istToday && log.status === 'taken';
                 return getIstClock(log.takenAt).dateKey === istToday;
             });
 
-            if (!hasTakenToday && !takenToday) {
-                const prev = new Date(`${istToday}T12:00:00+05:30`);
-                prev.setTime(prev.getTime() - 24 * 60 * 60 * 1000);
-                cursorKey = getIstClock(prev).dateKey;
+            if (!hasTakenToday && !takenToday && !skips.has(istToday)) {
+                cursorKey = prevKey(istToday);
             }
 
             const seenDays = new Set<string>();
@@ -67,9 +81,7 @@ export async function GET(_req: NextRequest) {
                 if (key === cursorKey) {
                     streak++;
                     seenDays.add(key);
-                    const prev = new Date(`${cursorKey}T12:00:00+05:30`);
-                    prev.setTime(prev.getTime() - 24 * 60 * 60 * 1000);
-                    cursorKey = getIstClock(prev).dateKey;
+                    cursorKey = prevKey(cursorKey);
                 } else if (key < cursorKey) {
                     break;
                 }
@@ -79,6 +91,8 @@ export async function GET(_req: NextRequest) {
         return NextResponse.json({
             takenToday,
             streak,
+            currentDay: position?.dayInCycle ?? null,
+            todaySkipped: position?.todaySkipped ?? false,
         });
     } catch (error) {
         console.error('Tracker GET Error:', error);
@@ -102,6 +116,14 @@ export async function POST(_req: NextRequest) {
         const istToday = getIstClock().dateKey;
         const todayStart = new Date(`${istToday}T00:00:00+05:30`);
         const tomorrowStart = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000);
+
+        const skippedToday = await prisma.trackerSkip.findUnique({
+            where: { userId_dateKey: { userId: session.userId, dateKey: istToday } },
+            select: { id: true },
+        });
+        if (skippedToday) {
+            return NextResponse.json({ error: 'Today is marked as skipped.' }, { status: 409 });
+        }
 
         const existing = await prisma.supplementLog.findFirst({
             where: {

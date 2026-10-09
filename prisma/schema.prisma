@@ -69,6 +69,7 @@ model User {
   consultations            Consultation[]
   supplementLogs           SupplementLog[]
   dailyAdherence           DailyAdherence[]
+  trackerSkips             TrackerSkip[]
   whatsappConversations    WhatsAppConversation[]
   whatsappMessages         WhatsAppMessage[]
   emailLogs                EmailLog[]
@@ -696,6 +697,21 @@ model SupplementLog {
   @@index([userId])
   @@index([userId, dateKey])
   @@index([userId, medicineKey, dateKey])
+}
+
+/// A day the person marked as skipped on their tracker. It does not count as a tracker day, so every
+/// later day moves back by one calendar day.
+model TrackerSkip {
+  id        String   @id @default(cuid())
+  userId    String
+  /// IST calendar day "YYYY-MM-DD"
+  dateKey   String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dateKey])
+  @@index([userId])
 }
 
 /// Per-user per-day WhatsApp end-of-day adherence (Template 3).

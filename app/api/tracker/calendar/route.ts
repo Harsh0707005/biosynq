@@ -1,161 +1,110 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
+import { getIstClock } from '@/lib/time/ist';
+import {
+    TRACKER_CYCLE_DAYS,
+    addDays,
+    dateKeyForRunningDay,
+    startKeyOf,
+    trackerPosition,
+} from '@/lib/tracker/skipDays';
 
-export async function GET(req: NextRequest) {
+async function loadTracker(userId: string) {
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { day1StartDate: true } });
+    if (!user) return { error: 'User not found' as const };
+    if (!user.day1StartDate) return { started: false as const };
+
+    const startKey = startKeyOf(user.day1StartDate);
+    const skipRows = await prisma.trackerSkip.findMany({ where: { userId }, select: { dateKey: true } });
+    const skips = new Set(skipRows.map((r) => r.dateKey));
+    const todayKey = getIstClock().dateKey;
+    return { started: true as const, startKey, skips, todayKey, position: trackerPosition(startKey, skips, todayKey) };
+}
+
+export async function GET(_req: NextRequest) {
     try {
         const session = await getSession();
-        if (!session?.userId) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-        }
+        if (!session?.userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-        // Get all supplement logs for the user
+        const tracker = await loadTracker(session.userId);
+        if ('error' in tracker) return NextResponse.json({ error: tracker.error }, { status: 404 });
+        if (!tracker.started) return NextResponse.json({ started: false, days: [], currentDay: 0 });
+
+        const { startKey, skips, todayKey, position } = tracker;
         const logs = await prisma.supplementLog.findMany({
             where: { userId: session.userId },
-            orderBy: { takenAt: 'desc' },
+            select: { dateKey: true, takenAt: true, status: true },
+        });
+        const takenKeys = new Set(
+            logs.filter((l) => l.status !== 'missed').map((l) => l.dateKey || getIstClock(l.takenAt).dateKey),
+        );
+
+        const base = position.cycle * TRACKER_CYCLE_DAYS;
+        const days = Array.from({ length: TRACKER_CYCLE_DAYS }, (_, i) => {
+            const dateKey = dateKeyForRunningDay(startKey, skips, base + i + 1);
+            const taken = takenKeys.has(dateKey);
+            return { day: i + 1, dateKey, taken, missed: dateKey < todayKey && !taken };
         });
 
-        // Get the user-chosen Day 1 start date to calculate current cycle
-        const user = await prisma.user.findUnique({
-            where: { id: session.userId },
-            select: { day1StartDate: true },
+        const lastDate = days[days.length - 1]!.dateKey;
+        const skippedDates = [...skips].filter((k) => k >= startKey && k <= addDays(lastDate, 1)).sort();
+
+        return NextResponse.json({
+            started: true,
+            days,
+            currentDay: position.dayInCycle,
+            todaySkipped: position.todaySkipped,
+            skippedDates,
         });
-
-        if (!user) {
-            return NextResponse.json({ error: 'User not found' }, { status: 404 });
-        }
-
-        if (!user.day1StartDate) {
-            return NextResponse.json({ started: false, days: [], currentDay: 0 });
-        }
-
-        // Calculate which day of the 30-day cycle we're on
-        const enrollmentDate = new Date(user.day1StartDate);
-        enrollmentDate.setHours(0, 0, 0, 0);
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const diffTime = today.getTime() - enrollmentDate.getTime();
-        const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-        const currentCycleDay = (diffDays % 30) + 1;
-
-        // Create 30-day calendar array
-        const days = Array.from({ length: 30 }, (_, i) => {
-            const day = i + 1;
-            // Check if this day was taken in the current cycle
-            const dayTaken = logs.some(log => {
-                const logDate = new Date(log.takenAt);
-                logDate.setHours(0, 0, 0, 0);
-                const logDay = Math.floor((logDate.getTime() - enrollmentDate.getTime()) / (1000 * 60 * 60 * 24)) % 30 + 1;
-                return logDay === day;
-            });
-
-            // Mark as missed if it's a past day and not taken
-            const missed = day < currentCycleDay && !dayTaken;
-
-            return {
-                day,
-                taken: dayTaken,
-                missed,
-            };
-        });
-
-        return NextResponse.json({ started: true, days, currentDay: currentCycleDay });
-
     } catch (error) {
         console.error('Calendar GET Error:', error);
-        return NextResponse.json({ 
-            error: 'Internal Server Error',
-            details: error instanceof Error ? error.message : 'Unknown error'
-        }, { status: 500 });
+        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
     }
 }
 
 export async function POST(req: NextRequest) {
     try {
         const session = await getSession();
-        if (!session?.userId) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-        }
+        if (!session?.userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
         const { day, taken } = await req.json();
-
-        if (typeof day !== 'number' || day < 1 || day > 30) {
+        if (typeof day !== 'number' || day < 1 || day > TRACKER_CYCLE_DAYS) {
             return NextResponse.json({ error: 'Invalid day' }, { status: 400 });
         }
 
-        // Get the user-chosen Day 1 start date
-        const user = await prisma.user.findUnique({
-            where: { id: session.userId },
-            select: { day1StartDate: true },
-        });
+        const tracker = await loadTracker(session.userId);
+        if ('error' in tracker) return NextResponse.json({ error: tracker.error }, { status: 404 });
+        if (!tracker.started) return NextResponse.json({ error: 'Day 1 has not started yet' }, { status: 400 });
 
-        if (!user) {
-            return NextResponse.json({ error: 'User not found' }, { status: 404 });
-        }
-
-        if (!user.day1StartDate) {
-            return NextResponse.json({ error: 'Day 1 has not started yet' }, { status: 400 });
-        }
-
-        const enrollmentDate = new Date(user.day1StartDate);
-        enrollmentDate.setHours(0, 0, 0, 0);
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const diffTime = today.getTime() - enrollmentDate.getTime();
-        const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-        const currentCycle = Math.floor(diffDays / 30);
-        
-        // Calculate target date for the specific day in the current cycle
-        const targetDate = new Date(enrollmentDate);
-        targetDate.setDate(targetDate.getDate() + (currentCycle * 30) + (day - 1));
-        
-        // Create date range for the target day (create new objects to avoid mutation)
-        const dayStart = new Date(targetDate);
-        dayStart.setHours(0, 0, 0, 0);
-        const dayEnd = new Date(targetDate);
-        dayEnd.setHours(23, 59, 59, 999);
+        const { startKey, skips, position } = tracker;
+        const dateKey = dateKeyForRunningDay(startKey, skips, position.cycle * TRACKER_CYCLE_DAYS + day);
+        const dayStart = new Date(`${dateKey}T00:00:00+05:30`);
+        const dayEnd = new Date(`${addDays(dateKey, 1)}T00:00:00+05:30`);
 
         if (taken) {
-            // Check if already logged for this day
             const existing = await prisma.supplementLog.findFirst({
                 where: {
                     userId: session.userId,
-                    takenAt: {
-                        gte: dayStart,
-                        lte: dayEnd,
-                    },
+                    OR: [{ dateKey }, { dateKey: null, takenAt: { gte: dayStart, lt: dayEnd } }],
                 },
             });
-
             if (!existing) {
                 await prisma.supplementLog.create({
-                    data: {
-                        userId: session.userId,
-                        takenAt: dayStart, // Use dayStart to ensure consistent time
-                    },
+                    data: { userId: session.userId, dateKey, takenAt: dayStart, status: 'taken' },
                 });
             }
         } else {
-            // Remove log for this day
             await prisma.supplementLog.deleteMany({
                 where: {
                     userId: session.userId,
-                    takenAt: {
-                        gte: dayStart,
-                        lte: dayEnd,
-                    },
+                    OR: [{ dateKey }, { dateKey: null, takenAt: { gte: dayStart, lt: dayEnd } }],
                 },
             });
         }
-
         return NextResponse.json({ success: true });
-
     } catch (error) {
         console.error('Calendar POST Error:', error);
-        return NextResponse.json({ 
-            error: 'Internal Server Error',
-            details: error instanceof Error ? error.message : 'Unknown error'
-        }, { status: 500 });
+        return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
     }
 }
-

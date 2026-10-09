@@ -25,21 +25,15 @@ export default function TrackerCard({ day1StartDate, onDay1Started, highlightSta
     const [pickingDate, setPickingDate] = useState(false);
     const [pickedDate, setPickedDate] = useState(todayIsoDate());
     const [startError, setStartError] = useState('');
-
-    // Calculate current day of 30-day cycle based on the user-chosen Day 1 start date
-    useEffect(() => {
-        if (day1StartDate) {
-            const startDate = new Date(day1StartDate);
-            const today = new Date();
-            const diffTime = today.getTime() - startDate.getTime();
-            const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-            const dayInCycle = (diffDays % 30) + 1;
-            setCurrentDay(dayInCycle > 0 ? dayInCycle : 1);
-        }
-    }, [day1StartDate]);
+    const [todaySkipped, setTodaySkipped] = useState(false);
+    const [skipping, setSkipping] = useState(false);
 
     useEffect(() => {
         fetchStatus();
+        // The 30-day grid can skip a day too, including today.
+        window.addEventListener('tracker:status', fetchStatus);
+        return () => window.removeEventListener('tracker:status', fetchStatus);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const fetchStatus = async () => {
@@ -49,6 +43,8 @@ export default function TrackerCard({ day1StartDate, onDay1Started, highlightSta
             if (res.ok) {
                 setTaken(data.takenToday);
                 setStreak(data.streak);
+                setTodaySkipped(Boolean(data.todaySkipped));
+                if (typeof data.currentDay === 'number') setCurrentDay(data.currentDay);
             }
         } catch (error) {
             console.error(error);
@@ -66,6 +62,23 @@ export default function TrackerCard({ day1StartDate, onDay1Started, highlightSta
             console.error(error);
             setTaken(false); // Revert
             setStreak(prev => prev - 1);
+        }
+    };
+
+    const setSkippedToday = async (skipped: boolean) => {
+        setSkipping(true);
+        try {
+            const res = await fetch('/api/tracker/skip', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ dateKey: todayIsoDate(), skipped }),
+            });
+            if (res.ok) {
+                await fetchStatus();
+                window.dispatchEvent(new Event('tracker:changed'));
+            }
+        } finally {
+            setSkipping(false);
         }
     };
 
@@ -175,7 +188,12 @@ export default function TrackerCard({ day1StartDate, onDay1Started, highlightSta
 
             <div className="mb-5">
                 <p className="text-xs font-medium text-[#8a8a84] mb-2 uppercase tracking-wide">Status</p>
-                {taken ? (
+                {todaySkipped ? (
+                    <div className="flex items-center gap-2 text-[#8a8a84]">
+                        <div className="w-[18px] h-[18px] border-2 border-[#DDD] rounded-sm" />
+                        <span className="text-sm font-semibold">Skipped today</span>
+                    </div>
+                ) : taken ? (
                     <div className="flex items-center gap-2" style={{ color: '#111111' }}>
                         <CheckCircle size={18} style={{ color: '#1B5E3F' }} />
                         <span className="text-sm font-semibold">Taken today</span>
@@ -189,7 +207,22 @@ export default function TrackerCard({ day1StartDate, onDay1Started, highlightSta
             </div>
 
             <div className="mt-auto flex flex-col gap-2">
-                {taken ? (
+                {todaySkipped ? (
+                    <>
+                        <p className="text-xs text-[#8a8a84]">
+                            Today does not count as a day, so the rest of your plan moves back by one day.
+                        </p>
+                        <button
+                            type="button"
+                            disabled={skipping}
+                            onClick={() => setSkippedToday(false)}
+                            className="w-full text-white py-3.5 rounded-xl text-sm font-semibold transition hover:opacity-90 disabled:opacity-50"
+                            style={{ background: '#111111' }}
+                        >
+                            {skipping ? 'Updating…' : 'Undo skip'}
+                        </button>
+                    </>
+                ) : taken ? (
                     <button
                         disabled
                         className="w-full py-3.5 rounded-xl flex items-center justify-center gap-2 text-sm font-semibold cursor-default border"
@@ -206,6 +239,17 @@ export default function TrackerCard({ day1StartDate, onDay1Started, highlightSta
                     >
                         <span>💊</span>
                         Take Today&apos;s Sachet
+                    </button>
+                )}
+
+                {!todaySkipped && !taken && (
+                    <button
+                        type="button"
+                        disabled={skipping}
+                        onClick={() => setSkippedToday(true)}
+                        className="text-xs underline text-[#8a8a84] disabled:opacity-50"
+                    >
+                        {skipping ? 'Updating…' : 'Skip today — it will not count as a day'}
                     </button>
                 )}
 

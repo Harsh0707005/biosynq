@@ -335,7 +335,9 @@ export default function UserDashboardLayout({
         return 'home';
     });
     const [streak, setStreak] = useState(0);
-    const [calendarDays, setCalendarDays] = useState<Array<{ day: number; taken: boolean; missed: boolean }>>([]);
+    const [calendarDays, setCalendarDays] = useState<Array<{ day: number; dateKey?: string; taken: boolean; missed: boolean }>>([]);
+    const [skippedDates, setSkippedDates] = useState<string[]>([]);
+    const [skipMode, setSkipMode] = useState(false);
     const [loadingCalendar, setLoadingCalendar] = useState(true);
     const [currentCycleDay, setCurrentCycleDay] = useState(1);
     const [symptoms, setSymptoms] = useState<Array<{ id: string; text: string; at: string }>>([]);
@@ -447,36 +449,50 @@ export default function UserDashboardLayout({
         run();
     }, []);
 
-    useEffect(() => {
-        const fetchCalendar = async () => {
-            try {
-                const res = await fetch('/api/tracker/calendar');
-                if (res.ok) {
-                    const j = await res.json();
-                    setCalendarDays(j.days || []);
-                } else {
-                    setCalendarDays(
-                        Array.from({ length: 30 }, (_, i) => ({
-                            day: i + 1,
-                            taken: false,
-                            missed: false,
-                        }))
-                    );
-                }
-            } catch {
+    const fetchCalendar = useCallback(async () => {
+        try {
+            const res = await fetch('/api/tracker/calendar');
+            if (res.ok) {
+                const j = await res.json();
+                setCalendarDays(j.days || []);
+                setSkippedDates(Array.isArray(j.skippedDates) ? j.skippedDates : []);
+                if (typeof j.currentDay === 'number' && j.currentDay > 0) setCurrentCycleDay(j.currentDay);
+            } else {
                 setCalendarDays(
-                    Array.from({ length: 30 }, (_, i) => ({
-                        day: i + 1,
-                        taken: false,
-                        missed: false,
-                    }))
+                    Array.from({ length: 30 }, (_, i) => ({ day: i + 1, taken: false, missed: false }))
                 );
-            } finally {
-                setLoadingCalendar(false);
             }
-        };
-        fetchCalendar();
+        } catch {
+            setCalendarDays(Array.from({ length: 30 }, (_, i) => ({ day: i + 1, taken: false, missed: false })));
+        } finally {
+            setLoadingCalendar(false);
+        }
     }, []);
+
+    useEffect(() => {
+        fetchCalendar();
+        // The sachet card can skip today; the grid has to follow.
+        window.addEventListener('tracker:changed', fetchCalendar);
+        return () => window.removeEventListener('tracker:changed', fetchCalendar);
+    }, [fetchCalendar]);
+
+    const setDaySkipped = useCallback(
+        async (dateKey: string, skipped: boolean) => {
+            try {
+                await fetch('/api/tracker/skip', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ dateKey, skipped }),
+                });
+            } catch {
+                /* ignore */
+            }
+            setSkipMode(false);
+            await fetchCalendar();
+            window.dispatchEvent(new Event('tracker:status'));
+        },
+        [fetchCalendar]
+    );
 
     const toggleCalendarDay = useCallback(
         async (day: number) => {
@@ -1154,28 +1170,24 @@ export default function UserDashboardLayout({
                                         <>
                                             <div className="grid grid-cols-7 gap-1.5 md:gap-2">
                                                 {calendarDays.map((day) => {
-                                                    const enrollmentDate = new Date(day1StartDate);
-                                                    enrollmentDate.setHours(0, 0, 0, 0);
-                                                    const today = new Date();
-                                                    today.setHours(0, 0, 0, 0);
-                                                    const diffDays = Math.floor(
-                                                        (today.getTime() - enrollmentDate.getTime()) / (1000 * 60 * 60 * 24)
-                                                    );
-                                                    const currentCycle = Math.floor(diffDays / 30);
-                                                    const targetDate = new Date(enrollmentDate);
-                                                    targetDate.setDate(
-                                                        targetDate.getDate() + currentCycle * 30 + (day.day - 1)
-                                                    );
+                                                    const targetDate = day.dateKey
+                                                        ? new Date(`${day.dateKey}T12:00:00+05:30`)
+                                                        : new Date(day1StartDate);
                                                     const isToday = day.day === currentCycleDay;
                                                     const dateLabel = targetDate.toLocaleDateString('en-IN', {
                                                         day: 'numeric',
                                                         month: 'short',
+                                                        timeZone: 'Asia/Kolkata',
                                                     });
                                                     return (
                                                         <button
                                                             type="button"
                                                             key={day.day}
-                                                            onClick={() => toggleCalendarDay(day.day)}
+                                                            onClick={() =>
+                                                                skipMode && day.dateKey
+                                                                    ? setDaySkipped(day.dateKey, true)
+                                                                    : toggleCalendarDay(day.day)
+                                                            }
                                                             className="aspect-square flex flex-col items-center justify-center gap-0.5 rounded-lg text-[10px] md:text-xs font-semibold border-2 transition-all px-0.5"
                                                             style={
                                                                 day.taken
@@ -1204,6 +1216,43 @@ export default function UserDashboardLayout({
                                             <p className="text-[10px] text-[#8a8a84] mt-3">
                                                 Today is day {currentCycleDay} in your current 30-day cycle.
                                             </p>
+                                            <div className="mt-3 flex flex-wrap items-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setSkipMode((v) => !v)}
+                                                    className="text-[11px] font-semibold underline"
+                                                    style={{ color: skipMode ? ORANGE : '#6b7280' }}
+                                                >
+                                                    {skipMode ? 'Tap a day to skip it (cancel)' : 'Skip a day'}
+                                                </button>
+                                                {skippedDates.map((k) => (
+                                                    <span
+                                                        key={k}
+                                                        className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] text-[#6b7280]"
+                                                        style={{ borderColor: RULE }}
+                                                    >
+                                                        Skipped{' '}
+                                                        {new Date(`${k}T12:00:00+05:30`).toLocaleDateString('en-IN', {
+                                                            day: 'numeric',
+                                                            month: 'short',
+                                                            timeZone: 'Asia/Kolkata',
+                                                        })}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setDaySkipped(k, false)}
+                                                            className="underline"
+                                                            style={{ color: ORANGE }}
+                                                        >
+                                                            undo
+                                                        </button>
+                                                    </span>
+                                                ))}
+                                            </div>
+                                            {skipMode && (
+                                                <p className="text-[10px] text-[#8a8a84] mt-1">
+                                                    A skipped day does not count, so every day after it moves back by one.
+                                                </p>
+                                            )}
                                         </>
                                     )}
                                 </div>
