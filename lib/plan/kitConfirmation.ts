@@ -6,7 +6,12 @@
  * person saying yes to what the doctor chose, and telling us where to send it. That is what
  * this records, against the order they already paid.
  */
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma/db';
+import { buildPaidStackFromIpd } from '@/lib/ops/paidStackSnapshot';
+import { ensureUvPatientId } from '@/lib/patient/allocateUvPatientId';
+import { getLatestThyrocareAddress } from '@/lib/ops/thyrocareAddress';
+import { notifyAdminsOrderEnteredOps } from '@/lib/ops/notifyAdminsOrderEnteredOps';
 
 /** Statuses that mean an order was actually paid for, matching the rest of the app. */
 const UNPAID_ORDER_STATUSES = ['pending', 'failed', 'created', 'expired'];
@@ -75,4 +80,119 @@ export async function getKitConfirmationState(userId: string): Promise<KitConfir
         confirmedAt,
         shippingAddress: order.shippingAddress,
     };
+}
+
+export interface DeliveryDetails {
+    name: string;
+    phone: string;
+    address: string;
+    city: string;
+    state: string;
+    pincode: string;
+}
+
+/**
+ * Where this person's kit would go if they changed nothing: the address they gave on the plan page,
+ * else the one from their latest blood collection booking. This is what the dashboard pre-fills and
+ * what the WhatsApp message quotes, so both always show the same thing.
+ */
+export async function getSavedDeliveryDetails(userId: string): Promise<DeliveryDetails | null> {
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+            name: true,
+            phoneNumber: true,
+            whatsappNumber: true,
+            addressLine: true,
+            addressCity: true,
+            addressState: true,
+            addressPincode: true,
+        },
+    });
+    if (!user) return null;
+
+    const lab = user.addressLine?.trim() ? null : await getLatestThyrocareAddress(userId);
+    const address = user.addressLine?.trim() || lab?.mainAddress || lab?.fullAddress || '';
+    return {
+        name: user.name?.trim() ?? '',
+        phone: (user.phoneNumber || user.whatsappNumber || '').trim(),
+        address: address.trim(),
+        city: (user.addressLine?.trim() ? user.addressCity : lab?.city)?.trim() ?? '',
+        state: (user.addressLine?.trim() ? user.addressState : lab?.state)?.trim() ?? '',
+        pincode: (user.addressLine?.trim() ? user.addressPincode : lab?.pincode)?.trim() ?? '',
+    };
+}
+
+export type ConfirmKitResult =
+    | { ok: true; orderId: string; alreadyConfirmed: boolean }
+    | { ok: false; status: number; error: string };
+
+/**
+ * Records "yes, this is what the doctor chose, send it here" against the order they already paid.
+ * Used by the dashboard form and by the Approve button on the WhatsApp message.
+ */
+export async function confirmKitForUser(
+    userId: string,
+    details: DeliveryDetails,
+    selectedOptionalSkuCodes: string[] = [],
+): Promise<ConfirmKitResult> {
+    const state = await getKitConfirmationState(userId);
+    if (!state.orderId) {
+        return {
+            ok: false,
+            status: 404,
+            error: 'We cannot find your package payment. Contact support and we will sort it out.',
+        };
+    }
+    // Confirming twice is a double tap, not an error worth showing.
+    if (state.confirmedAt) return { ok: true, orderId: state.orderId, alreadyConfirmed: true };
+
+    const { name, phone, address, city, state: stateName, pincode } = details;
+    if (!name || !phone || !address || !pincode) {
+        return { ok: false, status: 400, error: 'Name, phone, address and pincode are all needed before we can ship.' };
+    }
+    if (!/^\d{6}$/.test(pincode)) return { ok: false, status: 400, error: 'Pincode must be 6 digits.' };
+
+    // The stack the doctor released, snapshotted now so a later edit cannot change what this
+    // person agreed to.
+    const stack = await buildPaidStackFromIpd(userId, selectedOptionalSkuCodes);
+    if (!stack) {
+        return { ok: false, status: 409, error: 'Your plan is not ready yet. Give it a moment and refresh.' };
+    }
+
+    const order = await findPackageOrder(userId);
+    const existing = (order?.paidStackSnapshot ?? {}) as Record<string, unknown>;
+    const snapshot = {
+        // Keep what the package payment recorded, so the order still explains itself.
+        ...existing,
+        ...stack,
+        confirmedAt: new Date().toISOString(),
+    };
+
+    await ensureUvPatientId(userId);
+
+    const updated = await prisma.order.update({
+        where: { id: state.orderId },
+        data: {
+            paidStackSnapshot: snapshot as unknown as Prisma.InputJsonValue,
+            shippingName: name,
+            shippingPhone: phone,
+            shippingAddress: address,
+            shippingCity: city || null,
+            shippingState: stateName || null,
+            shippingPincode: pincode,
+        },
+        select: { id: true, uvOrderId: true, amount: true, currency: true },
+    });
+
+    // Ops only sees an address now, so this is the point the order is really actionable.
+    void notifyAdminsOrderEnteredOps({
+        userId,
+        orderId: updated.id,
+        uvOrderId: updated.uvOrderId,
+        amount: updated.amount,
+        currency: updated.currency,
+    });
+
+    return { ok: true, orderId: updated.id, alreadyConfirmed: false };
 }

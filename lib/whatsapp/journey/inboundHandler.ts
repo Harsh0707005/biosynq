@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { handleKitApproveTap } from '@/lib/whatsapp/journey/kitConfirmationMessages';
 import { prisma } from '@/lib/prisma/db';
 import { normalizePhoneToE164, buildPhoneCandidates } from '@/lib/whatsapp/phone';
 import { sendWhatsAppTextMessage, sendWhatsAppReplyButtons } from '@/lib/whatsapp/sendWhatsapp';
@@ -588,6 +589,8 @@ export async function handleInboundJourneyMessage(incoming: IncomingWhatsappMess
             });
             return;
         }
+
+        if (await handleKitApproveTap(incoming, conversationId, waPhoneNumber)) return;
 
         const quickReplyHandled = await handleQuickReplyTap(incoming, conversationId, waPhoneNumber);
         if (quickReplyHandled) return;

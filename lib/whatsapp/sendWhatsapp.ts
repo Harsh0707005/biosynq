@@ -20,6 +20,7 @@ type WhatsAppPayload =
                   index?: string;
                   parameters: Array<
                       | { type: 'text'; text: string; parameter_name?: string }
+                      | { type: 'payload'; payload: string }
                       | { type: 'image'; image: { link: string } }
                       | { type: 'video'; video: { link: string } }
                       | { type: 'document'; document: { link: string; filename?: string } }
@@ -401,6 +402,7 @@ export const sendWhatsAppTemplateMessage = async (
             index?: string;
             parameters: Array<
                 | { type: 'text'; text: string; parameter_name?: string }
+                | { type: 'payload'; payload: string }
                 | { type: 'image'; image: { link: string } }
                 | { type: 'video'; video: { link: string } }
                 | { type: 'document'; document: { link: string; filename?: string } }

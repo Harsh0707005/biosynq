@@ -8,7 +8,7 @@
  * Meta template: `blood_work_rescheduled` (language: en, category: utility) — to be created
  *   Hi {{1}}, your Uveraa blood test has been rescheduled to {{2}}, between {{3}}.
  *
- *   Please keep your phone nearby for the phlebotomist, and remember to fast for 12 hours before
+ *   Please keep your phone nearby, and remember to fast for 12 hours before
  *   your sample (plain water is fine). If this time does not work for you, just reply here.
  */
 

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse, after } from 'next/server';
+import { sendKitConfirmationRequest } from '@/lib/whatsapp/journey/kitConfirmationMessages';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
@@ -152,6 +153,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             generateAndStoreUserReport(ipd.userId).catch((err) =>
                 console.error('[release_to_user] user report generation failed:', err),
             );
+            sendKitConfirmationRequest(ipd.userId);
             sendPlanReadyEmail(ipd.userId).catch((err) =>
                 console.error('[release_to_user] plan-ready email failed:', err),
             );

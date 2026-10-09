@@ -14,7 +14,7 @@
  *   • Fast for 12 hours before your sample. Plain water is fine.
  *   • Do not take biotin (hair, skin and nail supplements) for 48 hours before the test.
  *   • Take your regular medicines unless your doctor has told you otherwise.
- *   • Keep your phone nearby so the phlebotomist can reach you.
+ *   • Keep your phone nearby so our team can reach you.
  *
  *   Questions? Just reply here.
  */
@@ -35,7 +35,7 @@ export const fmtDate = (d: Date) =>
 const fmtTime = (d: Date) =>
     d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
 
-/** The phlebotomist arrives within half an hour either side of the booked time. */
+/** The collection happens within half an hour either side of the booked time. */
 export function fmtWindow(d: Date): string {
     const half = 30 * 60 * 1000;
     return `${fmtTime(new Date(d.getTime() - half))} and ${fmtTime(new Date(d.getTime() + half))}`;

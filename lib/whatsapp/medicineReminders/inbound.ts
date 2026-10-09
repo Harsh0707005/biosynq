@@ -26,7 +26,7 @@ const titleContains = (incoming: IncomingButtonMessage, phrase: string): boolean
 const idContains = (incoming: IncomingButtonMessage, phrase: string): boolean =>
     (incoming.interactiveReplyId ?? '').trim().toLowerCase().includes(phrase.toLowerCase());
 
-async function resolveUserIdForConversation(
+export async function resolveUserIdForConversation(
     conversationId: string,
     waPhoneNumber: string
 ): Promise<string | null> {

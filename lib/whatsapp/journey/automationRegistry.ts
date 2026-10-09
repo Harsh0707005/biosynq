@@ -168,6 +168,18 @@ export const AUTOMATION_REGISTRY: AutomationEntry[] = [
 
     // ── Blood work ──────────────────────────────────────────────────────────────
     {
+        id: 'kit_confirmation_request',
+        name: 'Approve your supplements',
+        template: 'kit_confirmation_request',
+        audience: 'customer',
+        stage: 'Plan & payment',
+        status: 'active',
+        trigger: 'An admin releases the plan to a customer who has paid for the package and not yet confirmed.',
+        timing: 'Immediately after release.',
+        rules: 'Once per person. The Approve button confirms the kit using the delivery details on file.',
+        source: 'lib/whatsapp/journey/kitConfirmationMessages.ts',
+    },
+    {
         id: 'blood_test_tomorrow_reminder',
         name: 'Blood test tomorrow',
         template: 'blood_test_tomorrow_reminder',
