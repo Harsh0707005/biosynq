@@ -552,7 +552,7 @@ export default function WaitlistPage() {
                 </div>
               </div>
               <div className={styles.offerPriceBlock}>
-                <div className={styles.offerRange}>₹2,000 – ₹3,500<span> /month</span></div>
+                <div className={styles.offerRange}>₹2,000<span> /month</span></div>
                 <div className={styles.offerRangeNote}>Personalised to your blood work. No two plans are the same.</div>
               </div>
               {isFull ? (

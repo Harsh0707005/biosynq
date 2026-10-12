@@ -146,9 +146,8 @@ export const UVERAA_KNOWLEDGE: readonly KnowledgeEntry[] = [
         topic: 'What it costs',
         content: [
             'The blood test is 1000 rupees, paid once. Your diagnosis, Body Score and clinical review are free.',
-            'Monthly kits are Essential at 1500 rupees for 3 to 4 supplements, Standard at 2450 rupees for 5 to 6, and Complete at 3500 rupees for 7 to 8.',
-            'What you pay depends on your blood results and what your body actually needs.',
-            'Month 2 onwards stays the same price unless your stack changes.',
+            'The personalized 30-day kit is 2000 rupees a month, whatever your blood results turn out to need.',
+            'Month 2 onwards is 2000 rupees a month as well.',
             'An optional retest at month 3 is another 1000 rupees.',
             'You can cancel any time. There is no lock in.',
         ].join(' '),

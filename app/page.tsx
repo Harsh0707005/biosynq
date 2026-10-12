@@ -433,7 +433,7 @@ const COMPARISON_ROWS = [
   { feature: 'Monthly Evolution',      us: 'Plan adapts every month',         col2: 'Same forever',           col3: 'One-time only',                col4: 'Rarely refined' },
   { feature: 'Progress Tracking',      us: 'Body Score + dashboard',          col2: 'You guess',              col3: 'Manual tracking',              col4: 'Inconsistent' },
   { feature: 'Support',                us: 'Expert WhatsApp + monthly check-in', col2: 'None',               col3: 'One follow-up maybe',          col4: 'Limited' },
-  { feature: 'Price',                  us: '₹1,500–₹3,500/month',            col2: '₹800–₹2,000',           col3: '₹5,000–₹15,000 (one-time)',   col4: '₹3,000–₹8,000/month' },
+  { feature: 'Price',                  us: '₹2,000/month',                    col2: '₹800–₹2,000',           col3: '₹5,000–₹15,000 (one-time)',   col4: '₹3,000–₹8,000/month' },
   { feature: 'Clinical Rigor',         us: 'Doctor-reviewed protocols',       col2: 'No medical oversight',  col3: 'Doctor-backed but static',     col4: 'Variable expertise' },
   { feature: 'Consistency Rate',       us: '73% Month 3 renewal',             col2: '~25% completion',       col3: '~40% completion',              col4: '~35% completion' },
 ];
@@ -912,8 +912,8 @@ export default function Home() {
             <div className="rounded-2xl p-6 md:p-8 border-2 w-full md:w-[35vw]" style={{ background: '#FFFFFF', borderColor: C.orange }}>
               <p className="text-sm mb-2" style={{ color: C.muted }}>Most popular</p>
               <p className="text-xl font-bold mb-4" style={{ color: '#111111' }}>30-Day Personalized Kit</p>
-              <p className="text-3xl md:text-4xl font-black mb-2" style={{ color: C.orange }}>₹1,500 — ₹3,500</p>
-              <p className="text-sm mb-4" style={{ color: C.muted }}>₹3,500 / month · based on your needs</p>
+              <p className="text-3xl md:text-4xl font-black mb-2" style={{ color: C.orange }}>₹2,000</p>
+              <p className="text-sm mb-4" style={{ color: C.muted }}>₹2,000 / month · personalized to your needs</p>
               <p className="text-sm leading-relaxed" style={{ color: '#444' }}>Personalized based on your specific deficiencies and health goals. Evolves with you each month.</p>
             </div>
 

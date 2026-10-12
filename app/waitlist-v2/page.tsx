@@ -803,7 +803,7 @@ export default function WaitlistV2Page() {
               </div>
               <div className="join-price-block">
                 <div className="join-price-range">
-                  ₹2,000 – ₹3,500<span> /month</span>
+                  ₹2,000<span> /month</span>
                 </div>
                 <div className="join-price-note">
                   Personalised to your blood work. No two plans are the same.
