@@ -38,10 +38,10 @@ const NUMBER_SUFFIX: Record<string, string> = {
 };
 
 /** `quiz-field` carries the placeholder colour, set light enough that a hint never reads as an answer. */
-const fieldClass =
+export const fieldClass =
     'quiz-field w-full min-w-0 rounded-[14px] px-5 text-[18px] outline-none transition focus:ring-2 focus:ring-[var(--q-primary)] focus:ring-offset-0';
 
-const fieldStyle = (hasError?: boolean): React.CSSProperties => ({
+export const fieldStyle = (hasError?: boolean): React.CSSProperties => ({
     height: 60,
     background: 'var(--q-paper)',
     border: `1.5px solid ${hasError ? 'var(--q-danger)' : 'var(--q-hairline)'}`,
@@ -742,7 +742,7 @@ export default function QuestionCard({
     );
 }
 
-function OptionCard({
+export function OptionCard({
     label,
     selected,
     shape,

@@ -46,7 +46,7 @@ interface Props {
     addressPrefill?: AddressPrefill | null;
     foundersDiscount?: boolean;
     /** 1 = first kit checkout, 2 = Month 2 renewal (same stack/pricing). */
-    cycleMonth?: 1 | 2;
+    cycleMonth?: number;
     /**
      * 'pay' is a checkout. 'confirm' is the first kit, already covered by the ₹2,000 package:
      * same review and the same address form, with nothing to pay at the end of it.
@@ -378,7 +378,7 @@ export default function PlanReviewModal({
                 className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center bg-[rgba(0,0,0,0.6)] backdrop-blur-[2px] p-0 sm:p-4"
                 role="dialog"
                 aria-modal="true"
-                aria-label={cycleMonth === 2 ? 'Review your Month 2 supplement kit' : 'Review your supplement kit'}
+                aria-label={cycleMonth > 1 ? `Review your Month ${cycleMonth} supplement kit` : 'Review your supplement kit'}
                 onClick={onClose}
             >
                 <div
@@ -400,13 +400,13 @@ export default function PlanReviewModal({
                                     ✓
                                 </div>
                                 <span className="text-[10px] font-semibold uppercase tracking-wider text-[#8a8a84]">
-                                    {cycleMonth === 2 ? 'Month 2 renewal' : 'Doctor Approved'}
+                                    {cycleMonth > 1 ? `Month ${cycleMonth} plan` : 'Doctor Approved'}
                                 </span>
                             </div>
                             <h2 className="font-dash-serif text-xl text-[#111111] leading-tight">
                                 {step === 'review'
-                                    ? cycleMonth === 2
-                                        ? 'Your Month 2 Kit'
+                                    ? cycleMonth > 1
+                                        ? `Your Month ${cycleMonth} Kit`
                                         : 'Your 30-Day Kit'
                                     : 'Checkout details'}
                             </h2>
@@ -414,8 +414,8 @@ export default function PlanReviewModal({
                                 {step === 'review'
                                     ? confirmOnly
                                         ? 'Personalized supplement plan · review and confirm'
-                                        : cycleMonth === 2
-                                          ? 'Same personalized plan · pay to dispatch Month 2'
+                                        : cycleMonth > 1
+                                          ? `Rebuilt from your check-in · pay to dispatch Month ${cycleMonth}`
                                           : 'Personalized supplement plan · review before paying'
                                     : confirmOnly
                                       ? 'Confirm where we should deliver your kit'

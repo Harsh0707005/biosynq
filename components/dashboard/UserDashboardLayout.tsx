@@ -7,7 +7,6 @@ import TrackerCard from '@/components/dashboard/TrackerCard';
 import KitPaymentButton from '@/components/dashboard/KitPaymentButton';
 import PlanReviewModal from '@/components/dashboard/PlanReviewModal';
 import ChangePhoneModal from '@/components/dashboard/ChangePhoneModal';
-import { isMonth2ReviewEligible } from '@/lib/payment/month2Eligibility';
 
 export interface UserDashboardData {
     userName: string;
@@ -104,6 +103,12 @@ export interface UserDashboardData {
         shippingAddress: string | null;
     } | null;
     email?: string | null;
+    /** The monthly check-in for the kit ahead (Month 2 and on). */
+    recalibration?: {
+        cycleNumber: number | null;
+        phase: 'locked' | 'open' | 'in_progress' | 'submitted' | 'released';
+        daysUntilOpen: number | null;
+    } | null;
     /** Structured address prefill for checkout — from the user's latest Thyrocare booking, if any. */
     checkoutAddressPrefill?: {
         mainAddress: string | null;
@@ -372,10 +377,10 @@ export default function UserDashboardLayout({
         }
     }, [whatsappRemindersOn]);
     // WhatsApp payment CTAs: pay=1 Month 1, pay=2 Month 2 (see whatsapp-link route).
-    const [payDeepLink, setPayDeepLink] = useState<'1' | '2' | null>(() => {
+    const [payDeepLink, setPayDeepLink] = useState<string | null>(() => {
         if (typeof window === 'undefined') return null;
         const pay = new URLSearchParams(window.location.search).get('pay');
-        return pay === '1' || pay === '2' ? pay : null;
+        return pay && /^\d{1,2}$/.test(pay) ? pay : null;
     });
     // WhatsApp delivered CTA lands as /dashboard?day1=1#kit — highlight the Day 1 start card.
     const [day1DeepLink, setDay1DeepLink] = useState(
@@ -579,18 +584,9 @@ export default function UserDashboardLayout({
         [orders],
     );
 
-    const month1Paid = paidKitCount >= 1;
-    const month2Paid = paidKitCount >= 2;
-
-    const month2ReviewEligible = useMemo(
-        () =>
-            isMonth2ReviewEligible({
-                paidKitCount,
-                day1ConfirmedAts: orders.map((o: { day1ConfirmedAt?: string | null }) => o.day1ConfirmedAt ?? null),
-                day1StartDate,
-            }),
-        [paidKitCount, orders, day1StartDate],
-    );
+    const recalibration = data.recalibration ?? null;
+    const recalibrationOpen = recalibration?.phase === 'open' || recalibration?.phase === 'in_progress';
+    const recalibrationSent = recalibration?.phase === 'submitted';
 
     const showKitPayment = useMemo(() => {
         const questionnaireDone = Object.keys(data.quizResponses || {}).length > 0;
@@ -609,11 +605,11 @@ export default function UserDashboardLayout({
             typeof onPaymentSuccess === 'function' &&
             !!data.ipdStack;
 
-        // Month 1 unpaid, or Month 2 only after Day 1 + 25 days.
+        // Month 1 unpaid, or a later month only once the plan rebuilt from that month's check-in has
+        // been released: until then the person is shown nothing to pay for.
         if (!baseReady) return false;
         if (paidKitCount === 0) return true;
-        if (paidKitCount === 1) return month2ReviewEligible;
-        return false;
+        return recalibration?.phase === 'released';
     }, [
         data.quizResponses,
         data.ipdStack,
@@ -623,10 +619,11 @@ export default function UserDashboardLayout({
         kitAmount,
         onPaymentSuccess,
         paidKitCount,
-        month2ReviewEligible,
+        recalibration?.phase,
     ]);
 
-    const paymentCycleMonth: 1 | 2 = month1Paid && !month2Paid ? 2 : 1;
+    /** The kit being paid for: 1 for the first, then one more for each already paid. */
+    const paymentCycleMonth = paidKitCount >= 1 ? paidKitCount + 1 : 1;
 
     /**
      * The ₹2,000 package already paid for the first kit. Once a doctor releases the plan, what
@@ -638,11 +635,7 @@ export default function UserDashboardLayout({
     useEffect(() => {
         if (!payDeepLink || !showKitPayment || !data.ipdStack) return;
         // Only open when the deep-link cycle matches what's currently payable.
-        if (payDeepLink === '1' && paymentCycleMonth !== 1) {
-            setPayDeepLink(null);
-            return;
-        }
-        if (payDeepLink === '2' && paymentCycleMonth !== 2) {
+        if (payDeepLink !== String(paymentCycleMonth)) {
             setPayDeepLink(null);
             return;
         }
@@ -811,6 +804,47 @@ export default function UserDashboardLayout({
             <div className="max-w-6xl mx-auto px-4 md:px-8 pt-5 md:pt-8">
                 {tab === 'home' && (
                     <div className="space-y-6 md:space-y-8 pb-2">
+                        {(recalibrationOpen || recalibrationSent || (recalibration?.phase === 'locked' && recalibration.daysUntilOpen != null && recalibration.daysUntilOpen <= 9)) &&
+                            recalibration?.cycleNumber && (
+                                <section
+                                    className="rounded-2xl border p-4 md:p-6 shadow-sm"
+                                    style={{ borderColor: ORANGE, background: ORANGE_LIGHT }}
+                                >
+                                    <SecLabel>Month {recalibration.cycleNumber} check-in</SecLabel>
+                                    {recalibrationOpen ? (
+                                        <>
+                                            <SecTitle>Time to recalibrate your plan</SecTitle>
+                                            <p className="text-sm text-[#444] mb-3">
+                                                A few minutes of questions about how this month went. Our doctors use them to rebuild
+                                                your Month {recalibration.cycleNumber} kit.
+                                            </p>
+                                            <a
+                                                href="/recalibrate"
+                                                className="inline-flex rounded-xl px-5 py-2.5 text-sm font-semibold text-white"
+                                                style={{ background: BLACK }}
+                                            >
+                                                {recalibration.phase === 'in_progress' ? 'Continue my check-in' : 'Start my check-in'}
+                                            </a>
+                                        </>
+                                    ) : recalibrationSent ? (
+                                        <>
+                                            <SecTitle>Your Month {recalibration.cycleNumber} plan is being prepared</SecTitle>
+                                            <p className="text-sm text-[#444]">
+                                                We have your check-in. Our clinical team is rebuilding your plan and it will appear
+                                                here for you to review as soon as it is ready.
+                                            </p>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <SecTitle>Your check-in opens soon</SecTitle>
+                                            <p className="text-sm text-[#444]">
+                                                It opens on day 21 of your kit, in {recalibration.daysUntilOpen} day
+                                                {recalibration.daysUntilOpen === 1 ? '' : 's'}. We will message you on WhatsApp.
+                                            </p>
+                                        </>
+                                    )}
+                                </section>
+                            )}
                         <section
                             className="rounded-2xl border bg-white p-4 md:p-6 shadow-sm"
                             style={{ borderColor: RULE }}
@@ -1954,7 +1988,7 @@ export default function UserDashboardLayout({
                     {/* Chat on WhatsApp — half the bar beside Review & confirm, 50%/25% beside Review & Pay, full width otherwise */}
                     <div
                         className={
-                            needsKitConfirmation
+                            needsKitConfirmation || recalibrationOpen
                                 ? 'w-1/2 shrink-0'
                                 : showKitPayment
                                   ? 'w-1/2 sm:w-1/4 shrink-0'
@@ -1986,7 +2020,25 @@ export default function UserDashboardLayout({
                         </button>
                     )}
 
-                    {/* Review & Pay — Month 1 unpaid, or Month 2 renewal after first paid kit */}
+                    {/* Monthly check-in — opens on day 21 of the kit; its answers rebuild the next month's plan */}
+                    {recalibrationOpen && recalibration?.cycleNumber && !needsKitConfirmation && (
+                        <a
+                            href="/recalibrate"
+                            className="flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white transition hover:opacity-90"
+                            style={{ background: BLACK }}
+                        >
+                            <span className="hidden sm:inline">
+                                {recalibration.phase === 'in_progress'
+                                    ? `Continue your Month ${recalibration.cycleNumber} check-in`
+                                    : `Month ${recalibration.cycleNumber} · Start your check-in`}
+                            </span>
+                            <span className="sm:hidden">
+                                {recalibration.phase === 'in_progress' ? 'Continue check-in' : `Month ${recalibration.cycleNumber} check-in`}
+                            </span>
+                        </a>
+                    )}
+
+                    {/* Review & Pay — Month 1 unpaid, or the next month once its rebuilt plan is released */}
                     {showKitPayment && !needsKitConfirmation && (
                         <button
                             type="button"
@@ -1994,7 +2046,7 @@ export default function UserDashboardLayout({
                             style={{ background: BLACK }}
                             onClick={() => setShowPlanModal(true)}
                         >
-                            {paymentCycleMonth === 2 ? 'Month 2 · Review & Pay' : 'Review & Pay'}
+                            {paymentCycleMonth > 1 ? `Month ${paymentCycleMonth} · Review & Pay` : 'Review & Pay'}
                         </button>
                     )}
                 </div>

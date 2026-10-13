@@ -70,6 +70,7 @@ model User {
   supplementLogs           SupplementLog[]
   dailyAdherence           DailyAdherence[]
   trackerSkips             TrackerSkip[]
+  recalibrations           Recalibration[]
   whatsappConversations    WhatsAppConversation[]
   whatsappMessages         WhatsAppMessage[]
   emailLogs                EmailLog[]
@@ -577,6 +578,30 @@ model QuestionnaireResponse {
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
+/// The questionnaire a person fills near the end of a kit so the next month's plan can be rebuilt.
+/// One row per (user, cycle): cycleNumber 2 is the Month 2 recalibration, 3 is Month 3's, and so on.
+model Recalibration {
+  id          String    @id @default(cuid())
+  userId      String
+  cycleNumber Int
+  /// in_progress | submitted
+  status      String    @default("in_progress")
+  responses   Json      @default("{}")
+  /// What the person was shown while answering (Month 1 adherence, the supplement named in the
+  /// stress question, ...), kept so the clinical team reads the answers against the same facts.
+  context     Json?
+  /// The plan built from this recalibration, once the pipeline has made one.
+  ipdId       String?
+  startedAt   DateTime  @default(now())
+  submittedAt DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, cycleNumber])
+  @@index([status])
+}
+
 model QuizResponse {
   id         String   @id @default(cuid())
   userId     String
@@ -786,6 +811,8 @@ model IPD {
   state            String // DATA_CAPTURED, STACK_GENERATED, DOCTOR_APPROVED, ACTIVE_CYCLE, REVIEW_WINDOW, PAUSED, TERMINATED
   reportType       String // 'preliminary', 'final'
   foundersDiscount Boolean @default(false)
+  /// Which 30-day kit this plan is for: 1 = the first plan, 2 = the Month 2 recalibration, and so on.
+  cycleNumber      Int     @default(1)
 
   // Snapshotted data layers
   questionnaire          Json?

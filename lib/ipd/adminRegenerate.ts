@@ -21,6 +21,7 @@ import {
     prepareBloodReportForIpdGeneration,
 } from '@/lib/blood-report/bloodReportContext';
 import { parseBloodReportToLabs } from '@/lib/blood-report/parseBloodReportToLabs';
+import { loadRecalibrationForIpd, withRecalibration } from '@/lib/recalibration/service';
 
 type NutrientRec = { name: string; priority: string; reason: string; dosage?: string };
 
@@ -231,7 +232,7 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
     let dietGuidance = ((ipd.nutrientPlan as Record<string, unknown> | null)?.dietGuidance ?? null) as Record<string, unknown> | null;
     let pricing = (ipd.pricing ?? null) as Record<string, unknown> | null;
 
-    const questionnaire = enrichQuestionnaireSnapshot(
+    const baseQuestionnaire = enrichQuestionnaireSnapshot(
         (Object.keys(quizResponsesRaw).length > 0
             ? quizResponsesRaw
             : (ipd.questionnaire ?? assessment?.answersJson ?? {})) as Record<string, unknown>,
@@ -244,6 +245,12 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
             questionnaireResponse: ipd.user.questionnaireResponse?.responses,
         },
     ) as QuizResponses;
+
+    // A later month's plan is rebuilt from the same recalibration it began with.
+    const recalibration = ipd.cycleNumber > 1 ? await loadRecalibrationForIpd(ipd.id) : null;
+    const questionnaire = (recalibration
+        ? withRecalibration(baseQuestionnaire as Record<string, unknown>, recalibration)
+        : baseQuestionnaire) as QuizResponses;
 
     const secondaryQuestionnaire =
         Object.keys(secondaryResponses).length > 0

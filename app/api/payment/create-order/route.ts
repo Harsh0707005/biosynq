@@ -10,7 +10,7 @@ import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import { buildPaidStackSnapshotForCheckout } from '@/lib/payment/persistPaidOrder';
 import { resolveKitCheckoutAmount } from '@/lib/payment/resolveKitCheckoutAmount';
 import { countPaidKitOrders } from '@/lib/payment/foundersDiscount';
-import { isMonth2ReviewEligible } from '@/lib/payment/month2Eligibility';
+import { getRecalibrationState } from '@/lib/recalibration/service';
 import type { Prisma } from '@prisma/client';
 
 const AMOUNT_TOLERANCE_INR = 5;
@@ -60,24 +60,14 @@ export async function POST(req: NextRequest) {
         let authorizedAmount = requested;
         let foundersDiscountAmount = 0;
         const paidKitCount = await countPaidKitOrders(session.userId);
-        if (paidKitCount === 1) {
-            const day1 = await prisma.user.findUnique({
-                where: { id: session.userId },
-                select: {
-                    day1StartDate: true,
-                    orders: { select: { day1ConfirmedAt: true } },
-                },
-            });
-            if (
-                !isMonth2ReviewEligible({
-                    paidKitCount,
-                    day1ConfirmedAts: (day1?.orders ?? []).map((o) => o.day1ConfirmedAt),
-                    day1StartDate: day1?.day1StartDate ?? null,
-                })
-            ) {
+        if (paidKitCount >= 1) {
+            // A later month is charged only for the plan rebuilt from that month's check-in, and only
+            // once it has been approved and released: never for the previous month's plan again.
+            const recalibration = await getRecalibrationState(session.userId);
+            if (recalibration.phase !== 'released') {
                 return NextResponse.json(
                     {
-                        error: 'Month 2 checkout opens 25 days after you confirm Day 1 of your current cycle.',
+                        error: `Your Month ${paidKitCount + 1} plan is not ready yet. Complete your check-in and we will let you know once it is.`,
                     },
                     { status: 400 },
                 );

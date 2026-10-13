@@ -30,6 +30,7 @@ interface IPDRow {
     userId: string;
     userName: string;
     userPhone: string;
+    cycleNumber?: number;
     state: string;
     journeyStatus?: string;
     journeyStatusLabel?: string;
@@ -392,7 +393,14 @@ export default function AdminIPDsPage() {
                                                     {ipd.userName.charAt(0).toUpperCase()}
                                                 </div>
                                                 <div>
-                                                    <p className="font-medium text-slate-800 text-sm">{ipd.userName}</p>
+                                                    <p className="font-medium text-slate-800 text-sm">
+                                                        {ipd.userName}
+                                                        {(ipd.cycleNumber ?? 1) > 1 && (
+                                                            <span className="ml-2 align-middle text-[10px] bg-violet-50 text-violet-700 border border-violet-200 px-1.5 py-0.5 rounded-md font-semibold">
+                                                                Month {ipd.cycleNumber}
+                                                            </span>
+                                                        )}
+                                                    </p>
                                                     <p className="text-slate-400 text-xs">{ipd.userPhone}</p>
                                                 </div>
                                             </div>

@@ -30,6 +30,7 @@ import {
 import { resolveStackPricingFromExcel } from '@/lib/pricing/resolveStackPricing';
 import { enrichStack } from '@/lib/stack-generation/enrichStackSkuServer';
 import { notifyAdminsNewIpd } from '@/lib/whatsapp/journey/adminMessages';
+import { loadPendingRecalibrationForPipeline, withRecalibration } from '@/lib/recalibration/service';
 
 export interface PipelineResult {
     success: boolean;
@@ -124,11 +125,17 @@ export async function runAutoGeneratePipeline(userId: string, signal?: AbortSign
         });
 
         const severityIndicesEarly = (assessment.severityIndices ?? {}) as Record<string, number>;
-        const quizResponses = enrichQuestionnaireSnapshot(quizResponsesRaw, {
+        // A submitted monthly recalibration makes this a plan for the next kit: the onboarding answers
+        // stay as the baseline and what changed over the month is laid on top of them.
+        const pendingRecalibration = await loadPendingRecalibrationForPipeline(userId);
+        const enrichedQuestionnaire = enrichQuestionnaireSnapshot(quizResponsesRaw, {
             secondaryQuestionnaire: secondaryResponses,
             severityIndices: severityIndicesEarly,
             questionnaireResponse: user.questionnaireResponse?.responses,
         });
+        const quizResponses = (pendingRecalibration
+            ? withRecalibration(enrichedQuestionnaire as Record<string, unknown>, pendingRecalibration)
+            : enrichedQuestionnaire) as typeof enrichedQuestionnaire;
 
         let bloodMarkers: BloodMarkers | undefined;
         // Every report a person has, merged: bloodCtx.labs already combines them, newest reading wins.
@@ -191,6 +198,7 @@ export async function runAutoGeneratePipeline(userId: string, signal?: AbortSign
             data: {
                 userId,
                 version: nextVersion,
+                cycleNumber: pendingRecalibration?.cycleNumber ?? 1,
                 state: 'STACK_GENERATED',
                 reportType: bloodCtx.hasBloodData ? 'final' : 'preliminary',
                 questionnaire: quizResponses as Prisma.InputJsonValue,
@@ -210,9 +218,22 @@ export async function runAutoGeneratePipeline(userId: string, signal?: AbortSign
                 clinicalEvaluation: initialClinicalEvaluationWithAdminGate({
                     recommendedNutrients: evaluation.recommendedNutrients,
                     contraindications: evaluation.contraindications,
-                    requiresNutritionistReview: evaluation.requiresNutritionistReview,
-                    reviewReason: evaluation.reviewReason,
+                    requiresNutritionistReview:
+                        evaluation.requiresNutritionistReview ||
+                        (pendingRecalibration?.flags.some((f) => f.severity !== 'info') ?? false),
+                    reviewReason: [
+                        evaluation.reviewReason,
+                        ...(pendingRecalibration?.flags.filter((f) => f.severity !== 'info').map((f) => f.message) ?? []),
+                    ]
+                        .filter(Boolean)
+                        .join(' · ') || undefined,
                     safetyFlags: evaluation.safetyFlags,
+                    ...(pendingRecalibration
+                        ? {
+                              cycleNumber: pendingRecalibration.cycleNumber,
+                              recalibrationFlags: pendingRecalibration.flags,
+                          }
+                        : {}),
                 }) as unknown as Prisma.InputJsonValue,
                 nutrientPlan: nutrientPlan as unknown as Prisma.InputJsonValue,
                 rulebookVersions: {
@@ -228,6 +249,7 @@ export async function runAutoGeneratePipeline(userId: string, signal?: AbortSign
         });
 
         console.log(tag, 'Step 1 done. IPD created:', ipdRecord.id, 'v' + nextVersion);
+
 
         // ── STEP 2: Stack & Pricing Generation (LLM) ───────────────────
         console.log(tag, 'Step 2: Stack & pricing generation...');
@@ -308,6 +330,15 @@ export async function runAutoGeneratePipeline(userId: string, signal?: AbortSign
                 stage: 'ipd',
                 error: `Cannot generate IPD — missing critical data: ${preflightMissing.join(', ')}`,
             };
+        }
+
+        // The stack and price exist, so this recalibration has its plan; a failure before this point
+        // deletes the half-built record and leaves the recalibration free to be retried.
+        if (pendingRecalibration) {
+            await prisma.recalibration.update({
+                where: { id: pendingRecalibration.id },
+                data: { ipdId: ipdRecord.id },
+            });
         }
 
         const severityIndices = (assessment.severityIndices ?? {}) as Record<string, number>;

@@ -18,6 +18,7 @@ import { parsePaidStackSnapshot } from '@/lib/ops/paidStackSnapshot';
 import { getLatestThyrocareAddress } from '@/lib/ops/thyrocareAddress';
 import { getKitConfirmationState } from '@/lib/plan/kitConfirmation';
 import { getPlanBloodStep } from '@/lib/plan/bloodStep';
+import { getRecalibrationState } from '@/lib/recalibration/service';
 
 export async function GET(req: NextRequest) {
     try {
@@ -512,6 +513,8 @@ export async function GET(req: NextRequest) {
             // The first kit is already paid for by the package, so what the dashboard asks for
             // at plan release is a confirmation and an address, not money.
             kitConfirmation: await getKitConfirmationState(session.userId),
+            // The monthly check-in that rebuilds the next kit: locked, open, sent, or its plan released.
+            recalibration: await getRecalibrationState(session.userId),
             // Where the package flow has got to. Anyone inside it does their blood work on the
             // thank-you page, not the old funnel.
             bloodStep: await getPlanBloodStep(session.userId),

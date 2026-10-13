@@ -209,6 +209,7 @@ export async function GET(req: NextRequest) {
                 userName: ipd.user.name,
                 userPhone: ipd.user.phoneNumber,
                 version: ipd.version,
+                cycleNumber: ipd.cycleNumber,
                 state: ipd.state,
                 journeyStatus,
                 journeyStatusLabel: journeyStatusLabel(journeyStatus),

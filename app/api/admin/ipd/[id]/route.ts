@@ -17,6 +17,8 @@ import {
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
 import { markEntityOpened } from '@/lib/admin/markOpened';
+import { deriveRecalibrationFlags } from '@/lib/recalibration/flags';
+import type { RecalAnswers, RecalContext } from '@/lib/recalibration/questions';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -172,10 +174,33 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         ipd,
     });
 
+    // The check-in this plan was rebuilt from, so the reviewer reads the answers beside the plan.
+    const recalRow =
+        ipd.cycleNumber > 1
+            ? await prisma.recalibration.findFirst({
+                  where: { ipdId: ipd.id },
+                  select: { cycleNumber: true, responses: true, context: true, submittedAt: true },
+              })
+            : null;
+    const recalibration = recalRow
+        ? {
+              cycleNumber: recalRow.cycleNumber,
+              submittedAt: recalRow.submittedAt,
+              answers: recalRow.responses,
+              context: recalRow.context,
+              flags: deriveRecalibrationFlags(
+                  (recalRow.responses ?? {}) as RecalAnswers,
+                  (recalRow.context ?? undefined) as RecalContext | undefined,
+              ),
+          }
+        : null;
+
     return NextResponse.json({
         id: ipd.id,
         userId: ipd.userId,
         userName: ipd.user.name,
+        cycleNumber: ipd.cycleNumber,
+        recalibration,
         userAge: ipd.user.age,
         userGender: ipd.user.gender,
         userPhone: ipd.user.phoneNumber,

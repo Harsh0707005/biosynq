@@ -57,6 +57,13 @@ interface IPDVersionSummary {
     generationFileRefs?: unknown;
 }
 
+interface RecalibrationView {
+    cycleNumber: number;
+    submittedAt: string | null;
+    answers: Record<string, unknown>;
+    flags: Array<{ code: string; severity: 'block' | 'review' | 'info'; message: string }>;
+}
+
 interface IPDRow {
     id: string;
     userId: string;
@@ -65,6 +72,9 @@ interface IPDRow {
     userAge?: number;
     userGender?: string;
     version: number;
+    /** 1 = first plan; 2+ = rebuilt from that month's check-in. */
+    cycleNumber?: number;
+    recalibration?: RecalibrationView | null;
     state: string;
     journeyStatus?: string;
     journeyStatusLabel?: string;
@@ -158,6 +168,46 @@ function ReportSection({ icon, title, badge, children, defaultOpen = true }: {
             </button>
             {open && <div className="px-5 py-4">{children}</div>}
         </div>
+    );
+}
+
+/** The monthly check-in a later plan was rebuilt from: safety flags first, then every answer. */
+function RecalibrationPanel({ recal }: { recal: RecalibrationView }) {
+    const entries = Object.entries(recal.answers).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && v.length === 0));
+    const show = (v: unknown): string => {
+        if (Array.isArray(v)) return v.join(', ');
+        if (v && typeof v === 'object') {
+            const g = v as { primary_goals?: string[]; secondary_goals?: string[] };
+            return `Primary: ${(g.primary_goals ?? []).join(', ') || '—'} · Secondary: ${(g.secondary_goals ?? []).join(', ') || '—'}`;
+        }
+        return String(v);
+    };
+    const tone = { block: 'bg-red-50 text-red-700 border-red-200', review: 'bg-amber-50 text-amber-700 border-amber-200', info: 'bg-slate-50 text-slate-600 border-slate-200' };
+    return (
+        <ReportSection
+            icon={<ClipboardList size={14} />}
+            title={`Month ${recal.cycleNumber} check-in`}
+            badge={recal.flags.some(f => f.severity !== 'info') ? <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">Needs review</span> : undefined}
+        >
+            {recal.flags.length > 0 && (
+                <div className="space-y-1.5 mb-4">
+                    {recal.flags.map(f => (
+                        <p key={f.code} className={`text-xs border rounded-lg px-3 py-2 ${tone[f.severity]}`}>
+                            <span className="font-semibold uppercase mr-1">{f.severity === 'block' ? 'Blocks plan' : f.severity}</span>
+                            {f.message}
+                        </p>
+                    ))}
+                </div>
+            )}
+            <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2">
+                {entries.map(([k, v]) => (
+                    <div key={k} className="text-xs">
+                        <dt className="text-slate-400 font-mono">{k}</dt>
+                        <dd className="text-slate-800 whitespace-pre-wrap">{show(v)}</dd>
+                    </div>
+                ))}
+            </dl>
+        </ReportSection>
     );
 }
 
@@ -1077,6 +1127,9 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                         {ipd.userAge && <span className="text-sm text-slate-400">{ipd.userAge}y</span>}
                         {ipd.userGender && <span className="text-sm text-slate-400 capitalize">{ipd.userGender}</span>}
                         <span className="text-xs bg-slate-100 text-slate-500 border border-slate-200 px-2 py-0.5 rounded-md">v{ipd.version}</span>
+                        {(ipd.cycleNumber ?? 1) > 1 && (
+                            <span className="text-xs bg-violet-50 text-violet-700 border border-violet-200 px-2 py-0.5 rounded-md font-medium">Month {ipd.cycleNumber}</span>
+                        )}
                         <span className={`text-xs px-2 py-0.5 rounded-md border font-medium ${journeyStatusColor(ipd.journeyStatus || '')}`}>
                             {ipd.journeyStatusLabel || journeyStatusLabel(ipd.journeyStatus || '') || ipd.state.replace(/_/g, ' ')}
                         </span>
@@ -1260,6 +1313,8 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                     </div>
                 </div>
             )}
+
+            {ipd.recalibration && <RecalibrationPanel recal={ipd.recalibration} />}
 
             {/* Tab bar */}
             <div className="flex flex-wrap rounded-xl border border-slate-200 overflow-hidden bg-white">
