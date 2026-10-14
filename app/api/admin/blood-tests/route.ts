@@ -6,6 +6,7 @@ import { checkReadiness, runAutoGeneratePipeline } from '@/lib/ipd/autoGenerateP
 import { finalizeQuestionnaireForUser } from '@/lib/quiz/finalizeQuestionnaire';
 import { parseBookingNotes } from '@/lib/blood-report/parseBookingNotes';
 import { resolveStoredFileUrl } from '@/lib/storage/resolveFileUrl';
+import { notifyAdminsBloodTestCancelled } from '@/lib/whatsapp/journey/adminMessages';
 import { sendBloodTestBooked, sendBloodTestRescheduled } from '@/lib/whatsapp/journey/bloodTestScheduleMessages';
 
 /** Statuses that are no longer an active/schedulable booking. */
@@ -181,6 +182,15 @@ export async function PATCH(req: NextRequest) {
             where: { id: reportId },
             data: { status: 'cancelled', isOpened: true },
             select: { id: true, status: true, userId: true },
+        });
+
+        void notifyAdminsBloodTestCancelled({
+            userId: existing.userId,
+            patientName: existing.user.name || 'Unknown patient',
+            patientPhone: existing.user.phoneNumber || existing.user.whatsappNumber || null,
+            date: cancelledDate || '—',
+            time: cancelledTime || '—',
+            address: addressParts.join(', ') || '—',
         });
 
         return NextResponse.json({ success: true, status: report.status });
