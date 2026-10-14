@@ -5,6 +5,7 @@ import { notifyAdminsBloodTestScheduled } from '@/lib/whatsapp/journey/adminMess
 import {
     isBloodTestDateBlocked,
     parseBookingDateToIstKey,
+    slotStartToDate,
 } from '@/lib/time/ist';
 import { getPlanBloodStep } from '@/lib/plan/bloodStep';
 import { formatInr } from '@/lib/plan/pricing';
@@ -75,13 +76,7 @@ export async function POST(req: NextRequest) {
             );
         }
 
-        let scheduledDateTime = new Date(`${slotDateKey} ${String(time).split(' - ')[0]}`);
-        if (Number.isNaN(scheduledDateTime.getTime())) {
-            scheduledDateTime = new Date(`${slotDateKey}T09:00:00`);
-        }
-        if (Number.isNaN(scheduledDateTime.getTime())) {
-            scheduledDateTime = new Date();
-        }
+        const scheduledDateTime = slotStartToDate(slotDateKey, String(time));
 
         // Their own report is being replaced by the collection, so it stops standing in the way.
         if (step.report && step.report.reportType === 'uploaded') {

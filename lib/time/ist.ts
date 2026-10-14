@@ -213,3 +213,24 @@ export function formatHHMMFriendly(hhmm: string): string {
     const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
     return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
 }
+
+/**
+ * The instant a collection slot starts, read as India time whatever the server's own zone is.
+ * `slotTime` is a window such as "07:00 AM - 09:00 AM" (or "9:00 AM"); only its start counts.
+ * (`new Date("2026-10-22 07:00 AM")` is read in the server's zone, which is UTC, so a 7 AM slot
+ * used to be stored as 12:30 PM.)
+ */
+export function slotStartToDate(dateKey: string, slotTime: string): Date {
+    const start = slotTime.split(' - ')[0]!.trim();
+    const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i.exec(start);
+    if (m) {
+        let hour = Number(m[1]);
+        const meridiem = m[3]?.toUpperCase();
+        if (meridiem === 'PM' && hour < 12) hour += 12;
+        if (meridiem === 'AM' && hour === 12) hour = 0;
+        const d = new Date(`${dateKey}T${String(hour).padStart(2, '0')}:${m[2]}:00+05:30`);
+        if (!Number.isNaN(d.getTime())) return d;
+    }
+    const fallback = new Date(`${dateKey}T09:00:00+05:30`);
+    return Number.isNaN(fallback.getTime()) ? new Date() : fallback;
+}

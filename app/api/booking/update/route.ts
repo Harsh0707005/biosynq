@@ -5,23 +5,8 @@ import { rebuildBookingNotes } from '@/lib/blood-report/parseBookingNotes';
 import {
     isBloodTestDateBlocked,
     parseBookingDateToIstKey,
+    slotStartToDate,
 } from '@/lib/time/ist';
-
-function parseScheduledDateTime(dateKey: string, time: string): Date {
-    try {
-        const startTime = time.split(' - ')[0];
-        const dateTimeString = `${dateKey} ${startTime}`;
-        const scheduledDateTime = new Date(dateTimeString);
-        if (!Number.isNaN(scheduledDateTime.getTime())) {
-            return scheduledDateTime;
-        }
-    } catch {
-        /* fall through */
-    }
-    const fallback = new Date(`${dateKey}T09:00:00+05:30`);
-    if (!Number.isNaN(fallback.getTime())) return fallback;
-    return new Date();
-}
 
 export async function PATCH(req: NextRequest) {
     try {
@@ -56,7 +41,8 @@ export async function PATCH(req: NextRequest) {
             where: {
                 userId: session.userId,
                 reportType: 'thyrocare',
-                status: 'scheduled',
+                // A request the team has not confirmed yet can be moved too.
+                status: { in: ['scheduled', 'pending'] },
             },
             orderBy: { createdAt: 'desc' },
         });
@@ -72,7 +58,7 @@ export async function PATCH(req: NextRequest) {
         const oldTime = report.requestedTime ?? '';
         const unchanged = oldDate === slotDateKey && oldTime === time;
 
-        const scheduledDateTime = parseScheduledDateTime(slotDateKey, time);
+        const scheduledDateTime = slotStartToDate(slotDateKey, String(time));
         const notes = rebuildBookingNotes(report.notes, slotDateKey, time);
 
         await prisma.bloodReport.update({
@@ -84,21 +70,6 @@ export async function PATCH(req: NextRequest) {
                 notes,
             },
         });
-
-        if (!unchanged) {
-            const user = await prisma.user.findUnique({
-                where: { id: session.userId },
-                select: { name: true, phoneNumber: true, whatsappNumber: true },
-            });
-
-            const addressParts = [
-                report.collectionAddress,
-                report.collectionMainAddress,
-                report.collectionCity,
-                report.collectionState,
-                report.collectionPincode,
-            ].filter((part): part is string => typeof part === 'string' && part.trim().length > 0);
-        }
 
         return NextResponse.json({
             success: true,

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import TrackerCard from '@/components/dashboard/TrackerCard';
 import KitPaymentButton from '@/components/dashboard/KitPaymentButton';
+import RescheduleCollection from '@/components/dashboard/RescheduleCollection';
 import PlanReviewModal from '@/components/dashboard/PlanReviewModal';
 import ChangePhoneModal from '@/components/dashboard/ChangePhoneModal';
 
@@ -23,6 +24,9 @@ export interface UserDashboardData {
         detail: string;
         updatedAt: string | null;
         reportUrl?: string | null;
+        canReschedule?: boolean;
+        requestedDate?: string | null;
+        requestedTime?: string | null;
     };
     secondaryQuiz: {
         progress: number;
@@ -345,6 +349,7 @@ export default function UserDashboardLayout({
     const [skipMode, setSkipMode] = useState(false);
     const [loadingCalendar, setLoadingCalendar] = useState(true);
     const [currentCycleDay, setCurrentCycleDay] = useState(1);
+    const [movedSlot, setMovedSlot] = useState<{ date: string; time: string } | null>(null);
     const [symptoms, setSymptoms] = useState<Array<{ id: string; text: string; at: string }>>([]);
     const [symptomInput, setSymptomInput] = useState('');
     const [faqOpen, setFaqOpen] = useState<string | null>(null);
@@ -1895,6 +1900,20 @@ export default function UserDashboardLayout({
                                                         })}
                                                     </p>
                                                 ) : null}
+                                                {bloodLab.canReschedule && !bloodLab.reportUrl && (
+                                                    <>
+                                                        {movedSlot && (
+                                                            <p className="text-xs font-semibold text-[#1B5E3F] mt-2">
+                                                                Moved to {movedSlot.date}, {movedSlot.time}. We will confirm on WhatsApp.
+                                                            </p>
+                                                        )}
+                                                        <RescheduleCollection
+                                                            currentDate={movedSlot?.date ?? bloodLab.requestedDate ?? null}
+                                                            currentTime={movedSlot?.time ?? bloodLab.requestedTime ?? null}
+                                                            onMoved={(date, time) => setMovedSlot({ date, time })}
+                                                        />
+                                                    </>
+                                                )}
                                                 {bloodLab.reportUrl ? (
                                                     <a
                                                         href={bloodLab.reportUrl}

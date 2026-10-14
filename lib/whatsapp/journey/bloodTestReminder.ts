@@ -61,6 +61,7 @@ export async function runBloodTestReminders(
         select: {
             id: true,
             appointmentDate: true,
+            requestedTime: true,
             user: { select: { name: true, phoneNumber: true, whatsappNumber: true } },
         },
     });
@@ -86,7 +87,8 @@ export async function runBloodTestReminders(
                         parameters: [
                             { type: 'text', text: report.user.name?.trim().split(/\s+/)[0] || 'there' },
                             { type: 'text', text: fmtDate(appointment) },
-                            { type: 'text', text: fmtWindow(appointment) },
+                            // The window they picked, when we have it: older bookings stored the time in the wrong zone.
+                            { type: 'text', text: report.requestedTime?.trim() ? report.requestedTime.replace(' - ', ' and ') : fmtWindow(appointment) },
                         ],
                     },
                 ],
