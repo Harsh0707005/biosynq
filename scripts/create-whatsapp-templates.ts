@@ -1,6 +1,6 @@
 /**
  * Submits the WhatsApp templates added with the monthly check-in and the Part 2 invite
- * (`month_recalibration_invite`, `questionnaire_part2_invite`, `ai_credits_exhausted`) to Meta for approval. Safe to re-run:
+ * (`month_checkin_open`, `questionnaire_part2_invite`, `ai_credits_exhausted`) to Meta for approval. Safe to re-run:
  * it does nothing if a template of that name already exists.
  *
  * Needs the live WHATSAPP_ACCESS_TOKEN and WHATSAPP_BUSINESS_ACCOUNT_ID, so run it where the app
@@ -22,11 +22,12 @@ const TEMPLATES: CreateWhatsAppTemplateInput[] = [
             {
                 type: 'BODY',
                 text:
-                    "Hi {{1}}, it's almost time for your {{2}} plan.\n\n" +
-                    'Take a few minutes to tell us how this month went. Our doctors use your answers to recalibrate your kit ' +
-                    'around where you are now, so your next month fits you better.',
-            },
-            { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'Start my check-in', url: 'https://uveraa.com/recalibrate' }] },
+                    'Hi {{1}}, your {{2}} check-in for your Uveraa kit is now open.\n\n' +
+                    'Please answer a short set of questions about the past month so your doctor can prepare your next kit. ' +
+                    'It takes about 5 minutes.',
+                example: { body_text: [['Asha', 'Month 2']] },
+            } as never,
+            { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'Start check-in', url: 'https://uveraa.com/recalibrate' }] },
         ],
     },
     {
@@ -41,7 +42,8 @@ const TEMPLATES: CreateWhatsAppTemplateInput[] = [
                     'Hi {{1}}, your Uveraa assessment is 60% done.\n\n' +
                     'Finish the remaining 40% so our doctors can complete your personalised plan. It takes about 5 minutes, ' +
                     'and you pick up exactly where you left off.',
-            },
+                example: { body_text: [['Asha']] },
+            } as never,
             {
                 type: 'BUTTONS',
                 buttons: [
@@ -66,7 +68,8 @@ const TEMPLATES: CreateWhatsAppTemplateInput[] = [
                 text:
                     'Uveraa alert: {{1}} API credits have run out.\n\n' +
                     'Plan generation and AI replies will keep failing until the balance is topped up.\n' +
-                    'Add credits here: {{2}}',
+                    'Add credits here: {{2}}\n\n' +
+                    'This is an automated alert from Uveraa.',
                 example: { body_text: [['OpenAI', 'https://platform.openai.com/settings/organization/billing']] },
             } as never,
         ],

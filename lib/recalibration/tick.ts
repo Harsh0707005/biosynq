@@ -5,14 +5,14 @@
  *  2. Retry: a submitted check-in whose plan never got built (a failed or skipped job) is queued
  *     again, a few times, so a person is never left waiting on nothing.
  *
- * Meta template: `month_recalibration_invite` (language: en, category: utility)
+ * Meta template: `month_checkin_open` (language: en, category: utility)
  *
- *   Hi {{1}}, it's almost time for your {{2}} plan.
+ *   Hi {{1}}, your {{2}} check-in for your Uveraa kit is now open.
  *
- *   Take a few minutes to tell us how this month went. Our doctors use your answers to recalibrate your
- *   kit around where you are now, so your next month fits you better.
+ *   Please answer a short set of questions about the past month so your doctor can prepare your next kit.
+ *   It takes about 5 minutes.
  *
- *   Button (URL): "Start my check-in" → https://uveraa.com/recalibrate
+ *   Button (URL): "Start check-in" → https://uveraa.com/recalibrate
  */
 import { prisma } from '@/lib/prisma/db';
 import { sendWhatsAppTemplateMessage } from '@/lib/whatsapp/sendWhatsapp';
@@ -22,7 +22,7 @@ import { logAppError } from '@/lib/logging/appErrorLog';
 import { PAID_KIT_ORDER_STATUSES } from '@/lib/payment/foundersDiscount';
 import { getRecalibrationState, queueRecalibrationPlan, RECALIBRATION_OPENS_ON_DAY } from './service';
 
-export const RECALIBRATION_INVITE_TEMPLATE = 'month_recalibration_invite';
+export const RECALIBRATION_INVITE_TEMPLATE = 'month_checkin_open';
 
 /** Give a job this long to finish before treating a missing plan as stuck. */
 const STUCK_AFTER_MS = 20 * 60 * 1000;
