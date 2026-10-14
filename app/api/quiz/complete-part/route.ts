@@ -1,8 +1,7 @@
-import { after, NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { finalizeQuestionnaireForUser } from '@/lib/quiz/finalizeQuestionnaire';
-import { sendQuestionnairePart2Invite } from '@/lib/whatsapp/journey/questionnairePart2Invite';
 
 /**
  * Marks a half of the questionnaire complete and builds the plan that half allows.
@@ -32,13 +31,6 @@ export async function POST(req: NextRequest) {
                     ? { hasCompletedQuizPart1: true }
                     : { hasCompletedQuizPart2: true, hasCompletedQuiz: true },
         });
-
-        // First half done: invite them, on WhatsApp, to finish the rest. After the response, so a slow
-        // send never holds up the report they are waiting for.
-        if (part === 1) {
-            const userId = session.userId;
-            after(() => sendQuestionnairePart2Invite(userId));
-        }
 
         // The flags above are what gates the rest of the app, so they are saved whatever happens
         // to the plan: a finalize that fails leaves someone with their progress intact and a plan

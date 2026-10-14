@@ -1,8 +1,8 @@
 /**
- * The moment someone finishes the first half (60%) of the questionnaire, invite them to finish the
- * other 40%. The button carries a one-time magic link, so tapping it signs them in and lands them
- * on the next step of their journey (`?to=smart` resolves it when they click: the package page if
- * they have not paid, the blood-work step if it is outstanding, otherwise Part 2 itself).
+ * Once someone has finished the first half (60%) of the questionnaire AND their blood work is on the
+ * way (a home collection booked, or a report uploaded and accepted: the step that unlocks Part 2),
+ * invite them to finish the other 40%. It runs from the 15-minute tick. The button carries a one-time magic link, so tapping it signs them in and lands them
+ * on the next step of their journey (`?to=smart` resolves it when they click, and by then Part 2 is open).
  *
  * Meta template: `questionnaire_part2_invite` (language: en, category: utility)
  *
@@ -19,6 +19,7 @@ import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCrea
 import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
 import { generateMagicLink } from '@/lib/whatsapp/journey/magicLink';
 import { buildStartQuestionnaireButtonComponent } from '@/lib/whatsapp/journey/funnelDestination';
+import { getPlanBloodStep } from '@/lib/plan/bloodStep';
 import { logAppError } from '@/lib/logging/appErrorLog';
 
 export const PART2_INVITE_TEMPLATE = 'questionnaire_part2_invite';
@@ -58,4 +59,30 @@ export async function sendQuestionnairePart2Invite(userId: string): Promise<void
     } catch (err) {
         logAppError('whatsapp.questionnaire_part2_invite', err, { userId });
     }
+}
+
+/** Only blood work touched this recently counts, so turning this on does not message everyone who ever stalled. */
+const RECENT_BLOOD_WORK_MS = 3 * 24 * 60 * 60 * 1000;
+
+export async function runQuestionnairePart2Invites(): Promise<{ processed: number; actions: string[] }> {
+    const actions: string[] = [];
+    const candidates = await prisma.user.findMany({
+        where: {
+            hasCompletedQuizPart1: true,
+            hasCompletedQuizPart2: false,
+            hasCompletedQuiz: false,
+            bloodReports: { some: { updatedAt: { gte: new Date(Date.now() - RECENT_BLOOD_WORK_MS) } } },
+        },
+        select: { id: true },
+    });
+    for (const { id } of candidates) {
+        try {
+            if (!(await getPlanBloodStep(id)).ready) continue;
+            await sendQuestionnairePart2Invite(id);
+            actions.push(`part2_invite:${id.slice(-6)}`);
+        } catch (err) {
+            logAppError('whatsapp.questionnaire_part2_invite.tick', err, { userId: id });
+        }
+    }
+    return { processed: candidates.length, actions };
 }
