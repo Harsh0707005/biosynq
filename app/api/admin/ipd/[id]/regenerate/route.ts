@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { createHash } from 'crypto';
 import { cookies } from 'next/headers';
-import { abortIPDJob, enqueueIPDJob, dispatchIPDJob } from '@/lib/ipd/worker';
+import { abortIPDJob, enqueueIPDJob, enqueueAndDispatch, dispatchIPDJob } from '@/lib/ipd/worker';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
 const COOKIE_NAME = 'admin_session';
@@ -35,6 +35,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         select: { id: true, userId: true },
     });
     if (!ipd) return NextResponse.json({ error: 'IPD not found' }, { status: 404 });
+
+    // A check-in the person has submitted but that has no plan yet is what needs building: regenerating
+    // their previous plan would only make another version of last month's.
+    const waitingCheckIn = await prisma.recalibration.findFirst({
+        where: { userId: ipd.userId, status: 'submitted', ipdId: null },
+        select: { cycleNumber: true },
+    });
+    if (waitingCheckIn) {
+        const job = await enqueueAndDispatch({ userId: ipd.userId, triggeredBy: 'auto', skipReadiness: true });
+        if (job.alreadyRunning) return NextResponse.json({ alreadyRunning: true, jobId: job.jobId }, { status: 409 });
+        return NextResponse.json({
+            jobId: job.jobId,
+            status: 'PROCESSING',
+            provider: 'openai',
+            building: `Month ${waitingCheckIn.cycleNumber} plan from the customer's check-in`,
+        });
+    }
 
     const { jobId, alreadyRunning } = await enqueueIPDJob({
         userId: ipd.userId,
