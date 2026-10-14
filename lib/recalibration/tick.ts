@@ -26,8 +26,12 @@ export const RECALIBRATION_INVITE_TEMPLATE = 'month_recalibration_invite';
 
 /** Give a job this long to finish before treating a missing plan as stuck. */
 const STUCK_AFTER_MS = 20 * 60 * 1000;
-/** A check-in whose plan keeps failing is left for an admin after this many failed jobs. */
+/**
+ * A plan that keeps failing is tried at most this many times per window, so a provider outage (an
+ * exhausted OpenAI balance, say) does not hammer it, yet building resumes by itself once it clears.
+ */
 const MAX_FAILED_JOBS = 3;
+const FAILURE_WINDOW_MS = 2 * 60 * 60 * 1000;
 
 export async function runRecalibrationInvites(): Promise<{ processed: number; actions: string[] }> {
     const actions: string[] = [];
@@ -84,13 +88,17 @@ export async function retryStuckRecalibrationPlans(): Promise<{ processed: numbe
             ipdId: null,
             submittedAt: { lte: new Date(Date.now() - STUCK_AFTER_MS) },
         },
-        select: { userId: true, submittedAt: true },
+        select: { userId: true },
     });
 
     for (const row of stuck) {
         try {
             const failed = await prisma.iPDGenerationJob.count({
-                where: { userId: row.userId, status: 'FAILED', startedAt: { gte: row.submittedAt ?? new Date(0) } },
+                where: {
+                    userId: row.userId,
+                    status: 'FAILED',
+                    startedAt: { gte: new Date(Date.now() - FAILURE_WINDOW_MS) },
+                },
             });
             if (failed >= MAX_FAILED_JOBS) continue;
             if (await queueRecalibrationPlan(row.userId)) actions.push(`recalibration_retry:${row.userId.slice(-6)}`);
