@@ -5,6 +5,7 @@ import { countPaidKitOrders, getFoundersDiscountAmount } from '@/lib/payment/fou
 import { pickLatestReleasedIpd } from '@/lib/ipd/pickLatestReleasedIpd';
 import type { DynamicStackItem } from '@/lib/pricing/dynamicPricing';
 import type { SkuEntry } from '@/lib/pricing/skuMasterTypes';
+import { MONTHLY_KIT_PRICE_INR } from '@/lib/plan/pricing';
 
 function isDynamicStackItem(value: unknown): value is DynamicStackItem {
     if (!value || typeof value !== 'object') return false;
@@ -49,6 +50,27 @@ export async function resolveKitCheckoutAmount(input: {
     const storedConfig = storedP?.pricingConfig as Parameters<typeof computeKitCheckoutTotals>[5];
     const storedFinalMRP = getEffectiveFinalMrp(storedP);
 
+    const paidKitCount = await countPaidKitOrders(input.userId);
+
+    // Every kit after the first is a flat monthly price for the doctor's core kit. Add-ons are not
+    // offered, so whatever a client sends is ignored.
+    if (paidKitCount >= 1) {
+        const base = computeKitCheckoutTotals(mandatory, allOptional, [], input.skuMaster, storedFinalMRP, storedConfig);
+        return {
+            authorizedAmount: MONTHLY_KIT_PRICE_INR,
+            foundersDiscountAmount: 0,
+            totals: {
+                ...base,
+                finalMRP: MONTHLY_KIT_PRICE_INR,
+                corePrice: MONTHLY_KIT_PRICE_INR,
+                totalOptionalAddon: 0,
+                selectedOptionalAddon: 0,
+                preDiscountTotal: MONTHLY_KIT_PRICE_INR,
+            },
+            selectedOptionalSkuCodes: [],
+        };
+    }
+
     const totals = computeKitCheckoutTotals(
         mandatory,
         allOptional,
@@ -57,8 +79,6 @@ export async function resolveKitCheckoutAmount(input: {
         storedFinalMRP,
         storedConfig,
     );
-
-    const paidKitCount = await countPaidKitOrders(input.userId);
 
     return {
         authorizedAmount: Math.round(totals.preDiscountTotal),

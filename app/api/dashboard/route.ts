@@ -19,6 +19,8 @@ import { getLatestThyrocareAddress } from '@/lib/ops/thyrocareAddress';
 import { getKitConfirmationState } from '@/lib/plan/kitConfirmation';
 import { getPlanBloodStep } from '@/lib/plan/bloodStep';
 import { getRecalibrationState } from '@/lib/recalibration/service';
+import { MONTHLY_KIT_PRICE_INR } from '@/lib/plan/pricing';
+import { countPaidKitOrders } from '@/lib/payment/foundersDiscount';
 
 export async function GET(req: NextRequest) {
     try {
@@ -457,6 +459,15 @@ export async function GET(req: NextRequest) {
             console.error('[dashboard] kit pricing:', e);
         }
 
+        // After the first kit every month is the same flat price for the core kit, with no add-ons.
+        const flatMonthly = (await countPaidKitOrders(session.userId)) >= 1;
+        if (flatMonthly) {
+            if (ipdStack) ipdStack = { mandatory: ipdStack.mandatory, optional: [] };
+            mandatoryBasePrice = MONTHLY_KIT_PRICE_INR;
+            optionalAddonsTotal = null;
+            kitPayment = { amount: MONTHLY_KIT_PRICE_INR, tier: kitPayment.tier, currency: 'INR' };
+        }
+
         const quizSubmitted = user.healthReports.length > 0;
         const secondaryQuizCompleted = true; // secondary questionnaire removed from user flow
 
@@ -510,6 +521,7 @@ export async function GET(req: NextRequest) {
             day1StartDate: user.day1StartDate,
             whatsappRemindersEnabled: user.whatsappRemindersEnabled ?? true,
             kitPayment,
+            flatMonthlyPrice: flatMonthly ? MONTHLY_KIT_PRICE_INR : null,
             // The first kit is already paid for by the package, so what the dashboard asks for
             // at plan release is a confirmation and an address, not money.
             kitConfirmation: await getKitConfirmationState(session.userId),

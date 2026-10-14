@@ -10,6 +10,7 @@ import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import { buildPaidStackSnapshotForCheckout } from '@/lib/payment/persistPaidOrder';
 import { resolveKitCheckoutAmount } from '@/lib/payment/resolveKitCheckoutAmount';
 import { countPaidKitOrders } from '@/lib/payment/foundersDiscount';
+import { MONTHLY_KIT_PRICE_INR } from '@/lib/plan/pricing';
 import { getRecalibrationState } from '@/lib/recalibration/service';
 import type { Prisma } from '@prisma/client';
 
@@ -88,6 +89,7 @@ export async function POST(req: NextRequest) {
                 foundersDiscountAmount = resolved.foundersDiscountAmount;
             } else {
                 const kit = await getCurrentKitPricing(session.userId);
+                if (paidKitCount >= 1) kit.price = MONTHLY_KIT_PRICE_INR;
                 if (!kit.price || kit.price <= 0) {
                     return NextResponse.json(
                         { error: 'Kit pricing is not available for your account yet.' },
@@ -132,7 +134,7 @@ export async function POST(req: NextRequest) {
 
         const paidStackSnapshot = await buildPaidStackSnapshotForCheckout(
             session.userId,
-            Array.isArray(selectedOptionalSkuCodes) ? selectedOptionalSkuCodes : [],
+            paidKitCount >= 1 ? [] : Array.isArray(selectedOptionalSkuCodes) ? selectedOptionalSkuCodes : [],
         );
         const snapshotJson = paidStackSnapshot
             ? (paidStackSnapshot as unknown as Prisma.InputJsonValue)

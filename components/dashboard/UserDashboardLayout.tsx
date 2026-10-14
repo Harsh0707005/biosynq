@@ -67,6 +67,8 @@ export interface UserDashboardData {
         }>;
     } | null;
     mandatoryBasePrice?: number | null;
+    /** Set once the first kit is paid: every month is this flat price, with no add-ons. */
+    flatMonthlyPrice?: number | null;
     optionalAddonsTotal?: number | null;
     foundersDiscount?: boolean;
     /** Supplements actually selected & paid for at checkout — not the full doctor-recommended list. */
@@ -993,7 +995,7 @@ export default function UserDashboardLayout({
                                         </div>
                                         {data.mandatoryBasePrice != null && (
                                             <div className="mt-0.5">
-                                                <span className="text-[10px] text-[#8a8a84]">from </span>
+                                                <span className="text-[10px] text-[#8a8a84]">{data.flatMonthlyPrice ? 'this month ' : 'from '}</span>
                                                 <span className="font-dash-serif text-xl text-[#111111]">
                                                     {new Intl.NumberFormat('en-IN', {
                                                         style: 'currency',
@@ -1782,7 +1784,7 @@ export default function UserDashboardLayout({
                                                 {data.mandatoryBasePrice != null && (
                                                     <div className="mt-0.5">
                                                         <span className="font-dash-serif text-lg text-[#111111]">
-                                                            from{' '}
+                                                            {data.flatMonthlyPrice ? 'this month ' : 'from '}
                                                             {new Intl.NumberFormat('en-IN', {
                                                                 style: 'currency',
                                                                 currency: 'INR',
