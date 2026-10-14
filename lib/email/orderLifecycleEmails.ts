@@ -329,6 +329,13 @@ export async function notifyUserOrderStatusEmail(input: {
     return false;
   }
 
+  // The same moment tells the customer on WhatsApp. It stands apart from the email: a customer with
+  // no email address still hears, and a failed message never blocks the email.
+  if (input.orderId) {
+    const { notifyUserOrderStatusWhatsApp } = await import('@/lib/whatsapp/journey/orderMessages');
+    await notifyUserOrderStatusWhatsApp(input.userId, input.orderId, input.status);
+  }
+
   let email = input.userEmail?.trim() || null;
   let name = input.userName?.trim() || null;
   let uvOrderId = input.uvOrderId ?? null;
