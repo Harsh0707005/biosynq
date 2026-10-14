@@ -455,6 +455,9 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
     const [lastEditSummary, setLastEditSummary] = useState<string | null>(null);
     const [lastUserMessage, setLastUserMessage] = useState<string | null>(null);
     const [approveLoading, setApproveLoading] = useState(false);
+    const [offlineOpen, setOfflineOpen] = useState(false);
+    const [offlineDoctor, setOfflineDoctor] = useState('Dr. Megharaj Chandawat');
+    const [offlineNote, setOfflineNote] = useState('');
     const [approveMsg, setApproveMsg] = useState<{ ok: boolean; text: string } | null>(null);
     const [releasing, setReleasing] = useState(false);
     const [releaseConfirm, setReleaseConfirm] = useState<{ foundersDiscount: boolean } | null>(null);
@@ -595,6 +598,31 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
             await fetchIPD();
         } catch {
             setApproveMsg({ ok: false, text: 'Network error while sending to doctor review' });
+        } finally {
+            setApproveLoading(false);
+        }
+    }
+
+    async function handleRecordDoctorApproval() {
+        if (!ipd || approveLoading) return;
+        setApproveLoading(true);
+        setApproveMsg(null);
+        try {
+            const res = await fetch(`/api/admin/ipd/${ipdId}/approve`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'record_doctor_approval', doctorName: offlineDoctor, confirmation: offlineNote }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                setApproveMsg({ ok: false, text: data.error || 'Could not record the approval' });
+                return;
+            }
+            setOfflineOpen(false);
+            setApproveMsg({ ok: true, text: 'Doctor approval recorded. You can now release this IPD to the user.' });
+            await fetchIPD();
+        } catch {
+            setApproveMsg({ ok: false, text: 'Network error while recording the approval' });
         } finally {
             setApproveLoading(false);
         }
@@ -1264,6 +1292,51 @@ export default function AdminIPDViewer({ ipdId, onBack, onNavigateToIpd }: { ipd
                     </div>
                 </div>
             </div>
+
+            {adminApproved && ipd.state === 'STACK_GENERATED' && (
+                <div className="px-4 py-3 rounded-xl border border-slate-200 bg-white text-sm">
+                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                        <p className="text-slate-600">
+                            Doctor reviewed this case but can&apos;t open the doctor panel?
+                        </p>
+                        <button
+                            type="button"
+                            onClick={() => setOfflineOpen((v) => !v)}
+                            className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                            Record doctor approval received offline
+                        </button>
+                    </div>
+                    {offlineOpen && (
+                        <div className="mt-3 space-y-2">
+                            <input
+                                value={offlineDoctor}
+                                onChange={(e) => setOfflineDoctor(e.target.value)}
+                                placeholder="Doctor's name"
+                                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                            />
+                            <textarea
+                                value={offlineNote}
+                                onChange={(e) => setOfflineNote(e.target.value)}
+                                rows={3}
+                                placeholder="What the doctor confirmed, and how (e.g. 'Approved on WhatsApp 14 Oct 5:10 PM after reviewing the PDF, including the allergy flag')"
+                                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                            />
+                            <p className="text-xs text-slate-400">
+                                This is saved in the change log as entered by an admin on the doctor&apos;s written confirmation.
+                            </p>
+                            <button
+                                type="button"
+                                onClick={handleRecordDoctorApproval}
+                                disabled={approveLoading || !offlineDoctor.trim() || offlineNote.trim().length < 10}
+                                className="px-3 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold disabled:opacity-50"
+                            >
+                                Record approval
+                            </button>
+                        </div>
+                    )}
+                </div>
+            )}
 
             {approveMsg && (
                 <div

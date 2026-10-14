@@ -32,13 +32,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const { id } = await params;
-    let body: { action?: string; foundersDiscount?: boolean } = {};
+    let body: { action?: string; foundersDiscount?: boolean; doctorName?: string; confirmation?: string } = {};
     try {
         body = await req.json();
     } catch {
         body = {};
     }
-    const action = body.action === 'revoke' ? 'revoke'
+    const action = body.action === 'record_doctor_approval' ? 'record_doctor_approval'
+        : body.action === 'revoke' ? 'revoke'
         : body.action === 'release_to_user' ? 'release_to_user'
         : body.action === 'resubmit_to_doctor' ? 'resubmit_to_doctor'
         : 'approve';
@@ -47,6 +48,55 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!ipd) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
     const ce = asObj(ipd.clinicalEvaluation) ?? {};
+
+    // ── Doctor's sign-off received outside the doctor panel ───────────────────
+    // For when the doctor has reviewed the case (from the PDF, say) but cannot log in. The doctor
+    // panel's own approval stays the normal route; this records that an admin entered the approval on
+    // the doctor's written confirmation, and says so in the record rather than posing as the doctor.
+    if (action === 'record_doctor_approval') {
+        const doctorName = typeof body.doctorName === 'string' ? body.doctorName.trim() : '';
+        const confirmation = typeof body.confirmation === 'string' ? body.confirmation.trim() : '';
+        if (!doctorName) return NextResponse.json({ error: "Enter the doctor's name." }, { status: 400 });
+        if (confirmation.length < 10) {
+            return NextResponse.json(
+                { error: "Describe the doctor's confirmation (for example: approved on WhatsApp on 14 Oct, incl. the allergy flag)." },
+                { status: 400 },
+            );
+        }
+        if (ipd.state !== 'STACK_GENERATED' || ce.adminApproved !== true) {
+            return NextResponse.json(
+                { error: `Only a case released to the doctor panel (Stack Generated) can be approved this way. Current: ${ipd.state}.` },
+                { status: 400 },
+            );
+        }
+        const now = new Date().toISOString();
+        await prisma.iPD.update({
+            where: { id },
+            data: {
+                state: 'DOCTOR_APPROVED',
+                clinicalEvaluation: {
+                    ...ce,
+                    doctorApproved: true,
+                    doctorApprovedAt: now,
+                    doctorApprovedById: null,
+                    doctorApprovedByName: doctorName,
+                    doctorNote: confirmation,
+                    doctorApprovalRecordedByAdmin: true,
+                    escalationPending: false,
+                } as Prisma.InputJsonValue,
+            },
+        });
+        await prisma.iPDChangeLog.create({
+            data: {
+                ipdId: id,
+                actor: 'admin',
+                action: 'doctor_approval_recorded',
+                summary: `Doctor approval recorded by admin on ${doctorName}'s written confirmation (offline)`,
+                diff: { doctorName, confirmation, recordedAt: now, stackChanged: false } as Prisma.InputJsonValue,
+            },
+        });
+        return NextResponse.json({ success: true, newState: 'DOCTOR_APPROVED' });
+    }
 
     // ── Release to doctors (Step 1) ───────────────────────────────────────────
     if (action === 'approve') {
