@@ -7,6 +7,10 @@ export async function register() {
     resetAppErrorLogFile('next_server_boot');
     registerProcessErrorHandlers();
 
+    // Tells the team on WhatsApp if OpenAI or Anthropic credits run out.
+    const { installAiCreditWatcher } = await import('@/lib/ops/aiCreditAlert');
+    installAiCreditWatcher();
+
     try {
         const { ensureSkuMasterLoaded, getSkuMasterSourcePath } = await import('@/lib/pricing/skuMasterServer');
         const master = await ensureSkuMasterLoaded();

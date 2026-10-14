@@ -1,6 +1,6 @@
 /**
  * Submits the WhatsApp templates added with the monthly check-in and the Part 2 invite
- * (`month_recalibration_invite`, `questionnaire_part2_invite`) to Meta for approval. Safe to re-run:
+ * (`month_recalibration_invite`, `questionnaire_part2_invite`, `ai_credits_exhausted`) to Meta for approval. Safe to re-run:
  * it does nothing if a template of that name already exists.
  *
  * Needs the live WHATSAPP_ACCESS_TOKEN and WHATSAPP_BUSINESS_ACCOUNT_ID, so run it where the app
@@ -9,6 +9,7 @@
 import { createWhatsAppTemplate, listWhatsAppTemplates } from '@/lib/whatsapp/templates';
 import { RECALIBRATION_INVITE_TEMPLATE } from '@/lib/recalibration/tick';
 import { PART2_INVITE_TEMPLATE } from '@/lib/whatsapp/journey/questionnairePart2Invite';
+import { AI_CREDITS_TEMPLATE } from '@/lib/ops/aiCreditAlert';
 import type { CreateWhatsAppTemplateInput } from '@/lib/whatsapp/templates';
 
 const TEMPLATES: CreateWhatsAppTemplateInput[] = [
@@ -52,6 +53,22 @@ const TEMPLATES: CreateWhatsAppTemplateInput[] = [
                     },
                 ],
             },
+        ],
+    },
+    {
+        name: AI_CREDITS_TEMPLATE,
+        category: 'UTILITY',
+        language: 'en',
+        allowCategoryChange: true,
+        components: [
+            {
+                type: 'BODY',
+                text:
+                    'Uveraa alert: {{1}} API credits have run out.\n\n' +
+                    'Plan generation and AI replies will keep failing until the balance is topped up.\n' +
+                    'Add credits here: {{2}}',
+                example: { body_text: [['OpenAI', 'https://platform.openai.com/settings/organization/billing']] },
+            } as never,
         ],
     },
 ];
