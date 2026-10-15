@@ -23,6 +23,7 @@ import { prisma } from '@/lib/prisma/db';
 import { sendWhatsAppTemplateMessage } from '@/lib/whatsapp/sendWhatsapp';
 import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
 import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
+import { inFailureCooldown, recordSendFailure } from '@/lib/whatsapp/journey/sendCooldown';
 import { logAppError } from '@/lib/logging/appErrorLog';
 import { getIstClock, nextIstDateKey } from '@/lib/time/ist';
 
@@ -77,6 +78,7 @@ export async function runBloodTestReminders(
             // Keyed by day as well, so a booking moved after its reminder went out is reminded again.
             const eventKey = `blood_test_tomorrow_reminder:${report.id}:${tomorrowKey}`;
             if (await hasAutomationEventFired(conversationId, eventKey)) continue;
+            if (await inFailureCooldown(conversationId, eventKey)) continue;
 
             const result = await sendWhatsAppTemplateMessage(waPhoneNumber, {
                 templateName: BLOOD_TEST_REMINDER_TEMPLATE,
@@ -93,7 +95,10 @@ export async function runBloodTestReminders(
                     },
                 ],
             });
-            if (!result.success) continue;
+            if (!result.success) {
+                await recordSendFailure(conversationId, eventKey);
+                continue;
+            }
             await recordAutomationEvent(conversationId, eventKey);
             actions.push(`blood_test_reminder:${report.id.slice(-6)}`);
         } catch (err) {

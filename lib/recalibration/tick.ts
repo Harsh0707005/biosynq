@@ -18,6 +18,7 @@ import { prisma } from '@/lib/prisma/db';
 import { sendWhatsAppTemplateMessage } from '@/lib/whatsapp/sendWhatsapp';
 import { getOrCreateConversationByPhone } from '@/lib/whatsapp/journey/getOrCreateConversationByPhone';
 import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/journey/automationEvents';
+import { inFailureCooldown, recordSendFailure } from '@/lib/whatsapp/journey/sendCooldown';
 import { logAppError } from '@/lib/logging/appErrorLog';
 import { PAID_KIT_ORDER_STATUSES } from '@/lib/payment/foundersDiscount';
 import { getRecalibrationState, queueRecalibrationPlan, RECALIBRATION_OPENS_ON_DAY } from './service';
@@ -56,6 +57,7 @@ export async function runRecalibrationInvites(): Promise<{ processed: number; ac
             const { id: conversationId, waPhoneNumber } = await getOrCreateConversationByPhone(phone);
             const eventKey = `recalibration_invite:${state.cycleNumber}`;
             if (await hasAutomationEventFired(conversationId, eventKey)) continue;
+            if (await inFailureCooldown(conversationId, eventKey)) continue;
 
             const result = await sendWhatsAppTemplateMessage(waPhoneNumber, {
                 templateName: RECALIBRATION_INVITE_TEMPLATE,
@@ -70,7 +72,10 @@ export async function runRecalibrationInvites(): Promise<{ processed: number; ac
                     },
                 ],
             });
-            if (!result.success) continue;
+            if (!result.success) {
+                await recordSendFailure(conversationId, eventKey);
+                continue;
+            }
             await recordAutomationEvent(conversationId, eventKey);
             actions.push(`recalibration_invite:${user.id.slice(-6)}:m${state.cycleNumber}`);
         } catch (err) {

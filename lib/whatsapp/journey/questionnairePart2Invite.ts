@@ -20,6 +20,7 @@ import { hasAutomationEventFired, recordAutomationEvent } from '@/lib/whatsapp/j
 import { generateMagicLink } from '@/lib/whatsapp/journey/magicLink';
 import { buildStartQuestionnaireButtonComponent } from '@/lib/whatsapp/journey/funnelDestination';
 import { getPlanBloodStep } from '@/lib/plan/bloodStep';
+import { inFailureCooldown, recordSendFailure } from '@/lib/whatsapp/journey/sendCooldown';
 import { logAppError } from '@/lib/logging/appErrorLog';
 
 export const PART2_INVITE_TEMPLATE = 'questionnaire_part2_invite';
@@ -44,6 +45,7 @@ export async function sendQuestionnairePart2Invite(userId: string): Promise<void
         const { id: conversationId, waPhoneNumber } = await getOrCreateConversationByPhone(phone);
         // Once per person: finishing Part 1 again after an edit must not message them twice.
         if (await hasAutomationEventFired(conversationId, EVENT_KEY)) return;
+        if (await inFailureCooldown(conversationId, EVENT_KEY)) return;
 
         const token = await generateMagicLink(waPhoneNumber, conversationId);
         const result = await sendWhatsAppTemplateMessage(waPhoneNumber, {
@@ -54,7 +56,10 @@ export async function sendQuestionnairePart2Invite(userId: string): Promise<void
                 ...buildStartQuestionnaireButtonComponent(token),
             ],
         });
-        if (!result.success) return;
+        if (!result.success) {
+            await recordSendFailure(conversationId, EVENT_KEY);
+            return;
+        }
         await recordAutomationEvent(conversationId, EVENT_KEY);
     } catch (err) {
         logAppError('whatsapp.questionnaire_part2_invite', err, { userId });
