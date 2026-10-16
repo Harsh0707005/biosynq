@@ -20,6 +20,8 @@ import {
 } from '@/lib/plan/pricing';
 import { UNPAID_ORDER_STATUSES } from '@/lib/plan/bloodStep';
 import { validatePlanContactDetails } from '@/lib/plan/contactDetails';
+import { reportPurchaseToMeta } from '@/lib/analytics/metaCapi';
+import { cleanMetaCookie } from '@/lib/analytics/fbCookies';
 
 function parseBloodOption(raw: unknown): PlanBloodOption | null {
     if (raw === 'thyrocare' || raw === 'upload') return raw;
@@ -146,6 +148,8 @@ export async function POST(req: NextRequest) {
             discountAmount: promo?.discountAmount ?? 0,
             promoCodeId: promo?.promoCodeId ?? null,
             paidStackSnapshot: snapshot as unknown as Prisma.InputJsonValue,
+            fbp: cleanMetaCookie(body?.fbp),
+            fbc: cleanMetaCookie(body?.fbc),
             opsNotes: promo
                 ? `flat_package|${bloodOption}|₹${chargeAmount} (${promo.code} −₹${promo.discountAmount})`
                 : `flat_package|${bloodOption}|₹${chargeAmount}`,
@@ -179,6 +183,13 @@ export async function POST(req: NextRequest) {
                 await consumePromoCode(promo.promoCodeId);
             }
             await finalizePaidOrderExtras(session.userId, order.id);
+
+            // A free order never reaches Razorpay or the verify step, so its sale is reported here.
+            const freeClient = {
+                ip: req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null,
+                userAgent: req.headers.get('user-agent'),
+            };
+            after(() => reportPurchaseToMeta(order.id, { client: freeClient }).then(() => undefined));
 
             after(async () => {
                 await Promise.allSettled([

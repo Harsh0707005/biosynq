@@ -50,6 +50,8 @@ export interface PlanBloodStep {
     /** True once markers are on the way, which is what unlocks Part 2. */
     ready: boolean;
     paid: boolean;
+    /** What was actually charged across their paid plan orders (0 for a fully-discounted order). */
+    amountPaid: number;
     /** What they chose at checkout, from the paid order. */
     bloodOption: 'thyrocare' | 'upload' | null;
     /** Collection window they picked on the plan page, if any. */
@@ -99,7 +101,7 @@ function readSnapshot(value: unknown): PlanOrderSnapshot | null {
     return value as PlanOrderSnapshot;
 }
 
-export async function getPlanBloodStep(userId: string): Promise<PlanBloodStep> {
+async function getPlanBloodStepCore(userId: string): Promise<Omit<PlanBloodStep, 'amountPaid'>> {
     const orders = await prisma.order.findMany({
         where: { userId, status: { notIn: UNPAID_ORDER_STATUSES } },
         orderBy: { createdAt: 'desc' },
@@ -282,4 +284,15 @@ export async function getPlanBloodStep(userId: string): Promise<PlanBloodStep> {
         reportAgeDays: check.reportAgeDays ?? null,
         stale: check.stale === true,
     };
+}
+
+export async function getPlanBloodStep(userId: string): Promise<PlanBloodStep> {
+    const [core, charged] = await Promise.all([
+        getPlanBloodStepCore(userId),
+        prisma.order.aggregate({
+            where: { userId, status: { notIn: UNPAID_ORDER_STATUSES } },
+            _sum: { amount: true },
+        }),
+    ]);
+    return { ...core, amountPaid: charged._sum.amount ?? 0 };
 }

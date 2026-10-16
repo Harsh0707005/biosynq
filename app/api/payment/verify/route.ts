@@ -8,6 +8,7 @@ import { consumePromoForRazorpayOrder } from '@/lib/payment/promoCodes';
 import { notifyUserOrderStatusEmail } from '@/lib/email/orderLifecycleEmails';
 import { withUvOrderId } from '@/lib/payment/uvOrderId';
 import { notifyAdminsOrderEnteredOps } from '@/lib/ops/notifyAdminsOrderEnteredOps';
+import { reportPurchaseToMeta } from '@/lib/analytics/metaCapi';
 
 function queuePaymentConfirmedEmails(userId: string, order: {
     id: string;
@@ -143,6 +144,13 @@ export async function POST(req: NextRequest) {
             }
 
             queuePaymentConfirmedEmails(session.userId, updated);
+
+            // The sale, reported once from here: the money has been confirmed by Razorpay's signature.
+            const client = {
+                ip: req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null,
+                userAgent: req.headers.get('user-agent'),
+            };
+            after(() => reportPurchaseToMeta(updated.id, { client }).then(() => undefined));
 
             return NextResponse.json({ success: true });
         } else {

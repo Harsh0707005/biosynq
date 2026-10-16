@@ -11,6 +11,7 @@ import { buildPaidStackSnapshotForCheckout } from '@/lib/payment/persistPaidOrde
 import { resolveKitCheckoutAmount } from '@/lib/payment/resolveKitCheckoutAmount';
 import { countPaidKitOrders } from '@/lib/payment/foundersDiscount';
 import { MONTHLY_KIT_PRICE_INR } from '@/lib/plan/pricing';
+import { cleanMetaCookie } from '@/lib/analytics/fbCookies';
 import { getRecalibrationState } from '@/lib/recalibration/service';
 import type { Prisma } from '@prisma/client';
 
@@ -37,6 +38,8 @@ export async function POST(req: NextRequest) {
             shippingCity,
             shippingState,
             shippingPincode,
+            fbp,
+            fbc,
         } = await req.json();
         const requested = Number(amount);
         if (!Number.isFinite(requested) || requested <= 0) {
@@ -147,6 +150,8 @@ export async function POST(req: NextRequest) {
             shippingCity: trimmedShippingCity || undefined,
             shippingState: trimmedShippingState || undefined,
             shippingPincode: trimmedShippingPincode || undefined,
+            fbp: cleanMetaCookie(fbp) ?? undefined,
+            fbc: cleanMetaCookie(fbc) ?? undefined,
         };
 
         // Abandoned Razorpay attempts stay pending — clear them so promo retries work.

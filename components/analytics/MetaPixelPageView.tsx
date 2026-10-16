@@ -18,6 +18,9 @@ export function MetaPixelPageView() {
   const lastFireRef = useRef<{ key: string; t: number } | null>(null);
 
   useEffect(() => {
+    // Quiz milestone URLs (/quiz/assessment-NN) are written by the quiz itself, which reports its own
+    // PageView for them; reporting again here counted every milestone twice.
+    if (/^\/quiz\/assessment-\d+/.test(pathname ?? "")) return;
     const now = Date.now();
     const prev = lastFireRef.current;
     if (prev && prev.key === routeKey && now - prev.t < 120) return;
@@ -54,7 +57,7 @@ export function MetaPixelPageView() {
       window.clearInterval(interval);
       window.clearTimeout(timeout);
     };
-  }, [routeKey]);
+  }, [routeKey, pathname]);
 
   return null;
 }

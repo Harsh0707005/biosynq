@@ -1,5 +1,6 @@
 'use client';
 
+import { readFbCookies } from '@/lib/analytics/fbCookies';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Script from 'next/script';
 import { ChevronDown, PackagePlus, X } from 'lucide-react';
@@ -281,6 +282,7 @@ export default function PlanReviewModal({
                     shippingCity: formCity.trim(),
                     shippingState: formState.trim(),
                     shippingPincode: formPincode.trim(),
+                    ...readFbCookies(),
                 });
 
             let res = await fetch('/api/payment/create-order', {

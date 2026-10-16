@@ -240,7 +240,7 @@ function buildBodies(ctx: OrderEmailContext, copy: StageCopy): { html: string; t
       label: copy.ctaLabel ?? 'Open your dashboard',
       // The dashboard only opens once a plan is released, so a package confirmation points at the
       // order page, where the next step actually is.
-      href: ctx.packageOrder ? `${appBaseUrl()}/plan/thank-you-spb` : `${appBaseUrl()}/dashboard`,
+      href: ctx.packageOrder ? `${appBaseUrl()}/plan/order` : `${appBaseUrl()}/dashboard`,
     },
   });
 
@@ -260,7 +260,7 @@ function buildBodies(ctx: OrderEmailContext, copy: StageCopy): { html: string; t
       : null,
     '',
     ctx.packageOrder
-      ? `Your order page: ${appBaseUrl()}/plan/thank-you-spb`
+      ? `Your order page: ${appBaseUrl()}/plan/order`
       : `Dashboard: ${appBaseUrl()}/dashboard`,
     plainTextSignOff(),
   ]

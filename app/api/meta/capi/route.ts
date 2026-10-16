@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isDevSafeMode, logDevSafeModeBlock } from "@/lib/env/devSafeMode";
 
-const GRAPH_VERSION = "v21.0";
-const META_PIXEL_ID = "936431505844161";
+import { META_GRAPH_VERSION as GRAPH_VERSION, META_PIXEL_ID } from "@/lib/analytics/metaCapi";
+
+/**
+ * Browser-reported events only. Purchase is deliberately absent: a sale is reported by the server when
+ * a payment is confirmed (lib/analytics/metaCapi.ts), never on a client's say-so, or anyone could post
+ * their own conversions.
+ */
+const ALLOWED_BROWSER_EVENTS = new Set(["PageView", "QuizAssessmentProgress"]);
 
 export async function POST(req: NextRequest) {
   // Dev traffic must not show up as conversions on the live ad pixel.
@@ -41,6 +47,9 @@ export async function POST(req: NextRequest) {
 
   if (typeof eventName !== "string" || typeof eventId !== "string") {
     return NextResponse.json({ error: "invalid_fields" }, { status: 400 });
+  }
+  if (!ALLOWED_BROWSER_EVENTS.has(eventName)) {
+    return NextResponse.json({ error: "event_not_allowed" }, { status: 400 });
   }
 
   const eventTime = Math.floor(Date.now() / 1000);

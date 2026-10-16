@@ -42,6 +42,8 @@ type BloodStep = {
     /** False while reports are taken as uploaded rather than checked by the automated reader. */
     markerCheckEnabled: boolean;
     paid: boolean;
+    /** What was actually charged, so a fully-discounted order does not read as ₹2,000. */
+    amountPaid?: number;
     bloodOption: 'thyrocare' | 'upload' | null;
     collectionWindow: string | null;
     missing: MissingMarker[];
@@ -426,7 +428,10 @@ export default function PlanThankYou() {
     };
 
     const paidThyrocare = step?.bloodOption === 'thyrocare';
-    const paidToday = PLAN_PACKAGE_PRICE_INR + (paidThyrocare ? PLAN_BLOOD_PRICE_INR : 0);
+    const paidToday =
+        typeof step?.amountPaid === 'number'
+            ? step.amountPaid
+            : PLAN_PACKAGE_PRICE_INR + (paidThyrocare ? PLAN_BLOOD_PRICE_INR : 0);
 
     /** The four steps differ by scenario: one starts at a home visit, the other at a report check. */
     const nextSteps = paidThyrocare
