@@ -1,15 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createHmac, timingSafeEqual } from 'crypto';
-import { prisma } from '@/lib/prisma/db';
-import { UNPAID_ORDER_STATUSES } from '@/lib/plan/bloodStep';
-import { reportPurchaseToMeta } from '@/lib/analytics/metaCapi';
+import { confirmCapturedPayment } from '@/lib/payment/confirmCapturedPayment';
 
 /**
  * Razorpay → Uveraa, when a payment is captured.
  *
- * Its one job is to make sure the sale reaches Meta even if the customer closed the tab before the
- * browser's own verify call ran. It reports through the same once-per-order claim as that call, so
- * Razorpay's retries and the verify step can never count a sale twice. It changes no order state.
+ * Its job is to make sure a captured payment is recorded even if the customer closed the tab (or a UPI
+ * app took over the screen) before the browser's own verify call ran: the order is marked paid, sent to
+ * ops, and reported to Meta, exactly as verify would have. Razorpay's retries and the verify call can
+ * overlap safely, because only the pending → paid step does anything.
  *
  * Set up in Razorpay → Settings → Webhooks: URL https://uveraa.com/api/razorpay/webhook, event
  * payment.captured, and the secret in RAZORPAY_WEBHOOK_SECRET.
@@ -28,7 +27,7 @@ export async function POST(req: NextRequest) {
         return new NextResponse('invalid signature', { status: 400 });
     }
 
-    let event: { event?: string; payload?: { payment?: { entity?: { order_id?: string; created_at?: number } } } };
+    let event: { event?: string; payload?: { payment?: { entity?: { id?: string; order_id?: string; amount?: number; created_at?: number } } } };
     try {
         event = JSON.parse(raw);
     } catch {
@@ -38,18 +37,14 @@ export async function POST(req: NextRequest) {
     if (event.event !== 'payment.captured') return new NextResponse('ignored', { status: 200 });
 
     const payment = event.payload?.payment?.entity;
-    if (!payment?.order_id) return new NextResponse('no order', { status: 200 });
+    if (!payment?.order_id || !payment.id) return new NextResponse('no order', { status: 200 });
 
-    const order = await prisma.order.findUnique({
-        where: { orderId: payment.order_id },
-        select: { id: true, status: true },
+    const result = await confirmCapturedPayment({
+        razorpayOrderId: payment.order_id,
+        paymentId: payment.id,
+        capturedPaise: payment.amount,
+        eventTime: payment.created_at,
     });
-    if (!order) return new NextResponse('order not found', { status: 200 });
-
-    // The browser's verify call normally confirms the order within seconds. Until it has, ask Razorpay
-    // to try again later rather than reporting a sale the order table does not yet show as paid.
-    if (UNPAID_ORDER_STATUSES.includes(order.status)) return new NextResponse('not confirmed yet', { status: 503 });
-
-    const result = await reportPurchaseToMeta(order.id, { eventTime: payment.created_at });
-    return new NextResponse(result === 'failed' ? 'retry' : 'ok', { status: result === 'failed' ? 500 : 200 });
+    // An order we do not know, or one whose amount does not match, is not something a retry will fix.
+    return new NextResponse(result, { status: 200 });
 }

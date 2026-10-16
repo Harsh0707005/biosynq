@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse, after } from 'next/server';
+import { notifyAllDoctorsNewCase } from '@/lib/whatsapp/journey/doctorMessages';
 import { sendKitConfirmationRequest } from '@/lib/whatsapp/journey/kitConfirmationMessages';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'crypto';
@@ -118,6 +119,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             },
         });
 
+        // Tell every active doctor: runs after the response is sent, and Next keeps the function alive
+        // until it resolves.
+        after(() =>
+            notifyAllDoctorsNewCase(id).catch((err) =>
+                console.error('[approve] doctor WA notification failed:', err),
+            ),
+        );
+
         await prisma.iPDChangeLog.create({
             data: {
                 ipdId: id,
@@ -154,6 +163,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                 state: 'STACK_GENERATED',
             },
         });
+
+        after(() =>
+            notifyAllDoctorsNewCase(id).catch((err) =>
+                console.error('[resubmit_to_doctor] doctor WA notification failed:', err),
+            ),
+        );
 
         await prisma.iPDChangeLog.create({
             data: {

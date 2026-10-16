@@ -2,6 +2,7 @@ import { runMonth1EndingTick } from '@/lib/whatsapp/journey/month1EndingTick';
 import { runBloodTestReminders } from '@/lib/whatsapp/journey/bloodTestReminder';
 import { runMedicineRemindersTick } from '@/lib/whatsapp/medicineReminders/tick';
 import { runQuestionnairePart2Invites } from '@/lib/whatsapp/journey/questionnairePart2Invite';
+import { reconcileCapturedPayments } from '@/lib/payment/confirmCapturedPayment';
 import { runRecalibrationTick } from '@/lib/recalibration/tick';
 
 /**
@@ -16,11 +17,14 @@ export async function runWhatsAppAutomationTick(): Promise<{
     medicineReminders: { processed: number; actions: string[] };
     recalibration: Awaited<ReturnType<typeof runRecalibrationTick>>;
     part2Invites: { processed: number; actions: string[] };
+    payments: { checked: number; confirmed: string[] };
 }> {
     const bloodTestReminders = await runBloodTestReminders();
     const month1Ending = await runMonth1EndingTick();
     const medicineReminders = await runMedicineRemindersTick();
     const recalibration = await runRecalibrationTick();
     const part2Invites = await runQuestionnairePart2Invites();
-    return { bloodTestReminders, month1Ending, medicineReminders, recalibration, part2Invites };
+    // Money Razorpay took whose order the customer's browser never confirmed.
+    const payments = await reconcileCapturedPayments();
+    return { bloodTestReminders, month1Ending, medicineReminders, recalibration, part2Invites, payments };
 }
