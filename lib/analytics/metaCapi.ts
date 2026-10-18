@@ -139,7 +139,8 @@ export async function reportPurchaseToMeta(
                     custom_data: {
                         currency: order.currency || 'INR',
                         value,
-                        order_id: order.uvOrderId || order.id,
+                        // Identical to the browser's order_id and to event_id, so the three can never disagree.
+                        order_id: order.id,
                         content_type: 'product',
                         contents: [{ id: 'uveraa-kit', quantity: 1, item_price: value }],
                     },

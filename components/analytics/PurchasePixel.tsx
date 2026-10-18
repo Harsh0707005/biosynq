@@ -25,6 +25,8 @@ export default function PurchasePixel({ orderId, value, currency }: { orderId: s
                     {
                         value,
                         currency,
+                        // Same value as the server's custom_data.order_id and as the eventID below.
+                        order_id: orderId,
                         content_type: 'product',
                         contents: [{ id: 'uveraa-kit', quantity: 1, item_price: value }],
                     },

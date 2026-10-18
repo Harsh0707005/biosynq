@@ -37,7 +37,7 @@ async function main() {
         assert.equal(ev.event_id, order.id, 'event_id is the order id (the dedup key)');
         assert.equal(ev.custom_data.value, 2000);
         assert.equal(ev.custom_data.currency, 'INR');
-        assert.equal(ev.custom_data.order_id, 'UV-T-1');
+        assert.equal(ev.custom_data.order_id, order.id, 'order_id matches event_id');
         assert.deepEqual(ev.user_data.em, [sha('asha@example.com')]);
         assert.deepEqual(ev.user_data.ph, [sha('919999000016')]);
         assert.deepEqual(ev.user_data.fn, [sha('asha')]);
