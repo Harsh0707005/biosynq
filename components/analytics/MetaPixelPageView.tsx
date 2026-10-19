@@ -21,6 +21,10 @@ export function MetaPixelPageView() {
     // Quiz milestone URLs (/quiz/assessment-NN) are written by the quiz itself, which reports its own
     // PageView for them; reporting again here counted every milestone twice.
     if (/^\/quiz\/assessment-\d+/.test(pathname ?? "")) return;
+    // The payment-success page reports its Purchase and nothing else. Meta's old URL rule turns a
+    // PageView on this URL into a Purchase of its own, with an ID Meta invents, which is how one
+    // order became five.
+    if (pathname === "/plan/thank-you-spb") return;
     const now = Date.now();
     const prev = lastFireRef.current;
     if (prev && prev.key === routeKey && now - prev.t < 120) return;

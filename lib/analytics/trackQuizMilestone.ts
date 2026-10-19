@@ -44,6 +44,10 @@ export function trackQuizMilestone(milestone: number) {
         }),
     });
 
+    // A PageView fired from the payment-success URL would be counted as another Purchase by Meta's old
+    // URL rule, so none is sent from there.
+    if (window.location.pathname === '/plan/thank-you-spb') return;
+
     const pageViewEventId = crypto.randomUUID();
     window.fbq?.('track', 'PageView', {}, { eventID: pageViewEventId });
     void fetch('/api/meta/capi', {
