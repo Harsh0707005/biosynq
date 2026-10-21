@@ -28,18 +28,24 @@ import {
     Mail,
 } from 'lucide-react';
 
-const NAV = [
+/**
+ * The sidebar, in the order the team already knows it. The `group` on an item starts a new labelled
+ * section above it; nothing moves, the labels only make a sixteen-item list scannable.
+ */
+type NavItem = { href: string; label: string; icon: React.ElementType; exact: boolean; group?: string };
+
+const NAV: NavItem[] = [
     { href: '/admin',             label: 'Overview',    icon: LayoutDashboard, exact: true },
-    { href: '/admin/ops',         label: 'Ops',         icon: Package,         exact: false },
+    { href: '/admin/ops',         label: 'Ops',         icon: Package,         exact: false, group: 'Fulfilment' },
     { href: '/admin/shipping-logs', label: 'Shipping Logs', icon: Truck,       exact: false },
     { href: '/admin/email-logs',  label: 'Email Logs',  icon: Mail,            exact: false },
-    { href: '/admin/users',       label: 'Users',       icon: Users,           exact: false },
+    { href: '/admin/users',       label: 'Users',       icon: Users,           exact: false, group: 'Customers' },
     { href: '/admin/blood-tests', label: 'Blood Tests', icon: TestTube,        exact: false },
     { href: '/admin/consultations',label:'Consultations',icon: PhoneCall,      exact: false },
-    { href: '/admin/ipds',        label: 'IPDs',        icon: ClipboardList,   exact: false },
+    { href: '/admin/ipds',        label: 'IPDs',        icon: ClipboardList,   exact: false, group: 'Plans' },
     { href: '/admin/questionnaire', label: 'Questionnaire', icon: ClipboardList, exact: false },
     { href: '/admin/openai-files', label: 'Files',      icon: Files,           exact: false },
-    { href: '/admin/media',        label: 'Media',      icon: ImageIcon,       exact: false },
+    { href: '/admin/media',        label: 'Media',      icon: ImageIcon,       exact: false, group: 'Workspace' },
     { href: '/admin/promo-codes', label: 'Promo Codes', icon: TicketPercent,   exact: false },
     { href: '/admin/doctors',     label: 'Doctors',     icon: Stethoscope,     exact: false },
     { href: '/admin/faqs',           label: 'FAQs',          icon: HelpCircle,          exact: false },
@@ -152,6 +158,27 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
 
     const whatsAppOpen = isWhatsAppRoute || whatsAppExpandedByUser;
 
+    // "Admin › IPDs › Detail" from the nav labels, instead of the raw path ("Ipds / cmv8...").
+    const crumbs: string[] = (() => {
+        if (pathname === '/admin') return [];
+        const wa = WHATSAPP_NAV.find((i) => pathname.startsWith(i.href));
+        if (wa) return ['WhatsApp', wa.label];
+        if (pathname.startsWith('/admin/whatsapp')) return ['WhatsApp'];
+        const item = [...NAV].sort((a, b) => b.href.length - a.href.length).find((i) => !i.exact && pathname.startsWith(i.href));
+        if (!item) {
+            // Pages that are not in the sidebar (waitlist, pricing-config): the path, in title case.
+            return pathname
+                .split('/')
+                .filter(Boolean)
+                .slice(1)
+                .map((seg) => seg.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()));
+        }
+        const rest = pathname.slice(item.href.length).split('/').filter(Boolean);
+        if (rest.length === 0) return [item.label];
+        if (rest[0] === 'by-user') return [item.label, 'By user'];
+        return [item.label, 'Detail'];
+    })();
+
     if (isLoginPage) return <>{children}</>;
 
     if (checking) {
@@ -213,11 +240,16 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                         const badge = navBadges[item.href];
                         const showBadge = badge && badge.count > 0;
                         return (
+                            <div key={item.href}>
+                            {item.group && (
+                                <p className="px-3 pt-4 pb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-400/90 select-none">
+                                    {item.group}
+                                </p>
+                            )}
                             <Link
-                                key={item.href}
                                 href={item.href}
                                 onClick={() => setSidebarOpen(false)}
-                                className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
+                                className={`flex items-center gap-2.5 px-3 py-[7px] rounded-lg text-[13.5px] font-medium transition-all ${
                                     active
                                         ? 'bg-teal-50 text-teal-700'
                                         : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
@@ -232,6 +264,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                                 )}
                                 {active && !showBadge && <ChevronRight size={13} className="text-teal-400" />}
                             </Link>
+                            </div>
                         );
                     })}
 
@@ -260,7 +293,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                                             key={item.href}
                                             href={item.href}
                                             onClick={() => setSidebarOpen(false)}
-                                            className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
+                                            className={`flex items-center gap-2 px-3 py-[7px] rounded-lg text-[13.5px] font-medium transition-all ${
                                                 active
                                                     ? 'bg-teal-50 text-teal-700'
                                                     : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
@@ -302,32 +335,30 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                         <Menu size={18} />
                     </button>
                     <div className="flex-1">
-                        <nav className="flex items-center gap-1.5 text-sm">
-                            <span className="font-semibold text-slate-800">Admin</span>
-                            {pathname !== '/admin' && (
-                                <>
+                        <nav className="flex items-center gap-1.5 text-sm" aria-label="Breadcrumb">
+                            <span className={crumbs.length ? 'text-slate-400' : 'font-semibold text-slate-800'}>Admin</span>
+                            {crumbs.map((c, i) => (
+                                <span key={c} className="flex items-center gap-1.5">
                                     <ChevronRight size={13} className="text-slate-300" />
-                                    <span className="text-slate-500 capitalize">
-                                        {pathname.startsWith('/admin/openai-files')
-                                            ? 'Files'
-                                            : pathname.split('/').filter(Boolean).slice(1).join(' / ').replace(/-/g, ' ')}
-                                    </span>
-                                </>
-                            )}
+                                    <span className={i === crumbs.length - 1 ? 'font-semibold text-slate-800' : 'text-slate-400'}>{c}</span>
+                                </span>
+                            ))}
                         </nav>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-teal-400 animate-pulse" />
-                        <span className="text-xs text-slate-400">Live</span>
+                    <div className="flex items-center gap-3 text-xs text-slate-400">
+                        {lastUpdatedLabel && (
+                            <span className="hidden md:inline" title="When the admin data last changed">
+                                Updated {lastUpdatedLabel}
+                            </span>
+                        )}
+                        <span className="flex items-center gap-1.5">
+                            <span className="w-1.5 h-1.5 rounded-full bg-teal-400 animate-pulse" />
+                            Live
+                        </span>
                     </div>
                 </header>
                 <main className="flex-1 overflow-y-auto p-4 lg:p-8 relative">
                     {children}
-                    {lastUpdatedLabel && (
-                        <div className="pointer-events-none fixed bottom-3 right-4 text-[11px] text-slate-400/70 select-none z-40">
-                            last updated: {lastUpdatedLabel}
-                        </div>
-                    )}
                 </main>
             </div>
         </div>

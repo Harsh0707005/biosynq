@@ -477,10 +477,12 @@ export default function AdminBloodTestsPage() {
                 </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 md:p-5 flex flex-wrap items-end gap-3">
-                <div className="min-w-[220px]">
-                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Thyrocare booking price</p>
-                    <div className="text-xs text-slate-400 mb-2">Shown on user funnel and used during Razorpay booking payment.</div>
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm px-4 py-3 md:px-5 flex flex-wrap items-center gap-x-6 gap-y-3">
+                <div className="min-w-[220px] flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <div>
+                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Thyrocare booking price</p>
+                        <div className="text-xs text-slate-400 mt-0.5">Shown on user funnel and used during Razorpay booking payment.</div>
+                    </div>
                     <div className="flex items-center gap-2">
                         <span className="text-sm text-slate-500">₹</span>
                         <input
@@ -537,7 +539,7 @@ export default function AdminBloodTestsPage() {
                                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Sample</th>
                                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Completed</th>
                                 <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Requested</th>
-                                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider">Actions</th>
+                                <th className="text-left px-4 py-3 text-xs font-semibold text-slate-400 uppercase tracking-wider sticky right-0 bg-slate-50 shadow-[-8px_0_8px_-8px_rgba(18,24,38,0.12)]">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-50">
@@ -646,7 +648,7 @@ export default function AdminBloodTestsPage() {
                                         <td className="px-4 py-3.5 text-xs text-slate-400 whitespace-nowrap">{fmt(r.sampleCollectedAt)}</td>
                                         <td className="px-4 py-3.5 text-xs text-slate-400 whitespace-nowrap">{fmt(r.completedAt)}</td>
                                         <td className="px-4 py-3.5 text-xs text-slate-400 whitespace-nowrap">{fmt(r.createdAt)}</td>
-                                        <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
+                                        <td className="px-4 py-3.5 sticky right-0 bg-white shadow-[-8px_0_8px_-8px_rgba(18,24,38,0.12)]" onClick={(e) => e.stopPropagation()}>
                                             <div className="flex items-center gap-1.5 flex-wrap">
                                                 {NEXT_STATUSES[r.status]?.map((next) => (
                                                     <button

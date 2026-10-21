@@ -1,0 +1,254 @@
+/*
+ * Admin look and feel: one scoped layer over the whole admin.
+ *
+ * It only changes how things are painted (colour scale, softer shadows, scrollbars, focus, form
+ * controls, table numerals). It never changes layout, size, order or behaviour, so every page keeps the
+ * same structure and every control stays where the team already expects it.
+ *
+ * Tailwind v4 reads colours from CSS variables, so redefining them inside `.admin-theme` re-colours every
+ * `slate-*` and `teal-*` utility used across the admin without editing a single page. Status colours
+ * (red, amber, blue, violet, orange, green) are left alone: they carry meaning.
+ */
+.admin-theme {
+    display: contents;
+}
+
+.admin-theme,
+.admin-theme * {
+    /* Neutral scale: cooler and with clearer steps, so text, borders and surfaces separate properly. */
+    --color-slate-50: #f7f8fa;
+    --color-slate-100: #eef0f4;
+    --color-slate-200: #e0e4eb;
+    --color-slate-300: #c6ccd7;
+    --color-slate-400: #8f98aa;
+    --color-slate-500: #667085;
+    --color-slate-600: #4b5468;
+    --color-slate-700: #353d4f;
+    --color-slate-800: #212837;
+    --color-slate-900: #121826;
+    --color-slate-950: #0b101b;
+
+    /* Primary: the brand's deep green, replacing the default bright teal. */
+    --color-teal-50: #eef7f3;
+    --color-teal-100: #d7ece3;
+    --color-teal-200: #b0dccb;
+    --color-teal-300: #7fc4aa;
+    --color-teal-400: #4aa686;
+    --color-teal-500: #2c8b6d;
+    --color-teal-600: #1f7159;
+    --color-teal-700: #1a5b49;
+    --color-teal-800: #17493c;
+    --color-teal-900: #123a31;
+
+    /* Softer, more even elevation. */
+    --shadow-sm: 0 1px 2px 0 rgb(18 24 38 / 0.05), 0 1px 1px 0 rgb(18 24 38 / 0.03);
+    --shadow-md: 0 4px 10px -2px rgb(18 24 38 / 0.08), 0 2px 4px -2px rgb(18 24 38 / 0.05);
+    --shadow-lg: 0 12px 24px -6px rgb(18 24 38 / 0.12), 0 4px 8px -4px rgb(18 24 38 / 0.06);
+}
+
+.admin-theme {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+}
+
+/* Scrollbars: thin and quiet, so long tables and chat panes stop looking heavy. */
+.admin-theme * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-slate-300) transparent;
+}
+.admin-theme *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+.admin-theme *::-webkit-scrollbar-track {
+    background: transparent;
+}
+.admin-theme *::-webkit-scrollbar-thumb {
+    background: var(--color-slate-300);
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+}
+.admin-theme *::-webkit-scrollbar-thumb:hover {
+    background: var(--color-slate-400);
+    background-clip: content-box;
+}
+
+/* One clear keyboard focus ring everywhere. Mouse clicks do not show it. */
+.admin-theme :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-teal-500);
+    outline-offset: 2px;
+}
+
+/* Form controls: the same height of focus, border and placeholder in every form. */
+.admin-theme :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+    transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+}
+.admin-theme :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):focus {
+    border-color: var(--color-teal-500);
+    box-shadow: 0 0 0 3px rgb(44 139 109 / 0.16);
+    outline: none;
+}
+.admin-theme ::placeholder {
+    color: var(--color-slate-400);
+    opacity: 1;
+}
+.admin-theme :where(input[type="checkbox"], input[type="radio"]) {
+    accent-color: var(--color-teal-600);
+}
+
+/* Buttons and links respond the same way: a short, even transition and no stuck tap highlight. */
+.admin-theme :where(button, a) {
+    transition-property: background-color, border-color, color, box-shadow, opacity, transform;
+    transition-duration: 120ms;
+    transition-timing-function: ease;
+    -webkit-tap-highlight-color: transparent;
+}
+.admin-theme :where(button):active:not(:disabled) {
+    transform: translateY(0.5px);
+}
+.admin-theme :where(button):disabled {
+    cursor: not-allowed;
+}
+
+/* Tables: aligned figures, so amounts, counts and dates line up down a column. */
+.admin-theme :where(table) {
+    font-variant-numeric: tabular-nums;
+}
+.admin-theme :where(table thead th) {
+    letter-spacing: 0.02em;
+}
+.admin-theme :where(table tbody tr) {
+    transition: background-color 100ms ease;
+}
+
+/* Text selection in the brand colour. */
+.admin-theme ::selection {
+    background: var(--color-teal-100);
+    color: var(--color-teal-900);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .admin-theme :where(button, a, input, select, textarea, tr) {
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* ───────────────────────────────────────────────────────────────────────────────────────────
+ * Consistency layer for the page content (`main`). Twenty-odd pages were styled one at a time, so
+ * the same thing (a title, a table header, a primary button, a search box) came out in slightly
+ * different sizes, colours and corner radii on each. These rules are written outside Tailwind's
+ * layers, so they win over the per-page utility classes, and they only touch paint and spacing:
+ * nothing moves, nothing changes behaviour.
+ * ─────────────────────────────────────────────────────────────────────────────────────────── */
+
+/* One page title, one subtitle. */
+.admin-theme main h1 {
+    font-size: 1.375rem;
+    line-height: 1.2;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    color: var(--color-slate-900);
+}
+.admin-theme main h1 + p {
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    color: var(--color-slate-500);
+    margin-top: 0.25rem;
+}
+
+/* Table headers: the same quiet label on every table, whatever each page wrote. */
+.admin-theme main table thead th {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-slate-500);
+    padding-top: 0.625rem;
+    padding-bottom: 0.625rem;
+    background: var(--color-slate-50);
+    white-space: nowrap;
+}
+.admin-theme main table thead tr {
+    border-bottom: 1px solid var(--color-slate-200);
+}
+/* Rows: one height, one divider. */
+.admin-theme main table tbody td:is(.py-4, .py-3\.5) {
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+}
+.admin-theme main table tbody.divide-slate-50 > tr + tr {
+    border-color: var(--color-slate-100);
+}
+.admin-theme main .font-mono {
+    font-family: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.9em;
+}
+
+/* Cards: a visible edge, one radius. Faint slate-100 borders made panels blur into the page. */
+.admin-theme main .bg-white.border-slate-100 {
+    border-color: #e3e7ee;
+}
+.admin-theme main .rounded-2xl {
+    border-radius: 0.875rem;
+}
+
+/* Controls: every button, input, select and textarea shares one radius and one height rhythm. */
+.admin-theme main :is(button, a, input, select, textarea, [role="button"]):is(.rounded-lg, .rounded-xl, .rounded-md) {
+    border-radius: 0.625rem;
+}
+.admin-theme main :is(input, select, textarea).bg-slate-50 {
+    background-color: #fff;
+}
+.admin-theme main :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), select):is(.py-2, .py-1\.5) {
+    min-height: 2.375rem;
+}
+
+/* Primary buttons were teal-500 on some pages and teal-600 on others: one brand green everywhere. */
+.admin-theme main button:is(.bg-teal-500, .bg-teal-600):not(:disabled) {
+    background-color: var(--color-teal-600);
+    color: #fff;
+}
+.admin-theme main button:is(.bg-teal-500, .bg-teal-600):not(:disabled):hover {
+    background-color: var(--color-teal-700);
+}
+.admin-theme main button:is(.bg-teal-500, .bg-teal-600):disabled {
+    background-color: var(--color-teal-600);
+}
+/* Secondary buttons: white, one border, one hover. */
+.admin-theme main button.border-slate-200:not(.bg-teal-50):not(.bg-slate-800):not([class*="bg-teal-6"]) {
+    background-color: #fff;
+}
+.admin-theme main button.border-slate-200:not(:disabled):hover {
+    background-color: var(--color-slate-50);
+    border-color: var(--color-slate-300);
+}
+/* Text in buttons and labels reads a touch smaller and steadier than body copy. */
+.admin-theme main button.text-sm {
+    font-size: 0.8125rem;
+}
+
+/* Section eyebrows (SETUP, TEMPLATE CONTENT, …) match the table headers. */
+.admin-theme main :is(p, span, label, h2, h3).uppercase.tracking-wider {
+    font-size: 0.6875rem;
+    letter-spacing: 0.06em;
+    color: var(--color-slate-500);
+}
+
+/* Empty states and skeletons: softer than the content around them. */
+.admin-theme main .animate-pulse.bg-slate-100,
+.admin-theme main .animate-pulse.bg-slate-200 {
+    background-color: var(--color-slate-100);
+}
+
+/* Native <select>s (a few filters still use one) look like the custom dropdown: same chevron, same edge. */
+.admin-theme main select:not(.appearance-none):not([multiple]) {
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238f98aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
+    background-repeat: no-repeat;
+    background-position: right 0.65rem center;
+    padding-right: 2rem;
+    min-height: 2.375rem;
+}

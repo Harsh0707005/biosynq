@@ -2639,9 +2639,15 @@ export function WhatsAppAdminScreen({
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
                         <MessageCircle size={22} className="text-green-600" />
-                        WhatsApp Templates
+                        {activeTab === 'chat' ? 'WhatsApp Chat' : activeTab === 'send' ? 'Send WhatsApp Message' : 'WhatsApp Templates'}
                     </h1>
-                    <p className="text-slate-500 text-sm mt-1">Manage Meta WhatsApp Business API templates</p>
+                    <p className="text-slate-500 text-sm mt-1">
+                        {activeTab === 'chat'
+                            ? 'Conversations with customers, and replies sent by hand'
+                            : activeTab === 'send'
+                              ? 'Send an approved template to one number or a list'
+                              : 'Manage Meta WhatsApp Business API templates'}
+                    </p>
                 </div>
                 <button
                     type="button"

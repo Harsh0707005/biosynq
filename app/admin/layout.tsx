@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import AdminShell from './AdminShell';
+import './admin-theme.css';
 
 export const metadata: Metadata = {
     title: {
@@ -9,5 +10,10 @@ export const metadata: Metadata = {
 };
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-    return <AdminShell>{children}</AdminShell>;
+    // `admin-theme` is display: contents, so this wrapper adds no box and moves nothing.
+    return (
+        <div className="admin-theme">
+            <AdminShell>{children}</AdminShell>
+        </div>
+    );
 }
