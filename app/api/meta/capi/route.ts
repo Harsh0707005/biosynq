@@ -6,9 +6,22 @@ import { META_GRAPH_VERSION as GRAPH_VERSION, META_PIXEL_ID } from "@/lib/analyt
 /**
  * Browser-reported events only. Purchase is deliberately absent: a sale is reported by the server when
  * a payment is confirmed (lib/analytics/metaCapi.ts), never on a client's say-so, or anyone could post
- * their own conversions.
+ * their own conversions. PageView is absent too: Meta's Open Bridge already mirrors it server-side.
  */
-const ALLOWED_BROWSER_EVENTS = new Set(["PageView", "QuizAssessmentProgress"]);
+const ALLOWED_BROWSER_EVENTS = new Set(["ViewContent", "QuizAssessmentProgress"]);
+
+/** The only custom_data a browser may attach: the funnel step id and its type, nothing free-form. */
+function cleanCustomData(raw: unknown): Record<string, unknown> | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  if (Array.isArray(r.content_ids)) {
+    const ids = r.content_ids.filter((v): v is string => typeof v === "string" && /^[\w-]{1,64}$/.test(v)).slice(0, 10);
+    if (ids.length) out.content_ids = ids;
+  }
+  if (typeof r.content_type === "string" && /^[\w-]{1,32}$/.test(r.content_type)) out.content_type = r.content_type;
+  return Object.keys(out).length ? out : undefined;
+}
 
 export async function POST(req: NextRequest) {
   // Dev traffic must not show up as conversions on the live ad pixel.
@@ -39,10 +52,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "invalid_body" }, { status: 400 });
   }
 
-  const { eventName, eventId, eventSourceUrl } = body as {
+  const { eventName, eventId, eventSourceUrl, customData } = body as {
     eventName: unknown;
     eventId: unknown;
     eventSourceUrl?: unknown;
+    customData?: unknown;
   };
 
   if (typeof eventName !== "string" || typeof eventId !== "string") {
@@ -56,6 +70,10 @@ export async function POST(req: NextRequest) {
   const forwardedFor = req.headers.get("x-forwarded-for");
   const clientIp = forwardedFor?.split(",")[0]?.trim();
   const userAgent = req.headers.get("user-agent") ?? "";
+  // Meta's own first-party cookies, so the server copy matches the browser copy and the person.
+  const fbp = req.cookies.get("_fbp")?.value;
+  const fbc = req.cookies.get("_fbc")?.value;
+  const cleanedCustomData = cleanCustomData(customData);
 
   const url = new URL(
     `https://graph.facebook.com/${GRAPH_VERSION}/${pixelId}/events`,
@@ -77,7 +95,10 @@ export async function POST(req: NextRequest) {
           user_data: {
             ...(clientIp ? { client_ip_address: clientIp } : {}),
             ...(userAgent ? { client_user_agent: userAgent } : {}),
+            ...(fbp && /^fb\.[0-9]\.\d+\.[\w.-]+$/.test(fbp) ? { fbp } : {}),
+            ...(fbc && /^fb\.[0-9]\.\d+\.[\w.-]+$/.test(fbc) ? { fbc } : {}),
           },
+          ...(cleanedCustomData ? { custom_data: cleanedCustomData } : {}),
         },
       ],
     }),

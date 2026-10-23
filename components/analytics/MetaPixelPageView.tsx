@@ -35,17 +35,9 @@ export function MetaPixelPageView() {
 
     const send = () => {
       if (typeof window === "undefined" || !window.fbq) return false;
-      const eventId = crypto.randomUUID();
-      window.fbq("track", "PageView", {}, { eventID: eventId });
-      void fetch("/api/meta/capi", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          eventName: "PageView",
-          eventId,
-          eventSourceUrl: window.location.href,
-        }),
-      });
+      // Browser copy only. Meta's Open Bridge mirrors PageViews to the server itself, so the server
+      // copy this used to post as well showed up as a second PageView per page.
+      window.fbq("track", "PageView", {}, { eventID: crypto.randomUUID() });
       markSent();
       return true;
     };

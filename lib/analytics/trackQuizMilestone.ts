@@ -44,21 +44,30 @@ export function trackQuizMilestone(milestone: number) {
         }),
     });
 
-    // A PageView fired from the payment-success URL would be counted as another Purchase by Meta's old
-    // URL rule, so none is sent from there.
-    if (window.location.pathname === '/plan/thank-you-spb') return;
-
-    const pageViewEventId = crypto.randomUUID();
-    window.fbq?.('track', 'PageView', {}, { eventID: pageViewEventId });
+    // Meta has this dataset in Protected Data Mode (a health business): the pixel sends every URL as the
+    // bare domain and drops custom parameters, so rules written on "/quiz/profile" or on the custom event
+    // above can never match. A standard event with standard parameters gets through, so each milestone
+    // is also reported as ViewContent with a stable id ("assessment-10", "assessment-80", …) that a custom
+    // conversion can be built on. Browser and server copies share one event id, so Meta keeps one.
+    const viewContentEventId = crypto.randomUUID();
+    const customData = { content_ids: [`assessment-${milestone}`], content_type: 'product' };
+    window.fbq?.('track', 'ViewContent', customData, { eventID: viewContentEventId });
     void fetch('/api/meta/capi', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-            eventName: 'PageView',
-            eventId: pageViewEventId,
+            eventName: 'ViewContent',
+            eventId: viewContentEventId,
             eventSourceUrl,
+            customData,
         }),
     });
+
+    // A PageView fired from the payment-success URL would be counted as another Purchase by Meta's old
+    // URL rule, so none is sent from there. The browser copy only: Meta's Open Bridge already mirrors
+    // PageViews to the server, so a second server copy from us doubled them.
+    if (window.location.pathname === '/plan/thank-you-spb') return;
+    window.fbq?.('track', 'PageView', {}, { eventID: crypto.randomUUID() });
 }
 
 /** Update URL slug and fire Meta events once per milestone per session. */
