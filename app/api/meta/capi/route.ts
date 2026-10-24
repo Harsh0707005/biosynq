@@ -8,9 +8,12 @@ import { META_GRAPH_VERSION as GRAPH_VERSION, META_PIXEL_ID } from "@/lib/analyt
  * a payment is confirmed (lib/analytics/metaCapi.ts), never on a client's say-so, or anyone could post
  * their own conversions. PageView is absent too: Meta's Open Bridge already mirrors it server-side.
  */
-const ALLOWED_BROWSER_EVENTS = new Set(["ViewContent", "QuizAssessmentProgress"]);
+const ALLOWED_BROWSER_EVENTS = new Set(["ViewContent", "InitiateCheckout", "AddPaymentInfo"]);
 
-/** The only custom_data a browser may attach: the funnel step id and its type, nothing free-form. */
+/**
+ * The only custom_data a browser may attach. Deliberately the same short list Meta's Protected Data Mode
+ * keeps, so what we send server-side matches what the pixel manages to send: anything else is dropped.
+ */
 function cleanCustomData(raw: unknown): Record<string, unknown> | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const r = raw as Record<string, unknown>;
@@ -20,6 +23,10 @@ function cleanCustomData(raw: unknown): Record<string, unknown> | undefined {
     if (ids.length) out.content_ids = ids;
   }
   if (typeof r.content_type === "string" && /^[\w-]{1,32}$/.test(r.content_type)) out.content_type = r.content_type;
+  if (typeof r.value === "number" && Number.isFinite(r.value) && r.value >= 0 && r.value < 1_000_000) {
+    out.value = Math.round(r.value * 100) / 100;
+  }
+  if (typeof r.currency === "string" && /^[A-Z]{3}$/.test(r.currency)) out.currency = r.currency;
   return Object.keys(out).length ? out : undefined;
 }
 

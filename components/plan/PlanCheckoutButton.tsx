@@ -8,6 +8,7 @@ import { resolvePlanCheckoutAmount } from '@/lib/plan/pricing';
 import { PLAN_PAYMENT_SUCCESS_PATH } from '@/lib/quiz/quizParts';
 import { RAZORPAY_METHOD_DISPLAY } from '@/lib/payment/checkoutDisplay';
 import { readFbCookies } from '@/lib/analytics/fbCookies';
+import { trackMetaEvent } from '@/lib/analytics/metaBrowserEvent';
 import PlanDetailsModal from '@/components/plan/PlanDetailsModal';
 
 type Props = {
@@ -86,8 +87,9 @@ export function PlanCheckoutButton({
             return;
         }
         setLoading(true);
-        // Carries the amount, which the automatic event it replaces never did.
-        window.fbq?.('track', 'InitiateCheckout', { value: totalAmount, currency: 'INR', num_items: 1 });
+        // Carries the amount, which the automatic event it replaces never did, and an event id so the
+        // browser and server copies merge into one. `num_items` is left out: Protected Data Mode drops it.
+        trackMetaEvent('InitiateCheckout', { value: totalAmount, currency: 'INR' });
         try {
             const response = await fetch('/api/plan/checkout/create-order', {
                 method: 'POST',
@@ -178,6 +180,8 @@ export function PlanCheckoutButton({
                 onClose={() => setDetailsOpen(false)}
                 onSaved={() => {
                     setDetailsOpen(false);
+                    // Contact and delivery details are in; the payment sheet opens next.
+                    trackMetaEvent('AddPaymentInfo', { value: totalAmount, currency: 'INR' });
                     void startPayment();
                 }}
             />

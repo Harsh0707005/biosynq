@@ -1,10 +1,5 @@
 import { quizMilestonePath } from '@/lib/quiz/progressMilestones';
-
-declare global {
-    interface Window {
-        fbq?: (...args: unknown[]) => void;
-    }
-}
+import { trackMetaEvent } from '@/lib/analytics/metaBrowserEvent';
 
 const FIRED_STORAGE_KEY = 'quiz_meta_milestones_fired';
 
@@ -28,43 +23,20 @@ function markMilestoneFired(milestone: number) {
 export function trackQuizMilestone(milestone: number) {
     if (typeof window === 'undefined' || milestone < 10) return;
 
-    const eventSourceUrl = `${window.location.origin}${quizMilestonePath(milestone)}`;
-
-    const customEventId = crypto.randomUUID();
-    window.fbq?.('trackCustom', 'QuizAssessmentProgress', {
-        percent_completed: milestone,
-    });
-    void fetch('/api/meta/capi', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            eventName: 'QuizAssessmentProgress',
-            eventId: customEventId,
-            eventSourceUrl,
-        }),
-    });
-
-    // Meta has this dataset in Protected Data Mode (a health business): the pixel sends every URL as the
-    // bare domain and drops custom parameters, so rules written on "/quiz/profile" or on the custom event
-    // above can never match. A standard event with standard parameters gets through, so each milestone
-    // is also reported as ViewContent with a stable id ("assessment-10", "assessment-80", …) that a custom
-    // conversion can be built on. Browser and server copies share one event id, so Meta keeps one.
-    const viewContentEventId = crypto.randomUUID();
-    const customData = { content_ids: [`assessment-${milestone}`], content_type: 'product' };
-    window.fbq?.('track', 'ViewContent', customData, { eventID: viewContentEventId });
-    void fetch('/api/meta/capi', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            eventName: 'ViewContent',
-            eventId: viewContentEventId,
-            eventSourceUrl,
-            customData,
-        }),
-    });
+    // Meta has this dataset in Protected Data Mode, so the pixel replaces every URL with the bare domain
+    // before sending: a custom conversion written on "/quiz/profile" can never match, whatever the site
+    // does. Event validation also suppresses unverified custom event names, which is what happened to the
+    // `QuizAssessmentProgress` event this used to send. A standard event with standard parameters is the
+    // one shape that survives both, so each milestone travels as ViewContent with content_ids
+    // "assessment-10" … "assessment-90", which a custom conversion can be built on.
+    trackMetaEvent(
+        'ViewContent',
+        { content_ids: [`assessment-${milestone}`], content_type: 'product' },
+        { eventSourceUrl: `${window.location.origin}${quizMilestonePath(milestone)}` },
+    );
 
     // A PageView fired from the payment-success URL would be counted as another Purchase by Meta's old
-    // URL rule, so none is sent from there. The browser copy only: Meta's Open Bridge already mirrors
+    // URL rule, so none is sent from there. Browser copy only: Meta's Open Bridge already mirrors
     // PageViews to the server, so a second server copy from us doubled them.
     if (window.location.pathname === '/plan/thank-you-spb') return;
     window.fbq?.('track', 'PageView', {}, { eventID: crypto.randomUUID() });
