@@ -1,4 +1,9 @@
-/** Where "Continue my journey" goes. The landing page once sent package buyers to the old funnel. */
+/**
+ * Where "Continue my journey" goes. The landing page once sent package buyers to the old funnel.
+ *
+ * Paid buyers go to /plan/order, never /plan/thank-you-spb: that page is the one-time
+ * payment-success page and reaching it is what reports a sale to Meta.
+ */
 import { resolveJourneyPath } from '@/lib/journey/resolveJourneyPath';
 
 let fail = 0;
@@ -15,9 +20,9 @@ t('released plan goes to the dashboard', p({ allowsDashboard: true, bloodStep: {
 t('a mid-first-half visitor resumes the quiz', p({ quizResponses: { height: {}, __lifestyle_progress__: { stepKey: 'q:weight' } } }) === '/quiz');
 t('first half done, unpaid, goes to the package page', p({ hasCompletedQuizPart1: true, quizResponses: PART1_MARKER }) === '/plan');
 t('first half done by marker alone also does', p({ quizResponses: PART1_MARKER }) === '/plan');
-t('paid goes to the thank-you page', p({ bloodStep: { paid: true }, hasCompletedQuizPart1: true }) === '/plan/thank-you-spb');
-t('paid with blood work scheduled still does, not the old funnel', p({ bloodStep: { paid: true }, hasCompletedQuizPart1: true, bloodTest: { isCompleted: true }, quizResponses: PART1_MARKER }) === '/plan/thank-you-spb');
-t('paid with no answers still does', p({ bloodStep: { paid: true } }) === '/plan/thank-you-spb');
+t('paid goes to the order page', p({ bloodStep: { paid: true }, hasCompletedQuizPart1: true }) === '/plan/order');
+t('paid with blood work scheduled still does, not the old funnel', p({ bloodStep: { paid: true }, hasCompletedQuizPart1: true, bloodTest: { isCompleted: true }, quizResponses: PART1_MARKER }) === '/plan/order');
+t('paid with no answers still does', p({ bloodStep: { paid: true } }) === '/plan/order');
 // The reported bug: answering the first half now produces a preliminary report, so "has a report"
 // stopped meaning "finished". It sent a buyer-to-be who had just answered to the old booking page.
 t('first half done with a preliminary report still goes to /plan', p({ hasCompletedQuizPart1: true, quizSubmitted: true, hasPrimaryReport: true, quizResponses: PART1_MARKER }) === '/plan');

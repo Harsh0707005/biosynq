@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowRight, Loader2, X } from 'lucide-react';
+import { useKeyboard, useVisibleHeight } from '@/lib/hooks/useKeyboard';
 import {
     emptyPlanContactDetails,
     validatePlanContactDetails,
@@ -43,13 +44,15 @@ export default function PlanDetailsModal({ open, onClose, onSaved, confirmLabel 
             .then((data) => {
                 if (cancelled) return;
                 if (data) {
-                    setDetails({
-                        email: data.email ?? '',
-                        address: data.address ?? '',
-                        city: data.city ?? '',
-                        state: data.state ?? '',
-                        pincode: data.pincode ?? '',
-                    });
+                    // Merge, never replace: the sheet stays mounted while closed, so a stray tap on
+                    // the backdrop followed by re-opening must not throw away a typed address.
+                    setDetails((prev) => ({
+                        email: prev.email || (data.email ?? ''),
+                        address: prev.address || (data.address ?? ''),
+                        city: prev.city || (data.city ?? ''),
+                        state: prev.state || (data.state ?? ''),
+                        pincode: prev.pincode || (data.pincode ?? ''),
+                    }));
                 }
             })
             .catch(() => {})
@@ -91,6 +94,23 @@ export default function PlanDetailsModal({ open, onClose, onSaved, confirmLabel 
         return () => window.removeEventListener('keydown', onKey);
     }, [open, onClose]);
 
+    // Measured, not assumed: `vh` never shrinks for the keyboard, and the Instagram and Facebook
+    // in-app browsers on iOS do not shrink `dvh` either. visualViewport is the one number all of
+    // them report honestly, and it is what keeps the pay button on screen while typing.
+    const visibleHeight = useVisibleHeight();
+    const { open: keyboardOpen } = useKeyboard();
+
+    // The page behind must not scroll while the sheet is up: in an in-app browser that scroll is
+    // what slides the sheet out from under the keyboard mid-typing.
+    useEffect(() => {
+        if (!open) return;
+        const { overflow } = document.body.style;
+        document.body.style.overflow = 'hidden';
+        return () => {
+            document.body.style.overflow = overflow;
+        };
+    }, [open]);
+
     if (!open) return null;
 
     const set = (key: keyof PlanContactDetails) => (value: string) =>
@@ -129,7 +149,8 @@ export default function PlanDetailsModal({ open, onClose, onSaved, confirmLabel 
     if (typeof document === 'undefined') return null;
     return createPortal(
         <div
-            className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/50 p-0 sm:items-center sm:p-4"
+            className="fixed inset-x-0 top-0 z-[80] flex items-end justify-center bg-ink/50 p-0 sm:items-center sm:p-4"
+            style={{ height: visibleHeight }}
             onClick={onClose}
             role="presentation"
         >
@@ -139,18 +160,21 @@ export default function PlanDetailsModal({ open, onClose, onSaved, confirmLabel 
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="plan-details-title"
-                className="plan-v2 max-h-[92vh] w-full overflow-y-auto rounded-t-3xl bg-paper p-6 shadow-xl sm:max-w-[520px] sm:rounded-3xl sm:p-7"
+                className="plan-v2 flex max-h-full w-full flex-col overflow-hidden rounded-t-3xl bg-paper shadow-xl sm:max-w-[520px] sm:rounded-3xl"
             >
+                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-6 sm:p-7">
                 <div className="flex items-start justify-between gap-4">
                     <div>
                         <h2 id="plan-details-title" className="text-[22px] leading-snug">
                             Where should we reach you?
                         </h2>
-                        <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-2">
-                            Your order confirmation and updates go to your email. The address is where we
-                            collect your blood sample and, later, deliver your kit. You can change it on
-                            either step.
-                        </p>
+                        {!keyboardOpen && (
+                            <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-2">
+                                Your order confirmation and updates go to your email. The address is where
+                                we collect your blood sample and, later, deliver your kit. You can change
+                                it on either step.
+                            </p>
+                        )}
                     </div>
                     <button
                         type="button"
@@ -239,16 +263,22 @@ export default function PlanDetailsModal({ open, onClose, onSaved, confirmLabel 
                     </div>
                 )}
 
-                {error && <p className="mt-3 text-[13px] text-blood">{error}</p>}
+                </div>
 
-                <button
-                    type="submit"
-                    disabled={saving || !loaded}
-                    className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-4 text-[16px] font-medium text-primary-foreground disabled:opacity-50"
-                >
-                    {saving ? 'Saving…' : confirmLabel}
-                    {!saving && <ArrowRight className="size-4" />}
-                </button>
+                {/* Outside the scroller on purpose: on a phone in the Instagram browser the keyboard
+                    covers half the screen, and a button that scrolls with the fields is one the
+                    buyer never reaches. This one is always on screen. */}
+                <div className="shrink-0 border-t border-hairline bg-paper px-6 pb-6 pt-4 sm:px-7 sm:pb-7">
+                    {error && <p className="mb-3 text-[13px] text-blood">{error}</p>}
+                    <button
+                        type="submit"
+                        disabled={saving || !loaded}
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-6 py-4 text-[16px] font-medium text-primary-foreground disabled:opacity-50"
+                    >
+                        {saving ? 'Saving…' : confirmLabel}
+                        {!saving && <ArrowRight className="size-4" />}
+                    </button>
+                </div>
             </form>
         </div>,
         document.body,

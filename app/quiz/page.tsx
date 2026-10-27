@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowRight, ChevronLeft } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { QUIZ_MASTER_GROUP_LABELS } from '@/lib/data/quizQuestions';
+import { useKeyboard } from '@/lib/hooks/useKeyboard';
 import type { QuizQuestion, QuizScreen } from '@/lib/types/quiz';
 import QuestionCard from '@/components/quiz/QuestionCard';
 import HalfwayReviews from '@/components/quiz/v2/HalfwayReviews';
@@ -66,43 +67,6 @@ const isEmptyAnswer = (answer: unknown) =>
     (Array.isArray(answer) && answer.length === 0);
 
 const TYPED_TYPES = new Set<QuizQuestion['type']>(['text', 'number', 'height', 'waist']);
-
-/**
- * The on-screen keyboard: how much of the layout viewport it covers, and whether it is up at all.
- *
- * Android used to leave the layout viewport full height behind the keyboard, so fixed elements sat
- * underneath it. The app now asks for the content to be resized instead (see the viewport in
- * app/layout.tsx), after which the keyboard covers nothing and `inset` is 0. "Up" is judged against
- * the tallest the window has been, because on a resizing browser the window itself gets shorter.
- */
-function useKeyboard(): { inset: number; open: boolean } {
-    const [state, setState] = useState({ inset: 0, open: false });
-
-    useEffect(() => {
-        const vv = window.visualViewport;
-        if (!vv) return;
-        let tallest = Math.max(window.innerHeight, vv.height);
-        const sync = () => {
-            tallest = Math.max(tallest, window.innerHeight, vv.height);
-            const covered = window.innerHeight - (vv.height + vv.offsetTop);
-            const shrunk = tallest - vv.height;
-            setState((prev) => {
-                // Browser chrome collapsing moves this by a few pixels; only a keyboard is this big.
-                const next = { inset: covered > 80 ? Math.round(covered) : 0, open: shrunk > 150 };
-                return prev.inset === next.inset && prev.open === next.open ? prev : next;
-            });
-        };
-        sync();
-        vv.addEventListener('resize', sync);
-        vv.addEventListener('scroll', sync);
-        return () => {
-            vv.removeEventListener('resize', sync);
-            vv.removeEventListener('scroll', sync);
-        };
-    }, []);
-
-    return state;
-}
 
 type QuizFlowProps = {
     part: 1 | 2;
