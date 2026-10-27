@@ -50,11 +50,30 @@ html[data-account-bar="on"] body {
   padding-top: var(--chrome-top-h);
 }
 
+/* ...and shrink anything that claims the whole viewport by the same amount.
+ *
+ * Body is padded down by --chrome-top-h, so a child still asking for 100vh/100dvh makes the
+ * document exactly that much taller than the screen, and a page with nothing to scroll gets a
+ * phantom 32px of scroll. One rule here instead of an edit in every full-height page. */
+html[data-dev-banner="on"] .min-h-screen,
+html[data-account-bar="on"] .min-h-screen {
+  min-height: calc(100vh - var(--chrome-top-h));
+}
+
+html[data-dev-banner="on"] .h-screen,
+html[data-account-bar="on"] .h-screen {
+  height: calc(100vh - var(--chrome-top-h));
+}
+
+html[data-dev-banner="on"] .min-h-\[100dvh\],
+html[data-account-bar="on"] .min-h-\[100dvh\] {
+  min-height: calc(100dvh - var(--chrome-top-h));
+}
+
 body {
   margin: 0;
   font-family: 'DM Sans', 'Poppins', sans-serif;
   background: #f7f4ee;
-  overflow-x: hidden;
 }
 
 /* User dashboard (reference layout typography) */
@@ -65,10 +84,20 @@ body {
   font-family: 'DM Mono', ui-monospace, monospace;
 }
 
-/* Prevent horizontal overflow on mobile */
-html, body {
+/* Prevent horizontal overflow on mobile.
+ *
+ * overflow-x goes on <html> only, never on <body>. On <body> it makes body a scroll container,
+ * and one that never scrolls, because the document scrolls on <html>. Every `position: sticky`
+ * header then measures its offset against that frozen scrollport: it stops sticking on scroll,
+ * and at rest it is pushed down by its own `top` value right over the content below it. That is
+ * what was cutting the questionnaire's section eyebrow ("PROFILE") in half. */
+html {
   max-width: 100%;
   overflow-x: hidden;
+}
+
+body {
+  max-width: 100%;
 }
 
 /* Ensure containers don't overflow */
