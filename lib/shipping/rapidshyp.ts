@@ -21,6 +21,8 @@ const RAPIDSHYP_CREATE_PICKUP_LOCATION_URL = 'https://api.rapidshyp.com/rapidshy
  * correctly-spelled `serviceability_check` returns 404.
  */
 const RAPIDSHYP_SERVICEABILITY_URL = 'https://api.rapidshyp.com/rapidshyp/apis/v1/serviceabilty_check';
+const RAPIDSHYP_DEALLOCATE_URL = 'https://api.rapidshyp.com/rapidshyp/apis/v1/de_allocate_shipment';
+const RAPIDSHYP_ASSIGN_AWB_URL = 'https://api.rapidshyp.com/rapidshyp/apis/v1/assign_awb';
 
 /**
  * Couriers bill on whichever is greater: actual weight, or the volume the parcel occupies.
@@ -102,6 +104,8 @@ export type RapidShypRequestBody = Record<string, unknown>;
 
 export interface RapidShypShipment {
   shipmentId: string;
+  /** RapidShyp's own courier id for the courier actually assigned. */
+  courierCode: string | null;
   awbGenerated: boolean;
   awb: string | null;
   courierName: string | null;
@@ -219,15 +223,11 @@ export function buildRapidShypRequestBody(input: RapidShypBookingInput): RapidSh
     packageDetails: pkg,
   };
 
-  // Deliberately NOT sending a courier here. The B2C Wrapper API has no courier field: it runs
-  // order-create, serviceability, courier assignment and AWB in one call, and picks the courier
-  // from the dashboard's courier rules / priority. We used to send `courier_code` anyway, and
-  // RapidShyp silently dropped it — twelve consecutive production bookings sent four different
-  // codes (4001, 4004, 7001, 8001) and every single one came back as Amazon Shipping.
-  //
-  // The only documented way to pin a courier is the two-step path: POST /create_order, then
-  // POST /assign_awb with { shipment_id, courier_code }. Until that is built, courier choice
-  // lives in the RapidShyp dashboard, and the ops courier list is an estimate only.
+  // No courier goes in this body. The B2C Wrapper API has no courier field: it runs order-create,
+  // serviceability, courier assignment and AWB in one call and picks from the dashboard's courier
+  // rules. Sending `courier_code` here did nothing — twelve production bookings sent four
+  // different codes and every one came back Amazon Shipping. The courier is pinned afterwards,
+  // by repinRapidShypCourier below.
   void input.courierCode;
 
   return body;
@@ -270,6 +270,7 @@ export function parseShipmentFromResponse(raw: Record<string, unknown>): RapidSh
   const awb = (rawShipment.awb as string) ?? null;
   return {
     shipmentId: (rawShipment.shipmentId as string) ?? null,
+    courierCode: rawShipment.courierCode != null ? String(rawShipment.courierCode) : null,
     awbGenerated: Boolean(rawShipment.awbGenerated),
     awb,
     courierName: (rawShipment.courierName as string) ?? null,
@@ -497,6 +498,107 @@ export async function fetchRapidShypRates(input: RapidShypRatesInput): Promise<R
       quotes: [],
       cheapest: null,
       error: err instanceof Error ? err.message : 'RapidShyp rates request failed',
+    };
+  }
+}
+
+
+async function rapidShypPost(url: string, body: unknown): Promise<RapidShypSendResult> {
+  const apiKey = process.env.RAPIDSHYP_API_KEY;
+  if (!apiKey) throw new RapidShypConfigError('RAPIDSHYP_API_KEY is not set.');
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'rapidshyp-token': apiKey },
+    body: JSON.stringify(body),
+  });
+  const raw = await parseRapidShypResponse(res);
+  const status = raw.status;
+  const success = res.ok && (status === true || String(status).toUpperCase() === 'SUCCESS');
+  return { httpStatus: res.status, raw, success };
+}
+
+export interface RapidShypRepinResult {
+  /** True when the shipment ended up on the courier that was asked for. */
+  repinned: boolean;
+  /** Set only when the courier could not be changed; the original booking still stands. */
+  error?: string;
+  /** The shipment as it is now — the re-assigned one when repinned, otherwise unchanged. */
+  shipment: RapidShypShipment;
+}
+
+/**
+ * Moves an already-booked shipment onto a specific courier.
+ *
+ * The wrapper call has already created the order and taken an AWB from whichever courier the
+ * dashboard rules chose, and there is no way to ask for a courier up front. So the AWB is
+ * de-allocated and a new one taken on the courier we want. De-allocating returns a *new*
+ * shipment id, and assign_awb only works against that new id — using the old one fails with
+ * "Awb can not assign with this shipment id".
+ *
+ * Never throws: a failure here leaves the original, working booking in place, because a
+ * shipment on the wrong courier is far better than an order with no AWB at all.
+ */
+export async function repinRapidShypCourier(
+  rapidShypOrderId: string,
+  shipment: RapidShypShipment,
+  desiredCourierCode: string,
+): Promise<RapidShypRepinResult> {
+  if (isDevSafeMode()) {
+    logDevSafeModeBlock('rapidshyp_repin_courier');
+    return { repinned: false, error: new DevSafeModeBlockedError('Changing courier').message, shipment };
+  }
+  if (!shipment.shipmentId) return { repinned: false, error: 'No shipment id to re-assign.', shipment };
+  if (shipment.courierCode && shipment.courierCode === desiredCourierCode) {
+    return { repinned: true, shipment };
+  }
+
+  try {
+    const dealloc = await rapidShypPost(RAPIDSHYP_DEALLOCATE_URL, {
+      orderId: rapidShypOrderId,
+      shipmentId: shipment.shipmentId,
+    });
+    if (!dealloc.success) {
+      return { repinned: false, error: errorMessageFromResponse(dealloc), shipment };
+    }
+    // De-allocation issues a fresh shipment id; the old one is dead to assign_awb.
+    const newShipmentId = (dealloc.raw.new_shipment_id as string) || shipment.shipmentId;
+
+    const assigned = await rapidShypPost(RAPIDSHYP_ASSIGN_AWB_URL, {
+      shipment_id: newShipmentId,
+      courier_code: desiredCourierCode,
+    });
+    if (!assigned.success) {
+      // The old AWB is gone and the new one was refused: the shipment is now unallocated and
+      // needs an AWB from the dashboard. Say so plainly rather than reporting a clean booking.
+      return {
+        repinned: false,
+        error:
+          `Courier change failed after de-allocating (${errorMessageFromResponse(assigned)}). ` +
+          `Shipment ${newShipmentId} has no AWB — assign one in the RapidShyp dashboard.`,
+        shipment: { ...shipment, shipmentId: newShipmentId, awb: null, awbGenerated: false, trackingURL: null },
+      };
+    }
+
+    const raw = assigned.raw;
+    const awb = (raw.awb as string) ?? null;
+    return {
+      repinned: true,
+      shipment: {
+        ...shipment,
+        shipmentId: (raw.shipment_id as string) ?? newShipmentId,
+        courierCode: raw.courier_code != null ? String(raw.courier_code) : desiredCourierCode,
+        courierName: (raw.courier_name as string) ?? shipment.courierName,
+        parentCourierName: (raw.parent_courier_name as string) ?? shipment.parentCourierName,
+        awb,
+        awbGenerated: Boolean(awb),
+        trackingURL: awb ? buildRapidShypTrackingUrl(awb) : null,
+      },
+    };
+  } catch (err) {
+    return {
+      repinned: false,
+      error: err instanceof Error ? err.message : 'Courier change failed',
+      shipment,
     };
   }
 }

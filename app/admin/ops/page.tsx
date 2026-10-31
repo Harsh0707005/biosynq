@@ -1885,14 +1885,14 @@ function RapidShypBookingModal({
                                         ['Order value', requestBody?.totalOrderValue != null ? fmt(Number(requestBody.totalOrderValue)) : '—'],
                                         ['Pickup location', requestBody?.pickupAddressName],
                                         [
-                                            'Courier (estimate)',
+                                            'Courier',
                                             selectedCourier
                                                 ? `${selectedCourier.courierName ?? selectedCourier.id}${
                                                     selectedCourierId === cheapestCourierId ? ' (cheapest)' : ''
                                                   } · ${fmtCharge(selectedCourier.chargeInr)}`
                                                 : selectedCourierId || 'Provider default',
                                         ],
-                                        ['Chosen by', 'RapidShyp courier rules (dashboard)'],
+                                        ['Pinned via', 'de-allocate + assign AWB'],
                                     ].map(([k, v]) => (
                                         <div key={k as string} className="flex justify-between gap-3 px-3 py-2 text-xs">
                                             <span className="text-slate-400 shrink-0">{String(k)}</span>
@@ -1989,12 +1989,11 @@ function RapidShypBookingModal({
                                     loading={courierRatesLoading}
                                     unavailableReason={courierRatesReason}
                                 />
-                                <p className="text-[11px] leading-relaxed text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-2">
-                                    Prices are quoted on billed weight (the greater of actual and
-                                    volumetric). RapidShyp&apos;s booking API has no courier field, so it
-                                    picks the courier from the courier rules in your RapidShyp dashboard —
-                                    this list is an estimate, not a selection. To always ship Shadowfax,
-                                    set it top priority there.
+                                <p className="text-[11px] leading-relaxed text-slate-500 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-2">
+                                    Prices are quoted on billed weight — the greater of actual and
+                                    volumetric (L×B×H÷5000) — which is what the courier charges.
+                                    RapidShyp assigns its own courier first, so booking then moves the
+                                    shipment onto your choice; the AWB you end up with is the second one.
                                 </p>
 
                                 {bookError && <p className="text-xs text-red-600">{bookError}</p>}

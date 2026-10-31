@@ -16,6 +16,7 @@ import {
   type RapidShypRequestBody,
   type RapidShypPackageDetails,
   type RapidShypShipment,
+  repinRapidShypCourier,
 } from '@/lib/shipping/rapidshyp';
 
 /**
@@ -321,7 +322,19 @@ export async function triggerRapidShypBooking(
       errorMessage: null,
     });
 
-    const shipment = parseShipmentFromResponse(result.raw);
+    let shipment = parseShipmentFromResponse(result.raw);
+    const rapidShypOrderId = (result.raw.orderId as string) ?? resolved.input.sellerOrderId;
+
+    // The wrapper takes an AWB from whichever courier the dashboard rules chose, so pinning the
+    // courier ops asked for has to happen now, by swapping the AWB. Any failure leaves the
+    // original booking standing and is surfaced on the order instead of silently ignored.
+    let repinError: string | null = null;
+    if (shipment && courierCode) {
+      const repin = await repinRapidShypCourier(rapidShypOrderId, shipment, courierCode);
+      shipment = repin.shipment;
+      if (!repin.repinned) repinError = repin.error ?? 'Could not switch courier.';
+    }
+
     const stored: StoredRapidShypShipment | null = shipment
       ? { ...shipment, bookedAt: new Date().toISOString() }
       : null;
@@ -329,9 +342,9 @@ export async function triggerRapidShypBooking(
       where: { id: orderId },
       data: {
         shippingPincode: resolved.pincode,
-        rapidshypOrderId: (result.raw.orderId as string) ?? orderId,
+        rapidshypOrderId: rapidShypOrderId,
         rapidshypShipment: stored as unknown as object,
-        rapidshypBookingError: null,
+        rapidshypBookingError: repinError,
         trackingNumber: shipment?.awb ?? undefined,
       },
     });
@@ -420,7 +433,17 @@ export async function triggerRapidShypRebook(
       errorMessage: null,
     });
 
-    const shipment = parseShipmentFromResponse(result.raw);
+    let shipment = parseShipmentFromResponse(result.raw);
+    const rebookRapidShypOrderId = (result.raw.orderId as string) ?? sellerOrderId;
+
+    // Same as the first booking: the wrapper picks the courier, so pin it afterwards.
+    let repinError: string | null = null;
+    if (shipment && courierCode) {
+      const repin = await repinRapidShypCourier(rebookRapidShypOrderId, shipment, courierCode);
+      shipment = repin.shipment;
+      if (!repin.repinned) repinError = repin.error ?? 'Could not switch courier.';
+    }
+
     const stored: StoredRapidShypShipment | null = shipment
       ? {
           ...shipment,
@@ -440,9 +463,9 @@ export async function triggerRapidShypRebook(
       where: { id: orderId },
       data: {
         shippingPincode: resolved.pincode,
-        rapidshypOrderId: (result.raw.orderId as string) ?? sellerOrderId,
+        rapidshypOrderId: rebookRapidShypOrderId,
         rapidshypShipment: stored as unknown as object,
-        rapidshypBookingError: null,
+        rapidshypBookingError: repinError,
         trackingNumber: shipment?.awb ?? undefined,
       },
     });
