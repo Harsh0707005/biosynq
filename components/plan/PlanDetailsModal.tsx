@@ -149,19 +149,28 @@ export default function PlanDetailsModal({ open, onClose, onSaved, confirmLabel 
     if (typeof document === 'undefined') return null;
     return createPortal(
         <div
-            className="fixed inset-x-0 top-0 z-[80] flex items-end justify-center bg-ink/50 p-0 sm:items-center sm:p-4"
+            className="fixed inset-x-0 top-0 z-[80] flex items-stretch justify-center bg-ink/50 p-0 sm:items-center sm:p-4"
             style={{ height: visibleHeight }}
             onClick={onClose}
             role="presentation"
         >
+            {/* Full screen on a phone, a card on a desktop. Most buyers arrive from an Instagram ad,
+                where the keyboard takes half the screen and a centred box leaves almost nothing to
+                type into; full screen also removes the backdrop, so a stray tap cannot close this
+                and lose the address. */}
             <form
                 onSubmit={submit}
                 onClick={(e) => e.stopPropagation()}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="plan-details-title"
-                className="plan-v2 flex max-h-full w-full flex-col overflow-hidden rounded-t-3xl bg-paper shadow-xl sm:max-w-[520px] sm:rounded-3xl"
+                className="plan-v2 flex h-full w-full flex-col overflow-hidden bg-paper shadow-xl sm:h-auto sm:max-h-full sm:max-w-[520px] sm:rounded-3xl"
             >
+                {/* People were closing this expecting it to be the payment screen. */}
+                <div className="shrink-0 bg-clinical/10 px-6 py-2.5 text-center text-[12.5px] font-medium leading-snug text-ink sm:px-7">
+                    Please don&apos;t close this page. Payment opens at the next step.
+                </div>
+
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-6 sm:p-7">
                 <div className="flex items-start justify-between gap-4">
                     <div>
