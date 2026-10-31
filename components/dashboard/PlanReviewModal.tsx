@@ -322,6 +322,14 @@ export default function PlanReviewModal({
 
             if (!res.ok) throw new Error(orderData.error || 'Could not start payment');
 
+            // A promo covering the whole price leaves nothing to charge: the server has already
+            // created the order as paid, so there is no payment sheet to open.
+            if (orderData.free) {
+                onPaymentSuccess();
+                onClose();
+                return;
+            }
+
             if (orderData.isMock) {
                 const vRes = await fetch('/api/payment/verify', {
                     method: 'POST',

@@ -1,10 +1,15 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import Razorpay from 'razorpay';
 import { getCurrentKitPricing } from '@/lib/pricing/getCurrentKitPricing';
 import { getRazorpayCredentials } from '@/lib/payment/razorpayEnv';
-import { applyPromoCodeToAmount, expirePendingCheckoutOrders } from '@/lib/payment/promoCodes';
+import { applyPromoCodeToAmount, consumePromoCode, expirePendingCheckoutOrders } from '@/lib/payment/promoCodes';
+import { finalizePaidOrderExtras } from '@/lib/payment/persistPaidOrder';
+import { withUvOrderId } from '@/lib/payment/uvOrderId';
+import { notifyUserOrderStatusEmail } from '@/lib/email/orderLifecycleEmails';
+import { notifyAdminsOrderEnteredOps } from '@/lib/ops/notifyAdminsOrderEnteredOps';
+import { reportPurchaseToMeta } from '@/lib/analytics/metaCapi';
 import { ensureSkuMasterLoaded } from '@/lib/pricing/skuMaster';
 import { getSkuMaster } from '@/lib/pricing/skuMasterLoader';
 import { buildPaidStackSnapshotForCheckout } from '@/lib/payment/persistPaidOrder';
@@ -156,6 +161,89 @@ export async function POST(req: NextRequest) {
 
         // Abandoned Razorpay attempts stay pending — clear them so promo retries work.
         await expirePendingCheckoutOrders(session.userId);
+
+        // A code that covers the whole price leaves nothing to charge, and Razorpay refuses any
+        // order under ₹1 ("Order amount less than minimum amount allowed"), which surfaced to the
+        // buyer as a bare Internal Server Error. There is no payment to take, so the order is
+        // created already paid and never reaches Razorpay or the verify step. Mirrors the same
+        // branch in /api/plan/checkout/create-order.
+        if (payableAmount < 1) {
+            const freeOrderId = `order_kit_free_${Date.now()}`;
+            const order = await withUvOrderId((uvOrderId) =>
+                prisma.order.create({
+                    data: {
+                        userId: session.userId,
+                        amount: 0,
+                        currency,
+                        status: 'NEW',
+                        paymentGateway: 'promo_free',
+                        orderId: freeOrderId,
+                        uvOrderId,
+                        originalAmount: authorizedAmount,
+                        discountAmount: (appliedPromo?.discountAmount ?? 0) + foundersDiscountAmount,
+                        promoCodeId: appliedPromo?.promoCodeId,
+                        promoCode: appliedPromo?.code,
+                        paidStackSnapshot: snapshotJson,
+                        ...shippingFields,
+                    },
+                    select: {
+                        id: true,
+                        uvOrderId: true,
+                        amount: true,
+                        currency: true,
+                        shippingAddress: true,
+                    },
+                }),
+            );
+
+            if (appliedPromo?.promoCodeId) {
+                // Nothing else will mark it used: there is no payment to verify afterwards.
+                await consumePromoCode(appliedPromo.promoCodeId);
+            }
+            await finalizePaidOrderExtras(session.userId, order.id);
+
+            const freeClient = {
+                ip: req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null,
+                userAgent: req.headers.get('user-agent'),
+            };
+            after(() => reportPurchaseToMeta(order.id, { client: freeClient }).then(() => undefined));
+
+            after(async () => {
+                await Promise.allSettled([
+                    notifyUserOrderStatusEmail({
+                        userId: session.userId,
+                        status: 'NEW',
+                        orderId: order.id,
+                        uvOrderId: order.uvOrderId,
+                        amount: order.amount,
+                        currency: order.currency,
+                        shippingAddress: order.shippingAddress,
+                    }).catch((err) =>
+                        console.error('[payment/create-order] free order email error:', err),
+                    ),
+                    notifyAdminsOrderEnteredOps({
+                        userId: session.userId,
+                        orderId: order.id,
+                        uvOrderId: order.uvOrderId,
+                        amount: order.amount,
+                        currency: order.currency,
+                    }).catch((err) =>
+                        console.error('[payment/create-order] free order ops notification error:', err),
+                    ),
+                ]);
+            });
+
+            return NextResponse.json({
+                free: true,
+                orderId: freeOrderId,
+                amount: 0,
+                currency,
+                discountAmount: appliedPromo?.discountAmount ?? 0,
+                foundersDiscountAmount,
+                originalAmount: authorizedAmount,
+                promoCode: appliedPromo?.code ?? null,
+            });
+        }
 
         const creds = getRazorpayCredentials();
 
