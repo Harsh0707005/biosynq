@@ -22,6 +22,32 @@ const RAPIDSHYP_CREATE_PICKUP_LOCATION_URL = 'https://api.rapidshyp.com/rapidshy
  */
 const RAPIDSHYP_SERVICEABILITY_URL = 'https://api.rapidshyp.com/rapidshyp/apis/v1/serviceabilty_check';
 
+/**
+ * Couriers bill on whichever is greater: actual weight, or the volume the parcel occupies.
+ * The Indian courier convention (and RapidShyp's partners') is L x B x H in cm over 5000.
+ *
+ * This matters a lot here: the rates API takes only a weight and no dimensions, so sending the
+ * actual weight quoted a slab the shipment does not qualify for. The default 20x15x10 box is
+ * 0.6 kg volumetric against 0.5 kg actual, and on the Indore route that is Rs 34 quoted versus
+ * Rs 68 charged — a 2x under-quote on every order.
+ */
+export const VOLUMETRIC_DIVISOR_CM3_PER_KG = 5000;
+
+/** What the courier actually bills for: the greater of actual and volumetric weight, in kg. */
+export function chargeableWeightKg(pkg: {
+  packageWeight: number; // gm
+  packageLength: number; // cm
+  packageBreadth: number; // cm
+  packageHeight: number; // cm
+}): number {
+  const actualKg = pkg.packageWeight / 1000;
+  const volumetricKg =
+    (pkg.packageLength * pkg.packageBreadth * pkg.packageHeight) / VOLUMETRIC_DIVISOR_CM3_PER_KG;
+  const chargeable = Math.max(actualKg, volumetricKg);
+  // Keep it to grams; floating point noise here moves a parcel into the wrong slab.
+  return Math.round(chargeable * 1000) / 1000;
+}
+
 /** Suggested starting values shown (editable) in the ops booking modal — not sent as-is. */
 export const SUGGESTED_PACKAGE = {
   packageWeight: 500, // gm
@@ -193,11 +219,16 @@ export function buildRapidShypRequestBody(input: RapidShypBookingInput): RapidSh
     packageDetails: pkg,
   };
 
-  // Pin courier when provided — field name matches Assign AWB / serviceability `courier_code`.
-  const courierCode = input.courierCode?.trim();
-  if (courierCode) {
-    body.courier_code = courierCode;
-  }
+  // Deliberately NOT sending a courier here. The B2C Wrapper API has no courier field: it runs
+  // order-create, serviceability, courier assignment and AWB in one call, and picks the courier
+  // from the dashboard's courier rules / priority. We used to send `courier_code` anyway, and
+  // RapidShyp silently dropped it — twelve consecutive production bookings sent four different
+  // codes (4001, 4004, 7001, 8001) and every single one came back as Amazon Shipping.
+  //
+  // The only documented way to pin a courier is the two-step path: POST /create_order, then
+  // POST /assign_awb with { shipment_id, courier_code }. Until that is built, courier choice
+  // lives in the RapidShyp dashboard, and the ops courier list is an estimate only.
+  void input.courierCode;
 
   return body;
 }

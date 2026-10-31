@@ -7,6 +7,7 @@ import { prisma } from '@/lib/prisma/db';
 import { getLatestThyrocareAddress } from '@/lib/ops/thyrocareAddress';
 import {
   SUGGESTED_PACKAGE as RAPIDSHYP_PACKAGE,
+  chargeableWeightKg,
   extractPincode as extractRapidShypPincode,
   fetchRapidShypRates,
   type RapidShypRateQuote,
@@ -55,6 +56,8 @@ export interface ShippingChargeDisplay {
     lengthCm: number;
     breadthCm: number;
     heightCm: number;
+    /** What the courier bills on: max(actual, volumetric). Null for providers given real dimensions. */
+    chargeableWeightKg?: number | null;
   };
   /** Human reason when unavailable — safe to show in UI. */
   unavailableReason: string | null;
@@ -168,11 +171,20 @@ export async function getRapidShypShippingCharge(
   packageOverride?: ShippingRatesPackageOverride,
 ): Promise<ShippingChargeDisplay> {
   const dims = resolvePackage(RAPIDSHYP_PACKAGE, packageOverride);
+  // This API takes a weight and no dimensions, so the volumetric weight has to be folded in
+  // here or the quote is for a lighter slab than the courier will actually bill.
+  const billedKg = chargeableWeightKg({
+    packageWeight: dims.weightGrams,
+    packageLength: dims.lengthCm,
+    packageBreadth: dims.breadthCm,
+    packageHeight: dims.heightCm,
+  });
   const pkg = {
     weightGrams: dims.weightGrams,
     lengthCm: dims.lengthCm,
     breadthCm: dims.breadthCm,
     heightCm: dims.heightCm,
+    chargeableWeightKg: billedKg,
   };
 
   const order = await loadOrderBasics(orderId);
@@ -202,7 +214,7 @@ export async function getRapidShypShippingCharge(
     pickupPincode,
     deliveryPincode,
     totalOrderValue: order.amount,
-    weightKg: pkg.weightGrams / 1000,
+    weightKg: billedKg,
     cod: false,
   });
 
@@ -285,11 +297,20 @@ export async function getShiprocketShippingCharge(
   packageOverride?: ShippingRatesPackageOverride,
 ): Promise<ShippingChargeDisplay> {
   const dims = resolvePackage(SHIPROCKET_PACKAGE, packageOverride);
+  // This API takes a weight and no dimensions, so the volumetric weight has to be folded in
+  // here or the quote is for a lighter slab than the courier will actually bill.
+  const billedKg = chargeableWeightKg({
+    packageWeight: dims.weightGrams,
+    packageLength: dims.lengthCm,
+    packageBreadth: dims.breadthCm,
+    packageHeight: dims.heightCm,
+  });
   const pkg = {
     weightGrams: dims.weightGrams,
     lengthCm: dims.lengthCm,
     breadthCm: dims.breadthCm,
     heightCm: dims.heightCm,
+    chargeableWeightKg: billedKg,
   };
 
   const order = await loadOrderBasics(orderId);
@@ -317,7 +338,7 @@ export async function getShiprocketShippingCharge(
   const rates = await fetchShiprocketRates({
     pickupPincode,
     deliveryPincode,
-    weightKg: pkg.weightGrams / 1000,
+    weightKg: billedKg,
     declaredValue: order.amount,
   });
 
@@ -354,11 +375,13 @@ export async function getNimbusPostShippingCharge(
   packageOverride?: ShippingRatesPackageOverride,
 ): Promise<ShippingChargeDisplay> {
   const dims = resolvePackage(NIMBUS_PACKAGE, packageOverride);
+  // NimbusPost receives the real dimensions below and applies volumetric weight itself.
   const pkg = {
     weightGrams: dims.weightGrams,
     lengthCm: dims.lengthCm,
     breadthCm: dims.breadthCm,
     heightCm: dims.heightCm,
+    chargeableWeightKg: null,
   };
 
   const order = await loadOrderBasics(orderId);
