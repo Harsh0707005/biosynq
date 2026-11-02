@@ -68,6 +68,17 @@ const isEmptyAnswer = (answer: unknown) =>
 
 const TYPED_TYPES = new Set<QuizQuestion['type']>(['text', 'number', 'height', 'waist']);
 
+/**
+ * How long a single-choice answer stays on screen before the quiz moves on.
+ *
+ * Tapping an option and then tapping Next is two taps and two page loads for one answer, which on
+ * 4G in an in-app browser is most of the quiz's cost. Advancing on the tap removes that, but
+ * jumping instantly feels like a misfire and hides what was picked — so the choice is left filled
+ * in long enough to read before the next question arrives. Typed and multi-select answers keep
+ * their Next button: nothing can know when someone has finished typing or picking.
+ */
+const AUTO_ADVANCE_MS = 450;
+
 type QuizFlowProps = {
     part: 1 | 2;
     /**
@@ -450,6 +461,27 @@ export function QuizFlow({ part, embedded = false, onCompleted }: QuizFlowProps)
      * timer, so it must rebuild the steps from the answers it was scheduled with: answering
      * can reveal a follow-up, and a step list captured before the answer would skip it.
      */
+    const autoAdvanceTimer = useRef<number | null>(null);
+    const continueRef = useRef<() => void>(() => {});
+
+    const cancelAutoAdvance = useCallback(() => {
+        if (autoAdvanceTimer.current != null) {
+            window.clearTimeout(autoAdvanceTimer.current);
+            autoAdvanceTimer.current = null;
+        }
+    }, []);
+
+    // Nothing should still be queued once this screen is gone.
+    useEffect(() => cancelAutoAdvance, [cancelAutoAdvance]);
+
+    const scheduleAutoAdvance = () => {
+        cancelAutoAdvance();
+        autoAdvanceTimer.current = window.setTimeout(() => {
+            autoAdvanceTimer.current = null;
+            continueRef.current();
+        }, AUTO_ADVANCE_MS);
+    };
+
     const handleAnswer = (question: QuizQuestion, answer: unknown) => {
         const updated: Answers = { ...responses, [question.id]: answer };
 
@@ -482,6 +514,7 @@ export function QuizFlow({ part, embedded = false, onCompleted }: QuizFlowProps)
     };
 
     const handleBack = () => {
+        cancelAutoAdvance();
         if (index > 0) goTo(index - 1);
     };
 
@@ -600,6 +633,10 @@ export function QuizFlow({ part, embedded = false, onCompleted }: QuizFlowProps)
         goTo(index + 1);
     };
 
+    // The pending advance runs after this render, so it has to call the current handleContinue:
+    // the one captured when the option was tapped would still be validating the previous answer.
+    continueRef.current = handleContinue;
+
     const loading = !step || (quizPart === 2 && !part2AccessChecked);
 
     return (
@@ -702,7 +739,14 @@ export function QuizFlow({ part, embedded = false, onCompleted }: QuizFlowProps)
                                     key={step.key}
                                     question={step.question}
                                     value={responses[step.question.id]}
-                                    onChange={(value) => handleAnswer(step.question, value)}
+                                    onChange={(value) => {
+                                        handleAnswer(step.question, value);
+                                        // Only single-choice, and never off the last question:
+                                        // a tap must not silently submit the questionnaire.
+                                        if (step.question.type === 'single' && !isLastStep) {
+                                            scheduleAutoAdvance();
+                                        }
+                                    }}
                                     error={invalid}
                                     displayQuestion={DISPLAY_QUESTION[step.question.id]}
                                     note={step.screenNote}

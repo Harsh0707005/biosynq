@@ -112,6 +112,20 @@ export function adaptQuestion(question: QuizQuestion, responses: Responses): Qui
     return question;
 }
 
+/**
+ * Which master groups open with their own intro screen.
+ *
+ * Six groups meant six full screens whose only control was Continue: six taps and six page
+ * transitions carrying no question, which on 4G in an in-app browser is a real share of the time
+ * people spend here. The five mid-quiz ones are gone — the section name is already in the
+ * progress bar and in the eyebrow above each question.
+ *
+ * The first is kept. It is the screen an ad click lands on, and it is the only one that is not
+ * interrupting someone already part way through. 'all' restores the old behaviour, 'none'
+ * removes the opening screen too.
+ */
+export const SECTION_INTROS: 'all' | 'first' | 'none' = 'first';
+
 export function buildQuizSteps(
     screens: QuizScreen[],
     responses: Responses,
@@ -133,13 +147,17 @@ export function buildQuizSteps(
         // One short intro per master group, not per screen: six breaths across the flow
         // rather than a pause before every handful of questions.
         if (groupIndex !== lastGroup) {
-            steps.push({
-                kind: 'intro',
-                key: introStepKey(groupIndex),
-                groupIndex,
-                groupLabel,
-                screenIndex,
-            });
+            const wantsIntro =
+                SECTION_INTROS === 'all' || (SECTION_INTROS === 'first' && groupIndex === 0);
+            if (wantsIntro) {
+                steps.push({
+                    kind: 'intro',
+                    key: introStepKey(groupIndex),
+                    groupIndex,
+                    groupLabel,
+                    screenIndex,
+                });
+            }
             lastGroup = groupIndex;
         }
 
