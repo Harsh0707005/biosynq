@@ -1,6 +1,7 @@
 import { runMonth1EndingTick } from '@/lib/whatsapp/journey/month1EndingTick';
 import { runBloodTestReminders } from '@/lib/whatsapp/journey/bloodTestReminder';
 import { runMedicineRemindersTick } from '@/lib/whatsapp/medicineReminders/tick';
+import { runCheckoutDropOffs, runQuizDropOffs } from '@/lib/whatsapp/journey/dropOffSequences';
 import { runQuestionnairePart2Invites } from '@/lib/whatsapp/journey/questionnairePart2Invite';
 import { reconcileCapturedPayments } from '@/lib/payment/confirmCapturedPayment';
 import { runRecalibrationTick } from '@/lib/recalibration/tick';
@@ -17,6 +18,8 @@ export async function runWhatsAppAutomationTick(): Promise<{
     medicineReminders: { processed: number; actions: string[] };
     recalibration: Awaited<ReturnType<typeof runRecalibrationTick>>;
     part2Invites: { processed: number; actions: string[] };
+    checkoutDropOffs: { processed: number; actions: string[] };
+    quizDropOffs: { processed: number; actions: string[] };
     payments: { checked: number; confirmed: string[] };
 }> {
     const bloodTestReminders = await runBloodTestReminders();
@@ -24,7 +27,18 @@ export async function runWhatsAppAutomationTick(): Promise<{
     const medicineReminders = await runMedicineRemindersTick();
     const recalibration = await runRecalibrationTick();
     const part2Invites = await runQuestionnairePart2Invites();
+    const checkoutDropOffs = await runCheckoutDropOffs();
+    const quizDropOffs = await runQuizDropOffs();
     // Money Razorpay took whose order the customer's browser never confirmed.
     const payments = await reconcileCapturedPayments();
-    return { bloodTestReminders, month1Ending, medicineReminders, recalibration, part2Invites, payments };
+    return {
+        bloodTestReminders,
+        month1Ending,
+        medicineReminders,
+        recalibration,
+        part2Invites,
+        checkoutDropOffs,
+        quizDropOffs,
+        payments,
+    };
 }
