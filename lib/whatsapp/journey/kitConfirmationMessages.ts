@@ -141,3 +141,47 @@ export async function handleKitApproveTap(
     }
     return true;
 }
+
+/**
+ * The receipt for saying yes: sent once the customer has confirmed their kit, so the approval
+ * is acknowledged and they know when it ships.
+ *
+ * Meta template: `final_personalized_stack` (language: en, category: utility)
+ *   {{1}} first name, {{2}} order id.
+ */
+export const FINAL_STACK_TEMPLATE = 'final_personalized_stack';
+
+export async function sendKitConfirmedReceipt(input: {
+    userId: string;
+    uvOrderId: string | null;
+}): Promise<void> {
+    try {
+        const user = await prisma.user.findUnique({
+            where: { id: input.userId },
+            select: { name: true, phoneNumber: true, whatsappNumber: true },
+        });
+        const phone = user?.phoneNumber || user?.whatsappNumber;
+        if (!phone) return;
+
+        const { id: conversationId, waPhoneNumber } = await getOrCreateConversationByPhone(phone);
+        const eventKey = `kit_confirmed_receipt:${input.uvOrderId ?? input.userId}`;
+        if (await hasAutomationEventFired(conversationId, eventKey)) return;
+
+        const result = await sendWhatsAppTemplateMessage(waPhoneNumber, {
+            templateName: FINAL_STACK_TEMPLATE,
+            bypassAutomationPause: true,
+            components: [
+                {
+                    type: 'body',
+                    parameters: [
+                        { type: 'text', text: user?.name?.trim().split(/\s+/)[0] || 'there' },
+                        { type: 'text', text: input.uvOrderId ?? 'your order' },
+                    ],
+                },
+            ],
+        });
+        if (result.success) await recordAutomationEvent(conversationId, eventKey);
+    } catch (err) {
+        logAppError('whatsapp.final_personalized_stack', err, { userId: input.userId });
+    }
+}

@@ -87,6 +87,17 @@ export async function POST(
         }
 
         try {
+            // Their result is in: this is the team putting a Thyrocare report in on their behalf,
+            // so it is worded as "your report has arrived", not as a thank-you for uploading.
+            const { notifyThyrocareReportUploaded } = await import(
+                '@/lib/whatsapp/journey/bloodReportMessages'
+            );
+            await notifyThyrocareReportUploaded({ userId: report.userId, reportId: report.id });
+        } catch (err) {
+            console.error('[AdminBloodUpload] customer notification failed:', err);
+        }
+
+        try {
             const { enqueueAndDispatch } = await import('@/lib/ipd/worker');
             const latestIpd = await prisma.iPD.findFirst({
                 where: { userId: report.userId },

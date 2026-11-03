@@ -259,6 +259,35 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                 });
             }
 
+            // The clinical side is done; an admin still has to release it. Tell ops so that
+            // hand-off does not sit waiting for someone to notice it in the panel.
+            void (async () => {
+                try {
+                    const { notifyAdminsStackApprovedByDoctor } = await import(
+                        '@/lib/whatsapp/journey/adminMessages'
+                    );
+                    const [person, order] = await Promise.all([
+                        prisma.user.findUnique({
+                            where: { id: ipd.userId },
+                            select: { name: true, phoneNumber: true, whatsappNumber: true },
+                        }),
+                        prisma.order.findFirst({
+                            where: { userId: ipd.userId, uvOrderId: { not: null } },
+                            orderBy: { createdAt: 'desc' },
+                            select: { uvOrderId: true },
+                        }),
+                    ]);
+                    await notifyAdminsStackApprovedByDoctor({
+                        userId: ipd.userId,
+                        patientName: person?.name ?? null,
+                        patientPhone: person?.phoneNumber || person?.whatsappNumber || null,
+                        uvOrderId: order?.uvOrderId ?? null,
+                    });
+                } catch (err) {
+                    console.error('[doctor/review] stack-approved admin notice failed:', err);
+                }
+            })();
+
             return NextResponse.json({
                 success: true,
                 newState: 'DOCTOR_APPROVED',

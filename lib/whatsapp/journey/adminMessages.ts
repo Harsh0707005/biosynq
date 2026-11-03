@@ -903,3 +903,68 @@ export async function notifyAdminsMonth1Ending(
         logAppError('admin.notify_month1_ending', err, { userId: details.userId });
     }
 }
+
+/* ------------------------------------------------------------------------------------------ */
+/* Kit confirmed by the customer, and stack approved by the doctor.                             */
+/* Both are moments where ops has something to do next, and neither was being announced.        */
+/* ------------------------------------------------------------------------------------------ */
+
+export const ADMIN_KIT_CONFIRMED_TEMPLATE = 'admin_kit_confirmation_notification';
+export const ADMIN_STACK_APPROVED_TEMPLATE = 'admin_stack_approved_by_doctor';
+
+export interface AdminOrderPersonDetails {
+    userId: string;
+    patientName: string | null;
+    patientPhone: string | null;
+    /** Human-readable order id (UV-ORD…), which is what ops searches by. */
+    uvOrderId: string | null;
+}
+
+async function sendAdminOrderTemplate(
+    phone: string,
+    templateName: string,
+    details: AdminOrderPersonDetails,
+): Promise<void> {
+    await sendWhatsAppTemplateMessage(phone, {
+        templateName,
+        bypassAutomationPause: true,
+        components: [
+            {
+                type: 'body',
+                parameters: [
+                    { type: 'text', text: templateParam(details.patientName, 'Unknown patient') },
+                    { type: 'text', text: templateParam(details.patientPhone) },
+                    { type: 'text', text: templateParam(details.uvOrderId, 'not allocated yet') },
+                ],
+            },
+        ],
+    });
+}
+
+async function notifyAdminsOrderEvent(
+    templateName: string,
+    logKey: string,
+    details: AdminOrderPersonDetails,
+): Promise<void> {
+    try {
+        const { phones } = await loadAdminRecipients();
+        if (phones.length === 0) return;
+        await Promise.allSettled(
+            phones.map((phone) =>
+                sendAdminOrderTemplate(phone, templateName, details).catch((err) => {
+                    logAppError(logKey, err, { phone, userId: details.userId });
+                }),
+            ),
+        );
+    } catch (err) {
+        logAppError(logKey, err, { userId: details.userId });
+    }
+}
+
+/** The customer has said yes to their kit: ops can pack and dispatch. */
+export const notifyAdminsKitConfirmed = (details: AdminOrderPersonDetails) =>
+    notifyAdminsOrderEvent(ADMIN_KIT_CONFIRMED_TEMPLATE, 'whatsapp.admin.kit_confirmed', details);
+
+/** A doctor has approved the stack: an admin still has to release it to the customer. */
+export const notifyAdminsStackApprovedByDoctor = (details: AdminOrderPersonDetails) =>
+    notifyAdminsOrderEvent(ADMIN_STACK_APPROVED_TEMPLATE, 'whatsapp.admin.stack_approved', details);

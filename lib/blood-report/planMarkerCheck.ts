@@ -22,6 +22,7 @@ import {
 import { sendBloodReportMarkersMissingEmail } from '@/lib/email/bloodReportCheckEmails';
 import { enqueueAndDispatch } from '@/lib/ipd/worker';
 import { notifyAdminsBloodReportUploaded } from '@/lib/whatsapp/journey/adminMessages';
+import { notifyBloodReportChecked } from '@/lib/whatsapp/journey/bloodReportMessages';
 
 /**
  * A report that has been sitting unchecked for longer than this is treated as unread rather
@@ -122,6 +123,10 @@ export async function runPlanMarkerCheck(input: {
         where: { id: input.reportId },
         data: { markerCheck: check as unknown as Prisma.InputJsonValue },
     });
+
+    // One message for the whole verdict — accepted, markers missing, stale, or the wrong name.
+    // Not awaited: the customer's WhatsApp must not hold up the plan rebuild below.
+    void notifyBloodReportChecked({ userId: input.userId, reportId: input.reportId, check });
 
     if (check.ok) {
         const user = await prisma.user.findUnique({

@@ -12,6 +12,8 @@ import { buildPaidStackFromIpd } from '@/lib/ops/paidStackSnapshot';
 import { ensureUvPatientId } from '@/lib/patient/allocateUvPatientId';
 import { getLatestThyrocareAddress } from '@/lib/ops/thyrocareAddress';
 import { notifyAdminsOrderEnteredOps } from '@/lib/ops/notifyAdminsOrderEnteredOps';
+import { notifyAdminsKitConfirmed } from '@/lib/whatsapp/journey/adminMessages';
+import { sendKitConfirmedReceipt } from '@/lib/whatsapp/journey/kitConfirmationMessages';
 
 /** Statuses that mean an order was actually paid for, matching the rest of the app. */
 const UNPAID_ORDER_STATUSES = ['pending', 'failed', 'created', 'expired'];
@@ -193,6 +195,15 @@ export async function confirmKitForUser(
         amount: updated.amount,
         currency: updated.currency,
     });
+
+    // "Kit confirmed, pack it" to ops, and an acknowledgement to the person who just approved.
+    void notifyAdminsKitConfirmed({
+        userId,
+        patientName: name,
+        patientPhone: phone,
+        uvOrderId: updated.uvOrderId,
+    });
+    void sendKitConfirmedReceipt({ userId, uvOrderId: updated.uvOrderId });
 
     return { ok: true, orderId: updated.id, alreadyConfirmed: false };
 }
