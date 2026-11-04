@@ -116,7 +116,27 @@ export async function sendKitConfirmationRequest(userId: string): Promise<void> 
         }
     } catch (err) {
         logAppError('whatsapp.kit_confirmation_request', err, { userId });
+        // A throw is a failed attempt too. Without recording it, a fault in building the
+        // message (rather than in sending it) escaped the cooldown and the tick retried it
+        // every 15 minutes indefinitely, logging the same error each time.
+        try {
+            const phone = await phoneForUser(userId);
+            if (phone) {
+                const { id: conversationId } = await getOrCreateConversationByPhone(phone);
+                await recordSendFailure(conversationId, SENT_EVENT);
+            }
+        } catch {
+            // The cooldown is a courtesy; failing to record it must not mask the error above.
+        }
     }
+}
+
+async function phoneForUser(userId: string): Promise<string | null> {
+    const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { phoneNumber: true, whatsappNumber: true },
+    });
+    return user?.phoneNumber || user?.whatsappNumber || null;
 }
 
 /**

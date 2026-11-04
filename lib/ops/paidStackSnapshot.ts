@@ -177,6 +177,14 @@ export async function buildPaidStackFromIpd(
     userId: string,
     selectedOptionalSkuCodes: string[],
 ): Promise<PaidStackSnapshot | null> {
+    // This cannot do its job without the SKU master, and getSkuMaster() throws rather than
+    // loading it. In a request handler the master is usually already warm, so the throw only
+    // showed up in background work — the cron tick and `after()` hooks — where it surfaced as a
+    // silently swallowed error rather than anything a caller could see. The loader caches and
+    // de-duplicates concurrent calls, so warming it here costs nothing once it is loaded.
+    const { ensureSkuMasterLoaded } = await import('@/lib/pricing/skuMaster');
+    await ensureSkuMasterLoaded();
+
     const allIpds = await prisma.iPD.findMany({
         where: { userId, state: { in: RELEASED_IPD_STATES } },
         orderBy: { version: 'desc' },
