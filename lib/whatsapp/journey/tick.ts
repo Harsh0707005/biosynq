@@ -3,6 +3,7 @@ import { runBloodTestReminders } from '@/lib/whatsapp/journey/bloodTestReminder'
 import { runMedicineRemindersTick } from '@/lib/whatsapp/medicineReminders/tick';
 import { runCheckoutDropOffs, runQuizDropOffs } from '@/lib/whatsapp/journey/dropOffSequences';
 import { runQuestionnairePart2Invites } from '@/lib/whatsapp/journey/questionnairePart2Invite';
+import { runKitConfirmationRetries } from '@/lib/whatsapp/journey/kitConfirmationMessages';
 import { reconcileCapturedPayments } from '@/lib/payment/confirmCapturedPayment';
 import { runRecalibrationTick } from '@/lib/recalibration/tick';
 
@@ -20,6 +21,7 @@ export async function runWhatsAppAutomationTick(): Promise<{
     part2Invites: { processed: number; actions: string[] };
     checkoutDropOffs: { processed: number; actions: string[] };
     quizDropOffs: { processed: number; actions: string[] };
+    kitConfirmationRetries: { processed: number; actions: string[] };
     payments: { checked: number; confirmed: string[] };
 }> {
     const bloodTestReminders = await runBloodTestReminders();
@@ -29,6 +31,8 @@ export async function runWhatsAppAutomationTick(): Promise<{
     const part2Invites = await runQuestionnairePart2Invites();
     const checkoutDropOffs = await runCheckoutDropOffs();
     const quizDropOffs = await runQuizDropOffs();
+    // Catches anyone whose approval request failed at the one moment it was sent.
+    const kitConfirmationRetries = await runKitConfirmationRetries();
     // Money Razorpay took whose order the customer's browser never confirmed.
     const payments = await reconcileCapturedPayments();
     return {
@@ -39,6 +43,7 @@ export async function runWhatsAppAutomationTick(): Promise<{
         part2Invites,
         checkoutDropOffs,
         quizDropOffs,
+        kitConfirmationRetries,
         payments,
     };
 }

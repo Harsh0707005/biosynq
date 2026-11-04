@@ -379,8 +379,11 @@ export const AUTOMATION_REGISTRY: AutomationEntry[] = [
         stage: 'Plan & payment',
         status: 'active',
         trigger: 'An admin releases the plan to a customer who has paid for the package and not yet confirmed.',
-        timing: 'Immediately after release.',
-        rules: 'Once per person. The Approve button confirms the kit using the delivery details on file.',
+        timing: 'Immediately after release, and retried by the 15-minute tick if that send failed.',
+        rules:
+            'Once per person. The Approve button confirms the kit using the delivery details on file. ' +
+            'A failed send waits 6 hours before being retried, and the tick keeps trying for 45 days ' +
+            'after release, so a Meta outage or an unapproved template cannot strand a customer.',
         source: 'lib/whatsapp/journey/kitConfirmationMessages.ts',
     },
     {
