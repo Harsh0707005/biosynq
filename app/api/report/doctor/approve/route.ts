@@ -89,6 +89,10 @@ export async function POST(req: NextRequest) {
           version: newVersion,
           state: 'DOCTOR_APPROVED',
           reportType: ipd.reportType,
+          // Both default on the model, so leaving them out quietly moved a Month 2 plan back to
+          // cycle 1 and dropped the founders discount.
+          cycleNumber: ipd.cycleNumber,
+          foundersDiscount: ipd.foundersDiscount,
           questionnaire: (ipd.questionnaire as any) ?? undefined,
           secondaryQuestionnaire: (ipd.secondaryQuestionnaire as any) ?? undefined,
           labs: (ipd.labs as any) ?? undefined,

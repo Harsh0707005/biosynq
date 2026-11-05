@@ -450,6 +450,10 @@ export async function runAdminIPDRegenerate(ipdId: string, provider: 'openai' | 
             version: nextVersion,
             state: 'STACK_GENERATED',
             reportType: resolvedLabs ? 'final' : ipd.reportType,
+            // Both default on the model, so leaving them out quietly moved a Month 2 plan back to
+            // cycle 1 and dropped the founders discount. Carry them from the version being rebuilt.
+            cycleNumber: ipd.cycleNumber,
+            foundersDiscount: ipd.foundersDiscount,
             questionnaire: questionnaire as unknown as Prisma.InputJsonValue,
             secondaryQuestionnaire: secondaryQuestionnaire as Prisma.InputJsonValue,
             clinicalEvaluation: updatedClinical,

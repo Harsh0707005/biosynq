@@ -190,6 +190,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
                         version: newVersion,
                         state: 'DOCTOR_APPROVED',
                         reportType: ipd.reportType,
+                        // Both default on the model, so leaving them out quietly moved a Month 2
+                        // plan back to cycle 1 and dropped the founders discount.
+                        cycleNumber: ipd.cycleNumber,
+                        foundersDiscount: ipd.foundersDiscount,
                         questionnaire: (ipd.questionnaire ?? {}) as Prisma.InputJsonValue,
                         secondaryQuestionnaire: (ipd.secondaryQuestionnaire ?? {}) as Prisma.InputJsonValue,
                         clinicalEvaluation: newClinicalEvaluation,

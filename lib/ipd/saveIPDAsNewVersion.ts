@@ -63,6 +63,10 @@ export async function saveIPDAsNewVersion(input: SaveIPDVersionInput): Promise<S
             version: nextVersion,
             state: ipd.state,
             reportType: ipd.reportType,
+            // Both default on the model, so leaving them out quietly moved a Month 2 plan back to
+            // cycle 1 and dropped the founders discount. Carry them from the version being edited.
+            cycleNumber: ipd.cycleNumber,
+            foundersDiscount: ipd.foundersDiscount,
             questionnaire: (ipd.questionnaire ?? {}) as Prisma.InputJsonValue,
             secondaryQuestionnaire: (ipd.secondaryQuestionnaire ?? {}) as Prisma.InputJsonValue,
             clinicalEvaluation: updatedClinical,
