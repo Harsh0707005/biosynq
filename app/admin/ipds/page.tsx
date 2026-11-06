@@ -24,6 +24,7 @@ import {
     journeyStatusColor,
     journeyStatusLabel,
 } from '@/lib/journey/userJourneyStatus';
+import { ADMIN_STAGE_OPTIONS, ADMIN_STAGE_LABELS, type AdminStage } from '@/lib/journey/adminStage';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -45,6 +46,8 @@ interface IPDRow {
     state: string;
     journeyStatus?: string;
     journeyStatusLabel?: string;
+    adminStage?: AdminStage | null;
+    adminStageLabel?: string | null;
     reportType: string;
     isOpened?: boolean;
     createdAt: string;
@@ -54,10 +57,14 @@ interface IPDRow {
     hasBloodWork?: boolean;
     bloodReportSource?: 'uploaded' | 'scheduled' | null;
     foundersDiscount?: boolean;
-    clinicalEvaluation: unknown;
-    labs: unknown;
-    bodyScores: unknown;
-    pricing: unknown;
+    doctorReleased?: boolean;
+    // Presence facts the API now derives in Postgres. The row used to carry every JSON blob so
+    // the browser could work these out itself — 1.4 MB of payload for 20 rows.
+    hasSections?: boolean;
+    hasStack?: boolean;
+    hasLabs?: boolean;
+    hasPricing?: boolean;
+    overallScore?: number | null;
     generationJob?: GenerationJob | null;
 }
 
@@ -184,6 +191,7 @@ export default function AdminIPDsPage() {
     const [bloodWork, setBloodWork] = useState<BloodWorkFilter>('all');
     const [cycle, setCycle] = useState<CycleFilter>('all');
     const [stateFilter, setStateFilter] = useState('');
+    const [stage, setStage] = useState('');
     const [sort, setSort] = useState<SortState<IpdSortKey>>({ key: 'created', dir: 'desc' });
     const [panelOpen, setPanelOpen] = useState(false);
     const [paid, setPaid] = useState('all');
@@ -214,6 +222,7 @@ export default function AdminIPDsPage() {
         if (bloodWork !== 'all') params.set('bloodWork', bloodWork);
         if (cycle !== 'all') params.set('cycle', cycle);
         if (stateFilter) params.set('state', stateFilter);
+        if (stage) params.set('stage', stage);
         if (search) params.set('search', search);
         if (paid !== 'all') params.set('paid', paid);
         if (bloodSource !== 'all') params.set('bloodSource', bloodSource);
@@ -228,7 +237,7 @@ export default function AdminIPDsPage() {
         params.set('dir', sort.dir);
         for (const [k, v] of Object.entries(overrides)) params.set(k, v);
         return params;
-    }, [page, tab, bloodWork, cycle, stateFilter, search, paid, bloodSource, doctor, unread,
+    }, [page, tab, bloodWork, cycle, stateFilter, stage, search, paid, bloodSource, doctor, unread,
         founders, reportType, dataPresent, startDate, endDate, sort]);
 
     const fetchIPDs = useCallback(async () => {
@@ -283,6 +292,7 @@ export default function AdminIPDsPage() {
         setBloodWork('all');
         setCycle('all');
         setStateFilter('');
+        setStage('');
         setSearch('');
         setSearchInput('');
         setPaid('all');
@@ -312,6 +322,12 @@ export default function AdminIPDsPage() {
             label: 'Stage',
             value: IPD_LIST_TABS.find((t) => t.key === tab)?.label ?? tab,
             onClear: () => { setTab('all'); setPage(1); },
+        },
+        stage && {
+            key: 'stage',
+            label: 'Stage',
+            value: ADMIN_STAGE_LABELS[stage as AdminStage] ?? stage,
+            onClear: () => { setStage(''); setPage(1); },
         },
         stateFilter && {
             key: 'status',
@@ -521,6 +537,13 @@ export default function AdminIPDsPage() {
                             <button type="button" onClick={() => { setSearch(''); setSearchInput(''); setPage(1); }} className="px-3 py-2 text-sm text-slate-500 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors">Clear</button>
                         )}
                     </form>
+                    <Dropdown
+                        value={stage}
+                        onChange={(v) => { setStage(v); setPage(1); }}
+                        options={ADMIN_STAGE_OPTIONS}
+                        className="w-64"
+                        searchable
+                    />
                     <Dropdown value={stateFilter} onChange={pickStatus} options={JOURNEY_STATUS_OPTIONS} className="w-52" />
                     <FilterToggle
                         open={panelOpen}
@@ -684,13 +707,11 @@ export default function AdminIPDsPage() {
                                     onClearAll={clearAllFilters}
                                 />
                             ) : ipds.map(ipd => {
-                                const ce = asObj(ipd.clinicalEvaluation);
-                                const hasSections = asArr(ce?.ipdSections).length > 0;
-                                const hasStack = asArr(asObj(ce?.stack)?.mandatory).length > 0;
-                                const hasLabs = ipd.labs != null && Object.keys(asObj(ipd.labs) ?? {}).length > 0;
-                                const hasPricing = ipd.pricing != null;
-                                const bs = asObj(ipd.bodyScores);
-                                const overall = bs?.overallScore ?? bs?.bodyScore ?? bs?.overall;
+                                const hasSections = ipd.hasSections === true;
+                                const hasStack = ipd.hasStack === true;
+                                const hasLabs = ipd.hasLabs === true;
+                                const hasPricing = ipd.hasPricing === true;
+                                const overall = ipd.overallScore ?? null;
                                 const rowGenerating = !!(ipd.generationJob && ['PENDING', 'PROCESSING'].includes(ipd.generationJob.status));
                                 const releasedToUser = ['ADMIN_APPROVED', 'ACTIVE_CYCLE', 'REVIEW_WINDOW'].includes(ipd.state);
                                 const canMarkPaid = releasedToUser && !ipd.hasPaidOrder;
@@ -699,9 +720,9 @@ export default function AdminIPDsPage() {
                                 // whole list orange and buried the rows that actually need attention.
                                 const showUnread = ipd.isOpened === false && ipd.hasPaidOrder === true;
                                 const doctorReleased =
+                                    ipd.doctorReleased === true ||
                                     ipd.state === 'DOCTOR_APPROVED' ||
-                                    ipd.adminApproved === true ||
-                                    ce?.adminApproved === true;
+                                    ipd.adminApproved === true;
 
                                 return (
                                     <tr key={ipd.id} className={`hover:bg-slate-50/40 transition-colors ${showUnread ? 'bg-orange-50/40' : ''}`}>
@@ -728,8 +749,14 @@ export default function AdminIPDsPage() {
                                         </td>
                                         <td className="px-4 py-3.5">
                                             <div className="flex items-center gap-1.5 flex-wrap">
-                                                <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium border ${journeyStatusColor(ipd.journeyStatus || '')}`}>
-                                                    {ipd.journeyStatusLabel || journeyStatusLabel(ipd.journeyStatus || '') || ipd.state.replace(/_/g, ' ')}
+                                                <span
+                                                    className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium border ${journeyStatusColor(ipd.journeyStatus || '')}`}
+                                                    title={ipd.journeyStatusLabel || undefined}
+                                                >
+                                                    {ipd.adminStageLabel
+                                                        || ipd.journeyStatusLabel
+                                                        || journeyStatusLabel(ipd.journeyStatus || '')
+                                                        || ipd.state.replace(/_/g, ' ')}
                                                 </span>
                                                 {rowGenerating && (
                                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border bg-amber-50 text-amber-700 border-amber-200">

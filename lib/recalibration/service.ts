@@ -28,8 +28,8 @@ import {
     type RecalGoals,
 } from './questions';
 
-/** The questionnaire opens this many tracker days into the kit that is ending. */
-export const RECALIBRATION_OPENS_ON_DAY = 21;
+export { RECALIBRATION_OPENS_ON_DAY } from './constants';
+import { RECALIBRATION_OPENS_ON_DAY } from './constants';
 
 export type RecalibrationPhase =
     /** Nothing to do yet: no kit running, or the questionnaire is not open. */

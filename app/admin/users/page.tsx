@@ -21,6 +21,7 @@ import {
     journeyStatusColor,
     journeyStatusLabel,
 } from '@/lib/journey/userJourneyStatus';
+import { ADMIN_STAGE_OPTIONS, ADMIN_STAGE_LABELS, type AdminStage } from '@/lib/journey/adminStage';
 import { markAdminItemOpened } from '@/lib/admin/markOpenedClient';
 
 interface User {
@@ -35,6 +36,8 @@ interface User {
     createdAt: string;
     journeyStatus?: string;
     journeyStatusLabel?: string;
+    adminStage?: AdminStage | null;
+    adminStageLabel?: string | null;
     stuckQuestionnairePage?: {
         title: string;
         percent: number;
@@ -162,6 +165,7 @@ export default function AdminUsersPage() {
     const [search, setSearch] = useState('');
     const [searchInput, setSearchInput] = useState('');
     const [journeyStatusFilter, setJourneyStatusFilter] = useState('');
+    const [stage, setStage] = useState('');
     const [bloodStatusFilter, setBloodStatusFilter] = useState('');
     const [orderStatusFilter, setOrderStatusFilter] = useState('');
     const [sort, setSort] = useState<SortState<UserSortKey>>({ key: 'created', dir: 'desc' });
@@ -194,6 +198,7 @@ export default function AdminUsersPage() {
         const params = new URLSearchParams({ page: String(page), limit: '20' });
         if (search) params.set('search', search);
         if (journeyStatusFilter) params.set('journeyStatus', journeyStatusFilter);
+        if (stage) params.set('stage', stage);
         if (bloodStatusFilter) params.set('bloodStatus', bloodStatusFilter);
         if (orderStatusFilter) params.set('orderStatus', orderStatusFilter);
         if (startDate) params.set('startDate', startDate);
@@ -210,7 +215,7 @@ export default function AdminUsersPage() {
         params.set('dir', sort.dir);
         for (const [k, v] of Object.entries(overrides)) params.set(k, v);
         return params;
-    }, [page, search, journeyStatusFilter, bloodStatusFilter, orderStatusFilter, startDate,
+    }, [page, search, journeyStatusFilter, stage, bloodStatusFilter, orderStatusFilter, startDate,
         endDate, onboarded, quiz, gender, unread, hasOrders, stuck, ageMin, ageMax, sort]);
 
     const fetchUsers = useCallback(async () => {
@@ -255,6 +260,7 @@ export default function AdminUsersPage() {
 
     function clearAllFilters() {
         setJourneyStatusFilter('');
+        setStage('');
         setBloodStatusFilter('');
         setOrderStatusFilter('');
         setSearch('');
@@ -280,6 +286,12 @@ export default function AdminUsersPage() {
             label: 'Search',
             value: search,
             onClear: () => { setSearch(''); setSearchInput(''); setPage(1); },
+        },
+        stage && {
+            key: 'stage',
+            label: 'Stage',
+            value: ADMIN_STAGE_LABELS[stage as AdminStage] ?? stage,
+            onClear: () => { setStage(''); setPage(1); },
         },
         journeyStatusFilter && {
             key: 'journey',
@@ -458,6 +470,13 @@ export default function AdminUsersPage() {
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
+                    <Dropdown
+                        value={stage}
+                        onChange={(v) => { setStage(v); setPage(1); }}
+                        options={ADMIN_STAGE_OPTIONS}
+                        className="w-64"
+                        searchable
+                    />
                     <Dropdown value={journeyStatusFilter} onChange={v => { setJourneyStatusFilter(v); setPage(1); }} options={JOURNEY_STATUS_OPTIONS} className="w-48" />
                     <Dropdown value={bloodStatusFilter} onChange={v => { setBloodStatusFilter(v); setPage(1); }} options={BLOOD_STATUS_OPTIONS} className="w-44" />
                     <Dropdown value={orderStatusFilter} onChange={v => { setOrderStatusFilter(v); setPage(1); }} options={ORDER_STATUS_OPTIONS} className="w-44" />
@@ -742,7 +761,7 @@ export default function AdminUsersPage() {
                                         <td className="px-4 py-4">
                                             {user.journeyStatus ? (
                                                 <Badge
-                                                    label={user.journeyStatusLabel || journeyStatusLabel(user.journeyStatus)}
+                                                    label={user.adminStageLabel || user.journeyStatusLabel || journeyStatusLabel(user.journeyStatus)}
                                                     colorClass={journeyStatusColor(user.journeyStatus)}
                                                 />
                                             ) : (
