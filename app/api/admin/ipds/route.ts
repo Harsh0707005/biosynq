@@ -55,6 +55,10 @@ export async function GET(req: NextRequest) {
     // Tab filters: admin_approval, available_to_release, released
     const tab = searchParams.get('tab') || 'all';
     const bloodWork = searchParams.get('bloodWork') || 'all';
+    // Which cycle the person is on: 'first' = Month 1 only, 'repeat' = Month 2 and beyond,
+    // or a bare number for one specific month. Independent of `tab`, so the two combine —
+    // "Admin Approval required" + "Month 2+" is the queue Ayushi actually works from.
+    const cycle = searchParams.get('cycle') || 'all';
 
     const userWhere = search
         ? { OR: [{ name: { contains: search, mode: 'insensitive' as const } }, { phoneNumber: { contains: search } }] }
@@ -190,6 +194,15 @@ export async function GET(req: NextRequest) {
         filteredIpds = filteredIpds.filter((row) => row.hasBloodWork);
     } else if (bloodWork === 'absent') {
         filteredIpds = filteredIpds.filter((row) => !row.hasBloodWork);
+    }
+
+    if (cycle === 'first') {
+        filteredIpds = filteredIpds.filter((row) => (row.ipd.cycleNumber ?? 1) <= 1);
+    } else if (cycle === 'repeat') {
+        filteredIpds = filteredIpds.filter((row) => (row.ipd.cycleNumber ?? 1) > 1);
+    } else if (/^\d+$/.test(cycle)) {
+        const want = parseInt(cycle, 10);
+        filteredIpds = filteredIpds.filter((row) => (row.ipd.cycleNumber ?? 1) === want);
     }
 
     const total = filteredIpds.length;

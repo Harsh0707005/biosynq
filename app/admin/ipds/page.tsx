@@ -53,6 +53,7 @@ interface Pagination { total: number; page: number; limit: number; pages: number
 
 type IpdListTab = 'all' | 'admin_approval' | 'available_to_release' | 'released';
 type BloodWorkFilter = 'all' | 'present' | 'absent';
+type CycleFilter = 'all' | 'first' | 'repeat';
 
 const IPD_LIST_TABS: { key: IpdListTab; label: string }[] = [
     { key: 'all', label: 'All' },
@@ -64,6 +65,15 @@ const IPD_LIST_TABS: { key: IpdListTab; label: string }[] = [
 const BLOOD_WORK_FILTERS: { key: BloodWorkFilter; label: string }[] = [
     { key: 'present', label: 'BW Present' },
     { key: 'absent', label: 'BW Absent' },
+];
+
+/**
+ * Which cycle someone is on, independent of the journey tabs above, so the two combine:
+ * "Admin Approval required" + "Month 2+" is the recalibration queue on its own.
+ */
+const CYCLE_FILTERS: { key: Exclude<CycleFilter, 'all'>; label: string; title: string }[] = [
+    { key: 'first', label: 'Month 1', title: 'First-cycle plans only' },
+    { key: 'repeat', label: 'Month 2+', title: 'Recalibration plans — anyone past their first cycle' },
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -86,6 +96,7 @@ export default function AdminIPDsPage() {
     const [page, setPage] = useState(1);
     const [tab, setTab] = useState<IpdListTab>('all');
     const [bloodWork, setBloodWork] = useState<BloodWorkFilter>('all');
+    const [cycle, setCycle] = useState<CycleFilter>('all');
     const [stateFilter, setStateFilter] = useState('');
     const [search, setSearch] = useState('');
     const [searchInput, setSearchInput] = useState('');
@@ -103,6 +114,7 @@ export default function AdminIPDsPage() {
         const params = new URLSearchParams({ page: String(page), limit: '20' });
         if (tab !== 'all') params.set('tab', tab);
         if (bloodWork !== 'all') params.set('bloodWork', bloodWork);
+        if (cycle !== 'all') params.set('cycle', cycle);
         if (stateFilter) params.set('state', stateFilter);
         if (search) params.set('search', search);
         const res = await fetch(`/api/admin/ipds?${params}`);
@@ -110,7 +122,7 @@ export default function AdminIPDsPage() {
         setIPDs(data.ipds || []);
         setPagination(data.pagination || null);
         setLoading(false);
-    }, [page, tab, bloodWork, stateFilter, search]);
+    }, [page, tab, bloodWork, cycle, stateFilter, search]);
 
     useEffect(() => { fetchIPDs(); }, [fetchIPDs]);
 
@@ -121,6 +133,7 @@ export default function AdminIPDsPage() {
             const params = new URLSearchParams({ page: '1', limit: '10000' });
             if (tab !== 'all') params.set('tab', tab);
             if (bloodWork !== 'all') params.set('bloodWork', bloodWork);
+            if (cycle !== 'all') params.set('cycle', cycle);
             if (stateFilter) params.set('state', stateFilter);
             if (search) params.set('search', search);
             const res = await fetch(`/api/admin/ipds?${params}`);
@@ -334,6 +347,25 @@ export default function AdminIPDsPage() {
                         className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
                             bloodWork === key
                                 ? 'bg-slate-800 text-white'
+                                : 'text-slate-500 hover:bg-slate-50 border border-slate-200 bg-white'
+                        }`}
+                    >
+                        {label}
+                    </button>
+                ))}
+                <span className="w-px h-5 bg-slate-200 mx-1 hidden sm:block" aria-hidden />
+                {CYCLE_FILTERS.map(({ key, label, title }) => (
+                    <button
+                        key={key}
+                        type="button"
+                        title={title}
+                        onClick={() => {
+                            setCycle((prev) => (prev === key ? 'all' : key));
+                            setPage(1);
+                        }}
+                        className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+                            cycle === key
+                                ? 'bg-violet-600 text-white'
                                 : 'text-slate-500 hover:bg-slate-50 border border-slate-200 bg-white'
                         }`}
                     >
