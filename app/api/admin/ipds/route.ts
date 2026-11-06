@@ -6,7 +6,6 @@ import { cookies } from 'next/headers';
 import {
     deriveJourneyStatusForUser,
     hasBloodWorkPresent,
-    kitOrders,
     journeyStatusLabel,
     JOURNEY_STATUSES,
     isJourneyReleasedToUser,
@@ -25,6 +24,7 @@ import {
     type AdminStage,
 } from '@/lib/journey/adminStage';
 import { RELEASED_IPD_STATES } from '@/lib/ipd/pickLatestReleasedIpd';
+import { PAID_KIT_ORDER_STATUSES } from '@/lib/payment/foundersDiscount';
 import { getIstClock } from '@/lib/time/ist';
 
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'uveraa-admin-2024';
@@ -99,8 +99,18 @@ interface OrderRow {
     userId: string;
     status: string;
     createdAt: Date;
+    deliveryDate: Date | null;
     uvOrderId: string | null;
 }
+
+/**
+ * A kit the money actually came in for. `kitOrders` only checks that a uvOrderId exists, which
+ * a pending or failed order also has, so the cycle count has to be stricter than that or admin
+ * disagrees with the dashboard about which month someone is on.
+ */
+const PAID_KIT = new Set<string>(PAID_KIT_ORDER_STATUSES);
+const isPaidKit = (o: { uvOrderId: string | null; status: string }) =>
+    o.uvOrderId != null && PAID_KIT.has(o.status);
 
 export async function GET(req: NextRequest) {
     const cookieStore = await cookies();
@@ -210,7 +220,7 @@ export async function GET(req: NextRequest) {
             ORDER BY "createdAt" DESC
         `),
         prisma.$queryRaw<OrderRow[]>(Prisma.sql`
-            SELECT "userId", status, "createdAt", "uvOrderId"
+            SELECT "userId", status, "createdAt", "deliveryDate", "uvOrderId"
             FROM "Order"
             WHERE "userId" IN (${Prisma.join(userIds)})
             ORDER BY "createdAt" DESC
@@ -301,13 +311,17 @@ export async function GET(req: NextRequest) {
                 labs: row.hasLabs ? { present: true } : null,
             },
         });
-        const paidKitCount = kitOrders(orders).length;
+        // Ordered newest first by the query above, so [0] is the kit they are on.
+        const paidKits = orders.filter(isPaidKit);
+        const latestPaid = paidKits[0] ?? null;
         const recal = recalibrationPhase({
-            paidKitCount,
+            paidKitCount: paidKits.length,
             day1StartDate: row.day1StartDate,
+            latestPaidAt: latestPaid?.createdAt ?? null,
+            latestDeliveredAt: latestPaid?.deliveryDate ?? null,
             skips: skipsByUser.get(row.userId),
-            recalStatus: recalByKey.get(`${row.userId}:${paidKitCount + 1}`) ?? null,
-            nextCycleReleased: releasedCycles.has(`${row.userId}:${paidKitCount + 1}`),
+            recalStatus: recalByKey.get(`${row.userId}:${paidKits.length + 1}`) ?? null,
+            nextCycleReleased: releasedCycles.has(`${row.userId}:${paidKits.length + 1}`),
             todayKey,
         });
         return {
@@ -315,7 +329,7 @@ export async function GET(req: NextRequest) {
             journeyStatus,
             adminStage: deriveAdminStage(journeyStatus, recal),
             recalPhase: recal.phase,
-            hasPaidOrder: paidKitCount > 0,
+            hasPaidOrder: paidKits.length > 0,
             hasBloodWork,
             bloodReportSource,
             // Mirrors what the admin table shows in the "Doctor access" column.

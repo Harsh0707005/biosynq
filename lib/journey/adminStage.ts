@@ -10,11 +10,13 @@
  * It derives the same thing `getRecalibrationState` does, but for a whole list at once: that
  * function issues five queries per user, which is fine for one dashboard and not for 750 rows.
  */
-import { TRACKER_CYCLE_DAYS, startKeyOf, trackerPosition } from '@/lib/tracker/skipDays';
+import { startKeyOf, trackerPosition } from '@/lib/tracker/skipDays';
 import { RECALIBRATION_OPENS_ON_DAY } from '@/lib/recalibration/constants';
 import type { JourneyStatus } from '@/lib/journey/userJourneyStatus';
 
 export const ADMIN_STAGES = [
+    'LEADS',
+    'ONBOARDED',
     'IPD_AWAITING_ADMIN',
     'PENDING_DOCTOR_APPROVAL',
     'READY_FOR_USER_RELEASE',
@@ -30,6 +32,8 @@ export const ADMIN_STAGES = [
 export type AdminStage = (typeof ADMIN_STAGES)[number];
 
 export const ADMIN_STAGE_LABELS: Record<AdminStage, string> = {
+    LEADS: 'Leads',
+    ONBOARDED: 'Onboarded',
     IPD_AWAITING_ADMIN: 'IPD Generated — Awaiting Admin review',
     PENDING_DOCTOR_APPROVAL: 'Pending Doctor Approval',
     READY_FOR_USER_RELEASE: 'Ready for User Release',
@@ -49,6 +53,11 @@ export const ADMIN_STAGE_OPTIONS = [
 
 /** Journey statuses that map one-to-one onto a stage. */
 const FROM_JOURNEY: Partial<Record<JourneyStatus, AdminStage>> = {
+    LEADS: 'LEADS',
+    // Signed up and through the questionnaire, nothing generated yet. The two blood-work
+    // statuses in between keep their own journey labels rather than being folded in here —
+    // "sample collected" is more use to ops than "onboarded".
+    QAIRE_FILLED: 'ONBOARDED',
     IPD_GENERATED: 'IPD_AWAITING_ADMIN',
     ADMIN_APPROVED: 'PENDING_DOCTOR_APPROVAL',
     DOCTOR_APPROVED: 'READY_FOR_USER_RELEASE',
@@ -65,6 +74,9 @@ export interface RecalInput {
     /** Paid kit orders so far. The cycle being planned is this plus one. */
     paidKitCount: number;
     day1StartDate: Date | null;
+    /** When the most recent paid kit was ordered, and when it reached them. */
+    latestPaidAt: Date | null;
+    latestDeliveredAt?: Date | null;
     /** Tracker skip dateKeys for this user. Skips push the running day out. */
     skips?: ReadonlySet<string>;
     /** Status of the Recalibration row for the cycle being planned, if one exists. */
@@ -76,21 +88,42 @@ export interface RecalInput {
 }
 
 /**
+ * When the kit the person is currently taking began — the same rule `currentKitStart` applies
+ * in the recalibration service, kept in step with it.
+ *
+ * `day1StartDate` is overwritten on every Day 1 press, so it is the current kit's start only
+ * once they have pressed it for the kit they are on. Until then it still points at the previous
+ * kit. `Order.day1ConfirmedAt` is unset on a third of delivered kits, so delivery is the
+ * fallback rather than that.
+ */
+function kitStart(input: RecalInput): Date | null {
+    if (!input.latestPaidAt) return null;
+    if (input.day1StartDate && startKeyOf(input.day1StartDate) >= startKeyOf(input.latestPaidAt)) {
+        return input.day1StartDate;
+    }
+    return input.latestDeliveredAt ?? null;
+}
+
+/**
  * Same rules as `getRecalibrationState`, with every lookup passed in rather than queried, so a
  * list can derive this for everyone from a handful of flat queries.
  */
 export function recalibrationPhase(input: RecalInput): { phase: RecalPhase; cycleNumber: number | null } {
     if (input.paidKitCount < 1) return { phase: 'locked', cycleNumber: null };
     const cycleNumber = input.paidKitCount + 1;
-    if (!input.day1StartDate) return { phase: 'locked', cycleNumber };
 
-    const startKey = startKeyOf(input.day1StartDate);
-    const { runningDay } = trackerPosition(startKey, input.skips ?? new Set(), input.todayKey);
-    const opensOnRunningDay = (cycleNumber - 2) * TRACKER_CYCLE_DAYS + RECALIBRATION_OPENS_ON_DAY;
-
+    // These two do not wait for the window: once the plan is out, or the questionnaire is
+    // already submitted, the renewal is underway whatever day of the kit it is.
     if (input.nextCycleReleased) return { phase: 'released', cycleNumber };
     if (input.recalStatus === 'submitted') return { phase: 'submitted', cycleNumber };
-    if (runningDay >= opensOnRunningDay) {
+
+    const start = kitStart(input);
+    if (!start) return { phase: 'locked', cycleNumber };
+
+    // Day of the kit they are on now — the tracker restarts with each kit, so the window is a
+    // fixed day 21 of the current one, not a multiple of 30 from the original day 1.
+    const { runningDay } = trackerPosition(startKeyOf(start), input.skips ?? new Set(), input.todayKey);
+    if (runningDay >= RECALIBRATION_OPENS_ON_DAY) {
         return { phase: input.recalStatus ? 'in_progress' : 'open', cycleNumber };
     }
     return { phase: 'locked', cycleNumber };

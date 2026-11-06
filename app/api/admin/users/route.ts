@@ -8,7 +8,6 @@ import {
     deriveJourneyStatusForUser,
     journeyStatusLabel,
     journeyStatusRank,
-    kitOrders,
     type JourneyStatus,
     JOURNEY_STATUSES,
 } from '@/lib/journey/userJourneyStatus';
@@ -26,6 +25,16 @@ import {
     type AdminStage,
 } from '@/lib/journey/adminStage';
 import { RELEASED_IPD_STATES } from '@/lib/ipd/pickLatestReleasedIpd';
+import { PAID_KIT_ORDER_STATUSES } from '@/lib/payment/foundersDiscount';
+
+/**
+ * A kit the money actually came in for. `kitOrders` only checks that a uvOrderId exists, which
+ * a pending or failed order also has, so the cycle count has to be stricter than that or this
+ * list disagrees with the dashboard about which month someone is on.
+ */
+const PAID_KIT = new Set<string>(PAID_KIT_ORDER_STATUSES);
+const isPaidKit = (o: { uvOrderId: string | null; status: string }) =>
+    o.uvOrderId != null && PAID_KIT.has(o.status);
 import { getIstClock } from '@/lib/time/ist';
 
 /**
@@ -168,7 +177,10 @@ export async function GET(req: NextRequest) {
             prisma.order.findMany({
                 where: { userId: { in: userIds } },
                 orderBy: { createdAt: 'desc' },
-                select: { id: true, userId: true, status: true, amount: true, createdAt: true, uvOrderId: true },
+                select: {
+                    id: true, userId: true, status: true, amount: true,
+                    createdAt: true, deliveryDate: true, uvOrderId: true,
+                },
             }),
             // `results` and `textualExtract` are only ever tested for presence and can be large,
             // so Postgres reduces them to a boolean rather than shipping them.
@@ -276,13 +288,17 @@ export async function GET(req: NextRequest) {
                 : null,
         });
 
-        const paidKitCount = kitOrders(orders).length;
+        // Ordered newest first by the query above, so [0] is the kit they are on.
+        const paidKits = orders.filter(isPaidKit);
+        const latestPaid = paidKits[0] ?? null;
         const recal = recalibrationPhase({
-            paidKitCount,
+            paidKitCount: paidKits.length,
             day1StartDate: u.day1StartDate,
+            latestPaidAt: latestPaid?.createdAt ?? null,
+            latestDeliveredAt: latestPaid?.deliveryDate ?? null,
             skips: skipsByUser.get(u.id),
-            recalStatus: recalByKey.get(`${u.id}:${paidKitCount + 1}`) ?? null,
-            nextCycleReleased: releasedCycles.has(`${u.id}:${paidKitCount + 1}`),
+            recalStatus: recalByKey.get(`${u.id}:${paidKits.length + 1}`) ?? null,
+            nextCycleReleased: releasedCycles.has(`${u.id}:${paidKits.length + 1}`),
             todayKey,
         });
         const adminStage = deriveAdminStage(journeyStatus, recal);

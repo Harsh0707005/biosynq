@@ -9,7 +9,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma/db';
 import { getIstClock } from '@/lib/time/ist';
-import { countPaidKitOrders } from '@/lib/payment/foundersDiscount';
+import { countPaidKitOrders, PAID_KIT_ORDER_STATUSES } from '@/lib/payment/foundersDiscount';
 import { RELEASED_IPD_STATES, pickLatestReleasedIpd } from '@/lib/ipd/pickLatestReleasedIpd';
 import { TRACKER_CYCLE_DAYS, dateKeyForRunningDay, startKeyOf, trackerPosition } from '@/lib/tracker/skipDays';
 import { logAppError } from '@/lib/logging/appErrorLog';
@@ -61,12 +61,45 @@ const lockedState = (extra: Partial<RecalibrationState> = {}): RecalibrationStat
 const asStrings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const asString = (v: unknown): string => (typeof v === 'string' ? v : '');
 
+/**
+ * When the kit the person is currently taking actually began.
+ *
+ * `User.day1StartDate` is overwritten every time someone presses Day 1, so it is the start of
+ * the *current* kit, not of the whole journey. That is only true once they have pressed it for
+ * the kit they are on: between paying for a renewal and starting it, `day1StartDate` still
+ * points at the previous kit, which is how the day-21 window used to spring open the moment a
+ * renewal was paid for.
+ *
+ * `Order.day1ConfirmedAt` would be the clean signal, but it is unset on a third of delivered
+ * kits, so gating on it would strand exactly the people who most need the renewal prompt.
+ * Instead: trust `day1StartDate` when it belongs to the current kit (it may be backdated by the
+ * user, which we want to honour), otherwise fall back to the date the kit was delivered — they
+ * have it in hand even if they never pressed the button. Neither available means the kit has
+ * not started and there is nothing to be 21 days into.
+ */
+async function currentKitStart(userId: string): Promise<Date | null> {
+    const [user, latestPaid] = await Promise.all([
+        prisma.user.findUnique({ where: { id: userId }, select: { day1StartDate: true } }),
+        prisma.order.findFirst({
+            where: { userId, uvOrderId: { not: null }, status: { in: [...PAID_KIT_ORDER_STATUSES] } },
+            orderBy: { createdAt: 'desc' },
+            select: { createdAt: true, deliveryDate: true },
+        }),
+    ]);
+    if (!latestPaid) return null;
+
+    const day1 = user?.day1StartDate ?? null;
+    // Compared on IST calendar days: paying and starting on the same day is a start.
+    if (day1 && startKeyOf(day1) >= startKeyOf(latestPaid.createdAt)) return day1;
+    return latestPaid.deliveryDate ?? null;
+}
+
 async function loadTracker(userId: string) {
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { day1StartDate: true } });
-    if (!user?.day1StartDate) return null;
+    const start = await currentKitStart(userId);
+    if (!start) return null;
     const skipRows = await prisma.trackerSkip.findMany({ where: { userId }, select: { dateKey: true } });
     const skips = new Set(skipRows.map((r) => r.dateKey));
-    const startKey = startKeyOf(user.day1StartDate);
+    const startKey = startKeyOf(start);
     const todayKey = getIstClock().dateKey;
     return { startKey, skips, todayKey, position: trackerPosition(startKey, skips, todayKey) };
 }
@@ -79,8 +112,15 @@ export async function getRecalibrationState(userId: string): Promise<Recalibrati
     const tracker = await loadTracker(userId);
     if (!tracker) return lockedState({ cycleNumber });
 
+    // Day of the kit they are on now, because the tracker restarts with each kit. The old
+    // formula, (cycleNumber - 2) * 30 + 21, assumed one unbroken clock across every cycle and
+    // that each kit began the day the last one ended. Neither holds: people renew late, and
+    // the clock resets when they press Day 1. For anyone past month 1 it was wrong in both
+    // directions — the month-3 check-in appeared the instant month 2 was paid for, then
+    // vanished again once month 2 was actually started, not to return until 21 days after
+    // month 2 had already ended.
     const runningDay = tracker.position.runningDay;
-    const opensOnRunningDay = (cycleNumber - 2) * TRACKER_CYCLE_DAYS + RECALIBRATION_OPENS_ON_DAY;
+    const opensOnRunningDay = RECALIBRATION_OPENS_ON_DAY;
 
     const [row, released] = await Promise.all([
         prisma.recalibration.findUnique({
