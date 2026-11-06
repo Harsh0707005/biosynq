@@ -6,6 +6,7 @@ import { cookies } from 'next/headers';
 import {
     deriveJourneyStatusForUser,
     journeyStatusLabel,
+    journeyStatusRank,
     type JourneyStatus,
     JOURNEY_STATUSES,
 } from '@/lib/journey/userJourneyStatus';
@@ -46,6 +47,18 @@ export async function GET(req: NextRequest) {
     const search = searchParams.get('search') || '';
     const startDate = searchParams.get('startDate') || '';
     const endDate = searchParams.get('endDate') || '';
+    const sort = searchParams.get('sort') || 'created';
+    const dir: 'asc' | 'desc' = searchParams.get('dir') === 'asc' ? 'asc' : 'desc';
+    // The rest of the filter surface. Each is '' or 'all' when off, so an absent param never
+    // narrows anything and any combination is legal.
+    const onboarded = searchParams.get('onboarded') || 'all';  // yes | no
+    const quiz = searchParams.get('quiz') || 'all';            // yes | no
+    const gender = searchParams.get('gender') || 'all';
+    const unread = searchParams.get('unread') || 'all';        // unread | read
+    const hasOrders = searchParams.get('hasOrders') || 'all';  // yes | no
+    const stuck = searchParams.get('stuck') || 'all';          // yes | no
+    const ageMin = parseInt(searchParams.get('ageMin') || '', 10);
+    const ageMax = parseInt(searchParams.get('ageMax') || '', 10);
 
     const skip = (page - 1) * limit;
 
@@ -59,6 +72,19 @@ export async function GET(req: NextRequest) {
         : {};
     if (bloodStatus) where.bloodReports = { some: { status: bloodStatus } };
     if (orderStatus) where.orders = { some: { status: orderStatus } };
+    // These map straight onto User columns, so they go to the database rather than being
+    // filtered out of a page that has already been fetched.
+    if (onboarded !== 'all') where.hasCompletedOnboarding = onboarded === 'yes';
+    if (quiz !== 'all') where.hasCompletedQuiz = quiz === 'yes';
+    if (gender !== 'all') where.gender = gender;
+    if (unread !== 'all') where.isOpened = unread === 'read';
+    if (hasOrders !== 'all') where.orders = hasOrders === 'yes' ? { some: {} } : { none: {} };
+    if (Number.isFinite(ageMin) || Number.isFinite(ageMax)) {
+        where.age = {
+            ...(Number.isFinite(ageMin) ? { gte: ageMin } : {}),
+            ...(Number.isFinite(ageMax) ? { lte: ageMax } : {}),
+        };
+    }
 
     // Custom joined-date range (inclusive on both ends), YYYY-MM-DD.
     const createdAt: { gte?: Date; lte?: Date } = {};
@@ -179,12 +205,45 @@ export async function GET(req: NextRequest) {
         journeyStatusParam &&
         (JOURNEY_STATUSES as readonly string[]).includes(journeyStatusParam);
 
-    const filtered = isJourneyFilter
+    let filtered = isJourneyFilter
         ? mapped.filter((u) => u.journeyStatus === (journeyStatusParam as JourneyStatus))
         : mapped;
 
-    const total = filtered.length;
-    const pageUsers = filtered.slice(skip, skip + limit);
+    // Derived above from the quiz responses, so it cannot be a Prisma where clause.
+    if (stuck === 'yes') {
+        filtered = filtered.filter((u) => u.stuckQuestionnairePage != null);
+    } else if (stuck === 'no') {
+        filtered = filtered.filter((u) => u.stuckQuestionnairePage == null);
+    }
+
+    // Sorted here, not in Prisma, because journey status and the latest order are derived from
+    // the included rows above. The whole set is already in memory for the status filter, so
+    // sorting it costs nothing extra and every column can be sorted the same way.
+    const mul = dir === 'asc' ? 1 : -1;
+    const by: Record<string, (u: (typeof filtered)[number]) => number | string> = {
+        name: (u) => (u.name ?? '').toLowerCase(),
+        status: (u) => journeyStatusRank(u.journeyStatus),
+        // No order sorts last on a descending sort — "who ordered most recently" should not
+        // open with a screen of people who never ordered.
+        order: (u) => (u.latestOrder ? new Date(u.latestOrder.createdAt).getTime() : 0),
+        amount: (u) => u.latestOrder?.amount ?? 0,
+        created: (u) => new Date(u.createdAt).getTime(),
+        age: (u) => u.age ?? 0,
+        unread: (u) => (u.isOpened === false ? 1 : 0),
+    };
+    const keyFn = by[sort] ?? by.created;
+    const sorted = [...filtered].sort((a, b) => {
+        const av = keyFn(a);
+        const bv = keyFn(b);
+        if (av === bv) {
+            // Stable, predictable tiebreak so paging never shows the same row twice.
+            return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+        }
+        return (av < bv ? -1 : 1) * mul;
+    });
+
+    const total = sorted.length;
+    const pageUsers = sorted.slice(skip, skip + limit);
 
     return NextResponse.json({
         users: pageUsers,

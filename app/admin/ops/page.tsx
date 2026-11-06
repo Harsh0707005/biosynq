@@ -6,6 +6,7 @@ import {
     Package, Search, ChevronDown, ChevronUp, RefreshCw,
     CheckCircle2, Truck, MapPin, ClipboardCheck, Activity,
     AlertCircle, Clock, Box, BadgeCheck, Loader2, Download, FileDown, PackageCheck, X,
+    Trash2,
 } from 'lucide-react';
 import { markAdminItemOpened } from '@/lib/admin/markOpenedClient';
 
@@ -867,15 +868,160 @@ function StickerSheetRow({
     );
 }
 
+// ── Delete order confirmation ─────────────────────────────────────────────────
+
+/**
+ * Deleting an order is irreversible and there is no soft-delete column, so this asks for the
+ * UV order ID to be typed rather than offering a one-click confirm: ops works from a list that
+ * can be several minutes stale, and typing the id off the row being deleted is the check that
+ * catches the wrong row.
+ *
+ * A booked courier shipment comes back as a 409 from the API rather than being hidden here,
+ * because the AWB lives with the courier — abandoning it is a real decision, so it gets its own
+ * second confirmation.
+ */
+function DeleteOrderModal({
+    order,
+    onClose,
+    onDeleted,
+}: {
+    order: OpsOrder;
+    onClose: () => void;
+    onDeleted: () => void;
+}) {
+    const expected = order.uvOrderId ?? order.id;
+    const [typed, setTyped] = useState('');
+    const [deleting, setDeleting] = useState(false);
+    const [error, setError] = useState('');
+    const [bookedWith, setBookedWith] = useState<string[] | null>(null);
+
+    const isPaidKit = !['pending', 'failed'].includes(order.status);
+
+    const submit = async (force: boolean) => {
+        if (deleting) return;
+        setDeleting(true);
+        setError('');
+        try {
+            const res = await fetch(`/api/admin/ops/orders/${order.id}`, {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ confirm: typed.trim(), force }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                if (data.requiresForce) setBookedWith(data.bookedWith ?? []);
+                throw new Error(data.error ?? 'Delete failed');
+            }
+            onDeleted();
+        } catch (e) {
+            setError(e instanceof Error ? e.message : 'Delete failed');
+        } finally {
+            setDeleting(false);
+        }
+    };
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4">
+            <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden">
+                <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-slate-100">
+                    <div className="flex items-start gap-2.5">
+                        <div className="w-8 h-8 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+                            <Trash2 size={15} className="text-red-600" />
+                        </div>
+                        <div>
+                            <p className="text-sm font-semibold text-slate-900">Delete this order</p>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                                {expected} · {order.user.name}
+                            </p>
+                        </div>
+                    </div>
+                    <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
+                        <X size={16} />
+                    </button>
+                </div>
+
+                <div className="px-5 py-4 space-y-3">
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                        This cannot be undone. The order row and its courier booking logs are removed
+                        permanently.
+                    </p>
+                    {isPaidKit && (
+                        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
+                            <p className="text-[11px] text-amber-800 leading-relaxed">
+                                <span className="font-semibold">This counts as a paid kit.</span> Deleting it
+                                moves {order.user.name}&apos;s journey back to unpaid and frees the cycle it paid
+                                for, so they may be asked to pay for it again. Only do this for a test order or
+                                a duplicate.
+                            </p>
+                        </div>
+                    )}
+                    {bookedWith && (
+                        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5">
+                            <p className="text-[11px] text-red-800 leading-relaxed">
+                                <span className="font-semibold">
+                                    A {bookedWith.join(' and ')} shipment is booked.
+                                </span>{' '}
+                                The AWB stays with the courier and will not be cancelled. Cancel it on their
+                                dashboard first unless this was a test booking.
+                            </p>
+                        </div>
+                    )}
+
+                    <div>
+                        <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                            Type <span className="font-mono text-slate-700 normal-case">{expected}</span> to confirm
+                        </label>
+                        <input
+                            value={typed}
+                            onChange={(e) => setTyped(e.target.value)}
+                            autoFocus
+                            spellCheck={false}
+                            placeholder={expected}
+                            className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono focus:outline-none focus:border-red-400"
+                        />
+                    </div>
+
+                    {error && !bookedWith && <p className="text-xs text-red-600">{error}</p>}
+                </div>
+
+                <div className="flex items-center justify-end gap-2 px-5 py-3.5 bg-slate-50 border-t border-slate-100">
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="px-3.5 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100 transition"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        disabled={deleting || typed.trim() !== expected}
+                        onClick={() => submit(bookedWith !== null)}
+                        className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                    >
+                        {deleting && <Loader2 size={13} className="animate-spin" />}
+                        {deleting
+                            ? 'Deleting…'
+                            : bookedWith
+                              ? 'Delete anyway'
+                              : 'Delete order'}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 // ── Expanded row / detail panel ───────────────────────────────────────────────
 
 function OrderDetail({
     order,
     onUpdated,
+    onDeleted,
     onToast,
 }: {
     order: OpsOrder;
     onUpdated: (updated: OpsOrder) => void;
+    onDeleted: (order: OpsOrder) => void;
     onToast: (msg: string, type?: 'success' | 'error') => void;
 }) {
     const [status, setStatus] = useState(order.status);
@@ -893,6 +1039,7 @@ function OrderDetail({
     const [nimbusBookingModalOpen, setNimbusBookingModalOpen] = useState(false);
     const [shiprocketBookingModalOpen, setShiprocketBookingModalOpen] = useState(false);
     const [editingStack, setEditingStack] = useState(false);
+    const [deleteModalOpen, setDeleteModalOpen] = useState(false);
     const [rapidshypCharge, setRapidshypCharge] = useState<ShippingChargeState>({
         status: 'loading',
         chargeInr: null,
@@ -1225,6 +1372,20 @@ function OrderDetail({
                     >
                         {saving ? 'Saving…' : 'Save Changes'}
                     </button>
+
+                    <div className="pt-1 border-t border-slate-200">
+                        <button
+                            type="button"
+                            onClick={() => setDeleteModalOpen(true)}
+                            className="mt-3 flex items-center justify-center gap-1.5 w-full rounded-lg border border-red-200 bg-white text-red-600 py-2 text-xs font-semibold hover:bg-red-50 hover:border-red-300 transition"
+                        >
+                            <Trash2 size={13} />
+                            Delete order
+                        </button>
+                        <p className="text-[10px] text-slate-400 mt-1.5 text-center">
+                            Permanent. For test orders and duplicates.
+                        </p>
+                    </div>
                 </div>
 
                 {/* Column 2 — Order details */}
@@ -1654,6 +1815,17 @@ function OrderDetail({
                     onBooked={(updated) => {
                         onUpdated({ ...order, ...updated });
                         setNimbusBookingModalOpen(false);
+                    }}
+                />
+            )}
+            {deleteModalOpen && (
+                <DeleteOrderModal
+                    order={order}
+                    onClose={() => setDeleteModalOpen(false)}
+                    onDeleted={() => {
+                        setDeleteModalOpen(false);
+                        onToast(`Order ${order.uvOrderId ?? order.id} deleted.`, 'success');
+                        onDeleted(order);
                     }}
                 />
             )}
@@ -2830,6 +3002,12 @@ function OpsPageInner() {
         setOrders((prev) => prev.map((o) => o.id === updated.id ? { ...o, ...updated, user: updated.user ?? o.user, ipdStack: updated.ipdStack ?? o.ipdStack } : o));
     };
 
+    const handleOrderDeleted = (deleted: OpsOrder) => {
+        setExpandedId((cur) => (cur === deleted.id ? null : cur));
+        setOrders((prev) => prev.filter((o) => o.id !== deleted.id));
+        setTotal((n) => Math.max(0, n - 1));
+    };
+
     return (
         <div className="space-y-6 max-w-screen-xl">
             <Toaster toasts={toasts} remove={removeToast} />
@@ -2972,6 +3150,7 @@ function OpsPageInner() {
                                         <OrderDetail
                                             order={order}
                                             onUpdated={handleOrderUpdated}
+                                            onDeleted={handleOrderDeleted}
                                             onToast={toast}
                                         />
                                     )}

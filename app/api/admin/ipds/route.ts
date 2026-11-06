@@ -10,6 +10,7 @@ import {
     journeyStatusLabel,
     JOURNEY_STATUSES,
     isJourneyReleasedToUser,
+    journeyStatusRank,
     type JourneyStatus,
 } from '@/lib/journey/userJourneyStatus';
 import {
@@ -58,7 +59,26 @@ export async function GET(req: NextRequest) {
     // Which cycle the person is on: 'first' = Month 1 only, 'repeat' = Month 2 and beyond,
     // or a bare number for one specific month. Independent of `tab`, so the two combine —
     // "Admin Approval required" + "Month 2+" is the queue Ayushi actually works from.
+    //
+    // These are cycle filters on *customers*, so they all require a paid kit order. Without
+    // that, "Month 1" matched every lead who had ever had an IPD generated — the whole top of
+    // the list — because an unpaid lead sits on cycleNumber 1 just like a paying month-1
+    // customer does.
     const cycle = searchParams.get('cycle') || 'all';
+    const sort = searchParams.get('sort') || 'created';
+    const dir: 'asc' | 'desc' = searchParams.get('dir') === 'asc' ? 'asc' : 'desc';
+    // The rest of the filter surface. Each is 'all' when off, so an absent param never narrows
+    // anything, and any combination is legal — the client shows what is active so an empty
+    // result is always traceable to the filters that produced it.
+    const paid = searchParams.get('paid') || 'all';            // yes | no
+    const bloodSource = searchParams.get('bloodSource') || 'all'; // uploaded | scheduled | none
+    const doctor = searchParams.get('doctor') || 'all';        // released | pending
+    const unread = searchParams.get('unread') || 'all';        // unread | read
+    const founders = searchParams.get('founders') || 'all';    // yes | no
+    const reportType = searchParams.get('reportType') || 'all';
+    const dataPresent = searchParams.get('dataPresent') || 'all'; // (no_)stack | labs | pricing
+    const startDate = searchParams.get('startDate') || '';
+    const endDate = searchParams.get('endDate') || '';
 
     const userWhere = search
         ? { OR: [{ name: { contains: search, mode: 'insensitive' as const } }, { phoneNumber: { contains: search } }] }
@@ -156,6 +176,13 @@ export async function GET(req: NextRequest) {
                   ? 'scheduled'
                   : null;
         const userKitOrders = kitOrders(ipd.user.orders);
+        // Mirrors what the admin table shows in the "Doctor access" column.
+        const doctorReleased = ipd.state === 'DOCTOR_APPROVED' || adminApproval.adminApproved;
+        const ce = (ipd.clinicalEvaluation ?? {}) as Record<string, unknown>;
+        const stack = (ce.stack ?? {}) as Record<string, unknown>;
+        const hasStack = Array.isArray(stack.mandatory) && stack.mandatory.length > 0;
+        const hasLabs = ipd.labs != null && Object.keys(ipd.labs as object).length > 0;
+        const hasPricing = ipd.pricing != null;
         const journeyStatus = deriveJourneyStatusForUser({
             hasCompletedQuiz: ipd.user.hasCompletedQuiz,
             updatedAt: ipd.user.updatedAt,
@@ -171,6 +198,10 @@ export async function GET(req: NextRequest) {
             hasPaidOrder: userKitOrders.length > 0,
             hasBloodWork,
             bloodReportSource,
+            doctorReleased,
+            hasStack,
+            hasLabs,
+            hasPricing,
         };
     });
 
@@ -190,20 +221,113 @@ export async function GET(req: NextRequest) {
         filteredIpds = filteredIpds.filter((row) => isJourneyReleasedToUser(row.journeyStatus));
     }
 
+    if (paid === 'yes') {
+        filteredIpds = filteredIpds.filter((row) => row.hasPaidOrder);
+    } else if (paid === 'no') {
+        filteredIpds = filteredIpds.filter((row) => !row.hasPaidOrder);
+    }
+
+    if (bloodSource === 'none') {
+        filteredIpds = filteredIpds.filter((row) => row.bloodReportSource == null);
+    } else if (bloodSource === 'uploaded' || bloodSource === 'scheduled') {
+        filteredIpds = filteredIpds.filter((row) => row.bloodReportSource === bloodSource);
+    }
+
+    if (doctor === 'released') {
+        filteredIpds = filteredIpds.filter((row) => row.doctorReleased);
+    } else if (doctor === 'pending') {
+        filteredIpds = filteredIpds.filter((row) => !row.doctorReleased);
+    }
+
+    if (unread === 'unread') {
+        filteredIpds = filteredIpds.filter((row) => row.ipd.isOpened === false);
+    } else if (unread === 'read') {
+        filteredIpds = filteredIpds.filter((row) => row.ipd.isOpened !== false);
+    }
+
+    if (founders === 'yes') {
+        filteredIpds = filteredIpds.filter((row) => row.ipd.foundersDiscount);
+    } else if (founders === 'no') {
+        filteredIpds = filteredIpds.filter((row) => !row.ipd.foundersDiscount);
+    }
+
+    if (reportType !== 'all') {
+        filteredIpds = filteredIpds.filter((row) => row.ipd.reportType === reportType);
+    }
+
+    if (dataPresent !== 'all') {
+        const want = !dataPresent.startsWith('no_');
+        const field = dataPresent.replace(/^no_/, '');
+        filteredIpds = filteredIpds.filter((row) => {
+            const has =
+                field === 'stack'
+                    ? row.hasStack
+                    : field === 'labs'
+                      ? row.hasLabs
+                      : field === 'pricing'
+                        ? row.hasPricing
+                        : true;
+            return has === want;
+        });
+    }
+
+    // Inclusive on both ends, YYYY-MM-DD, on the IPD's creation date.
+    const startAt = startDate ? new Date(`${startDate}T00:00:00.000Z`) : null;
+    const endAt = endDate ? new Date(`${endDate}T23:59:59.999Z`) : null;
+    if (startAt && Number.isFinite(startAt.getTime())) {
+        filteredIpds = filteredIpds.filter((row) => row.ipd.createdAt >= startAt);
+    }
+    if (endAt && Number.isFinite(endAt.getTime())) {
+        filteredIpds = filteredIpds.filter((row) => row.ipd.createdAt <= endAt);
+    }
+
     if (bloodWork === 'present') {
         filteredIpds = filteredIpds.filter((row) => row.hasBloodWork);
     } else if (bloodWork === 'absent') {
         filteredIpds = filteredIpds.filter((row) => !row.hasBloodWork);
     }
 
-    if (cycle === 'first') {
-        filteredIpds = filteredIpds.filter((row) => (row.ipd.cycleNumber ?? 1) <= 1);
-    } else if (cycle === 'repeat') {
-        filteredIpds = filteredIpds.filter((row) => (row.ipd.cycleNumber ?? 1) > 1);
-    } else if (/^\d+$/.test(cycle)) {
-        const want = parseInt(cycle, 10);
-        filteredIpds = filteredIpds.filter((row) => (row.ipd.cycleNumber ?? 1) === want);
+    if (cycle !== 'all') {
+        const onCycle =
+            cycle === 'first'
+                ? (n: number) => n <= 1
+                : cycle === 'repeat'
+                  ? (n: number) => n > 1
+                  : /^\d+$/.test(cycle)
+                    ? (n: number) => n === parseInt(cycle, 10)
+                    : null;
+        if (onCycle) {
+            filteredIpds = filteredIpds.filter(
+                (row) => row.hasPaidOrder && onCycle(row.ipd.cycleNumber ?? 1),
+            );
+        }
     }
+
+    // Sorted here rather than in Prisma because journey status, blood work and the cycle are
+    // all derived above — the database cannot order by them. Everything is already in memory
+    // for the same reason, so this costs nothing extra.
+    const mul = dir === 'asc' ? 1 : -1;
+    const by: Record<string, (row: (typeof filteredIpds)[number]) => number | string> = {
+        name: (row) => (row.ipd.user.name ?? '').toLowerCase(),
+        status: (row) => journeyStatusRank(row.journeyStatus),
+        bloodWork: (row) => (row.hasBloodWork ? 1 : 0),
+        cycle: (row) => row.ipd.cycleNumber ?? 1,
+        version: (row) => row.ipd.version,
+        paid: (row) => (row.hasPaidOrder ? 1 : 0),
+        unread: (row) => (row.ipd.isOpened === false ? 1 : 0),
+        updated: (row) => row.ipd.updatedAt.getTime(),
+        created: (row) => row.ipd.createdAt.getTime(),
+    };
+    const keyFn = by[sort] ?? by.created;
+    filteredIpds = [...filteredIpds].sort((a, b) => {
+        const av = keyFn(a);
+        const bv = keyFn(b);
+        if (av === bv) {
+            // Stable, predictable tiebreak so paging never shows the same row twice.
+            return b.ipd.createdAt.getTime() - a.ipd.createdAt.getTime();
+        }
+        return (av < bv ? -1 : 1) * mul;
+    });
 
     const total = filteredIpds.length;
     const pagedIpds = filteredIpds.slice(skip, skip + limit);
@@ -212,7 +336,7 @@ export async function GET(req: NextRequest) {
     const activeJobsByIpdId = new Map(activeJobs.filter(j => j.ipdId).map(j => [j.ipdId!, j]));
 
     return NextResponse.json({
-        ipds: pagedIpds.map(({ ipd, adminApproval, journeyStatus, hasPaidOrder, hasBloodWork, bloodReportSource }) => {
+        ipds: pagedIpds.map(({ ipd, adminApproval, journeyStatus, hasPaidOrder, hasBloodWork, bloodReportSource, doctorReleased }) => {
             const jobByIpd = activeJobsByIpdId.get(ipd.id);
             const jobByUser = activeJobsByUserId.get(ipd.userId);
             const job = jobByIpd ?? jobByUser ?? null;
@@ -229,6 +353,7 @@ export async function GET(req: NextRequest) {
                 hasPaidOrder,
                 hasBloodWork,
                 bloodReportSource,
+                doctorReleased,
                 foundersDiscount: ipd.foundersDiscount,
                 reportType: ipd.reportType,
                 isOpened: ipd.isOpened,

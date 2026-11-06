@@ -3,6 +3,17 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Search, ChevronLeft, ChevronRight, UserCheck, UserX, Activity, Trash2, FileDown, LogIn, CalendarRange, X, ClipboardList } from 'lucide-react';
 import Dropdown from '@/components/admin/Dropdown';
+import {
+    ActiveFilters,
+    EmptyRow,
+    FilterField,
+    FilterPanel,
+    FilterToggle,
+    SortMenu,
+    SortableTh,
+    type ActiveFilter,
+    type SortState,
+} from '@/components/admin/TableControls';
 import WhatsAppModal from '@/components/admin/WhatsAppModal';
 import UserQuestionnaireModal from '@/components/admin/UserQuestionnaireModal';
 import {
@@ -87,6 +98,45 @@ const ORDER_STATUS_OPTIONS = [
     { value: 'failed', label: 'Failed' },
 ];
 
+type UserSortKey = 'name' | 'status' | 'order' | 'amount' | 'created' | 'age' | 'unread';
+
+const USER_SORT_OPTIONS: { value: UserSortKey; label: string }[] = [
+    { value: 'created', label: 'Joined date' },
+    { value: 'name', label: 'Name' },
+    { value: 'status', label: 'Journey stage' },
+    { value: 'order', label: 'Latest order date' },
+    { value: 'amount', label: 'Latest order amount' },
+    { value: 'age', label: 'Age' },
+    { value: 'unread', label: 'Unread first' },
+];
+
+const YES_NO_OPTIONS = (yes: string, no: string) => [
+    { value: 'all', label: 'Any' },
+    { value: 'yes', label: yes },
+    { value: 'no', label: no },
+];
+
+const ONBOARDED_OPTIONS = YES_NO_OPTIONS('Onboarded', 'Not onboarded');
+const QUIZ_OPTIONS = YES_NO_OPTIONS('Quiz done', 'Quiz not done');
+const HAS_ORDERS_OPTIONS = YES_NO_OPTIONS('Has ordered', 'Never ordered');
+const STUCK_OPTIONS = YES_NO_OPTIONS('Stuck in questionnaire', 'Not stuck');
+
+const GENDER_OPTIONS = [
+    { value: 'all', label: 'Any gender' },
+    { value: 'male', label: 'Male' },
+    { value: 'female', label: 'Female' },
+    { value: 'other', label: 'Other' },
+];
+
+const UNREAD_OPTIONS = [
+    { value: 'all', label: 'Read and unread' },
+    { value: 'unread', label: 'Unread only' },
+    { value: 'read', label: 'Read only' },
+];
+
+const labelOf = (opts: { value: string; label: string }[], v: string) =>
+    opts.find((o) => o.value === v)?.label ?? v;
+
 function todayISO() {
     return new Date().toISOString().slice(0, 10);
 }
@@ -114,6 +164,16 @@ export default function AdminUsersPage() {
     const [journeyStatusFilter, setJourneyStatusFilter] = useState('');
     const [bloodStatusFilter, setBloodStatusFilter] = useState('');
     const [orderStatusFilter, setOrderStatusFilter] = useState('');
+    const [sort, setSort] = useState<SortState<UserSortKey>>({ key: 'created', dir: 'desc' });
+    const [panelOpen, setPanelOpen] = useState(false);
+    const [onboarded, setOnboarded] = useState('all');
+    const [quiz, setQuiz] = useState('all');
+    const [gender, setGender] = useState('all');
+    const [unread, setUnread] = useState('all');
+    const [hasOrders, setHasOrders] = useState('all');
+    const [stuck, setStuck] = useState('all');
+    const [ageMin, setAgeMin] = useState('');
+    const [ageMax, setAgeMax] = useState('');
     const [startDateInput, setStartDateInput] = useState('');
     const [endDateInput, setEndDateInput] = useState('');
     const [startDate, setStartDate] = useState('');
@@ -128,8 +188,9 @@ export default function AdminUsersPage() {
     const [actionSuccess, setActionSuccess] = useState<string | null>(null);
     const [exporting, setExporting] = useState(false);
 
-    const fetchUsers = useCallback(async () => {
-        setLoading(true);
+    // One place that turns the filter state into query params, so the table and the export can
+    // never drift apart — an export that quietly ignored half the filters was the easy bug here.
+    const buildParams = useCallback((overrides: Record<string, string> = {}) => {
         const params = new URLSearchParams({ page: String(page), limit: '20' });
         if (search) params.set('search', search);
         if (journeyStatusFilter) params.set('journeyStatus', journeyStatusFilter);
@@ -137,12 +198,29 @@ export default function AdminUsersPage() {
         if (orderStatusFilter) params.set('orderStatus', orderStatusFilter);
         if (startDate) params.set('startDate', startDate);
         if (endDate) params.set('endDate', endDate);
-        const res = await fetch(`/api/admin/users?${params}`);
+        if (onboarded !== 'all') params.set('onboarded', onboarded);
+        if (quiz !== 'all') params.set('quiz', quiz);
+        if (gender !== 'all') params.set('gender', gender);
+        if (unread !== 'all') params.set('unread', unread);
+        if (hasOrders !== 'all') params.set('hasOrders', hasOrders);
+        if (stuck !== 'all') params.set('stuck', stuck);
+        if (ageMin) params.set('ageMin', ageMin);
+        if (ageMax) params.set('ageMax', ageMax);
+        params.set('sort', sort.key);
+        params.set('dir', sort.dir);
+        for (const [k, v] of Object.entries(overrides)) params.set(k, v);
+        return params;
+    }, [page, search, journeyStatusFilter, bloodStatusFilter, orderStatusFilter, startDate,
+        endDate, onboarded, quiz, gender, unread, hasOrders, stuck, ageMin, ageMax, sort]);
+
+    const fetchUsers = useCallback(async () => {
+        setLoading(true);
+        const res = await fetch(`/api/admin/users?${buildParams()}`);
         const data = await res.json();
         setUsers(data.users || []);
         setPagination(data.pagination || null);
         setLoading(false);
-    }, [page, search, journeyStatusFilter, bloodStatusFilter, orderStatusFilter, startDate, endDate]);
+    }, [buildParams]);
 
     useEffect(() => { fetchUsers(); }, [fetchUsers]);
 
@@ -175,17 +253,97 @@ export default function AdminUsersPage() {
         setEndDate('');
     }
 
+    function clearAllFilters() {
+        setJourneyStatusFilter('');
+        setBloodStatusFilter('');
+        setOrderStatusFilter('');
+        setSearch('');
+        setSearchInput('');
+        setOnboarded('all');
+        setQuiz('all');
+        setGender('all');
+        setUnread('all');
+        setHasOrders('all');
+        setStuck('all');
+        setAgeMin('');
+        setAgeMax('');
+        clearDateFilter();
+        setPage(1);
+    }
+
+    /** Every panel filter sets state and returns to page 1 — pagination is meaningless after a filter change. */
+    const onPanel = (set: (v: string) => void) => (v: string) => { set(v); setPage(1); };
+
+    const activeFilters: ActiveFilter[] = [
+        search && {
+            key: 'search',
+            label: 'Search',
+            value: search,
+            onClear: () => { setSearch(''); setSearchInput(''); setPage(1); },
+        },
+        journeyStatusFilter && {
+            key: 'journey',
+            label: 'Journey',
+            value: journeyStatusLabel(journeyStatusFilter) || journeyStatusFilter,
+            onClear: () => { setJourneyStatusFilter(''); setPage(1); },
+        },
+        bloodStatusFilter && {
+            key: 'blood',
+            label: 'Blood',
+            value:
+                BLOOD_STATUS_OPTIONS.find((o) => o.value === bloodStatusFilter)?.label ??
+                bloodStatusFilter,
+            onClear: () => { setBloodStatusFilter(''); setPage(1); },
+        },
+        orderStatusFilter && {
+            key: 'order',
+            label: 'Order',
+            value:
+                ORDER_STATUS_OPTIONS.find((o) => o.value === orderStatusFilter)?.label ??
+                orderStatusFilter,
+            onClear: () => { setOrderStatusFilter(''); setPage(1); },
+        },
+        (startDate || endDate) && {
+            key: 'joined',
+            label: 'Joined',
+            value: `${startDate ? formatDateLabel(startDate) : 'Any'} – ${endDate ? formatDateLabel(endDate) : 'Any'}`,
+            onClear: clearDateFilter,
+        },
+        onboarded !== 'all' && {
+            key: 'onboarded', label: 'Onboarding', value: labelOf(ONBOARDED_OPTIONS, onboarded),
+            onClear: () => { setOnboarded('all'); setPage(1); },
+        },
+        quiz !== 'all' && {
+            key: 'quiz', label: 'Quiz', value: labelOf(QUIZ_OPTIONS, quiz),
+            onClear: () => { setQuiz('all'); setPage(1); },
+        },
+        gender !== 'all' && {
+            key: 'gender', label: 'Gender', value: labelOf(GENDER_OPTIONS, gender),
+            onClear: () => { setGender('all'); setPage(1); },
+        },
+        unread !== 'all' && {
+            key: 'unread', label: 'Read state', value: labelOf(UNREAD_OPTIONS, unread),
+            onClear: () => { setUnread('all'); setPage(1); },
+        },
+        hasOrders !== 'all' && {
+            key: 'hasOrders', label: 'Orders', value: labelOf(HAS_ORDERS_OPTIONS, hasOrders),
+            onClear: () => { setHasOrders('all'); setPage(1); },
+        },
+        stuck !== 'all' && {
+            key: 'stuck', label: 'Questionnaire', value: labelOf(STUCK_OPTIONS, stuck),
+            onClear: () => { setStuck('all'); setPage(1); },
+        },
+        (ageMin || ageMax) && {
+            key: 'age', label: 'Age', value: `${ageMin || 'Any'}–${ageMax || 'Any'}`,
+            onClear: () => { setAgeMin(''); setAgeMax(''); setPage(1); },
+        },
+    ].filter(Boolean) as ActiveFilter[];
+
     async function handleExport() {
         if (exporting) return;
         setExporting(true);
         try {
-            const params = new URLSearchParams({ page: '1', limit: '10000' });
-            if (search) params.set('search', search);
-            if (journeyStatusFilter) params.set('journeyStatus', journeyStatusFilter);
-            if (bloodStatusFilter) params.set('bloodStatus', bloodStatusFilter);
-            if (orderStatusFilter) params.set('orderStatus', orderStatusFilter);
-            if (startDate) params.set('startDate', startDate);
-            if (endDate) params.set('endDate', endDate);
+            const params = buildParams({ page: '1', limit: '10000' });
             const res = await fetch(`/api/admin/users?${params}`);
             const data = await res.json();
             const { exportUsersExcel } = await import('../adminExportExcel');
@@ -303,6 +461,11 @@ export default function AdminUsersPage() {
                     <Dropdown value={journeyStatusFilter} onChange={v => { setJourneyStatusFilter(v); setPage(1); }} options={JOURNEY_STATUS_OPTIONS} className="w-48" />
                     <Dropdown value={bloodStatusFilter} onChange={v => { setBloodStatusFilter(v); setPage(1); }} options={BLOOD_STATUS_OPTIONS} className="w-44" />
                     <Dropdown value={orderStatusFilter} onChange={v => { setOrderStatusFilter(v); setPage(1); }} options={ORDER_STATUS_OPTIONS} className="w-44" />
+                    <FilterToggle
+                        open={panelOpen}
+                        onToggle={() => setPanelOpen((v) => !v)}
+                        activeCount={activeFilters.length}
+                    />
                     <button
                         type="button"
                         onClick={() => setShowDateFilter((v) => !v)}
@@ -412,19 +575,75 @@ export default function AdminUsersPage() {
                 )}
             </div>
 
+            <FilterPanel open={panelOpen} onReset={clearAllFilters}>
+                <FilterField label="Onboarding">
+                    <Dropdown value={onboarded} onChange={onPanel(setOnboarded)} options={ONBOARDED_OPTIONS} />
+                </FilterField>
+                <FilterField label="Questionnaire">
+                    <Dropdown value={quiz} onChange={onPanel(setQuiz)} options={QUIZ_OPTIONS} />
+                </FilterField>
+                <FilterField label="Stuck in quiz">
+                    <Dropdown value={stuck} onChange={onPanel(setStuck)} options={STUCK_OPTIONS} />
+                </FilterField>
+                <FilterField label="Orders">
+                    <Dropdown value={hasOrders} onChange={onPanel(setHasOrders)} options={HAS_ORDERS_OPTIONS} />
+                </FilterField>
+                <FilterField label="Gender">
+                    <Dropdown value={gender} onChange={onPanel(setGender)} options={GENDER_OPTIONS} />
+                </FilterField>
+                <FilterField label="Read state">
+                    <Dropdown value={unread} onChange={onPanel(setUnread)} options={UNREAD_OPTIONS} />
+                </FilterField>
+                <FilterField label="Age from">
+                    <input
+                        type="number"
+                        min={0}
+                        max={120}
+                        value={ageMin}
+                        placeholder="Any"
+                        onChange={(e) => { setAgeMin(e.target.value); setPage(1); }}
+                        className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl text-slate-600 focus:outline-none focus:border-teal-400"
+                    />
+                </FilterField>
+                <FilterField label="Age until">
+                    <input
+                        type="number"
+                        min={0}
+                        max={120}
+                        value={ageMax}
+                        placeholder="Any"
+                        onChange={(e) => { setAgeMax(e.target.value); setPage(1); }}
+                        className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-xl text-slate-600 focus:outline-none focus:border-teal-400"
+                    />
+                </FilterField>
+                <FilterField label="Sort by" className="col-span-2">
+                    <SortMenu
+                        sort={sort}
+                        onSort={(n) => { setSort(n); setPage(1); }}
+                        options={USER_SORT_OPTIONS}
+                    />
+                </FilterField>
+            </FilterPanel>
+
+            <ActiveFilters
+                filters={activeFilters}
+                onClearAll={clearAllFilters}
+                resultCount={pagination?.total}
+            />
+
             <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                         <thead>
                             <tr className="border-b border-slate-100 bg-slate-50/50">
-                                <th className="text-left px-5 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">User</th>
-                                <th className="text-left px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Profile</th>
-                                <th className="text-left px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Status</th>
-                                <th className="text-left px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Q stuck at</th>
-                                <th className="text-left px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Latest Order</th>
-                                <th className="text-left px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Blood Test</th>
-                                <th className="text-left px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Journey</th>
-                                <th className="text-left px-4 py-3.5 text-xs font-semibold text-slate-500 uppercase tracking-wider">Joined</th>
+                                <SortableTh label="User" sortKey="name" sort={sort} onSort={(n) => { setSort(n); setPage(1); }} className="pl-5" />
+                                <SortableTh label="Profile" sort={sort} onSort={setSort} />
+                                <SortableTh label="Status" sort={sort} onSort={setSort} />
+                                <SortableTh label="Q stuck at" sort={sort} onSort={setSort} />
+                                <SortableTh label="Latest Order" sortKey="order" sort={sort} onSort={(n) => { setSort(n); setPage(1); }} defaultDir="desc" />
+                                <SortableTh label="Blood Test" sort={sort} onSort={setSort} />
+                                <SortableTh label="Journey" sortKey="status" sort={sort} onSort={(n) => { setSort(n); setPage(1); }} />
+                                <SortableTh label="Joined" sortKey="created" sort={sort} onSort={(n) => { setSort(n); setPage(1); }} defaultDir="desc" />
                                 <th className="px-4 py-3.5" />
                             </tr>
                         </thead>
@@ -440,11 +659,12 @@ export default function AdminUsersPage() {
                                     </tr>
                                 ))
                             ) : users.length === 0 ? (
-                                <tr>
-                                    <td colSpan={9} className="text-center py-16 text-slate-400">
-                                        No users found.
-                                    </td>
-                                </tr>
+                                <EmptyRow
+                                    colSpan={9}
+                                    hasFilters={activeFilters.length > 0}
+                                    emptyLabel="users"
+                                    onClearAll={clearAllFilters}
+                                />
                             ) : (
                                 users.map((user) => (
                                     <tr

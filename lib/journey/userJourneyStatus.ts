@@ -367,3 +367,14 @@ export const RELEASED_JOURNEY_STATUSES = new Set<JourneyStatus>([
 export function isJourneyReleasedToUser(status: JourneyStatus): boolean {
     return RELEASED_JOURNEY_STATUSES.has(status);
 }
+
+/**
+ * Where a status sits in the pipeline, for sorting. `JOURNEY_STATUSES` is already declared in
+ * journey order, so its index is the rank. Sorting a status column alphabetically puts
+ * "Admin Approved" above "Q'aire filled", which is backwards; this keeps a sorted list reading
+ * as the funnel it is. Unknown values sort to the end.
+ */
+export function journeyStatusRank(status: string | null | undefined): number {
+    const i = (JOURNEY_STATUSES as readonly string[]).indexOf(status ?? '');
+    return i === -1 ? JOURNEY_STATUSES.length : i;
+}
