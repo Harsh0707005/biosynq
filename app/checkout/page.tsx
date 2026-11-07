@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Script from 'next/script';
+import { loadRazorpayCheckout } from '@/lib/payment/loadRazorpayCheckout';
 import { useAuth } from '@/contexts/AuthContext';
 import { Check, ShieldCheck, Star } from 'lucide-react';
 import Image from 'next/image';
@@ -90,17 +91,19 @@ export default function CheckoutPage() {
                 config: RAZORPAY_METHOD_DISPLAY,
             };
 
-            if (!window.Razorpay) {
-                throw new Error('Razorpay SDK not loaded');
-            }
-            const rzp1 = new window.Razorpay(options);
+            // Waits for the SDK rather than giving up on it: on mobile data people reach this
+            // button before the script has finished arriving.
+            const Razorpay = await loadRazorpayCheckout();
+            const rzp1 = new Razorpay(options);
             rzp1.open();
 
         } catch (error) {
             console.error('Payment Error:', error);
-            alert('Something went wrong. Please try again.');
-        } finally {
-            if (!window.Razorpay) setLoading(false); // Only stop loading if mock or error
+            // The loader explains itself (offline, too slow); anything else is a generic failure.
+            alert(error instanceof Error && error.message
+                ? error.message
+                : 'Something went wrong. Please try again.');
+            setLoading(false);
         }
     };
 
@@ -134,7 +137,7 @@ export default function CheckoutPage() {
 
     return (
         <div className="min-h-screen bg-slate-50 py-8 md:py-12">
-            <Script src="https://checkout.razorpay.com/v1/checkout.js" />
+            <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="afterInteractive" />
 
             <div className="container mx-auto px-4 sm:px-6 max-w-5xl">
                 {/* Screen 22: Start Your Personalized Health Journey Today */}

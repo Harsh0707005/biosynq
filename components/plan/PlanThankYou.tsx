@@ -16,6 +16,7 @@ import {
     Upload,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { loadRazorpayCheckout } from '@/lib/payment/loadRazorpayCheckout';
 import UveraaLogo from '@/components/UveraaLogo';
 import { PLAN_BLOOD_PRICE_INR, PLAN_PACKAGE_PRICE_INR, formatInr } from '@/lib/plan/pricing';
 import { REQUIRED_MARKER_GROUPS } from '@/lib/blood-report/requiredMarkers';
@@ -392,11 +393,16 @@ export default function PlanThankYou() {
                 await verifyTopUp(order.orderId, 'mock_payment_id', true);
                 return;
             }
-            if (!window.Razorpay) {
-                setMessage('Payment could not load. Please refresh and try again.');
+            // Waits for the SDK rather than telling them to refresh: on mobile data people
+            // reach this button before the script has finished arriving.
+            let Razorpay;
+            try {
+                Razorpay = await loadRazorpayCheckout();
+            } catch (err) {
+                setMessage(err instanceof Error ? err.message : 'Payment could not load. Please try again.');
                 return;
             }
-            const rzp = new window.Razorpay({
+            const rzp = new Razorpay({
                 key: order.key,
                 amount: Math.round(order.amount * 100),
                 currency: order.currency,
@@ -539,7 +545,8 @@ export default function PlanThankYou() {
 
     return (
         <div className="plan-v2 min-h-screen bg-paper">
-            <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
+            {/* afterInteractive, not lazyOnload — see loadRazorpayCheckout. */}
+            <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="afterInteractive" />
 
             <header className="border-b border-hairline">
                 <div className="mx-auto grid max-w-[1120px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-5 py-3.5">

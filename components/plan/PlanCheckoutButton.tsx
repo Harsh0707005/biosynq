@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Script from 'next/script';
+import { loadRazorpayCheckout } from '@/lib/payment/loadRazorpayCheckout';
 import { useRouter } from 'next/navigation';
 import type { PlanBloodOption } from '@/lib/plan/pricing';
 import { resolvePlanCheckoutAmount } from '@/lib/plan/pricing';
@@ -121,9 +122,9 @@ export function PlanCheckoutButton({
                 return;
             }
 
-            if (!window.Razorpay) {
-                throw new Error('Razorpay SDK not loaded');
-            }
+            // Waits for the SDK rather than giving up on it: on mobile data people reach this
+            // button before a lazily-loaded script has finished arriving.
+            const Razorpay = await loadRazorpayCheckout();
 
             const options = {
                 key: orderData.key,
@@ -154,7 +155,7 @@ export function PlanCheckoutButton({
                 config: RAZORPAY_METHOD_DISPLAY,
             };
 
-            const rzp = new window.Razorpay(options);
+            const rzp = new Razorpay(options);
             rzp.open();
         } catch (e) {
             console.error(e);
@@ -165,7 +166,12 @@ export function PlanCheckoutButton({
 
     return (
         <>
-            <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
+            {/*
+              * afterInteractive, not lazyOnload: lazyOnload waits for the browser to go idle,
+              * which on a phone on mobile data can land after the person has already tapped pay.
+              * startPayment can load it on demand either way, so this is just the fast path.
+              */}
+            <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="afterInteractive" />
             <button
                 type="button"
                 data-cta="get-package"
