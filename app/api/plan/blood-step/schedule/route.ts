@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { prisma } from '@/lib/prisma/db';
 import { getSession } from '@/lib/session';
 import { notifyAdminsBloodTestScheduled } from '@/lib/whatsapp/journey/adminMessages';
@@ -9,6 +9,8 @@ import {
 } from '@/lib/time/ist';
 import { getPlanBloodStep } from '@/lib/plan/bloodStep';
 import { formatInr } from '@/lib/plan/pricing';
+import { bookRedcliffeCollection } from '@/lib/redcliffe/bookCollection';
+import { isRedcliffeConfigured } from '@/lib/redcliffe/client';
 
 /**
  * Book the home collection for someone who has paid for it: either at checkout, or as a top-up
@@ -144,6 +146,22 @@ export async function POST(req: NextRequest) {
         ]
             .filter(Boolean)
             .join(', ');
+
+        // The lab booking happens after the collection is already recorded and the customer
+        // has their confirmation. If Redcliffe refuses — unserviceable area, no slot left — the
+        // reason lands on the report for ops to pick up, rather than failing a request for a
+        // collection the customer has already paid for.
+        if (isRedcliffeConfigured()) {
+            after(async () => {
+                const outcome = await bookRedcliffeCollection(created.id);
+                if (!outcome.ok) {
+                    console.warn(
+                        '[plan/blood-step/schedule] Redcliffe booking not placed',
+                        JSON.stringify({ bloodReportId: created.id, reason: outcome.reason, retryable: outcome.retryable }),
+                    );
+                }
+            });
+        }
 
         void notifyAdminsBloodTestScheduled({
             userId: session.userId,

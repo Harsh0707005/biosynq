@@ -208,6 +208,13 @@ model Order {
   shiprocketLogs          ShiprocketBookingLog[]
   nimbuspostWebhookEvents NimbusPostWebhookEvent[]
   emailLogs               EmailLog[]
+  /// When the Purchase for this order was reported to Meta (server side). Set once, so a retry can never count it twice.
+  metaPurchaseSentAt      DateTime?
+  /// Meta browser cookies captured at checkout, so the server event can be matched to the person. Raw, never hashed.
+  fbp                     String?
+  fbc                     String?
+  /// When the one-time payment-success page was first shown for this order.
+  thankYouViewedAt        DateTime?
 
   @@index([userId, status])
   @@index([uvOrderId])
@@ -217,13 +224,6 @@ model Order {
   @@index([trackingNumber])
   @@index([nimbuspostOrderId])
   @@index([shiprocketOrderId])
-  /// When the Purchase for this order was reported to Meta (server side). Set once, so a retry can never count it twice.
-  metaPurchaseSentAt DateTime?
-  /// Meta browser cookies captured at checkout, so the server event can be matched to the person. Raw, never hashed.
-  fbp                String?
-  fbc                String?
-  /// When the one-time payment-success page was first shown for this order.
-  thankYouViewedAt   DateTime?
 }
 
 /// Audit log of every RapidShyp booking attempt (ops-confirmed), success or failure —
@@ -661,6 +661,20 @@ model BloodReport {
   fileUrl    String?
   status     String // 'pending', 'scheduled', 'sample_collected', 'processing', 'completed', 'analyzed', 'cancelled'
 
+  // Lab booking (Redcliffe home collection). `appointmentId` stays our own id; this is theirs.
+  /// Redcliffe's booking id — the key their webhooks arrive against.
+  redcliffeBookingId Int?    @unique
+  /// Their latest booking_status value, kept verbatim for support questions.
+  redcliffeStatus    String?
+  /// Slot id actually booked, which may differ from the time the customer picked.
+  redcliffeSlotId    Int?
+  /// Last webhook payload, so a status we do not model yet is still recoverable.
+  redcliffeLastEvent Json?
+  /// Why a booking attempt failed. Cleared on success.
+  redcliffeError     String?
+  /// Structured test values, pushed by the reportvalues webhook or pulled from their API.
+  redcliffeValues    Json?
+
   // Thyrocare specific
   appointmentId       String?
   appointmentDate     DateTime?
@@ -707,6 +721,7 @@ model BloodReport {
 
   @@index([userId, status])
   @@index([isOpened])
+  @@index([redcliffeBookingId])
 }
 
 model SupplementLog {
