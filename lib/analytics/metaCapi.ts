@@ -7,6 +7,7 @@
  */
 import { createHash } from 'crypto';
 import { prisma } from '@/lib/prisma/db';
+import { shouldReportOrder } from '@/lib/analytics/adAttribution';
 import { isDevSafeMode, logDevSafeModeBlock } from '@/lib/env/devSafeMode';
 import { logAppError } from '@/lib/logging/appErrorLog';
 
@@ -90,6 +91,13 @@ export async function reportPurchaseToMeta(
     }
     const token = process.env.META_CAPI_ACCESS_TOKEN?.trim();
     if (!token) return 'skipped';
+
+    // Only orders that carry a Meta click id are reported. Checked before the order is claimed,
+    // so `metaPurchaseSentAt` stays null and the sale can still be reported later if the gate
+    // is switched off.
+    const gate = await prisma.order.findUnique({ where: { id: orderId }, select: { fbc: true } });
+    if (!gate) return 'skipped';
+    if (!shouldReportOrder(gate)) return 'skipped';
 
     const claimed = await prisma.order.updateMany({
         where: { id: orderId, metaPurchaseSentAt: null },

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { shouldReportBrowserEvent } from '@/lib/analytics/adAttribution';
 
 /**
  * The browser's copy of a Purchase, rendered only on the one-time payment-success page. Its eventID is
@@ -11,6 +12,8 @@ export default function PurchasePixel({ orderId, value, currency }: { orderId: s
 
     useEffect(() => {
         if (fired.current) return;
+        // Must match the server's decision for this order, or the pair stops deduplicating.
+        if (!shouldReportBrowserEvent()) return;
         let tries = 0;
         // The pixel script loads after hydration, so wait for it rather than missing the event.
         const timer = window.setInterval(() => {

@@ -7,6 +7,8 @@
  * on Meta's suppressed list today), and Protected Data Mode, which deletes any custom_data field outside
  * Meta's standard set. So the step a conversion is built on travels in `content_ids`, which survives both.
  */
+import { shouldReportBrowserEvent } from '@/lib/analytics/adAttribution';
+
 declare global {
     interface Window {
         fbq?: (...args: unknown[]) => void;
@@ -27,6 +29,10 @@ export function trackMetaEvent(
     options: { eventSourceUrl?: string } = {},
 ): void {
     if (typeof window === 'undefined') return;
+    // Conversion events are reported only for people who arrived from a Meta ad. Both copies
+    // are dropped together: sending one half of a deduplicated pair would leave Meta counting
+    // an event we meant to suppress.
+    if (!shouldReportBrowserEvent()) return;
     const eventId = crypto.randomUUID();
     window.fbq?.('track', eventName, customData, { eventID: eventId });
     void fetch('/api/meta/capi', {

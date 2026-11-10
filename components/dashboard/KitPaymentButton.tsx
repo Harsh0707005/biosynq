@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Script from 'next/script';
 import { RAZORPAY_METHOD_DISPLAY } from '@/lib/payment/checkoutDisplay';
+import { readFbCookies } from '@/lib/analytics/fbCookies';
 
 type Props = {
     amountInr: number;
@@ -57,7 +58,10 @@ export default function KitPaymentButton({
             const response = await fetch('/api/payment/create-order', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ amount: amountInr, currency: 'INR', promoCode }),
+                // The Meta click id has to travel with the order: it is stored on the row and
+                // is what decides, later, whether the sale is reported as ad-driven. This route
+                // was not sending it, so every order placed here looked like direct traffic.
+                body: JSON.stringify({ amount: amountInr, currency: 'INR', promoCode, ...readFbCookies() }),
             });
             const orderData = await response.json();
             if (!response.ok) {

@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Script from 'next/script';
 import { loadRazorpayCheckout } from '@/lib/payment/loadRazorpayCheckout';
+import { readFbCookies } from '@/lib/analytics/fbCookies';
 import { useAuth } from '@/contexts/AuthContext';
 import { Check, ShieldCheck, Star } from 'lucide-react';
 import Image from 'next/image';
@@ -57,7 +58,10 @@ export default function CheckoutPage() {
             const response = await fetch('/api/payment/create-order', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ amount: price, currency: 'INR' }),
+                // The Meta click id has to travel with the order: it is stored on the row and
+                // is what decides, later, whether the sale is reported as ad-driven. This route
+                // was not sending it, so every order placed here looked like direct traffic.
+                body: JSON.stringify({ amount: price, currency: 'INR', ...readFbCookies() }),
             });
 
             const orderData = await response.json();
