@@ -26,6 +26,7 @@ import {
     Truck,
     Settings as SettingsIcon,
     Mail,
+    Sparkles,
 } from 'lucide-react';
 
 /**
@@ -36,6 +37,7 @@ type NavItem = { href: string; label: string; icon: React.ElementType; exact: bo
 
 const NAV: NavItem[] = [
     { href: '/admin',             label: 'Overview',    icon: LayoutDashboard, exact: true },
+    { href: '/admin/agent',       label: 'Agent',       icon: Sparkles,        exact: false },
     { href: '/admin/ops',         label: 'Ops',         icon: Package,         exact: false, group: 'Fulfilment' },
     { href: '/admin/shipping-logs', label: 'Shipping Logs', icon: Truck,       exact: false },
     { href: '/admin/email-logs',  label: 'Email Logs',  icon: Mail,            exact: false },
