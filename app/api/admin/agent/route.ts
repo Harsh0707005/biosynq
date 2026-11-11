@@ -4,7 +4,7 @@ import { createToolContext } from '@/lib/admin/agent/internalApi';
 import { AgentModelError, AgentUsageError, runAgent } from '@/lib/admin/agent/loop';
 import { decodeState, encodeState, freshState } from '@/lib/admin/agent/state';
 import { toolCatalogue } from '@/lib/admin/agent/registry';
-import { agentModel } from '@/lib/admin/agent/anthropicClient';
+import { agentModel } from '@/lib/admin/agent/openaiClient';
 import type { AgentDecision } from '@/lib/admin/agent/types';
 
 /**
@@ -39,7 +39,7 @@ export async function GET() {
     }
     return NextResponse.json({
         model: agentModel(),
-        configured: Boolean(process.env.ANTHROPIC_API_KEY),
+        configured: Boolean(process.env.OPENAI_API_KEY),
         catalogue: toolCatalogue(),
     });
 }

@@ -89,7 +89,7 @@ export interface AgentStep {
 
 /** A tool call the model made that is waiting on the admin. */
 export interface PendingAction {
-    /** The Anthropic tool_use id. Ties the approval back to the exact call. */
+    /** The model's tool_call id. Ties the approval back to the exact call. */
     id: string;
     tool: string;
     label: string;

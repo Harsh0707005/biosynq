@@ -230,7 +230,7 @@ export default function AdminAgentPanel() {
                 <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-100 text-[12px] text-amber-800 flex items-start gap-2">
                     <AlertTriangle size={14} className="mt-0.5 shrink-0" />
                     <span>
-                        No <code className="font-mono">ANTHROPIC_API_KEY</code> is set on this server, so
+                        No <code className="font-mono">OPENAI_API_KEY</code> is set on this server, so
                         the agent cannot answer. Reads and writes are unaffected elsewhere in the panel.
                     </span>
                 </div>

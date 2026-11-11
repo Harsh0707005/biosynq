@@ -13,16 +13,14 @@
 
 import { createHmac, timingSafeEqual } from 'crypto';
 import { gzipSync, gunzipSync } from 'zlib';
+import type { ApiMessage } from './openaiClient';
 import type { PendingAction } from './types';
 
-/** Anthropic message shape, kept loose — it is round-tripped, never inspected field by field. */
-export interface StoredMessage {
-    role: 'user' | 'assistant';
-    content: unknown;
-}
+/** Chat Completions message, round-tripped verbatim. See `openaiClient.ApiMessage`. */
+export type StoredMessage = ApiMessage;
 
 export interface AgentState {
-    v: 1;
+    v: 2;
     messages: StoredMessage[];
     /** Actions the last turn stopped on, waiting for the admin. */
     pending: PendingAction[];
@@ -34,6 +32,11 @@ export interface AgentState {
      * have already run, so their output is parked here rather than thrown away and repeated.
      */
     done: Record<string, string>;
+    /**
+     * The tool_call ids of the paused assistant turn, in the order it issued them, so the
+     * replies go back in the same order they were asked for.
+     */
+    order: string[];
     startedAt: number;
 }
 
@@ -85,12 +88,12 @@ export function decodeState(raw: string): DecodeResult {
     } catch {
         return { ok: false, reason: 'malformed' };
     }
-    if (state?.v !== 1 || !Array.isArray(state.messages)) return { ok: false, reason: 'malformed' };
+    if (state?.v !== 2 || !Array.isArray(state.messages)) return { ok: false, reason: 'malformed' };
     if (Date.now() - (state.startedAt ?? 0) > STATE_TTL_MS) return { ok: false, reason: 'expired' };
 
     return { ok: true, state };
 }
 
 export function freshState(): AgentState {
-    return { v: 1, messages: [], pending: [], done: {}, startedAt: Date.now() };
+    return { v: 2, messages: [], pending: [], done: {}, order: [], startedAt: Date.now() };
 }

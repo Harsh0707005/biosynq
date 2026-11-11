@@ -2,19 +2,25 @@
  * The agent loop, and the confirmation gate.
  *
  * The gate is the part that matters. A `write` or `destructive` tool call is never executed in
- * the same turn the model asked for it: the loop stops, hands the admin a preview built from a
- * live read, and ends the turn. Execution happens on the next request, and only for the calls the
+ * the turn the model asked for it: the loop stops, hands the admin a preview built from a live
+ * read, and ends the turn. Execution happens on the next request, and only for the calls the
  * admin approved — the arguments come out of the signed state, not out of that request, so what
  * runs is exactly what was shown.
  *
- * One API constraint shapes the rest: a reply to an assistant turn containing tool_use blocks
- * must carry a result for every one of them. So a batch mixing reads with a write cannot be
- * answered until the write is decided. The reads in such a batch still run immediately — they are
- * safe, and their output is what makes the preview worth reading — and their results are parked
- * in the state until the write's fate is known.
+ * One API constraint shapes the rest: an assistant message carrying `tool_calls` has to be
+ * followed by a `tool` message for every one of those ids before the model will speak again. So
+ * a batch mixing reads with a write cannot be answered until the write is decided. The reads in
+ * such a batch still run immediately — they are safe, and their output is what makes the preview
+ * worth reading — and their results are parked in the state until the write's fate is known.
  */
 
-import { callWithTools, AgentModelError, type ApiMessage, type ContentBlock } from './anthropicClient';
+import {
+    AgentModelError,
+    callWithTools,
+    type ApiMessage,
+    type ToolCall,
+    type ToolDefinition,
+} from './openaiClient';
 import { buildSystemPrompt } from './prompt';
 import { TOOLS, TOOLS_BY_NAME } from './registry';
 import type { AgentState } from './state';
@@ -25,10 +31,13 @@ const MAX_MODEL_TURNS = 8;
 /** Tool output handed back to the model, per call. Beyond this it is truncated, not dropped. */
 const MAX_RESULT_CHARS = 9000;
 
-const TOOL_DEFINITIONS = TOOLS.map((tool) => ({
-    name: tool.name,
-    description: tool.description,
-    input_schema: tool.schema as unknown as Record<string, unknown>,
+const TOOL_DEFINITIONS: ToolDefinition[] = TOOLS.map((tool) => ({
+    type: 'function',
+    function: {
+        name: tool.name,
+        description: tool.description,
+        parameters: tool.schema as unknown as Record<string, unknown>,
+    },
 }));
 
 export interface RunResult {
@@ -40,23 +49,44 @@ export interface RunResult {
 
 export class AgentUsageError extends Error {}
 
-function textOf(content: ContentBlock[]): string {
-    return content
-        .filter((b) => b.type === 'text' && typeof b.text === 'string')
-        .map((b) => b.text as string)
-        .join('')
-        .trim();
+/** A tool call the model made, with its arguments decoded. */
+interface DecodedCall {
+    id: string;
+    name: string;
+    input: Record<string, unknown>;
+    /** Set when the model emitted arguments that are not valid JSON. */
+    error: string | null;
 }
 
-function toolUsesOf(content: ContentBlock[]): { id: string; name: string; input: Record<string, unknown> }[] {
-    return content
-        .filter((b) => b.type === 'tool_use')
-        .map((b) => ({
-            id: String(b.id ?? ''),
-            name: String(b.name ?? ''),
-            input: (b.input ?? {}) as Record<string, unknown>,
-        }))
-        .filter((u) => u.id && u.name);
+function decodeCalls(calls: ToolCall[]): DecodedCall[] {
+    return calls.map((call) => {
+        const raw = call.function.arguments?.trim();
+        if (!raw) return { id: call.id, name: call.function.name, input: {}, error: null };
+        try {
+            const parsed = JSON.parse(raw) as unknown;
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                return {
+                    id: call.id,
+                    name: call.function.name,
+                    input: {},
+                    error: 'Arguments must be a JSON object.',
+                };
+            }
+            return {
+                id: call.id,
+                name: call.function.name,
+                input: parsed as Record<string, unknown>,
+                error: null,
+            };
+        } catch {
+            return {
+                id: call.id,
+                name: call.function.name,
+                input: {},
+                error: 'Arguments were not valid JSON. Send them again as a JSON object.',
+            };
+        }
+    });
 }
 
 function serialise(value: unknown): string {
@@ -96,6 +126,15 @@ function summarise(value: unknown, ok: boolean): string {
     if (value && typeof value === 'object') {
         const v = value as Record<string, unknown>;
         const body = (v.body ?? v) as Record<string, unknown>;
+        // A single record summarises as what it is, before any row counting: an overview of
+        // someone with no orders is not "0 rows".
+        if (typeof body.userId === 'string' && typeof body.name === 'string') return body.name;
+        if (typeof body.ipdId === 'string') {
+            return `v${body.version ?? '?'} · ${body.state ?? 'unknown state'}`;
+        }
+        if (typeof body.orderId === 'string') {
+            return `${body.uvOrderId ?? body.orderId} · ${body.status ?? 'unknown status'}`;
+        }
         if (typeof body.matchCount === 'number') return `${body.matchCount} match(es)`;
         if (Array.isArray(body.matches)) return `${body.matches.length} match(es)`;
         if (typeof body.total === 'number') return `${body.total} row(s)`;
@@ -127,29 +166,36 @@ async function execute(
     }
 }
 
+const toolMessage = (id: string, content: string): ApiMessage => ({
+    role: 'tool',
+    tool_call_id: id,
+    content,
+});
+
 const normalisePhrase = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 
 /**
- * Settles the previous turn's pending actions and produces the tool_result blocks for them.
+ * Settles the previous turn's pending actions and produces one `tool` message per call.
  *
- * The approval is matched to a `tool_use` id, and the arguments come from the state, so an
- * approval cannot be transplanted onto a different call or a different target.
+ * The approval is matched to a tool_call id, and the arguments come from the state, so an
+ * approval cannot be transplanted onto a different call or a different target. Results go back
+ * in the order the model asked for them.
  */
 async function settlePending(
     state: AgentState,
     decisions: AgentDecision[],
     ctx: ToolContext,
-): Promise<{ results: ContentBlock[]; steps: AgentStep[] }> {
-    const results: ContentBlock[] = [];
-    const steps: AgentStep[] = [];
+): Promise<{ messages: ApiMessage[]; steps: AgentStep[] }> {
     const byId = new Map(decisions.map((d) => [d.id, d]));
+    const results = new Map<string, string>(Object.entries(state.done));
+    const steps: AgentStep[] = [];
 
     for (const action of state.pending) {
         const decision = byId.get(action.id);
         const tool = TOOLS_BY_NAME.get(action.tool);
 
         const refuse = (reason: string) => {
-            results.push({ type: 'tool_result', tool_use_id: action.id, content: reason });
+            results.set(action.id, reason);
             steps.push({
                 id: action.id,
                 tool: action.tool,
@@ -165,7 +211,10 @@ async function settlePending(
             continue;
         }
         if (!decision || !decision.approve) {
-            refuse('The admin did not approve this. Nothing was done — do not try it again unless asked.');
+            refuse(
+                'The admin rejected this. Nothing was done. Tell them it was not done and stop — ' +
+                    'do not call this tool again and do not offer it again unless they ask for it.',
+            );
             continue;
         }
         if (action.risk === 'destructive') {
@@ -181,12 +230,7 @@ async function settlePending(
         }
 
         const outcome = await execute(tool, action.input, ctx);
-        results.push({
-            type: 'tool_result',
-            tool_use_id: action.id,
-            content: outcome.text,
-            ...(outcome.ok ? {} : { is_error: true }),
-        });
+        results.set(action.id, outcome.text);
         steps.push({
             id: action.id,
             tool: action.tool,
@@ -197,12 +241,16 @@ async function settlePending(
         });
     }
 
-    // Reads that ran alongside the gated calls and have been waiting for them.
-    for (const [id, text] of Object.entries(state.done)) {
-        results.push({ type: 'tool_result', tool_use_id: id, content: text });
+    // Every id the paused turn asked about has to come back, in the order it asked.
+    const ordered = state.order.length > 0 ? state.order : [...results.keys()];
+    const messages: ApiMessage[] = [];
+    for (const id of ordered) {
+        messages.push(toolMessage(id, results.get(id) ?? 'No result was produced for this call.'));
+        results.delete(id);
     }
+    for (const [id, content] of results) messages.push(toolMessage(id, content));
 
-    return { results, steps };
+    return { messages, steps };
 }
 
 export async function runAgent(opts: {
@@ -217,6 +265,7 @@ export async function runAgent(opts: {
         messages: [...opts.state.messages],
         pending: [...opts.state.pending],
         done: { ...opts.state.done },
+        order: [...(opts.state.order ?? [])],
     };
     const steps: AgentStep[] = [];
 
@@ -227,10 +276,11 @@ export async function runAgent(opts: {
             );
         }
         const settled = await settlePending(state, opts.decisions, opts.ctx);
-        state.messages.push({ role: 'user', content: settled.results });
+        state.messages.push(...settled.messages);
         steps.push(...settled.steps);
         state.pending = [];
         state.done = {};
+        state.order = [];
     } else if (opts.decisions && opts.decisions.length > 0) {
         throw new AgentUsageError('Nothing is waiting for approval.');
     }
@@ -248,120 +298,106 @@ export async function runAgent(opts: {
     for (let turn = 0; turn < MAX_MODEL_TURNS; turn++) {
         const result = await callWithTools({
             system,
-            messages: state.messages as ApiMessage[],
+            messages: state.messages,
             tools: TOOL_DEFINITIONS,
             ...(opts.signal ? { signal: opts.signal } : {}),
         });
 
-        state.messages.push({ role: 'assistant', content: result.content });
-        const reply = textOf(result.content);
-        const uses = toolUsesOf(result.content);
+        state.messages.push(result.message);
+        const reply = (result.message.content ?? '').trim();
+        const calls = decodeCalls(result.message.tool_calls ?? []);
 
-        if (uses.length === 0) {
+        if (calls.length === 0) {
             return { reply, steps, pending: [], state };
         }
 
-        const gated = uses.filter((u) => {
-            const tool = TOOLS_BY_NAME.get(u.name);
-            return !tool || tool.risk !== 'read';
-        });
+        const needsApproval = (call: DecodedCall) => {
+            if (call.error) return false;
+            const tool = TOOLS_BY_NAME.get(call.name);
+            return Boolean(tool) && tool!.risk !== 'read';
+        };
+        const gated = calls.filter(needsApproval);
 
-        // All reads: run them and let the model carry on in the same request.
-        if (gated.length === 0) {
-            const results: ContentBlock[] = [];
-            for (const use of uses) {
-                const tool = TOOLS_BY_NAME.get(use.name)!;
-                const outcome = await execute(tool, use.input, opts.ctx);
-                results.push({
-                    type: 'tool_result',
-                    tool_use_id: use.id,
-                    content: outcome.text,
-                    ...(outcome.ok ? {} : { is_error: true }),
-                });
+        /** Runs now, either because it is a read or because it cannot be run at all. */
+        const runUnGated = async (call: DecodedCall): Promise<string> => {
+            if (call.error) {
                 steps.push({
-                    id: use.id,
-                    tool: use.name,
-                    label: tool.label(use.input),
-                    risk: tool.risk,
-                    ok: outcome.ok,
-                    summary: outcome.summary,
+                    id: call.id,
+                    tool: call.name,
+                    label: call.name,
+                    risk: 'read',
+                    ok: false,
+                    summary: call.error,
                 });
+                return serialise({ error: call.error });
             }
-            state.messages.push({ role: 'user', content: results });
-            continue;
-        }
-
-        // Something needs approving. Run the reads in this batch, park their results, and build
-        // a preview for each gated call from a fresh read of its target.
-        for (const use of uses) {
-            const tool = TOOLS_BY_NAME.get(use.name);
-            if (!tool || tool.risk !== 'read') continue;
-            const outcome = await execute(tool, use.input, opts.ctx);
-            state.done[use.id] = outcome.text;
-            steps.push({
-                id: use.id,
-                tool: use.name,
-                label: tool.label(use.input),
-                risk: tool.risk,
-                ok: outcome.ok,
-                summary: outcome.summary,
-            });
-        }
-
-        const pending: PendingAction[] = [];
-        for (const use of gated) {
-            const tool = TOOLS_BY_NAME.get(use.name);
+            const tool = TOOLS_BY_NAME.get(call.name);
             if (!tool) {
-                // The model invented a tool. Answer it as an error rather than stopping the turn.
-                state.done[use.id] = serialise({
-                    error: `There is no tool called "${use.name}".`,
-                });
                 steps.push({
-                    id: use.id,
-                    tool: use.name,
-                    label: use.name,
+                    id: call.id,
+                    tool: call.name,
+                    label: call.name,
                     risk: 'read',
                     ok: false,
                     summary: 'Unknown tool',
                 });
-                continue;
+                return serialise({ error: `There is no tool called "${call.name}".` });
             }
+            const outcome = await execute(tool, call.input, opts.ctx);
+            steps.push({
+                id: call.id,
+                tool: call.name,
+                label: tool.label(call.input),
+                risk: tool.risk,
+                ok: outcome.ok,
+                summary: outcome.summary,
+            });
+            return outcome.text;
+        };
 
+        // Nothing needs approving: run it all and let the model carry on in this same request.
+        if (gated.length === 0) {
+            for (const call of calls) {
+                state.messages.push(toolMessage(call.id, await runUnGated(call)));
+            }
+            continue;
+        }
+
+        // Something needs approving. Run everything else now, park it, and build a preview for
+        // each gated call from a fresh read of its target.
+        const done: Record<string, string> = {};
+        for (const call of calls) {
+            if (needsApproval(call)) continue;
+            done[call.id] = await runUnGated(call);
+        }
+
+        const pending: PendingAction[] = [];
+        for (const call of gated) {
+            const tool = TOOLS_BY_NAME.get(call.name)!;
             let preview;
             try {
                 preview = tool.preview
-                    ? await tool.preview(use.input, opts.ctx)
-                    : { title: tool.label(use.input) };
+                    ? await tool.preview(call.input, opts.ctx)
+                    : { title: tool.label(call.input) };
             } catch (err) {
                 console.error(`[admin-agent] preview for ${tool.name} failed:`, err);
                 preview = {
-                    title: tool.label(use.input),
+                    title: tool.label(call.input),
                     warnings: ['The target could not be read, so this is unverified. Check it first.'],
                 };
             }
-
             pending.push({
-                id: use.id,
+                id: call.id,
                 tool: tool.name,
-                label: tool.label(use.input),
+                label: tool.label(call.input),
                 risk: tool.risk as 'write' | 'destructive',
-                input: use.input,
+                input: call.input,
                 preview,
             });
         }
 
-        // Every gated call turned out to be a bad name: nothing to approve, so keep going.
-        if (pending.length === 0) {
-            const results: ContentBlock[] = Object.entries(state.done).map(([id, text]) => ({
-                type: 'tool_result',
-                tool_use_id: id,
-                content: text,
-            }));
-            state.messages.push({ role: 'user', content: results });
-            state.done = {};
-            continue;
-        }
-
+        state.done = done;
+        state.order = calls.map((c) => c.id);
         state.pending = pending;
         return { reply, steps, pending, state };
     }
