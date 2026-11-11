@@ -868,6 +868,35 @@ function StickerSheetRow({
     );
 }
 
+/**
+ * Shown when a courier is booked but has handed us no label to print.
+ *
+ * NimbusPost's create-and-book call answers with `label_url: ""` every time, and nothing
+ * arrives later either — 184 of their webhooks have been received and not one carries a label.
+ * So for a NimbusPost shipment the label only exists in their dashboard, and the card used to
+ * render nothing at all, leaving ops looking for a button that was never going to appear.
+ *
+ * RapidShyp returns a label URL on booking, so this never shows for one of theirs.
+ */
+function MissingLabelNote({ awb, dashboardUrl }: { awb: string | null; dashboardUrl: string }) {
+    return (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 space-y-1">
+            <p className="text-[11px] text-amber-800 leading-relaxed">
+                <span className="font-semibold">No label from their API.</span> NimbusPost does not
+                return one when booking. Print it from their dashboard.
+            </p>
+            <a
+                href={dashboardUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block text-[11px] font-semibold text-amber-900 hover:underline"
+            >
+                Open in NimbusPost{awb ? ` (${awb})` : ''} →
+            </a>
+        </div>
+    );
+}
+
 // ── Delete order confirmation ─────────────────────────────────────────────────
 
 /**
@@ -1579,6 +1608,16 @@ function OrderDetail({
                                                 Rebooked from prior AWB{' '}
                                                 <span className="font-mono">{order.nimbuspostShipment.previousAwb}</span>
                                             </p>
+                                        )}
+                                        {!order.nimbuspostShipment.labelURL && (
+                                            <MissingLabelNote
+                                                awb={order.nimbuspostShipment.awb}
+                                                dashboardUrl={
+                                                    order.nimbuspostShipment.trackingURL
+                                                    || order.nimbuspostShipment.trackingShortURL
+                                                    || 'https://app.nimbuspost.com/shipments'
+                                                }
+                                            />
                                         )}
                                         <div className="flex flex-wrap gap-2 pt-1">
                                             {order.nimbuspostShipment.labelURL && (
@@ -2750,6 +2789,21 @@ function NimbusPostBookingModal({
                                         ? 'Creates a new NimbusPost booking (works after a cancelled shipment). Review details, then confirm.'
                                         : 'This is exactly what will be sent to NimbusPost. Review it, then confirm to book the courier and generate the AWB.'}
                                 </p>
+
+                                {/*
+                                  * Worth knowing before picking NimbusPost over a courier that
+                                  * costs a little more: they return no label when booking and
+                                  * never send one afterwards, so it has to be printed from their
+                                  * dashboard. RapidShyp hands one back with the AWB.
+                                  */}
+                                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+                                    <p className="text-[11px] text-amber-800 leading-relaxed">
+                                        <span className="font-semibold">No shipping label from NimbusPost.</span>{' '}
+                                        Their API does not return one, so it has to be printed from
+                                        the NimbusPost dashboard. Book with RapidShyp instead if you
+                                        want the label here.
+                                    </p>
+                                </div>
 
                                 <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
                                     {[
