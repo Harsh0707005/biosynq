@@ -10,9 +10,10 @@ import {
     Loader2,
     Send,
     ShieldAlert,
-    Sparkles,
+    Terminal,
     X,
 } from 'lucide-react';
+import AgentMarkdown from './AgentMarkdown';
 
 /**
  * The agent's chat surface.
@@ -74,7 +75,7 @@ const nextId = () => `e${++seq}`;
 
 const normalise = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase();
 
-export default function AdminAgentPanel({ compact = false }: { compact?: boolean }) {
+export default function AdminAgentPanel() {
     const [entries, setEntries] = useState<Entry[]>([]);
     const [state, setState] = useState<string | null>(null);
     const [draft, setDraft] = useState('');
@@ -198,15 +199,11 @@ export default function AdminAgentPanel({ compact = false }: { compact?: boolean
         : 0;
 
     return (
-        <div
-            className={`flex flex-col bg-white border border-slate-200 rounded-2xl overflow-hidden ${
-                compact ? 'h-full' : 'h-[calc(100vh-13rem)] min-h-[32rem]'
-            }`}
-        >
+        <div className="flex flex-col h-full bg-white border border-slate-200 rounded-2xl overflow-hidden">
             {/* Header */}
             <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-100 shrink-0">
-                <div className="w-7 h-7 rounded-lg bg-teal-50 flex items-center justify-center">
-                    <Sparkles size={15} className="text-teal-600" />
+                <div className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center">
+                    <Terminal size={14} className="text-slate-600" />
                 </div>
                 <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-slate-800 leading-tight">Operations agent</p>
@@ -214,6 +211,11 @@ export default function AdminAgentPanel({ compact = false }: { compact?: boolean
                         Runs the panel&apos;s own operations. Changes wait for your approval.
                     </p>
                 </div>
+                {catalogue?.model && (
+                    <span className="hidden sm:inline text-[11px] font-mono text-slate-400">
+                        {catalogue.model}
+                    </span>
+                )}
                 {entries.length > 0 && (
                     <button
                         onClick={reset}
@@ -235,9 +237,10 @@ export default function AdminAgentPanel({ compact = false }: { compact?: boolean
             )}
 
             {/* Transcript */}
-            <div ref={scroller} className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+            <div ref={scroller} className="flex-1 overflow-y-auto">
+                <div className="mx-auto w-full max-w-3xl min-h-full flex flex-col px-4 py-4 space-y-3">
                 {entries.length === 0 && (
-                    <div className="h-full flex flex-col items-center justify-center text-center gap-5 py-8">
+                    <div className="flex-1 flex flex-col items-center justify-center text-center gap-5 py-8">
                         <div>
                             <p className="text-sm text-slate-500 max-w-md">
                                 Ask about a customer, a plan or an order — or tell me to move one along.
@@ -315,8 +318,8 @@ export default function AdminAgentPanel({ compact = false }: { compact?: boolean
                     if (entry.kind === 'assistant') {
                         return (
                             <div key={entry.id} className="flex justify-start">
-                                <div className="max-w-[90%] text-[13.5px] leading-relaxed text-slate-700 whitespace-pre-wrap">
-                                    {entry.text}
+                                <div className="max-w-[90%] text-[13.5px] leading-relaxed text-slate-700">
+                                    <AgentMarkdown text={entry.text} />
                                 </div>
                             </div>
                         );
@@ -502,10 +505,12 @@ export default function AdminAgentPanel({ compact = false }: { compact?: boolean
                         Working…
                     </div>
                 )}
+                </div>
             </div>
 
             {/* Composer */}
-            <div className="border-t border-slate-100 px-3 py-3 shrink-0">
+            <div className="border-t border-slate-100 shrink-0">
+                <div className="mx-auto w-full max-w-3xl px-4 py-3">
                 {openBatch ? (
                     <div className="flex items-center gap-2 text-[12.5px] text-slate-500 px-1">
                         <CircleSlash size={14} className="text-slate-400" />
@@ -538,6 +543,7 @@ export default function AdminAgentPanel({ compact = false }: { compact?: boolean
                         </button>
                     </div>
                 )}
+                </div>
             </div>
         </div>
     );
