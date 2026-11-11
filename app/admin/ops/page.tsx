@@ -878,21 +878,30 @@ function StickerSheetRow({
  *
  * RapidShyp returns a label URL on booking, so this never shows for one of theirs.
  */
-function MissingLabelNote({ awb, dashboardUrl }: { awb: string | null; dashboardUrl: string }) {
+function MissingLabelNote({ orderId, dashboardUrl }: { orderId: string; dashboardUrl: string }) {
     return (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 space-y-1">
-            <p className="text-[11px] text-amber-800 leading-relaxed">
-                <span className="font-semibold">No label from their API.</span> NimbusPost does not
-                return one when booking. Print it from their dashboard.
+        <div className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 space-y-1.5">
+            <p className="text-[11px] text-slate-600 leading-relaxed">
+                NimbusPost returns no label when booking, so this one is generated here from the
+                booking we sent them.
             </p>
-            <a
-                href={dashboardUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-block text-[11px] font-semibold text-amber-900 hover:underline"
-            >
-                Open in NimbusPost{awb ? ` (${awb})` : ''} →
-            </a>
+            <div className="flex flex-wrap items-center gap-3">
+                <a
+                    href={`/api/admin/ops/orders/${orderId}/shipping-label`}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700 hover:underline"
+                >
+                    <Download size={11} />
+                    Shipping label (PDF)
+                </a>
+                <a
+                    href={dashboardUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[11px] text-slate-400 hover:text-slate-600 hover:underline"
+                >
+                    Open in NimbusPost →
+                </a>
+            </div>
         </div>
     );
 }
@@ -1611,7 +1620,7 @@ function OrderDetail({
                                         )}
                                         {!order.nimbuspostShipment.labelURL && (
                                             <MissingLabelNote
-                                                awb={order.nimbuspostShipment.awb}
+                                                orderId={order.id}
                                                 dashboardUrl={
                                                     order.nimbuspostShipment.trackingURL
                                                     || order.nimbuspostShipment.trackingShortURL
@@ -2790,20 +2799,6 @@ function NimbusPostBookingModal({
                                         : 'This is exactly what will be sent to NimbusPost. Review it, then confirm to book the courier and generate the AWB.'}
                                 </p>
 
-                                {/*
-                                  * Worth knowing before picking NimbusPost over a courier that
-                                  * costs a little more: they return no label when booking and
-                                  * never send one afterwards, so it has to be printed from their
-                                  * dashboard. RapidShyp hands one back with the AWB.
-                                  */}
-                                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
-                                    <p className="text-[11px] text-amber-800 leading-relaxed">
-                                        <span className="font-semibold">No shipping label from NimbusPost.</span>{' '}
-                                        Their API does not return one, so it has to be printed from
-                                        the NimbusPost dashboard. Book with RapidShyp instead if you
-                                        want the label here.
-                                    </p>
-                                </div>
 
                                 <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
                                     {[

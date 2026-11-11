@@ -98,6 +98,8 @@ export interface NimbusPostWarehouse {
   warehouseId: string;
   name: string;
   address?: Record<string, unknown> | null;
+  /** Who the courier calls about a pickup. Printed as the return contact on our own labels. */
+  contactPerson?: Record<string, unknown> | null;
 }
 
 async function parseJsonResponse(res: Response): Promise<Record<string, unknown>> {
@@ -318,6 +320,7 @@ export async function listNimbusPostWarehouses(): Promise<NimbusPostWarehouse[]>
       warehouseId,
       name: String(r.name ?? warehouseId),
       address: asRecord(r.address),
+      contactPerson: asRecord(r.contact_person ?? r.contactPerson),
     });
   }
   return results;
