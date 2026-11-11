@@ -27,7 +27,11 @@ const INLINE = [
     { kind: 'code' as const, re: /`([^`]+)`/ },
     { kind: 'strong' as const, re: /\*\*([^*]+)\*\*/ },
     { kind: 'link' as const, re: /\[([^\]]+)\]\(([^)\s]+)\)/ },
-    { kind: 'em' as const, re: /(?:\*([^*\n]+)\*|_([^_\n]+)_)/ },
+    // Asterisks only, and never around whitespace. Underscore emphasis is deliberately not
+    // supported: almost every status in this domain is SCREAMING_SNAKE, so `_..._` would
+    // italicise the middle of MONTH_2_RENEWAL_PENDING. Requiring non-space at both ends keeps
+    // arithmetic like "2 * 3 * 4" out of it too.
+    { kind: 'em' as const, re: /\*(?!\s)([^*\n]+?)(?<!\s)\*/ },
 ];
 
 /** Bold, italic, code and links, resolved left to right so the earliest match wins. */
